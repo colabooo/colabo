@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { newDeck, type Deck } from "../core/model";
 import { applyOps, type ApplyResult } from "../core/ops";
 import * as H from "../core/history";
+import type { View } from "./viewport";
 
 export type Speed = "watch" | "fast" | "instant";
 export type AiState = {
@@ -26,6 +27,8 @@ export type State = {
   presenting: boolean;
   previewing: boolean; // Animate panel preview playing on the canvas
   hoverTarget: string | null; // element outlined while its animation row is hovered
+  view: View; // canvas pan/zoom; Canvas refits it on start, slide change (single mode) and mode change
+  mode: "single" | "grid";
 };
 
 let state: State = {
@@ -41,6 +44,8 @@ let state: State = {
   presenting: false,
   previewing: false,
   hoverTarget: null,
+  view: { zoom: 0.5, x: 0, y: 0 },
+  mode: "single",
 };
 const listeners = new Set<() => void>();
 
@@ -109,6 +114,9 @@ export const setEditing = (editing: string | null) => set({ editing });
 export const setDragging = (dragging: string[]) => set({ dragging });
 export const setPresenting = (presenting: boolean) => set({ presenting, previewing: false });
 export const setPreviewing = (previewing: boolean) => set({ previewing });
+export const setView = (view: View) => set({ view });
+// Grid view edits no elements, so leave no element selection, text edit or preview behind.
+export const setMode = (mode: State["mode"]) => mode !== state.mode && set({ mode, selection: [], editing: null, previewing: false });
 export const setHoverTarget = (hoverTarget: string | null) => set({ hoverTarget });
 export const setAi = (partial: Partial<AiState>) => set({ ai: { ...state.ai, ...partial } });
 // `saved` is the deck that was written; edits made during the write keep the doc dirty.

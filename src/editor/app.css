@@ -116,15 +116,24 @@ button:disabled { color: #a1a1aa; cursor: default; background: #ffffff; }
   position: absolute;
   inset: 0;
   background: #e5e5e5;
-  display: grid;
-  place-items: center;
   overflow: hidden;
+  touch-action: none;
 }
+.canvas.grab, .canvas.grab * { cursor: grab !important; }
+.canvas.panning, .canvas.panning * { cursor: grabbing !important; }
+/* screen = plane × zoom + (x, y); overlay children are placed in screen px with translate(). */
+.plane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .stage { position: relative; }
-.overlay { position: absolute; inset: 0; pointer-events: none; }
-.sel { position: absolute; outline: 1px solid #0d99ff; }
-.ai-sel { position: absolute; outline: 2px solid var(--ai); }
-.hover-sel { position: absolute; outline: 1px dashed #0d99ff; }
+.overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.sel, .ai-sel, .hover-sel { position: absolute; left: 0; top: 0; }
+.canvas.smooth :is(.plane, .sel, .ai-sel, .hover-sel, .ai-cursor-layer) { transition: transform 200ms ease-out; }
+.sel { outline: 1px solid #0d99ff; }
+.ai-sel { outline: 2px solid var(--ai); }
+.hover-sel { outline: 1px dashed #0d99ff; }
+.grid-slide { position: absolute; cursor: default; }
+.grid-slide.picked { outline: solid #0d99ff; }
+.grid-slide.dragging { opacity: 0.7; }
+.ai-cursor-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .ai-cursor { position: absolute; left: 0; top: 0; pointer-events: none; }
 .ai-cursor svg { display: block; }
 .ai-tags { position: absolute; left: 14px; top: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
@@ -160,6 +169,7 @@ button:disabled { color: #a1a1aa; cursor: default; background: #ffffff; }
 }
 .toolbar button { border-color: transparent; width: 32px; font-weight: 600; }
 .toolbar button.active { background: #0d99ff; color: #ffffff; }
+.toolbar-sep { width: 1px; margin: 2px 4px; background: #e4e4e7; }
 
 .inspector {
   grid-area: insp;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
-import { inTauri } from "../env";
+import { inTauri, typing } from "../env";
 import { Canvas } from "./Canvas";
 import { readDeckFile, writeDeckFile } from "./fileio";
 import { Inspector } from "./Inspector";
@@ -34,9 +34,6 @@ async function openDeck() {
   setDeck(await readDeckFile(path), path);
 }
 
-const typing = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
-
 export function App() {
   const [error, setError] = useState<string | null>(null);
   const presenting = useStore((s) => s.presenting);
@@ -58,7 +55,7 @@ export function App() {
       else if (mod && k === "z") (e.shiftKey ? redo : undo)();
       else if (mod && k === "s") run(saveDeck);
       else if (mod && k === "o") run(openDeck);
-      else if (mod) return;
+      else if (mod || getState().mode === "grid") return; // grid view has its own keys (GridView)
       else if (e.key === "Delete" || e.key === "Backspace") {
         if (selection.length) commit(selection.map((target) => ({ op: "delete", target })));
       } else if (e.key.startsWith("Arrow")) {

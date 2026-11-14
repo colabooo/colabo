@@ -244,7 +244,7 @@ describe("handleTool", () => {
       const { deck } = getState();
       const r = await handleTool("render", {});
       expect(r).toEqual({ ok: true, text: `Slide 2 of 2 [${deck.slides[1].id}], 1280×720`, image: "PNG" });
-      expect(captureSlide).toHaveBeenCalledWith(deck.slides[1], deck.theme);
+      expect(captureSlide).toHaveBeenCalledWith(deck.slides[1], deck.theme, undefined);
     });
 
     it("renders an explicit index or id, even while paused", async () => {
@@ -259,6 +259,55 @@ describe("handleTool", () => {
     it("unknown slide", async () => {
       expect(await handleTool("render", { slide: 9 })).toEqual({ ok: false, error: "slide not found: 9" });
       expect(captureSlide).not.toHaveBeenCalled();
+    });
+
+    describe("step", () => {
+      // Two clicks: "A" on click 1, "B" on click 2.
+      const animated = () => {
+        commit([
+          { op: "add", slide: 0, element: { type: "text", name: "A" } },
+          { op: "add", slide: 0, element: { type: "text", name: "B" } },
+        ]);
+        commit([{ op: "setAnimations", slide: 0, animations: [
+          { target: "A", kind: "entrance", effect: "fade" },
+          { target: "B", kind: "entrance", effect: "fade" },
+        ] }]);
+        vi.mocked(captureSlide).mockResolvedValue("PNG");
+        const s = getState().deck.slides[0];
+        const id = (name: string) => s.elements.find((e) => e.name === name)!.id;
+        return { s, a: id("A"), b: id("B") };
+      };
+
+      it("captures the click state with the hidden set", async () => {
+        const { s, a, b } = animated();
+        const r = await handleTool("render", { slide: 0, step: 0 });
+        expect(r).toEqual({ ok: true, text: `Slide 1 of 1 [${s.id}], step 0 of 2 (clicks), 1280×720`, image: "PNG" });
+        expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, new Set([a, b]));
+        await handleTool("render", { slide: 0, step: 1 });
+        expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, new Set([b]));
+      });
+
+      it("clamps to the last click", async () => {
+        const { s } = animated();
+        const r = await handleTool("render", { slide: 0, step: 9 });
+        expect(r).toMatchObject({ ok: true, text: `Slide 1 of 1 [${s.id}], step 2 of 2 (clicks), 1280×720` });
+        expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, new Set());
+      });
+
+      it("rejects a step that is not a non-negative integer", async () => {
+        animated();
+        for (const step of [-1, 1.5, "1"]) {
+          expect(await handleTool("render", { slide: 0, step })).toEqual({ ok: false, error: "render: step must be a non-negative integer" });
+        }
+        expect(captureSlide).not.toHaveBeenCalled();
+      });
+
+      it("without step, shows everything and counts the clicks", async () => {
+        const { s } = animated();
+        const r = await handleTool("render", { slide: 0 });
+        expect(r).toMatchObject({ ok: true, text: `Slide 1 of 1 [${s.id}], 1280×720, 2 click steps` });
+        expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, undefined);
+      });
     });
 
     it("maps capture failure", async () => {

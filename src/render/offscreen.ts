@@ -19,13 +19,13 @@ export function withTimeout<T>(p: Promise<T>, ms: number, message: string): Prom
 }
 
 // Renders the slide at 1280×720 off screen, laid out and with fonts loaded, then hands fn the SlideView root.
-export async function withOffscreenSlide<T>(slide: Slide, theme: Theme, fn: (root: HTMLElement) => Promise<T>): Promise<T> {
+export async function withOffscreenSlide<T>(slide: Slide, theme: Theme, fn: (root: HTMLElement) => Promise<T>, hidden?: Set<string>): Promise<T> {
   const box = document.createElement("div");
   box.style.cssText = `position:fixed;left:-20000px;top:0;width:${SLIDE_W}px;height:${SLIDE_H}px;pointer-events:none`;
   document.body.appendChild(box);
   const root = createRoot(box);
   try {
-    flushSync(() => root.render(createElement(SlideView, { slide, theme, scale: 1 })));
+    flushSync(() => root.render(createElement(SlideView, { slide, theme, scale: 1, hidden })));
     await document.fonts.ready;
     await nextFrame();
     return await fn(box.firstElementChild as HTMLElement);

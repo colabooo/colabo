@@ -4,9 +4,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const SKILLS: [(&str, &str); 2] = [
+const SKILLS: [(&str, &str); 3] = [
     ("colabo-deck", include_str!("../../skills/colabo-deck/SKILL.md")),
     ("colabo-design", include_str!("../../skills/colabo-design/SKILL.md")),
+    ("colabo-motion", include_str!("../../skills/colabo-motion/SKILL.md")),
 ];
 
 const USAGE: &str = "Usage: colabo install|uninstall [--claude-dir <path>] [--no-mcp]
@@ -233,9 +234,10 @@ mod tests {
     }
 
     #[test]
-    fn fresh_install_writes_both_skills() {
+    fn fresh_install_writes_all_skills() {
         let d = temp_dir("fresh");
-        assert_eq!(install(&d).len(), 2);
+        assert_eq!(install(&d).len(), 3);
+        assert!(skill(&d, "colabo-motion").exists());
         for (name, content) in SKILLS {
             assert_eq!(fs::read_to_string(skill(&d, name)).unwrap(), content);
             assert!(content.starts_with(&format!("---\nname: {name}\n")));
@@ -263,6 +265,7 @@ mod tests {
         assert_eq!(fs::read_to_string(bak).unwrap(), "my edits");
         assert_eq!(fs::read_to_string(skill(&d, "colabo-deck")).unwrap(), SKILLS[0].1);
         assert!(!skill(&d, "colabo-design").with_extension("md.bak").exists());
+        assert!(!skill(&d, "colabo-motion").with_extension("md.bak").exists());
         fs::remove_dir_all(d).unwrap();
     }
 
@@ -291,6 +294,7 @@ mod tests {
         uninstall(&d);
         assert!(!d.join("skills/colabo-deck").exists());
         assert!(!d.join("skills/colabo-design").exists());
+        assert!(!d.join("skills/colabo-motion").exists());
         assert!(d.join("skills/other").exists());
         assert!(uninstall(&d).iter().all(|l| l.starts_with("not installed ")));
         fs::remove_dir_all(d).unwrap();

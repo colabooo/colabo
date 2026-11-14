@@ -23,13 +23,13 @@ npm run dev &                       # the debug app loads its UI from Vite
 claude                              # then: "Colabo로 3장짜리 소개 덱 만들어줘"
 ```
 
-The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_open`, `deck_save`, `outline`, `slide_get`, `apply`, `render`, `lint`.
+The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_open`, `deck_save`, `outline`, `slide_get`, `apply`, `render`, `lint`. `apply` also sets animations and transitions (`setAnimations`, `setTransition`); `render` with `step` shows a slide after that many clicks.
 
 ## Install into Claude Code
 
 ```sh
-colabo install       # writes ~/.claude/skills/colabo-deck and ~/.claude/skills/colabo-design, registers the MCP server
-colabo uninstall     # removes the two skill folders entirely (including your edits and .bak files) and the MCP registration
+colabo install       # writes ~/.claude/skills/colabo-deck, colabo-design and colabo-motion, registers the MCP server
+colabo uninstall     # removes the three skill folders entirely (including your edits and .bak files) and the MCP registration
 ```
 
 From an installed app, call the bundled binary:

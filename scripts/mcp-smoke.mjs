@@ -78,4 +78,15 @@ const shot = await call("render");
 const image = shot.content?.find((c) => c.type === "image");
 step("render returns an image", !shot.isError && image?.mimeType === "image/png" && image.data.length > 1000, `${image?.data.length ?? 0} base64 chars`);
 
+const anim = await call("apply", { label: "Smoke motion", ops: [{ op: "setAnimations", slide: 0, animations: [{ target: "title", kind: "entrance", effect: "fade" }] }] });
+step("apply setAnimations", !anim.isError, text(anim).split("\n")[0]);
+
+const first = await call("render", { step: 0 });
+const firstImage = first.content?.find((c) => c.type === "image");
+step("render step 0 returns an image", !first.isError && firstImage?.mimeType === "image/png" && firstImage.data.length > 1000, text(first));
+step("render step 0 reports the click", text(first).includes("step 0 of 1"), text(first));
+
+const full = await call("render");
+step("render without step counts the clicks", !full.isError && text(full).includes("1 click steps"), text(full));
+
 done(0);

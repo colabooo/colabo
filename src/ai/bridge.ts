@@ -6,6 +6,7 @@ import { readDeckFile, writeDeckFile } from "../editor/fileio";
 import { getState, markSaved, setDeck } from "../editor/store";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
+import { hiddenAt, stepCount } from "../motion/timeline";
 import { captureSlide } from "./capture";
 import { PAUSED, PRESENTING, play } from "./player";
 
@@ -128,10 +129,16 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       const ref = args.slide ?? slide;
       const s = findSlide(ref);
       if (!s) return err(`slide not found: ${ref}`);
+      const { step } = args;
+      if (step != null && !(Number.isInteger(step) && step >= 0)) return err("render: step must be a non-negative integer");
+      const clicks = stepCount(s);
+      const k = step == null ? null : Math.min(step, clicks);
       try {
-        const image = await captureSlide(s, deck.theme);
-        const n = deck.slides.indexOf(s) + 1;
-        return { ok: true, text: `Slide ${n} of ${deck.slides.length} [${s.id}], 1280×720`, image };
+        const image = await captureSlide(s, deck.theme, k == null ? undefined : hiddenAt(s, k));
+        const head = `Slide ${deck.slides.indexOf(s) + 1} of ${deck.slides.length} [${s.id}]`;
+        const text =
+          k != null ? `${head}, step ${k} of ${clicks} (clicks), 1280×720` : `${head}, 1280×720${clicks ? `, ${clicks} click steps` : ""}`;
+        return { ok: true, text, image };
       } catch (e) {
         return err(`render_failed: ${e instanceof Error ? e.message : e}`);
       }

@@ -255,9 +255,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
     }
     case "updateSlide": {
       const si = slideIndex(deck, op.slide);
-      const r = SlideSchema.safeParse({ ...deck.slides[si], ...op.props });
-      if (!r.success) fail(`slide ${si}: ${r.error.issues[0].path.join(".")}: ${r.error.issues[0].message}`);
-      deck.slides[si] = r.data!;
+      deck.slides[si] = parseOrFail(SlideSchema, { ...deck.slides[si], ...op.props }, `slide ${si}`);
       break;
     }
     case "moveSlide": {
@@ -267,11 +265,16 @@ function apply(deck: Deck, op: Op, created: string[]) {
       break;
     }
     case "setAnimations": {
-      const slide = deck.slides[slideIndex(deck, op.slide)];
+      const si = slideIndex(deck, op.slide);
+      const slide = deck.slides[si];
       slide.animations = op.animations.map((a, i) => {
         const label = `animations[${i}]`;
         const el = slide.elements.find((e) => e.id === a.target) ?? slide.elements.find((e) => e.name === a.target);
-        if (!el) return fail(`${label}: no element '${a.target}' on this slide`);
+        if (!el) {
+          const hit = findElement(deck, a.target);
+          const elsewhere = typeof hit === "string" ? "" : ` (it is on slide ${hit.slideIndex})`;
+          return fail(`${label}: no element '${a.target}' on slide ${si} [${slide.id}]${elsewhere}`);
+        }
         const from = a.from ?? ({ fly: "bottom", wipe: "left" } as Partial<Record<string, From>>)[a.effect];
         return parseOrFail(
           AnimationSchema,

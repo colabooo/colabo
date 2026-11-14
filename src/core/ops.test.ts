@@ -347,7 +347,10 @@ describe("animations", () => {
   it("target must be on that slide", () => {
     const d = withEls();
     expect(msg(set(d, [{ target: "other", kind: "entrance", effect: "fade" }]))).toBe(
-      "animations[0]: no element 'other' on this slide",
+      `animations[0]: no element 'other' on slide 0 [${d.slides[0].id}] (it is on slide 1)`,
+    );
+    expect(msg(set(d, [{ target: "ghost", kind: "entrance", effect: "fade" }]))).toBe(
+      `animations[0]: no element 'ghost' on slide 0 [${d.slides[0].id}]`,
     );
     const otherId = d.slides[1].elements[0].id;
     expect(set(d, [{ target: otherId, kind: "entrance", effect: "fade" }]).ok).toBe(false);
@@ -366,6 +369,7 @@ describe("animations", () => {
       "animations[0]: effect 'fade' is not valid for kind 'emphasis' (use one of pulse, spin, grow)",
     );
     expect(set(d, [{ target: "title", kind: "exit", effect: "spin" }]).ok).toBe(false);
+    expect(msg(set(d, [{ target: "title", kind: "enter", effect: "fade" }]))).toMatch(/^invalid op: animations\[0\]\.kind: /);
   });
 
   it("only fly and wipe take 'from'", () => {
@@ -432,10 +436,12 @@ describe("transitions", () => {
     expect(get({ effect: "push" })).toEqual({ effect: "push", duration: 400, from: "right" });
     expect(get({ effect: "wipe", from: "top", duration: 1000 })).toEqual({ effect: "wipe", duration: 1000, from: "top" });
     expect(get({ effect: "none" })).toEqual({ effect: "none", duration: 0 });
+    expect(get({ effect: "wipe" })).toEqual({ effect: "wipe", duration: 400, from: "left" });
   });
 
   it("validates effect, from and duration", () => {
     expect(tr({ effect: "fade", from: "left" })).toMatchObject({ ok: false, message: "transition: 'from' only applies to push and wipe" });
+    expect(tr({ effect: "none", from: "left" })).toMatchObject({ ok: false, message: "transition: 'from' only applies to push and wipe" });
     expect(tr({ effect: "dissolve" }).ok).toBe(false);
     expect(tr({ effect: "fade", duration: 10001 }).ok).toBe(false);
     expect(tr({ effect: "fade", duration: -1 }).ok).toBe(false);

@@ -59,4 +59,15 @@ describe("decodeDeck compatibility", () => {
     };
     expect(() => decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(bad)) }))).toThrow(/invalid deck: slides.0.animations.0: effect 'spin' is not valid for kind 'entrance'/);
   });
+
+  it("rejects a file whose animation targets an element that is not on the slide", () => {
+    const d = newDeck();
+    const bad = {
+      ...d,
+      slides: [{ ...d.slides[0], animations: [{ id: "a_1", target: "e_gone", kind: "entrance", effect: "fade", trigger: "onClick", delay: 0, duration: 1 }] }],
+    };
+    expect(() => decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(bad)) }))).toThrow(
+      "invalid deck: slides.0.animations.0.target: animation 'a_1' targets 'e_gone', which is not on this slide",
+    );
+  });
 });

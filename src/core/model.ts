@@ -63,11 +63,10 @@ export type Element = z.infer<typeof ElementSchema>;
 export const FromSchema = z.enum(["left", "right", "top", "bottom"]);
 export type From = z.infer<typeof FromSchema>;
 
-export const EFFECTS_BY_KIND = {
-  entrance: ["appear", "fade", "fly", "wipe", "zoom", "float"],
-  exit: ["appear", "fade", "fly", "wipe", "zoom", "float"],
-  emphasis: ["pulse", "spin", "grow"],
-} as const;
+const MOVES = ["appear", "fade", "fly", "wipe", "zoom", "float"] as const;
+export const EFFECTS_BY_KIND = { entrance: MOVES, exit: MOVES, emphasis: ["pulse", "spin", "grow"] } as const;
+export const EffectSchema = z.enum([...MOVES, ...EFFECTS_BY_KIND.emphasis]);
+export type Effect = z.infer<typeof EffectSchema>;
 const Duration = z.number().min(0).max(10000);
 
 export const AnimationSchema = z
@@ -75,7 +74,7 @@ export const AnimationSchema = z
     id: z.string(),
     target: z.string(),
     kind: z.enum(["entrance", "emphasis", "exit"]),
-    effect: z.enum(["appear", "fade", "fly", "wipe", "zoom", "float", "pulse", "spin", "grow"]),
+    effect: EffectSchema,
     from: FromSchema.optional(),
     trigger: z.enum(["onClick", "withPrevious", "afterPrevious"]),
     delay: z.number().min(0),
@@ -109,6 +108,14 @@ export const SlideSchema = z.strictObject({
   notes: z.string(),
   animations: z.array(AnimationSchema).default([]),
   transition: TransitionSchema.default({ effect: "none", duration: 0 }),
+}).superRefine((s, ctx) => {
+  for (const [i, a] of s.animations.entries())
+    if (!s.elements.some((e) => e.id === a.target))
+      ctx.addIssue({
+        code: "custom",
+        path: ["animations", i, "target"],
+        message: `animation '${a.id}' targets '${a.target}', which is not on this slide`,
+      });
 });
 export type Slide = z.infer<typeof SlideSchema>;
 

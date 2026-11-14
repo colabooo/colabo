@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck, type Deck } from "../core/model";
 import { applyOps } from "../core/ops";
-import { commit, getState, setAi, setDeck, setSlide, undo } from "../editor/store";
+import { commit, getState, setAi, setDeck, setDragging, setSlide, undo } from "../editor/store";
 import { play } from "./player";
 
 const strip = (d: Deck) => d.slides.map((s) => s.elements.map(({ id: _id, ...rest }) => rest));
@@ -62,6 +62,14 @@ describe("play", () => {
     expect(getState().deck).toBe(d0);
   });
 
+  it("instant: selection tracks a renamed target", async () => {
+    setAi({ speed: "instant" });
+    const a = commit([{ op: "add", slide: 0, element: { type: "shape", name: "A" } }]);
+    if (!a.ok) throw new Error();
+    await play([{ op: "update", target: "A", props: { name: "Z" } }], "label");
+    expect(getState().ai.selection).toEqual(a.created);
+  });
+
   it("follows the op's slide only when follow is on", async () => {
     commit([{ op: "addSlide" }]);
     const op = { op: "add", slide: 1, element: { type: "shape" } };
@@ -91,5 +99,46 @@ describe("play", () => {
     await vi.runAllTimersAsync();
     expect(await p).toMatchObject({ ok: false, index: 1 });
     expect(getState().deck.slides[0].elements.find((e) => e.name === "A")?.x).toBe(300);
+  });
+
+  describe("interruptions after step 1 stop the batch", () => {
+    let b = "";
+    async function interrupt(act: () => void) {
+      const r = commit([
+        { op: "add", slide: 0, element: { type: "shape", name: "A" } },
+        { op: "add", slide: 0, element: { type: "shape", name: "B" } },
+      ]);
+      if (!r.ok) throw new Error();
+      b = r.created[1];
+      const p = play(
+        [
+          { op: "update", target: "A", props: { x: 300 } },
+          { op: "update", target: "B", props: { x: 300 } },
+        ],
+        "label",
+      );
+      await vi.advanceTimersByTimeAsync(80); // op 1 applied
+      act();
+      await vi.runAllTimersAsync();
+      const res = await p;
+      expect(getState().deck.slides[0].elements.find((e) => e.id === b)?.x).not.toBe(300);
+      return res;
+    }
+    const interrupted = { ok: false, index: 1, message: expect.stringMatching(/^interrupted:/) };
+
+    it("user undo", async () => expect(await interrupt(undo)).toMatchObject(interrupted));
+    it("user edit", async () =>
+      expect(await interrupt(() => commit([{ op: "update", target: "A", props: { y: 5 } }]))).toMatchObject(interrupted));
+    it("pause", async () =>
+      expect(await interrupt(() => setAi({ paused: true }))).toMatchObject({
+        ok: false,
+        index: 1,
+        message: expect.stringMatching(/^paused_by_user:/),
+      }));
+    it("dragging the next target", async () => {
+      const r = await interrupt(() => setDragging([b]));
+      setDragging([]);
+      expect(r).toMatchObject({ ok: false, index: 1, message: expect.stringMatching(/^user_editing: .*'B'/) });
+    });
   });
 });

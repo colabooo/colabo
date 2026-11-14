@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
 import { commit, getState, setAi, setDeck, setDragging, setEditing } from "../editor/store";
 import { readDeckFile, writeDeckFile } from "../editor/fileio";
-import { handleTool } from "./bridge";
+import { enqueue, handleTool } from "./bridge";
 
 vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn() }));
 
@@ -170,5 +170,23 @@ describe("handleTool", () => {
       expect(!r2.ok && r2.error).toMatch(/^user_editing:/);
       expect(getState().deck).toBe(before);
     });
+  });
+
+  it("enqueue runs calls one at a time", async () => {
+    vi.useFakeTimers();
+    try {
+      setAi({ speed: "fast" });
+      const applied = enqueue("apply", { ops: [{ op: "add", slide: 0, element: { type: "text", name: "Late" } }], label: "x" });
+      let seen: string | undefined;
+      const read = enqueue("outline", {}).then((r) => (seen = r.ok ? r.text : r.error));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(seen).toBeUndefined(); // still waiting on the playback
+      await vi.runAllTimersAsync();
+      expect((await applied).ok).toBe(true);
+      await read;
+      expect(seen).toContain('"Late"');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

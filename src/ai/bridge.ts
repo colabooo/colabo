@@ -1,20 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { newDeck } from "../core/model";
-import { findElement } from "../core/ops";
 import { outline } from "../core/outline";
 import { readDeckFile, writeDeckFile } from "../editor/fileio";
 import { getState, markSaved, setDeck } from "../editor/store";
-import { play } from "./player";
+import { PAUSED, busyError, play } from "./player";
 
 export type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
 
 const ok = (text: string): ToolResult => ({ ok: true, text });
 const err = (error: string): ToolResult => ({ ok: false, error });
-
-const PAUSED = "paused_by_user: the user paused the AI; wait for them to resume";
-const editingMsg = (name: string) =>
-  `user_editing: the user is editing '${name}' right now; work on something else or retry shortly`;
 
 // deck_new / deck_open throw the current deck away; refuse unless that is safe.
 function replaceBlocked(): ToolResult | null {
@@ -27,23 +22,9 @@ function replaceBlocked(): ToolResult | null {
 
 // Replies only after the cursor playback finishes, so a following render matches the screen.
 async function apply(ops: unknown[], label: string): Promise<ToolResult> {
-  const { ai, deck, editing, dragging } = getState();
-  if (ai.paused) return err(PAUSED);
-  const busy = (id: string) => id === editing || dragging.includes(id);
-  for (const op of ops) {
-    const { op: kind, target, slide } = (op ?? {}) as { op?: unknown; target?: unknown; slide?: unknown };
-    if (kind === "deleteSlide") {
-      const s = typeof slide === "number" ? deck.slides[slide] : deck.slides.find((x) => x.id === slide);
-      const el = s?.elements.find((e) => busy(e.id));
-      if (el) return err(editingMsg(el.name));
-      continue;
-    }
-    if (typeof target !== "string") continue;
-    const hit = findElement(deck, target, slide as string | number | undefined);
-    if (typeof hit === "string") continue; // applyOps reports it
-    const el = deck.slides[hit.slideIndex].elements[hit.elementIndex];
-    if (busy(el.id)) return err(editingMsg(el.name));
-  }
+  if (getState().ai.paused) return err(PAUSED);
+  const busy = busyError(ops);
+  if (busy) return err(busy);
   const r = await play(ops, label);
   if (!r.ok) return err(`op[${r.index}]: ${r.message}`);
   const created = r.created.length ? r.created.join(", ") : "none";
@@ -95,11 +76,20 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
   }
 }
 
+// One call at a time, so no tool reads or replaces the deck while an apply is still playing.
+let tail: Promise<unknown> = Promise.resolve();
+export function enqueue(tool: string, args: unknown): Promise<ToolResult> {
+  const run = tail
+    .then(() => handleTool(tool, args))
+    .catch((e): ToolResult => err(String(e instanceof Error ? e.message : e)));
+  tail = run;
+  return run;
+}
+
 export async function startBridge() {
   if (!("__TAURI_INTERNALS__" in window)) return;
   await listen<{ rid: string; tool: string; args: unknown }>("ai-request", ({ payload: { rid, tool, args } }) => {
-    handleTool(tool, args)
-      .catch((e): ToolResult => err(String(e instanceof Error ? e.message : e)))
+    enqueue(tool, args)
       .then((result) => invoke("ai_respond", { rid, result }))
       .catch(console.error);
   });

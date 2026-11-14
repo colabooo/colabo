@@ -3,6 +3,32 @@ import { commit, getState, pushHistory, setAi, setSlide } from "../editor/store"
 
 export const STEP_MS = { watch: 250, fast: 80, instant: 0 };
 
+export const PAUSED = "paused_by_user: the user paused the AI; wait for them to resume";
+const INTERRUPTED = "interrupted: the user changed the deck during playback; read the outline and retry the remaining ops";
+const editingMsg = (name: string) =>
+  `user_editing: the user is editing '${name}' right now; work on something else or retry shortly`;
+
+// user_editing message if any op touches an element the user is editing or dragging (checked against the current deck).
+export function busyError(ops: unknown[]): string | null {
+  const { deck, editing, dragging } = getState();
+  const busy = (id: string) => id === editing || dragging.includes(id);
+  for (const op of ops) {
+    const { op: kind, target, slide } = (op ?? {}) as { op?: unknown; target?: unknown; slide?: unknown };
+    if (kind === "deleteSlide") {
+      const s = typeof slide === "number" ? deck.slides[slide] : deck.slides.find((x) => x.id === slide);
+      const el = s?.elements.find((e) => busy(e.id));
+      if (el) return editingMsg(el.name);
+      continue;
+    }
+    if (typeof target !== "string") continue;
+    const hit = findElement(deck, target, slide as SlideRef | undefined);
+    if (typeof hit === "string") continue; // applyOps reports it
+    const el = deck.slides[hit.slideIndex].elements[hit.elementIndex];
+    if (busy(el.id)) return editingMsg(el.name);
+  }
+  return null;
+}
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const slideAt = (ref: SlideRef) => {
@@ -54,22 +80,28 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
   const ms = STEP_MS[getState().ai.speed];
 
   if (ms === 0) {
+    // Resolve before commit so renamed targets are still found.
+    const touched = (ops as Op[]).flatMap((op) => ("target" in op ? [locate(op.target, op.slide)?.el.id] : []));
     const r = commit(ops);
     if (r.ok) {
       const ids = new Set(r.deck.slides.flatMap((s) => s.elements.map((e) => e.id)));
-      const touched = (ops as Op[]).flatMap((op) => ("target" in op ? [locate(op.target, op.slide)?.el.id] : []));
       setAi({ selection: [...new Set([...touched, ...r.created])].filter((id): id is string => !!id && ids.has(id)) });
     }
     return r;
   }
 
   pushHistory(getState().deck);
+  // Any undo/redo/edit by the user replaces this reference; per-op commits with history:false keep it.
+  const history = getState().history;
   const created: string[] = [];
   for (const [i, op] of (ops as Op[]).entries()) {
     follow(slideOf(op));
     // Resolve names to ids up front: an update may rename the element.
     let id = "target" in op ? locate(op.target, op.slide)?.el.id : undefined;
     if (id) await point(id, label, ms);
+    const s = getState();
+    const stop = s.history !== history ? INTERRUPTED : s.ai.paused ? PAUSED : busyError([op]);
+    if (stop) return { ok: false, index: i, message: stop };
     const r = commit([op], { history: false });
     if (!r.ok) return { ok: false, index: i, message: r.message };
     created.push(...r.created);

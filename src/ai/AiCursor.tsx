@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useStore } from "../editor/store";
+import { setAi, useStore } from "../editor/store";
 import { STEP_MS } from "./player";
 
 const IDLE_MS = 3000;
@@ -9,6 +9,7 @@ export function AiCursor({ scale }: { scale: number }) {
   const cursor = useStore((s) => s.ai.cursor);
   const speed = useStore((s) => s.ai.speed);
   const slide = useStore((s) => s.slide);
+  const selection = useStore((s) => s.ai.selection);
   const [idle, setIdle] = useState(false);
 
   useEffect(() => {
@@ -17,6 +18,13 @@ export function AiCursor({ scale }: { scale: number }) {
     const t = setTimeout(() => setIdle(true), Math.max(0, IDLE_MS - (Date.now() - cursor.at)));
     return () => clearTimeout(t);
   }, [cursor]);
+
+  // The orange outline goes with the cursor: clear it once the AI has been idle (instant speed has no cursor).
+  useEffect(() => {
+    if (!selection.length) return;
+    const t = setTimeout(() => setAi({ selection: [] }), IDLE_MS);
+    return () => clearTimeout(t);
+  }, [selection]);
 
   if (!cursor || cursor.slide !== slide) return null;
   const label = cursor.label.length > 60 ? cursor.label.slice(0, 59) + "…" : cursor.label;

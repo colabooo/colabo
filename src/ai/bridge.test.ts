@@ -3,16 +3,19 @@ import { newDeck } from "../core/model";
 import { commit, getState, setAi, setDeck, setDragging, setEditing, setSlide } from "../editor/store";
 import { readDeckFile, writeDeckFile } from "../editor/fileio";
 import { enqueue, handleTool } from "./bridge";
+import { measureOverflow } from "../lint/measure";
 import { captureSlide } from "./capture";
 
 vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn() }));
 vi.mock("./capture", () => ({ captureSlide: vi.fn() }));
+vi.mock("../lint/measure", () => ({ measureOverflow: vi.fn(async () => []) }));
 
 const addText = (name = "Title") =>
   commit([{ op: "add", slide: 0, element: { type: "text", name } }]);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(measureOverflow).mockResolvedValue([]);
   setDeck(newDeck(), null); // also clears dirty (no separate setter exists)
   setEditing(null);
   setDragging([]);
@@ -239,6 +242,58 @@ describe("handleTool", () => {
     it("maps capture failure", async () => {
       vi.mocked(captureSlide).mockRejectedValue(new Error("boom"));
       expect(await handleTool("render", {})).toEqual({ ok: false, error: "render_failed: boom" });
+    });
+  });
+
+  describe("lint", () => {
+    const text = (name: string, x: number, words = "Hi") =>
+      ({ type: "text", name, x, y: 40, w: 300, h: 100, paragraphs: [{ runs: [{ text: words }] }] });
+    const many = Array.from({ length: 45 }, (_, i) => `w${i}`).join(" ");
+
+    it("formats element and slide-level lines", async () => {
+      commit([{ op: "add", slide: 0, element: text("Title", -50, many) }]);
+      const r = await handleTool("lint", {});
+      expect(r.ok).toBe(true);
+      const lines = (r.ok && r.text!.split("\n")) || [];
+      expect(lines).toContain('- [off-canvas] slide 1 "Title": "Title" extends off the slide (left 50px); move or resize it to fit 0..1280×0..720');
+      expect(lines).toContainEqual(expect.stringMatching(/^- \[text-density\] slide 1: 45 words;/));
+    });
+
+    it("No issues.", async () => {
+      expect(await handleTool("lint", {})).toEqual({ ok: true, text: "No issues." });
+    });
+
+    it("reports measured overflow, by slide, even while paused", async () => {
+      commit([{ op: "addSlide" }]);
+      commit([{ op: "add", slide: 1, element: text("Body", 40) }]);
+      commit([{ op: "add", slide: 0, element: text("Stray", -50) }]);
+      const { deck } = getState();
+      const body = deck.slides[1].elements[0];
+      vi.mocked(measureOverflow).mockImplementation(async (s) => (s.id === deck.slides[1].id ? [body.id] : []));
+      setAi({ paused: true });
+      const r = await handleTool("lint", { slide: deck.slides[1].id });
+      expect(r).toEqual({ ok: true, text: '- [text-overflow] slide 2 "Body": "Body" text overflows its box; shorten it, lower the font size or enlarge the box' });
+      expect(measureOverflow).toHaveBeenCalledTimes(1);
+      expect(measureOverflow).toHaveBeenCalledWith(deck.slides[1], deck.theme);
+      expect(await handleTool("lint", { slide: 9 })).toEqual({ ok: false, error: "slide not found: 9" });
+    });
+
+    it("apply appends a Lint block for the changed slides only", async () => {
+      commit([{ op: "addSlide" }]);
+      commit([{ op: "add", slide: 1, element: text("Stray", -50) }]);
+      const clean = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: text("Ok", 40) }], label: "x" });
+      expect(clean.ok && clean.text).not.toContain("Lint:");
+      expect(measureOverflow).toHaveBeenCalledTimes(1);
+      const bad = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: text("Off", -20) }], label: "y" });
+      expect(bad.ok && bad.text).toMatch(/\n\nLint:\n- \[off-canvas\] slide 1 "Off": "Off" extends off the slide \(left 20px\)/);
+      expect(bad.ok && bad.text!.split("Lint:")[1]).not.toContain("Stray");
+    });
+
+    it("apply still succeeds when measuring fails", async () => {
+      vi.mocked(measureOverflow).mockRejectedValue(new Error("boom"));
+      const r = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: text("Ok", 40) }], label: "x" });
+      expect(r.ok).toBe(true);
+      expect(r.ok && r.text).toMatch(/\n\nLint: unavailable \(boom\)$/);
     });
   });
 });

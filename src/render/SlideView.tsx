@@ -115,7 +115,7 @@ function ElementView({ el, theme, editing, onTextCommit }: { el: Element; theme:
   return (
     <div data-el-id={el.id} style={style}>
       {el.type === "shape" && <Geometry el={el} theme={theme} />}
-      <div style={{ position: "relative" }}>
+      <div data-text-for={ps.length ? el.id : undefined} style={{ position: "relative" }}>
         {editing ? <Editable id={el.id} ps={ps} theme={theme} onCommit={onTextCommit} /> : <Paragraphs ps={ps} theme={theme} />}
       </div>
     </div>

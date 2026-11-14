@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. Every change you make is animated with your own cursor. Slides are 1280×720 px; coordinates are px from the top-left. Typical loop: outline → apply a small batch with a clear label → render to look at the result → fix. Never claim a slide is done without rendering it. If a call fails with user_editing or paused_by_user, the user is busy — wait or work elsewhere. An apply batch is validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. deck_open and deck_save only take paths ending in .colabo.";
+const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. Every change you make is animated with your own cursor. Slides are 1280×720 px; coordinates are px from the top-left. Typical loop: outline → apply a small batch with a clear label → render to look at the result → fix. Never claim a slide is done without rendering it. If a call fails with user_editing or paused_by_user, the user is busy — wait or work elsewhere. An apply batch is validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. deck_open and deck_save only take paths ending in .colabo. apply returns lint warnings for the slides you changed; fix overflow, contrast, overlap and off-canvas before moving on.";
 
 const APPLY_OPS: &str = r##"Array of ops, applied in order. Every op with an example:
 - add text (optional "index" = z-order insert position, default on top): {"op":"add","slide":0,"element":{"type":"text","name":"title","x":80,"y":64,"w":1120,"h":120,"paragraphs":[{"runs":[{"text":"Q3 results","size":56,"bold":true}]}]}}
@@ -41,6 +41,7 @@ fn tools() -> Value {
             "ops": { "type": "array", "items": { "type": "object" }, "description": APPLY_OPS },
             "label": { "type": "string", "description": "Short present-tense description shown next to your cursor, e.g. 'Adding title'" },
         }), &["ops", "label"]),
+        tool("lint", "Design checks for one slide (id or 0-based index) or the whole deck: overflow, contrast, overlap, off-canvas, alignment near-misses, AI-default palette, emoji bullets, text density. apply already returns these for the slides you changed.", json!({ "slide": slide_ref }), &[]),
         tool("render", "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually.", json!({ "slide": slide_ref }), &[]),
     ])
 }
@@ -205,6 +206,7 @@ mod tests {
         assert!(r["result"]["capabilities"]["tools"].is_object());
         assert_eq!(r["result"]["serverInfo"]["name"], "colabo");
         assert!(r["result"]["instructions"].as_str().unwrap().contains("1280×720"));
+        assert!(r["result"]["instructions"].as_str().unwrap().contains("apply returns lint warnings"));
     }
 
     #[test]
@@ -214,10 +216,11 @@ mod tests {
     }
 
     #[test]
-    fn tools_list_has_seven_tools() {
+    fn tools_list_has_eight_tools() {
         let r = dispatch(&json!({"jsonrpc":"2.0","id":"a","method":"tools/list"}), no_call).unwrap();
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 7);
+        assert_eq!(tools.len(), 8);
+        assert!(tools.iter().any(|t| t["name"] == "lint"));
         for t in tools {
             assert!(t["name"].is_string());
             assert!(t["description"].is_string());

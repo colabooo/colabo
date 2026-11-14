@@ -47,7 +47,7 @@ step("initialize", init.result?.serverInfo?.name === "colabo");
 send({ method: "notifications/initialized" });
 
 const list = await request("tools/list");
-step("tools/list has 7 tools", list.result?.tools?.length === 7, list.result?.tools?.map((t) => t.name).join(", "));
+step("tools/list has 8 tools", list.result?.tools?.length === 8, list.result?.tools?.map((t) => t.name).join(", "));
 
 const fresh = await call("deck_new");
 if (fresh.isError && text(fresh).startsWith("unsaved_changes")) {
@@ -61,9 +61,15 @@ const applied = await call("apply", {
   ops: [
     { op: "add", slide: 0, element: { type: "text", name: "title", x: 80, y: 64, w: 1120, h: 120, paragraphs: [{ runs: [{ text: "Smoke test", size: 56, bold: true }] }] } },
     { op: "add", slide: 0, element: { type: "shape", geometry: "rect", x: 80, y: 240, w: 400, h: 240, fill: "accent1" } },
+    // Deliberate overflow: several lines of 32px text in a 40px-high box.
+    { op: "add", slide: 0, element: { type: "text", name: "cramped", x: 560, y: 240, w: 300, h: 40, paragraphs: [{ runs: [{ text: "This sentence is far too long to fit inside such a small box", size: 32 }] }] } },
   ],
 });
 step("apply", !applied.isError, text(applied).split("\n")[0]);
+step("apply reports the overflow", text(applied).includes('[text-overflow] slide 1 "cramped"'), text(applied).split("Lint:")[1]?.trim());
+
+const lint = await call("lint");
+step("lint returns text", !lint.isError && text(lint).length > 0, text(lint).split("\n")[0]);
 
 const out = await call("outline");
 step("outline contains title", !out.isError && text(out).includes("Smoke test"));

@@ -1,9 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { newDeck } from "../core/model";
+import { newDeck, type Slide } from "../core/model";
 import { outline } from "../core/outline";
 import { readDeckFile, writeDeckFile } from "../editor/fileio";
 import { getState, markSaved, setDeck } from "../editor/store";
+import { measureOverflow } from "../lint/measure";
+import { lintDeck } from "../lint/rules";
 import { captureSlide } from "./capture";
 import { PAUSED, play } from "./player";
 
@@ -21,12 +23,33 @@ function replaceBlocked(): ToolResult | null {
   return null;
 }
 
+// Lint lines for the given slides; text overflow is measured in the DOM first, since lintDeck is synchronous.
+async function lintLines(slides: Slide[]): Promise<string[]> {
+  const { deck } = getState();
+  const overflow = new Map<string, string[]>();
+  for (const s of slides) overflow.set(s.id, await measureOverflow(s, deck.theme));
+  return lintDeck(deck, { slides: slides.map((s) => s.id), overflow: (id) => overflow.get(id) ?? [] }).map((w) => {
+    const i = deck.slides.findIndex((s) => s.id === w.slide);
+    const el = w.element && deck.slides[i].elements.find((e) => e.id === w.element);
+    return `- [${w.rule}] slide ${i + 1}${el ? ` "${el.name}"` : ""}: ${w.message}`;
+  });
+}
+
 // Replies only after the cursor playback finishes, so a following render matches the screen.
 async function apply(ops: unknown[], label: string): Promise<ToolResult> {
+  const before = new Map(getState().deck.slides.map((s) => [s.id, JSON.stringify(s)]));
   const r = await play(ops, label);
   if (!r.ok) return err(`op[${r.index}]: ${r.message}`);
+  const { deck } = getState();
   const created = r.created.length ? r.created.join(", ") : "none";
-  return ok(`Applied ${ops.length} ops (${label}). Created: ${created}\n\n${outline(getState().deck)}`);
+  let text = `Applied ${ops.length} ops (${label}). Created: ${created}\n\n${outline(deck)}`;
+  try {
+    const lines = await lintLines(deck.slides.filter((s) => before.get(s.id) !== JSON.stringify(s)));
+    if (lines.length) text += `\n\nLint:\n${lines.join("\n")}`;
+  } catch (e) {
+    text += `\n\nLint: unavailable (${e instanceof Error ? e.message : e})`;
+  }
+  return ok(text);
 }
 
 // Agents may only read and write deck files, never arbitrary paths.
@@ -76,6 +99,12 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     }
     case "apply":
       return Array.isArray(args.ops) ? apply(args.ops, String(args.label ?? "")) : err("apply: ops must be an array");
+    case "lint": {
+      const slides = args.slide == null ? getState().deck.slides : [findSlide(args.slide)];
+      if (!slides[0]) return err(`slide not found: ${args.slide}`);
+      const lines = await lintLines(slides as Slide[]);
+      return ok(lines.length ? lines.join("\n") : "No issues.");
+    }
     case "render": {
       const { deck, slide } = getState();
       const ref = args.slide ?? slide;

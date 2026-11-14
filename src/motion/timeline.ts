@@ -11,8 +11,8 @@ export function buildSteps(anims: Animation[]): Step[] {
     if (anim.trigger === "onClick") steps.push({ items: [], length: 0 });
     const step = steps.at(-1)!;
     const prev = step.items.at(-1);
-    const base =
-      !prev || anim.trigger === "onClick" ? 0 : anim.trigger === "withPrevious" ? prev.start : prev.start + playDuration(prev.anim);
+    // afterPrevious (PowerPoint): after everything so far in the step has ended.
+    const base = !prev || anim.trigger === "onClick" ? 0 : anim.trigger === "withPrevious" ? prev.start : step.length;
     const start = base + anim.delay;
     step.items.push({ anim, start });
     step.length = Math.max(step.length, start + playDuration(anim));
@@ -31,15 +31,16 @@ export function hiddenAt(slide: Slide, step: number): Set<string> {
     s.items.filter((it) => it.anim.kind !== "emphasis").map((it) => ({ i, end: it.start + playDuration(it.anim), anim: it.anim })),
   );
   changes.sort((p, q) => p.i - q.i || p.end - q.end);
+  // Before its first listed entrance/exit an element is in the opposite state.
   const hidden = new Set<string>();
   const seen = new Set<string>();
+  for (const a of slide.animations) {
+    if (a.kind === "emphasis" || seen.has(a.target)) continue;
+    seen.add(a.target);
+    if (a.kind === "entrance") hidden.add(a.target);
+  }
   for (const c of changes) {
     const id = c.anim.target;
-    // Before its first entrance/exit the element is in the opposite state.
-    if (!seen.has(id)) {
-      seen.add(id);
-      if (c.anim.kind === "entrance") hidden.add(id);
-    }
     if (c.i > last) continue;
     if (c.anim.kind === "exit") hidden.add(id);
     else hidden.delete(id);

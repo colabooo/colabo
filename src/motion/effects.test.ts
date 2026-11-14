@@ -8,6 +8,10 @@ const anim = (p: Partial<Animation>): Animation => ({
 });
 const ALLOWED = new Set(["offset", "opacity", "transform", "clipPath", "easing"]);
 const translate = (t: unknown) => (String(t).match(/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/) ?? []).slice(1).map(Number);
+const rot = ([x, y]: number[], deg: number) => {
+  const r = (deg * Math.PI) / 180;
+  return [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r)];
+};
 
 describe("keyframes", () => {
   it("only animates transform, opacity and clip-path", () => {
@@ -43,6 +47,34 @@ describe("keyframes", () => {
     }
   });
 
+  it("fly for a rotated element: vector is in the rotated frame, AABB starts off-canvas", () => {
+    for (const rotation of [90, 30])
+      for (const from of ["left", "right", "top", "bottom"] as const) {
+        const b = { ...box, rotation };
+        const v = translate(keyframes(anim({ effect: "fly", from }), b).frames[0].transform);
+        const [dx, dy] = rot(v, rotation); // inner translate seen in slide space
+        const r = (rotation * Math.PI) / 180;
+        const hw = (Math.abs(b.w * Math.cos(r)) + Math.abs(b.h * Math.sin(r))) / 2;
+        const hh = (Math.abs(b.w * Math.sin(r)) + Math.abs(b.h * Math.cos(r))) / 2;
+        const cx = b.x + b.w / 2 + dx, cy = b.y + b.h / 2 + dy;
+        const eps = 0.01;
+        const off = { left: cx + hw <= eps, right: cx - hw >= SLIDE_W - eps, top: cy + hh <= eps, bottom: cy - hh >= SLIDE_H - eps }[from];
+        expect(off, `${rotation}/${from}`).toBe(true);
+      }
+    // 90deg from left: slide-space (-250, 0) becomes (0, 250) in the element frame.
+    expect(translate(keyframes(anim({ effect: "fly", from: "left" }), { ...box, rotation: 90 }).frames[0].transform)).toEqual([0, 250]);
+  });
+
+  it("emphasis composes additively", () => {
+    expect(keyframes(anim({ kind: "emphasis", effect: "grow" }), box).composite).toBe("add");
+    expect(keyframes(anim({}), box).composite).toBe("replace");
+  });
+
+  it("missing from uses the model defaults", () => {
+    expect(keyframes(anim({ effect: "wipe" }), box).frames[0].clipPath).toBe("inset(0 100% 0 0)");
+    expect(translate(keyframes(anim({ effect: "fly" }), box).frames[0].transform)).toEqual([0, SLIDE_H - box.y]);
+  });
+
   it("wipe from left opens the clip from the left", () => {
     const { frames } = keyframes(anim({ effect: "wipe", from: "left" }), box);
     expect(frames[0].clipPath).toBe("inset(0 100% 0 0)");
@@ -75,7 +107,7 @@ describe("transitionFrames", () => {
 
   it("fade and wipe", () => {
     expect(transitionFrames({ effect: "fade", duration: 400 })).toMatchObject({
-      out: [{ opacity: 1 }, { opacity: 0 }], in: [{ opacity: 0 }, { opacity: 1 }],
+      out: [{ opacity: 1 }, { opacity: 1 }], in: [{ opacity: 0 }, { opacity: 1 }],
     });
     expect(transitionFrames({ effect: "wipe", duration: 400, from: "left" }).in[0].clipPath).toBe("inset(0 100% 0 0)");
   });

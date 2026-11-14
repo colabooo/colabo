@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   AnimationSchema,
   Color,
+  DEFAULT_FROM,
   Font,
   HexColor,
   ShapeElSchema,
@@ -275,7 +276,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
           const elsewhere = typeof hit === "string" ? "" : ` (it is on slide ${hit.slideIndex})`;
           return fail(`${label}: no element '${a.target}' on slide ${si} [${slide.id}]${elsewhere}`);
         }
-        const from = a.from ?? ({ fly: "bottom", wipe: "left" } as Partial<Record<string, From>>)[a.effect];
+        const from = a.from ?? (DEFAULT_FROM.animation as Partial<Record<string, From>>)[a.effect];
         return parseOrFail(
           AnimationSchema,
           {
@@ -295,7 +296,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
     }
     case "setTransition": {
       const t = op.transition;
-      const from = t.from ?? ({ push: "right", wipe: "left" } as Partial<Record<string, From>>)[t.effect];
+      const from = t.from ?? (DEFAULT_FROM.transition as Partial<Record<string, From>>)[t.effect];
       const duration = t.duration ?? { none: 0, morph: 700 }[t.effect as string] ?? 400;
       deck.slides[slideIndex(deck, op.slide)].transition = parseOrFail(
         TransitionSchema,

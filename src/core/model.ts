@@ -101,6 +101,12 @@ export const TransitionSchema = z
   });
 export type Transition = z.infer<typeof TransitionSchema>;
 
+/** Side used when `from` is omitted (PowerPoint defaults). */
+export const DEFAULT_FROM = {
+  animation: { fly: "bottom", wipe: "left" },
+  transition: { push: "right", wipe: "left" },
+} as const satisfies { animation: Partial<Record<Effect, From>>; transition: Partial<Record<Transition["effect"], From>> };
+
 export const SlideSchema = z.strictObject({
   id: z.string(),
   background: Color,

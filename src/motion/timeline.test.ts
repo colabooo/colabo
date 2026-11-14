@@ -39,6 +39,21 @@ describe("buildSteps", () => {
     expect(steps[2].length).toBe(55);
   });
 
+  it("afterPrevious waits for everything so far in the step", () => {
+    const steps = buildSteps([
+      a("title", { effect: "fly", duration: 1000 }),
+      a("sub", { trigger: "withPrevious", duration: 300 }),
+      a("body", { trigger: "afterPrevious" }),
+    ]);
+    expect(starts(steps[1])).toEqual([0, 0, 1000]);
+  });
+
+  it("appear lasts 1 ms in the timeline", () => {
+    const steps = buildSteps([a("x", { effect: "appear", duration: 500 }), a("y", { trigger: "afterPrevious" })]);
+    expect(starts(steps[1])).toEqual([0, 1]);
+    expect(steps[1].length).toBe(101);
+  });
+
   it("length is the max end, not the last end", () => {
     const steps = buildSteps([a("x", { duration: 1000 }), a("y", { trigger: "withPrevious", duration: 100 })]);
     expect(steps[1].length).toBe(1000);
@@ -72,6 +87,18 @@ describe("hiddenAt", () => {
   });
   it("auto-step entrances are done at step 0", () => {
     expect(hiddenAt(slide(["x"], [a("x", { trigger: "afterPrevious" })]), 0)).toEqual(new Set());
+  });
+  it("initial state comes from the first entrance/exit in list order", () => {
+    // exit is listed first but the withPrevious entrance finishes first
+    const t = slide(["x"], [a("x", { kind: "exit", duration: 1000 }), a("x", { trigger: "withPrevious", duration: 100 })]);
+    expect(hiddenAt(t, 0)).toEqual(new Set());
+    expect(hiddenAt(t, 1)).toEqual(new Set(["x"]));
+  });
+  it("exit then entrance across steps", () => {
+    const t = slide(["x"], [a("x", { kind: "exit" }), a("x")]);
+    expect(hiddenAt(t, 0)).toEqual(new Set());
+    expect(hiddenAt(t, 1)).toEqual(new Set(["x"]));
+    expect(hiddenAt(t, 2)).toEqual(new Set());
   });
   it("counts click steps", () => {
     expect(stepCount(s)).toBe(4);

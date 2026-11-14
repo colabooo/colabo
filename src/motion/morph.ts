@@ -6,7 +6,10 @@ export function morphPairs(prev: Slide, next: Slide): { pairs: [Element, Element
   const entering: Element[] = [];
   for (const n of next.elements) {
     const p = byName.get(n.name);
-    if (p) pairs.push([p, n]);
+    if (p) {
+      pairs.push([p, n]);
+      byName.delete(n.name);
+    }
     else entering.push(n);
   }
   const matched = new Set(pairs.map(([p]) => p));
@@ -14,17 +17,27 @@ export function morphPairs(prev: Slide, next: Slide): { pairs: [Element, Element
 }
 
 type FlipBox = { x: number; y: number; w: number; h: number; rotation?: number; opacity?: number };
+const r6 = (n: number) => Math.round(n * 1e6) / 1e6 || 0;
 
 /**
- * FLIP keyframes for the `to` element (laid out at its final box) so it starts looking like `from`.
- * Assumes `transform-origin: 0 0`; rotation is the delta on top of the element's own rotation.
+ * FLIP frames for the `to` element (laid out at its final box, rotated about its centre, default
+ * transform-origin) so it starts exactly over `from`: translate(R(-to.rot)·Δcentre) rotate(Δrot) scale(sx, sy).
+ * Opacity is returned separately for the caller to animate on another node.
  */
-export function flip(from: FlipBox, to: FlipBox): Keyframe[] {
+export function flip(from: FlipBox, to: FlipBox): { transform: Keyframe[]; opacity: [number, number] } {
   const sx = to.w === 0 ? 1 : from.w / to.w;
   const sy = to.h === 0 ? 1 : from.h / to.h;
+  const t = ((to.rotation ?? 0) * Math.PI) / 180;
+  const dx = from.x + from.w / 2 - (to.x + to.w / 2);
+  const dy = from.y + from.h / 2 - (to.y + to.h / 2);
+  const tx = dx * Math.cos(t) + dy * Math.sin(t);
+  const ty = -dx * Math.sin(t) + dy * Math.cos(t);
   const rot = (from.rotation ?? 0) - (to.rotation ?? 0);
-  return [
-    { transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${sx}, ${sy}) rotate(${rot}deg)`, opacity: from.opacity ?? 1 },
-    { transform: "translate(0px, 0px) scale(1, 1) rotate(0deg)", opacity: to.opacity ?? 1 },
-  ];
+  return {
+    transform: [
+      { transform: `translate(${r6(tx)}px, ${r6(ty)}px) rotate(${r6(rot)}deg) scale(${r6(sx)}, ${r6(sy)})` },
+      { transform: "translate(0px, 0px) rotate(0deg) scale(1, 1)" },
+    ],
+    opacity: [from.opacity ?? 1, to.opacity ?? 1],
+  };
 }

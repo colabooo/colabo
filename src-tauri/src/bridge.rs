@@ -15,6 +15,15 @@ pub struct Bridge {
     ready: AtomicBool,
 }
 
+impl Bridge {
+    /// A (re)loading webview has lost its listener, so calls still waiting would only time out.
+    fn drain(&self) {
+        for (_, tx) in self.pending.lock().unwrap().drain() {
+            let _ = tx.send(json!({ "ok": false, "error": "app_reloaded: the app reloaded; retry the call" }));
+        }
+    }
+}
+
 fn new_token() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
@@ -121,11 +130,13 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
 
 #[tauri::command]
 pub fn ai_ready(bridge: State<Bridge>) {
+    bridge.drain();
     bridge.ready.store(true, Ordering::SeqCst);
 }
 
 #[tauri::command]
 pub fn ai_not_ready(bridge: State<Bridge>) {
+    bridge.drain();
     bridge.ready.store(false, Ordering::SeqCst);
 }
 
@@ -133,5 +144,20 @@ pub fn ai_not_ready(bridge: State<Bridge>) {
 pub fn ai_respond(bridge: State<Bridge>, rid: String, result: Value) {
     if let Some(tx) = bridge.pending.lock().unwrap().get(&rid) {
         let _ = tx.send(result);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drain_answers_every_pending_call() {
+        let bridge = Bridge::default();
+        let (tx, rx) = channel();
+        bridge.pending.lock().unwrap().insert("r1".into(), tx);
+        bridge.drain();
+        assert_eq!(rx.recv().unwrap()["error"], "app_reloaded: the app reloaded; retry the call");
+        assert!(bridge.pending.lock().unwrap().is_empty());
     }
 }

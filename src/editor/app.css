@@ -1,3 +1,11 @@
+/* Bundled Pretendard (OFL-1.1) under the theme's family name, so the app and the render PNG use the same font. */
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 45 920;
+  font-style: normal;
+  font-display: swap;
+  src: url("pretendard/dist/web/variable/woff2/PretendardVariable.woff2") format("woff2-variations");
+}
 * { box-sizing: border-box; }
 :root { --ai: #f97316; }
 html, body, #root { margin: 0; height: 100%; }

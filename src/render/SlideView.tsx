@@ -12,8 +12,8 @@ type Props = {
 
 const justify = { top: "flex-start", middle: "center", bottom: "flex-end" } as const;
 
-// Generic fallback: the PNG capture cannot see user-installed fonts and would otherwise drop to serif.
-const family = (name: string) => `"${name}", sans-serif`;
+// Generic fallback so a missing font drops to sans, not the serif default.
+const family = (name: string) => `${name}, sans-serif`;
 
 const runStyle = (r: Run, theme: Theme): CSSProperties => ({
   fontWeight: r.bold ? 700 : undefined,

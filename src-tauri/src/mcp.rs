@@ -15,7 +15,7 @@ const APPLY_OPS: &str = r##"Array of ops, applied in order. Every op with an exa
   delete and reorder also accept "slide" to disambiguate a name used on several slides.
 - addSlide: {"op":"addSlide","index":1,"background":"bg"}
 - deleteSlide: {"op":"deleteSlide","slide":2}
-- duplicateSlide: {"op":"duplicateSlide","slide":0} — copies a slide (new ids, same element names) — the starting point for a morph; optional "index" (default: right after the source). The new slide id is in Created.
+- duplicateSlide: {"op":"duplicateSlide","slide":0} — copies a slide (new ids, same element names) — the starting point for a morph; optional "index" (default: right after the source). The new slide id is in Created. Animations and the transition are copied too — usually setAnimations [] on the copy before morphing.
 - moveSlide: {"op":"moveSlide","slide":"s_x","index":0}
 - updateSlide: {"op":"updateSlide","slide":0,"props":{"background":"surface","notes":"..."}}
 - setAnimations: {"op":"setAnimations","slide":0,"animations":[{"target":"title","kind":"entrance","effect":"fade"},{"target":"step-1","kind":"entrance","effect":"float","trigger":"withPrevious","delay":100}]} — replaces the slide's whole list, in playback order; pass an animation's existing id to keep it (animation ids are shown by slide_get). kind: entrance | emphasis | exit. effect: entrance/exit → appear, fade, fly, wipe, zoom, float; emphasis → pulse, spin, grow. from (fly, wipe): left | right | top | bottom. trigger: onClick (default) | withPrevious (starts with the previous item, plus its own delay) | afterPrevious (starts after everything before it in that click has finished, plus its own delay). delay/duration in ms (delay default 0; duration default 500, appear 0).

@@ -8,6 +8,7 @@ import { DEFAULT_FROM, DeckSchema, EFFECTS_BY_KIND, newDeck, type Animation, typ
 import { SlideView } from "../../render/SlideView";
 import { exportPptx, morphIds } from "./package";
 import { splitsText } from "./slide";
+import { writePdf } from "../pdf";
 
 declare const process: { env: Record<string, string | undefined> };
 const OUT = ".superpowers/export-check";
@@ -211,5 +212,8 @@ describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", ()
         writeFileSync(`${OUT}/${name}-ref-${i + 1}.html`, `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:12px system-ui}</style>${body}`);
       });
     }
+    // PDF writer structure for pdfinfo (fake image bytes: pdfinfo does not decode them).
+    const page = { jpeg: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), width: 2560, height: 1440 };
+    writeFileSync(`${OUT}/writepdf.pdf`, writePdf([page, page]));
   });
 });

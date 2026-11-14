@@ -126,5 +126,10 @@ for (const file of existsSync(OUT) ? readdirSync(OUT).filter((f) => f.endsWith("
     });
 }
 
+step("writePdf: pdfinfo reads 2 pages of 960x540 pt", () => {
+  const info = run("pdfinfo", [join(OUT, "writepdf.pdf")]);
+  if (!/^Pages:\s+2$/m.test(info) || !/^Page size:\s+960 x 540 pts/m.test(info)) throw new Error(info);
+});
+
 console.log(failed ? `\n${failed} check(s) failed` : `\nall checks passed — images in ${OUT}`);
 process.exit(failed ? 1 : 0);

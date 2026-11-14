@@ -244,7 +244,7 @@ describe("handleTool", () => {
       const { deck } = getState();
       const r = await handleTool("render", {});
       expect(r).toEqual({ ok: true, text: `Slide 2 of 2 [${deck.slides[1].id}], 1280×720`, image: "PNG" });
-      expect(captureSlide).toHaveBeenCalledWith(deck.slides[1], deck.theme, undefined);
+      expect(captureSlide).toHaveBeenCalledWith(deck.slides[1], deck.theme, { hidden: undefined });
     });
 
     it("renders an explicit index or id, even while paused", async () => {
@@ -282,16 +282,16 @@ describe("handleTool", () => {
         const { s, a, b } = animated();
         const r = await handleTool("render", { slide: 0, step: 0 });
         expect(r).toEqual({ ok: true, text: `Slide 1 of 1 [${s.id}], step 0 of 2 (clicks), 1280×720`, image: "PNG" });
-        expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, new Set([a, b]));
+        expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, { hidden: new Set([a, b]) });
         await handleTool("render", { slide: 0, step: 1 });
-        expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, new Set([b]));
+        expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, { hidden: new Set([b]) });
       });
 
       it("clamps to the last click", async () => {
         const { s } = animated();
         const r = await handleTool("render", { slide: 0, step: 9 });
         expect(r).toMatchObject({ ok: true, text: `Slide 1 of 1 [${s.id}], step 2 of 2 (clicks), 1280×720` });
-        expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, new Set());
+        expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, { hidden: new Set() });
       });
 
       it("rejects a step that is not a non-negative integer", async () => {
@@ -306,7 +306,7 @@ describe("handleTool", () => {
         const { s } = animated();
         const r = await handleTool("render", { slide: 0 });
         expect(r).toMatchObject({ ok: true, text: `Slide 1 of 1 [${s.id}], 1280×720, 2 click steps` });
-        expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, undefined);
+        expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, { hidden: undefined });
       });
     });
 

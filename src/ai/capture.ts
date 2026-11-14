@@ -1,16 +1,24 @@
 import { toSvg } from "html-to-image";
-import { SLIDE_H, SLIDE_W, type Slide, type Theme } from "../core/model";
+import { resolveColor, SLIDE_H, SLIDE_W, type Slide, type Theme } from "../core/model";
 import { withOffscreenSlide, withTimeout } from "../render/offscreen";
 
 export { nextFrame, withTimeout } from "../render/offscreen";
 
-// Base64 PNG (no data: prefix) of the slide at 1280×720, rendered off screen.
-// hidden: element ids to leave out (a click state); omit to show everything.
-export const captureSlide = (slide: Slide, theme: Theme, hidden?: Set<string>) =>
-  withTimeout(capture(slide, theme, hidden), 10_000, "capture timed out");
+export type CaptureOpts = {
+  hidden?: Set<string>; // element ids to leave out (a click state); omit to show everything
+  pixelRatio?: number; // canvas = 1280×720 × pixelRatio
+  format?: "png" | "jpeg";
+  quality?: number; // jpeg only
+};
+
+// Base64 image (no data: prefix) of the slide at 1280×720 logical size, rendered off screen.
+export const captureSlide = (slide: Slide, theme: Theme, opts: CaptureOpts = {}) =>
+  withTimeout(capture(slide, theme, opts), 10_000, "capture timed out");
+
+export const toBytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 
 // html-to-image's toPng waits on a bare rAF (see nextFrame), so we only take its SVG and rasterize it ourselves.
-const capture = (slide: Slide, theme: Theme, hidden?: Set<string>) =>
+const capture = (slide: Slide, theme: Theme, { hidden, pixelRatio = 1, format = "png", quality = 0.92 }: CaptureOpts) =>
   withOffscreenSlide(
     slide,
     theme,
@@ -20,10 +28,17 @@ const capture = (slide: Slide, theme: Theme, hidden?: Set<string>) =>
       img.src = svg;
       await img.decode();
       const canvas = document.createElement("canvas");
-      canvas.width = SLIDE_W;
-      canvas.height = SLIDE_H;
-      canvas.getContext("2d")!.drawImage(img, 0, 0);
-      const url = canvas.toDataURL("image/png");
+      canvas.width = Math.round(SLIDE_W * pixelRatio);
+      canvas.height = Math.round(SLIDE_H * pixelRatio);
+      const ctx = canvas.getContext("2d")!;
+      ctx.scale(pixelRatio, pixelRatio);
+      // JPEG has no alpha: paint the slide background first so transparent areas don't turn black.
+      if (format === "jpeg") {
+        ctx.fillStyle = resolveColor(theme, slide.background);
+        ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
+      }
+      ctx.drawImage(img, 0, 0, SLIDE_W, SLIDE_H);
+      const url = canvas.toDataURL(`image/${format}`, quality);
       return url.slice(url.indexOf(",") + 1);
     },
     hidden,

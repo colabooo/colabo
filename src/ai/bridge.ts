@@ -134,7 +134,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       const clicks = stepCount(s);
       const k = step == null ? null : Math.min(step, clicks);
       try {
-        const image = await captureSlide(s, deck.theme, k == null ? undefined : hiddenAt(s, k));
+        const image = await captureSlide(s, deck.theme, { hidden: k == null ? undefined : hiddenAt(s, k) });
         const head = `Slide ${deck.slides.indexOf(s) + 1} of ${deck.slides.length} [${s.id}]`;
         const text =
           k != null ? `${head}, step ${k} of ${clicks} (clicks), 1280×720` : `${head}, 1280×720${clicks ? `, ${clicks} click steps` : ""}`;

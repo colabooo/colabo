@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { nextFrame, withTimeout } from "./capture";
+import { nextFrame, toBytes, withTimeout } from "./capture";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -27,4 +27,8 @@ it("withTimeout rejects a promise that never settles", async () => {
 
 it("withTimeout passes a result through", async () => {
   await expect(withTimeout(Promise.resolve(7), 10_000, "x")).resolves.toBe(7);
+});
+
+it("toBytes decodes base64 into bytes", () => {
+  expect(toBytes("AAH/")).toEqual(new Uint8Array([0, 1, 255]));
 });

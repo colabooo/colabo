@@ -1,0 +1,253 @@
+use std::io::{BufRead, Write};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. Every change you make is animated with your own cursor. Slides are 1280×720 px; coordinates are px from the top-left. Typical loop: outline → apply a small batch with a clear label → render to look at the result → fix. Never claim a slide is done without rendering it. If a call fails with user_editing or paused_by_user, the user is busy — wait or work elsewhere.";
+
+const APPLY_OPS: &str = r##"Array of ops, applied in order. Every op with an example:
+- add text: {"op":"add","slide":0,"element":{"type":"text","name":"title","x":80,"y":64,"w":1120,"h":120,"paragraphs":[{"runs":[{"text":"Q3 results","size":56,"bold":true}]}]}}
+- add shape: {"op":"add","slide":0,"element":{"type":"shape","geometry":"rect","x":80,"y":240,"w":400,"h":240,"fill":"accent1","radius":0}} — geometry: rect | roundRect | ellipse | triangle | line; stroke: {color, width}; shapes may also have paragraphs.
+- update: {"op":"update","target":"title","props":{"y":80}} — target = element id or name (pass slide if the name exists on several slides); a prop set to null removes it.
+- delete: {"op":"delete","target":"e_ab12cd"}
+- reorder: {"op":"reorder","target":"title","index":0} (index = z-order, 0 = back)
+- addSlide: {"op":"addSlide","index":1,"background":"bg"}
+- deleteSlide: {"op":"deleteSlide","slide":2}
+- moveSlide: {"op":"moveSlide","slide":"s_x","index":0}
+- updateSlide: {"op":"updateSlide","slide":0,"props":{"background":"surface","notes":"..."}}
+- setTheme: {"op":"setTheme","theme":{"colors":{"accent1":"#0f766e"},"fonts":{"heading":"Pretendard"}}}
+Element fields: id (generated), name (unique per slide), x, y, w, h, rotation (deg), opacity (0–1), locked. Text: paragraphs[{align: left|center|right, runs[{text, bold, italic, underline, color, size, font}]}], verticalAlign top|middle|bottom. Colors are theme tokens (bg, surface, text, muted, accent1, or any token you add with setTheme) or #hex.
+The whole batch is atomic and one undo step for the user. Errors name the failing op index and usually suggest the fix."##;
+
+fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    json!({
+        "name": name,
+        "description": description,
+        "inputSchema": { "type": "object", "properties": properties, "required": required },
+    })
+}
+
+fn tools() -> Value {
+    let slide_ref = json!({ "type": ["string", "integer"], "description": "Slide id or 0-based index" });
+    json!([
+        tool("deck_new", "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user).", json!({}), &[]),
+        tool("deck_open", "Open a .colabo file.", json!({ "path": { "type": "string" } }), &["path"]),
+        tool("deck_save", "Save the deck to a .colabo file. path is required the first time.", json!({ "path": { "type": "string" } }), &[]),
+        tool("outline", "Compact text listing of every slide and element (ids, names, boxes, text). Cheap; call it before editing.", json!({}), &[]),
+        tool("slide_get", "Full JSON of one slide. slide = slide id or 0-based index.", json!({ "slide": slide_ref }), &["slide"]),
+        tool("apply", "Apply a batch of edit ops to the deck, animated with your cursor.", json!({
+            "ops": { "type": "array", "items": { "type": "object" }, "description": APPLY_OPS },
+            "label": { "type": "string", "description": "Short present-tense description shown next to your cursor, e.g. 'Adding title'" },
+        }), &["ops", "label"]),
+        tool("render", "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually.", json!({ "slide": slide_ref }), &[]),
+    ])
+}
+
+/// Maps a bridge ToolResult to an MCP tools/call result.
+fn map_result(r: &Value) -> Value {
+    if r["ok"] != true {
+        let error = r["error"].as_str().unwrap_or("unknown error");
+        return json!({ "content": [{ "type": "text", "text": error }], "isError": true });
+    }
+    let mut content = vec![json!({ "type": "text", "text": r["text"].as_str().unwrap_or("") })];
+    if let Some(image) = r["image"].as_str() {
+        content.push(json!({ "type": "image", "data": image, "mimeType": "image/png" }));
+    }
+    json!({ "content": content })
+}
+
+/// One JSON-RPC message in, at most one response out. `call(tool, args)` returns a bridge ToolResult.
+fn dispatch(msg: &Value, call: impl FnOnce(&str, &Value) -> Value) -> Option<Value> {
+    let id = msg.get("id")?.clone();
+    let params = &msg["params"];
+    let result = match msg["method"].as_str().unwrap_or("") {
+        "initialize" => json!({
+            "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
+            "capabilities": { "tools": {} },
+            "serverInfo": { "name": "colabo", "version": env!("CARGO_PKG_VERSION") },
+            "instructions": INSTRUCTIONS,
+        }),
+        "ping" => json!({}),
+        "tools/list" => json!({ "tools": tools() }),
+        "tools/call" => {
+            let args = match &params["arguments"] {
+                Value::Null => json!({}),
+                v => v.clone(),
+            };
+            map_result(&call(params["name"].as_str().unwrap_or(""), &args))
+        }
+        m => {
+            let error = json!({ "code": -32601, "message": format!("method not found: {m}") });
+            return Some(json!({ "jsonrpc": "2.0", "id": id, "error": error }));
+        }
+    };
+    Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+pub fn run() {
+    let mut out = std::io::stdout().lock();
+    for line in std::io::stdin().lock().lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let response = match serde_json::from_str::<Value>(&line) {
+            Ok(msg) => dispatch(&msg, call_app),
+            Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("parse error: {e}") } })),
+        };
+        if let Some(r) = response {
+            let _ = writeln!(out, "{r}").and_then(|_| out.flush());
+        }
+    }
+}
+
+enum Fail {
+    /// The app is not there: launch it, then retry.
+    Down(String),
+    /// The app is there but not usable yet: retry.
+    Retry(String),
+}
+
+fn try_call(tool: &str, args: &Value) -> Result<Value, Fail> {
+    let path = dirs::home_dir().ok_or(Fail::Down("no home directory".into()))?.join(".colabo/session.json");
+    let raw = std::fs::read_to_string(&path).map_err(|e| Fail::Down(format!("no session file ({e})")))?;
+    let session: Value = serde_json::from_str(&raw).map_err(|e| Fail::Retry(format!("bad session file ({e})")))?;
+    let (Some(port), Some(token)) = (session["port"].as_u64(), session["token"].as_str()) else {
+        return Err(Fail::Retry("bad session file".into()));
+    };
+    let resp = ureq::post(&format!("http://127.0.0.1:{port}/call"))
+        .timeout(Duration::from_secs(130))
+        .set("Authorization", &format!("Bearer {token}"))
+        .set("Content-Type", "application/json")
+        .send_string(&json!({ "tool": tool, "args": args }).to_string());
+    let resp = match resp {
+        Ok(r) => r,
+        Err(ureq::Error::Status(401, _)) => return Err(Fail::Retry("unauthorized (stale session file?)".into())),
+        Err(ureq::Error::Status(503, _)) => return Err(Fail::Retry("app_starting".into())),
+        Err(ureq::Error::Status(_, r)) => r,
+        Err(e @ ureq::Error::Transport(_)) => return Err(Fail::Down(e.to_string())),
+    };
+    let status = resp.status();
+    // into_reader has no size cap, unlike into_string; render PNGs can be several MB.
+    serde_json::from_reader(resp.into_reader()).or_else(|e| Ok(json!({ "ok": false, "error": format!("bad response (HTTP {status}): {e}") })))
+}
+
+/// Forwards one tool call to the running app, starting the app if it is not up.
+fn call_app(tool: &str, args: &Value) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let mut launched = false;
+    loop {
+        let reason = match try_call(tool, args) {
+            Ok(v) => return v,
+            Err(Fail::Retry(r)) => r,
+            Err(Fail::Down(r)) => {
+                if !launched {
+                    launched = true;
+                    if let Err(e) = launch() {
+                        eprintln!("colabo mcp: could not launch the app: {e}");
+                    }
+                }
+                r
+            }
+        };
+        if Instant::now() >= deadline {
+            let error = format!("app_unreachable: {reason}. Is the Colabo app installed and allowed to start?");
+            return json!({ "ok": false, "error": error });
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// Starts this same binary without arguments (the app), detached from our stdio and process group.
+fn launch() -> std::io::Result<()> {
+    let mut cmd = Command::new(std::env::current_exe()?);
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    cmd.spawn().map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn no_call(_: &str, _: &Value) -> Value {
+        panic!("bridge must not be called")
+    }
+
+    #[test]
+    fn initialize_echoes_protocol_version() {
+        let msg = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}});
+        let r = dispatch(&msg, no_call).unwrap();
+        assert_eq!(r["id"], 1);
+        assert_eq!(r["result"]["protocolVersion"], "2024-11-05");
+        assert!(r["result"]["capabilities"]["tools"].is_object());
+        assert_eq!(r["result"]["serverInfo"]["name"], "colabo");
+        assert!(r["result"]["instructions"].as_str().unwrap().contains("1280×720"));
+    }
+
+    #[test]
+    fn notification_gets_no_response() {
+        let msg = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
+        assert!(dispatch(&msg, no_call).is_none());
+    }
+
+    #[test]
+    fn tools_list_has_seven_tools() {
+        let r = dispatch(&json!({"jsonrpc":"2.0","id":"a","method":"tools/list"}), no_call).unwrap();
+        let tools = r["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 7);
+        for t in tools {
+            assert!(t["name"].is_string());
+            assert!(t["description"].is_string());
+            assert_eq!(t["inputSchema"]["type"], "object");
+        }
+    }
+
+    #[test]
+    fn ping_returns_empty_object() {
+        let r = dispatch(&json!({"jsonrpc":"2.0","id":2,"method":"ping"}), no_call).unwrap();
+        assert_eq!(r["result"], json!({}));
+    }
+
+    #[test]
+    fn unknown_method_is_method_not_found() {
+        let r = dispatch(&json!({"jsonrpc":"2.0","id":3,"method":"nope"}), no_call).unwrap();
+        assert_eq!(r["error"]["code"], -32601);
+        assert_eq!(r["id"], 3);
+    }
+
+    #[test]
+    fn tools_call_forwards_name_and_arguments() {
+        let msg = json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"slide_get","arguments":{"slide":0}}});
+        let r = dispatch(&msg, |tool, args| {
+            assert_eq!(tool, "slide_get");
+            assert_eq!(args, &json!({"slide":0}));
+            json!({"ok":true,"text":"hi"})
+        })
+        .unwrap();
+        assert_eq!(r["result"]["content"][0]["text"], "hi");
+    }
+
+    #[test]
+    fn maps_ok_text() {
+        let r = map_result(&json!({"ok":true,"text":"done"}));
+        assert_eq!(r, json!({"content":[{"type":"text","text":"done"}]}));
+    }
+
+    #[test]
+    fn maps_ok_text_and_image() {
+        let r = map_result(&json!({"ok":true,"text":"Slide 1","image":"QUJD"}));
+        assert_eq!(
+            r,
+            json!({"content":[{"type":"text","text":"Slide 1"},{"type":"image","data":"QUJD","mimeType":"image/png"}]})
+        );
+    }
+
+    #[test]
+    fn maps_error() {
+        let r = map_result(&json!({"ok":false,"error":"op[0]: bad"}));
+        assert_eq!(r, json!({"content":[{"type":"text","text":"op[0]: bad"}],"isError":true}));
+    }
+}

@@ -1,0 +1,65 @@
+// E2E smoke: drive `colabo mcp` over stdio against the running (or auto-launched) app.
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+
+const bin = new URL("../src-tauri/target/debug/colabo", import.meta.url).pathname;
+const child = spawn(bin, ["mcp"], { stdio: ["pipe", "pipe", "inherit"] });
+const waiting = new Map();
+createInterface({ input: child.stdout }).on("line", (line) => {
+  const msg = JSON.parse(line);
+  waiting.get(msg.id)?.(msg);
+  waiting.delete(msg.id);
+});
+
+let nextId = 1;
+const send = (msg) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...msg }) + "\n");
+const request = (method, params) =>
+  new Promise((resolve) => {
+    const id = nextId++;
+    waiting.set(id, resolve);
+    send({ id, method, params });
+  });
+const call = async (name, args = {}) => (await request("tools/call", { name, arguments: args })).result;
+const text = (r) => r.content.filter((c) => c.type === "text").map((c) => c.text).join("\n");
+
+function done(code) {
+  child.kill();
+  process.exit(code);
+}
+function step(name, pass, detail = "") {
+  console.log(`${pass ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
+  if (!pass) done(1);
+}
+setTimeout(() => step("overall timeout (60 s)", false), 60_000).unref();
+
+const init = await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } });
+step("initialize", init.result?.serverInfo?.name === "colabo");
+send({ method: "notifications/initialized" });
+
+const list = await request("tools/list");
+step("tools/list has 7 tools", list.result?.tools?.length === 7, list.result?.tools?.map((t) => t.name).join(", "));
+
+const fresh = await call("deck_new");
+if (fresh.isError && text(fresh).startsWith("unsaved_changes")) {
+  console.log("FAIL deck_new — the open deck has unsaved changes; save or close it in Colabo, then rerun.");
+  done(1);
+}
+step("deck_new", !fresh.isError, text(fresh).split("\n")[0]);
+
+const applied = await call("apply", {
+  label: "Smoke test",
+  ops: [
+    { op: "add", slide: 0, element: { type: "text", name: "title", x: 80, y: 64, w: 1120, h: 120, paragraphs: [{ runs: [{ text: "Smoke test", size: 56, bold: true }] }] } },
+    { op: "add", slide: 0, element: { type: "shape", geometry: "rect", x: 80, y: 240, w: 400, h: 240, fill: "accent1" } },
+  ],
+});
+step("apply", !applied.isError, text(applied).split("\n")[0]);
+
+const out = await call("outline");
+step("outline contains title", !out.isError && text(out).includes("Smoke test"));
+
+const shot = await call("render");
+const image = shot.content?.find((c) => c.type === "image");
+step("render returns an image", !shot.isError && image?.mimeType === "image/png" && image.data.length > 1000, `${image?.data.length ?? 0} base64 chars`);
+
+done(0);

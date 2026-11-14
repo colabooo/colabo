@@ -3,8 +3,12 @@
 
 mod bridge;
 mod files;
+mod mcp;
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("mcp") {
+        return mcp::run();
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| bridge::start(app.handle().clone()))

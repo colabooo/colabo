@@ -1,0 +1,1 @@
+{"mcpServers":{"colabo":{"command":"./src-tauri/target/debug/colabo","args":["mcp"]}}}

@@ -32,7 +32,16 @@ colabo install       # writes ~/.claude/skills/colabo-deck and ~/.claude/skills/
 colabo uninstall     # removes both skills and the MCP server registration
 ```
 
-`colabo install` registers the MCP server with `claude mcp add --scope user colabo -- <path to colabo> mcp`; if the `claude` CLI is not on PATH it prints that command instead. An edited `SKILL.md` is kept as `SKILL.md.bak` before being overwritten. Options: `--claude-dir <path>` (default `~/.claude`), `--no-mcp` (skills only).
+From an installed app, call the bundled binary:
+
+```sh
+/Applications/Colabo.app/Contents/MacOS/colabo install       # macOS
+"C:\Program Files\Colabo\colabo.exe" install                # Windows
+```
+
+`colabo install` registers the MCP server with `claude mcp add --scope user colabo -- <path to colabo> mcp`; if the `claude` CLI is not on PATH it prints that command instead. An edited `SKILL.md` is kept as `SKILL.md.bak` (then `.bak.1`, `.bak.2`, …) before being overwritten. Options: `--claude-dir <path>` (default `$CLAUDE_CONFIG_DIR`, else `~/.claude`; also passed to `claude` as `CLAUDE_CONFIG_DIR`), `--no-mcp` (skills only).
+
+On Windows the release build is a GUI app, so its output may not appear in a console (to be fixed in M6).
 
 ## Checks
 

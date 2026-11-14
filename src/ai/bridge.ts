@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { newDeck, type Slide } from "../core/model";
+import { newDeck, type Deck, type Slide } from "../core/model";
 import { outline } from "../core/outline";
 import { readDeckFile, writeDeckFile } from "../editor/fileio";
 import { getState, markSaved, setDeck } from "../editor/store";
@@ -24,8 +24,7 @@ function replaceBlocked(): ToolResult | null {
 }
 
 // Lint lines for the given slides; text overflow is measured in the DOM first, since lintDeck is synchronous.
-async function lintLines(slides: Slide[]): Promise<string[]> {
-  const { deck } = getState();
+async function lintLines(deck: Deck, slides: Slide[]): Promise<string[]> {
   const overflow = new Map<string, string[]>();
   for (const s of slides) overflow.set(s.id, await measureOverflow(s, deck.theme));
   return lintDeck(deck, { slides: slides.map((s) => s.id), overflow: (id) => overflow.get(id) ?? [] }).map((w) => {
@@ -37,14 +36,18 @@ async function lintLines(slides: Slide[]): Promise<string[]> {
 
 // Replies only after the cursor playback finishes, so a following render matches the screen.
 async function apply(ops: unknown[], label: string): Promise<ToolResult> {
-  const before = new Map(getState().deck.slides.map((s) => [s.id, JSON.stringify(s)]));
+  const prev = getState().deck;
+  const theme = JSON.stringify(prev.theme);
+  const before = new Map(prev.slides.map((s) => [s.id, JSON.stringify(s)]));
   const r = await play(ops, label);
   if (!r.ok) return err(`op[${r.index}]: ${r.message}`);
   const { deck } = getState();
   const created = r.created.length ? r.created.join(", ") : "none";
   let text = `Applied ${ops.length} ops (${label}). Created: ${created}\n\n${outline(deck)}`;
   try {
-    const lines = await lintLines(deck.slides.filter((s) => before.get(s.id) !== JSON.stringify(s)));
+    // A theme change can affect every slide (colours, fonts), so lint them all.
+    const all = JSON.stringify(deck.theme) !== theme;
+    const lines = await lintLines(deck, all ? deck.slides : deck.slides.filter((s) => before.get(s.id) !== JSON.stringify(s)));
     if (lines.length) text += `\n\nLint:\n${lines.join("\n")}`;
   } catch (e) {
     text += `\n\nLint: unavailable (${e instanceof Error ? e.message : e})`;
@@ -100,9 +103,10 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     case "apply":
       return Array.isArray(args.ops) ? apply(args.ops, String(args.label ?? "")) : err("apply: ops must be an array");
     case "lint": {
-      const slides = args.slide == null ? getState().deck.slides : [findSlide(args.slide)];
+      const { deck } = getState();
+      const slides = args.slide == null ? deck.slides : [findSlide(args.slide)];
       if (!slides[0]) return err(`slide not found: ${args.slide}`);
-      const lines = await lintLines(slides as Slide[]);
+      const lines = await lintLines(deck, slides as Slide[]);
       return ok(lines.length ? lines.join("\n") : "No issues.");
     }
     case "render": {

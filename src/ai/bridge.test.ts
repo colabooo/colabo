@@ -289,6 +289,19 @@ describe("handleTool", () => {
       expect(bad.ok && bad.text!.split("Lint:")[1]).not.toContain("Stray");
     });
 
+    it("apply after a theme change lints every slide, deck-level rules included", async () => {
+      commit([{ op: "addSlide" }]);
+      const r = await handleTool("apply", { ops: [{ op: "setTheme", theme: { colors: { accent1: "#7c3aed" } } }], label: "x" });
+      expect(r.ok && r.text!.split("Lint:")[1]).toContain("- [ai-palette] slide 1: theme accent1 #7c3aed");
+      expect(measureOverflow).toHaveBeenCalledTimes(2);
+    });
+
+    it("apply reports measured overflow in the Lint block", async () => {
+      vi.mocked(measureOverflow).mockImplementation(async (s) => s.elements.map((e) => e.id));
+      const r = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: text("Long", 40) }], label: "x" });
+      expect(r.ok && r.text).toContain('\n\nLint:\n- [text-overflow] slide 1 "Long": "Long" text overflows its box');
+    });
+
     it("apply still succeeds when measuring fails", async () => {
       vi.mocked(measureOverflow).mockRejectedValue(new Error("boom"));
       const r = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: text("Ok", 40) }], label: "x" });

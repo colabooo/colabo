@@ -7,7 +7,9 @@ export type Speed = "watch" | "fast" | "instant";
 export type AiState = {
   paused: boolean;
   speed: Speed;
-  cursor: { x: number; y: number; label: string } | null;
+  follow: boolean;
+  // Slide coordinates; `at` is Date.now() of the last move.
+  cursor: { x: number; y: number; slide: number; label: string; at: number } | null;
   selection: string[];
 };
 export type State = {
@@ -29,7 +31,7 @@ let state: State = {
   selection: [],
   editing: null,
   dragging: [],
-  ai: { paused: false, speed: "watch", cursor: null, selection: [] },
+  ai: { paused: false, speed: "watch", follow: true, cursor: null, selection: [] },
   filePath: null,
   dirty: false,
 };

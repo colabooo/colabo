@@ -4,7 +4,8 @@ import { newDeck } from "../core/model";
 import { findElement } from "../core/ops";
 import { outline } from "../core/outline";
 import { readDeckFile, writeDeckFile } from "../editor/fileio";
-import { commit, getState, markSaved, setDeck } from "../editor/store";
+import { getState, markSaved, setDeck } from "../editor/store";
+import { play } from "./player";
 
 export type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
 
@@ -24,8 +25,8 @@ function replaceBlocked(): ToolResult | null {
   return null;
 }
 
-// Task 7 swaps this direct commit for the animated cursor player.
-function apply(ops: unknown[], label: string): ToolResult {
+// Replies only after the cursor playback finishes, so a following render matches the screen.
+async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   const { ai, deck, editing, dragging } = getState();
   if (ai.paused) return err(PAUSED);
   const busy = (id: string) => id === editing || dragging.includes(id);
@@ -43,7 +44,7 @@ function apply(ops: unknown[], label: string): ToolResult {
     const el = deck.slides[hit.slideIndex].elements[hit.elementIndex];
     if (busy(el.id)) return err(editingMsg(el.name));
   }
-  const r = commit(ops);
+  const r = await play(ops, label);
   if (!r.ok) return err(`op[${r.index}]: ${r.message}`);
   const created = r.created.length ? r.created.join(", ") : "none";
   return ok(`Applied ${ops.length} ops (${label}). Created: ${created}\n\n${outline(getState().deck)}`);

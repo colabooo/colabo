@@ -14,7 +14,7 @@ beforeEach(() => {
   setDeck(newDeck(), null); // also clears dirty (no separate setter exists)
   setEditing(null);
   setDragging([]);
-  setAi({ paused: false });
+  setAi({ paused: false, speed: "instant" });
   expect(getState().dirty).toBe(false);
 });
 

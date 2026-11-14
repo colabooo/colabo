@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { SLIDE_H, SLIDE_W, type Element } from "../core/model";
 import { SlideView } from "../render/SlideView";
+import { AiCursor } from "../ai/AiCursor";
 import { paragraphsToText, textToParagraphs } from "../core/text";
 import { resizeBox, type Box, type Corner } from "./geometry";
 import { commit, getState, select, setDragging, setEditing, useStore } from "./store";
@@ -22,6 +23,7 @@ export function Canvas() {
   const slideIndex = useStore((s) => s.slide);
   const selection = useStore((s) => s.selection);
   const editing = useStore((s) => s.editing);
+  const aiSelection = useStore((s) => s.ai.selection);
   const slide = deck.slides[slideIndex];
 
   const wrap = useRef<HTMLDivElement>(null);
@@ -138,6 +140,15 @@ export function Canvas() {
       <div className="stage" onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
         <SlideView slide={shown} theme={deck.theme} scale={scale} editingId={editing} onTextCommit={onTextCommit} />
         <div className="overlay">
+          {shown.elements
+            .filter((el) => aiSelection.includes(el.id))
+            .map((el) => (
+              <div
+                key={"ai" + el.id}
+                className="ai-sel"
+                style={{ left: el.x * scale, top: el.y * scale, width: el.w * scale, height: el.h * scale }}
+              />
+            ))}
           {selected.map((el) => (
             <div
               key={el.id}
@@ -157,6 +168,7 @@ export function Canvas() {
                 ))}
             </div>
           ))}
+          <AiCursor scale={scale} />
         </div>
       </div>
     </div>

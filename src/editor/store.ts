@@ -9,7 +9,8 @@ export type AiState = {
   speed: Speed;
   follow: boolean;
   // Slide coordinates; `at` is Date.now() of the last move.
-  cursor: { x: number; y: number; slide: number; label: string; at: number } | null;
+  // `slide` is a slide id, so inserting or moving slides keeps the cursor on its slide.
+  cursor: { x: number; y: number; slide: string; label: string; at: number } | null;
   selection: string[];
 };
 export type State = {
@@ -54,13 +55,15 @@ function set(partial: Partial<State>) {
   for (const fn of listeners) fn();
 }
 
-// Keep slide index and id lists consistent with a new deck.
+// Keep slide index and id lists consistent with a new deck; the viewed slide is tracked by id.
 function withDeck(deck: Deck): Partial<State> {
   const ids = new Set(deck.slides.flatMap((s) => s.elements.map((e) => e.id)));
   const keep = (xs: string[]) => xs.filter((id) => ids.has(id));
+  const viewed = state.deck.slides[state.slide]?.id;
+  const slide = deck.slides.findIndex((s) => s.id === viewed);
   return {
     deck,
-    slide: Math.min(state.slide, deck.slides.length - 1),
+    slide: slide >= 0 ? slide : Math.min(state.slide, deck.slides.length - 1),
     selection: keep(state.selection),
     editing: state.editing && ids.has(state.editing) ? state.editing : null,
     ai: { ...state.ai, selection: keep(state.ai.selection) },

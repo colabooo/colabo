@@ -58,7 +58,7 @@ describe("handleTool", () => {
     const before = getState().deck;
     const r = await handleTool("apply", { ops: [{ op: "addSlide" }], label: "x" });
     expect(r.ok).toBe(false);
-    expect(!r.ok && r.error).toMatch(/^paused_by_user:/);
+    expect(!r.ok && r.error).toMatch(/^op\[0\]: paused_by_user:/);
     expect(getState().deck).toBe(before);
   });
 
@@ -72,13 +72,13 @@ describe("handleTool", () => {
     const r1 = await handleTool("apply", { ops, label: "x" });
     expect(r1).toEqual({
       ok: false,
-      error: "user_editing: the user is editing 'Title' right now; work on something else or retry shortly",
+      error: "op[0]: user_editing: the user is editing 'Title' right now; work on something else or retry shortly",
     });
     setEditing(null);
 
     setDragging([id]);
     const r2 = await handleTool("apply", { ops: [{ op: "delete", target: id }], label: "x" });
-    expect(!r2.ok && r2.error).toMatch(/^user_editing:/);
+    expect(!r2.ok && r2.error).toMatch(/^op\[0\]: user_editing:/);
     expect(getState().deck).toBe(before);
   });
 
@@ -117,6 +117,23 @@ describe("handleTool", () => {
     expect(getState().dirty).toBe(false);
     expect(r).toEqual({ ok: true, text: "Saved to /tmp/b.colabo" });
     expect(await handleTool("deck_save", { path: 3 })).toEqual({ ok: false, error: "deck_save: path must be a string" });
+  });
+
+  it("deck_save / deck_open only take .colabo paths", async () => {
+    addText();
+    expect(await handleTool("deck_save", { path: "/etc/passwd" })).toEqual({
+      ok: false,
+      error: "deck_save: path must end with .colabo",
+    });
+    expect(writeDeckFile).not.toHaveBeenCalled();
+    expect((await handleTool("deck_save", { path: "/tmp/C.COLABO" })).ok).toBe(true);
+    expect(await handleTool("deck_save", { path: null })).toEqual({ ok: true, text: "Saved to /tmp/C.COLABO" });
+    vi.mocked(readDeckFile).mockResolvedValue(newDeck());
+    expect(await handleTool("deck_open", { path: "/tmp/a.json" })).toEqual({
+      ok: false,
+      error: "deck_open: path must end with .colabo",
+    });
+    expect(readDeckFile).not.toHaveBeenCalled();
   });
 
   describe("mutating tools respect the user", () => {
@@ -165,11 +182,11 @@ describe("handleTool", () => {
       const before = getState().deck;
       setEditing(id);
       const r = await handleTool("apply", { ops: [{ op: "deleteSlide", slide: 0 }], label: "x" });
-      expect(!r.ok && r.error).toMatch(/^user_editing: the user is editing 'Title'/);
+      expect(!r.ok && r.error).toMatch(/^op\[0\]: user_editing: the user is editing 'Title'/);
       setEditing(null);
       setDragging([id]);
       const r2 = await handleTool("apply", { ops: [{ op: "deleteSlide", slide: before.slides[0].id }], label: "x" });
-      expect(!r2.ok && r2.error).toMatch(/^user_editing:/);
+      expect(!r2.ok && r2.error).toMatch(/^op\[0\]: user_editing:/);
       expect(getState().deck).toBe(before);
     });
   });

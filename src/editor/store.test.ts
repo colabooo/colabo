@@ -51,6 +51,37 @@ describe("store", () => {
     expect(getState().slide).toBe(0);
   });
 
+  describe("the viewed slide follows its id", () => {
+    const viewSecond = () => {
+      commit([{ op: "addSlide" }, { op: "addSlide" }]);
+      setSlide(1);
+      return getState().deck.slides[1].id;
+    };
+    const shown = () => getState().deck.slides[getState().slide].id;
+
+    it("addSlide before it", () => {
+      const id = viewSecond();
+      commit([{ op: "addSlide", index: 0 }]);
+      expect(shown()).toBe(id);
+    });
+    it("moveSlide of it", () => {
+      const id = viewSecond();
+      commit([{ op: "moveSlide", slide: id, index: 2 }]);
+      expect(getState().slide).toBe(2);
+      expect(shown()).toBe(id);
+    });
+    it("deleteSlide of an earlier slide", () => {
+      const id = viewSecond();
+      commit([{ op: "deleteSlide", slide: 0 }]);
+      expect(shown()).toBe(id);
+    });
+    it("deleting it clamps", () => {
+      viewSecond();
+      commit([{ op: "deleteSlide", slide: 1 }, { op: "deleteSlide", slide: 1 }]);
+      expect(getState().slide).toBe(0);
+    });
+  });
+
   it("notifies subscribers and setDeck resets", () => {
     let n = 0;
     const off = subscribe(() => n++);

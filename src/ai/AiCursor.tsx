@@ -8,7 +8,7 @@ const IDLE_MS = 3000;
 export function AiCursor({ scale }: { scale: number }) {
   const cursor = useStore((s) => s.ai.cursor);
   const speed = useStore((s) => s.ai.speed);
-  const slide = useStore((s) => s.slide);
+  const slide = useStore((s) => s.deck.slides[s.slide]?.id);
   const selection = useStore((s) => s.ai.selection);
   const [idle, setIdle] = useState(false);
 

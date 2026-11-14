@@ -5,7 +5,7 @@ import { outline } from "../core/outline";
 import { readDeckFile, writeDeckFile } from "../editor/fileio";
 import { getState, markSaved, setDeck } from "../editor/store";
 import { captureSlide } from "./capture";
-import { PAUSED, busyError, play } from "./player";
+import { PAUSED, play } from "./player";
 
 export type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
 
@@ -23,14 +23,14 @@ function replaceBlocked(): ToolResult | null {
 
 // Replies only after the cursor playback finishes, so a following render matches the screen.
 async function apply(ops: unknown[], label: string): Promise<ToolResult> {
-  if (getState().ai.paused) return err(PAUSED);
-  const busy = busyError(ops);
-  if (busy) return err(busy);
   const r = await play(ops, label);
   if (!r.ok) return err(`op[${r.index}]: ${r.message}`);
   const created = r.created.length ? r.created.join(", ") : "none";
   return ok(`Applied ${ops.length} ops (${label}). Created: ${created}\n\n${outline(getState().deck)}`);
 }
+
+// Agents may only read and write deck files, never arbitrary paths.
+const isDeckPath = (path: string) => path.toLowerCase().endsWith(".colabo");
 
 // A slide by 0-based index or by id.
 function findSlide(ref: unknown) {
@@ -49,6 +49,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     }
     case "deck_open": {
       if (typeof args.path !== "string") return err("deck_open: pass path");
+      if (!isDeckPath(args.path)) return err("deck_open: path must end with .colabo");
       const blocked = replaceBlocked();
       if (blocked) return blocked;
       const deck = await readDeckFile(args.path);
@@ -58,9 +59,10 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       return ok(outline(getState().deck));
     }
     case "deck_save": {
-      if (args.path !== undefined && typeof args.path !== "string") return err("deck_save: path must be a string");
+      if (args.path != null && typeof args.path !== "string") return err("deck_save: path must be a string");
       const path: string | null = args.path ?? getState().filePath;
       if (!path) return err("no file path: pass path");
+      if (!isDeckPath(path)) return err("deck_save: path must end with .colabo");
       const deck = getState().deck;
       await writeDeckFile(path, deck);
       markSaved(path, deck);

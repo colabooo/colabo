@@ -8,23 +8,23 @@ const INTERRUPTED = "interrupted: the user changed the deck during playback; rea
 const editingMsg = (name: string) =>
   `user_editing: the user is editing '${name}' right now; work on something else or retry shortly`;
 
-// user_editing message if any op touches an element the user is editing or dragging (checked against the current deck).
-export function busyError(ops: unknown[]): string | null {
+// The first op touching an element the user is editing or dragging (checked against the current deck).
+export function busyError(ops: unknown[]): { index: number; message: string } | null {
   const { deck, editing, dragging } = getState();
   const busy = (id: string) => id === editing || dragging.includes(id);
-  for (const op of ops) {
+  for (const [index, op] of ops.entries()) {
     const { op: kind, target, slide } = (op ?? {}) as { op?: unknown; target?: unknown; slide?: unknown };
     if (kind === "deleteSlide") {
       const s = typeof slide === "number" ? deck.slides[slide] : deck.slides.find((x) => x.id === slide);
       const el = s?.elements.find((e) => busy(e.id));
-      if (el) return editingMsg(el.name);
+      if (el) return { index, message: editingMsg(el.name) };
       continue;
     }
     if (typeof target !== "string") continue;
     const hit = findElement(deck, target, slide as SlideRef | undefined);
     if (typeof hit === "string") continue; // applyOps reports it
     const el = deck.slides[hit.slideIndex].elements[hit.elementIndex];
-    if (busy(el.id)) return editingMsg(el.name);
+    if (busy(el.id)) return { index, message: editingMsg(el.name) };
   }
   return null;
 }
@@ -72,14 +72,25 @@ async function point(id: string, label: string, ms: number) {
   const hit = locate(id);
   if (!hit) return;
   const { el } = hit;
-  setAi({ cursor: { x: el.x + el.w / 2, y: el.y + el.h / 2, slide: hit.slide, label, at: Date.now() }, selection: [el.id] });
+  const slide = getState().deck.slides[hit.slide].id;
+  setAi({ cursor: { x: el.x + el.w / 2, y: el.y + el.h / 2, slide, label, at: Date.now() }, selection: [el.id] });
   await wait(ms);
 }
 
+// Stopping after op 0 leaves earlier ops applied; say so, so the agent does not blindly resend the batch.
+function stopAt(i: number, message: string): ApplyResult {
+  const note = i > 0 ? ` (ops 0..${i - 1} were already applied as one undo step; read the outline before retrying)` : "";
+  return { ok: false, index: i, message: message + note };
+}
+
 export async function play(ops: unknown[], label: string): Promise<ApplyResult> {
+  if (getState().ai.paused) return stopAt(0, PAUSED);
+  const busy = busyError(ops);
+  if (busy) return { ok: false, ...busy };
   const dry = applyOps(getState().deck, ops);
   if (!dry.ok) return dry;
-  const ms = STEP_MS[getState().ai.speed];
+  // Two waits per op; keep the whole playback well inside the bridge's 120 s timeout.
+  const ms = Math.min(STEP_MS[getState().ai.speed], 60000 / (2 * ops.length));
 
   if (ms === 0) {
     // Resolve before commit so renamed targets are still found.
@@ -88,13 +99,17 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
     if (r.ok) {
       const ids = new Set(r.deck.slides.flatMap((s) => s.elements.map((e) => e.id)));
       setAi({ selection: [...new Set([...touched, ...r.created])].filter((id): id is string => !!id && ids.has(id)) });
+      // Follow where the last op landed, as the animated path would have ended up.
+      const last = ops.at(-1) as Op | undefined;
+      const el = last?.op === "add" ? r.created.at(-1) : last && "target" in last ? touched.at(-1) : undefined;
+      const withEl = r.deck.slides.findIndex((s) => s.elements.some((e) => e.id === el));
+      if (last) follow(landedOn(last) ?? (el ? withEl : last.op === "updateSlide" ? slideAt(last.slide) : -1));
     }
     return r;
   }
 
-  pushHistory(getState().deck);
   // Any undo/redo/edit by the user replaces this reference; per-op commits with history:false keep it.
-  const history = getState().history;
+  let history = getState().history;
   const created: string[] = [];
   for (const [i, op] of (ops as Op[]).entries()) {
     follow(slideOf(op));
@@ -102,14 +117,25 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
     let id = "target" in op ? locate(op.target, op.slide)?.el.id : undefined;
     if (id) await point(id, label, ms);
     const s = getState();
-    const stop = s.history !== history ? INTERRUPTED : s.ai.paused ? PAUSED : busyError([op]);
-    if (stop) return { ok: false, index: i, message: stop };
+    const stop = s.history !== history ? INTERRUPTED : s.ai.paused ? PAUSED : busyError([op])?.message;
+    if (stop) return stopAt(i, stop);
     const r = commit([op], { history: false });
-    if (!r.ok) return { ok: false, index: i, message: r.message };
+    if (!r.ok) return stopAt(i, r.message);
+    // The batch becomes one undo step only once something changed.
+    if (i === 0) {
+      pushHistory(s.deck);
+      history = getState().history;
+    }
     created.push(...r.created);
-    if (op.op === "addSlide" || op.op === "moveSlide") follow(op.index ?? getState().deck.slides.length - 1);
+    const landed = landedOn(op);
+    if (landed !== undefined) follow(landed);
     if (op.op === "add") id = r.created[0];
     if (id) await point(id, label, ms);
   }
   return { ok: true, deck: getState().deck, created };
+}
+
+// Slide index an op that moves or inserts a slide ends on (read after the commit).
+function landedOn(op: Op): number | undefined {
+  if (op.op === "addSlide" || op.op === "moveSlide") return op.index ?? getState().deck.slides.length - 1;
 }

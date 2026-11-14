@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { Canvas } from "./Canvas";
 import { readDeckFile, writeDeckFile } from "./fileio";
 import { Inspector } from "./Inspector";
@@ -21,8 +22,12 @@ async function saveDeck() {
   markSaved(path, deck);
 }
 
+const confirmDiscard = async () =>
+  !getState().dirty || (await ask("Discard unsaved changes?", { title: "Colabo", kind: "warning" }));
+
 async function openDeck() {
   if (!inTauri()) return console.warn("open: not running in Tauri");
+  if (!(await confirmDiscard())) return;
   const path = await open({ filters });
   if (typeof path !== "string") return;
   setDeck(await readDeckFile(path), path);
@@ -67,6 +72,14 @@ export function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!inTauri()) return;
+    const off = getCurrentWindow().onCloseRequested(async (e) => {
+      if (!(await confirmDiscard())) e.preventDefault();
+    });
+    return () => void off.then((f) => f());
   }, []);
 
   return (

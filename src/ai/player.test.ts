@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck, type Deck } from "../core/model";
 import { applyOps } from "../core/ops";
 import { commit, getState, setAi, setDeck, setDragging, setEditing, setSlide, undo } from "../editor/store";
-import { play } from "./player";
+import { PAUSED, play } from "./player";
 
 const strip = (d: Deck) => d.slides.map((s) => s.elements.map(({ id: _id, ...rest }) => rest));
 
@@ -43,7 +43,7 @@ describe("play", () => {
     expect(r.created).toHaveLength(2);
     expect(getState().history.past).toHaveLength(1);
     const { ai } = getState();
-    expect(ai.cursor).toMatchObject({ x: 500, y: 125, slide: 0, label: "label" });
+    expect(ai.cursor).toMatchObject({ x: 500, y: 125, slide: getState().deck.slides[0].id, label: "label" });
     expect(ai.selection).toEqual([r.created[1]]);
     undo();
     expect(getState().deck).toBe(d0);
@@ -115,6 +115,52 @@ describe("play", () => {
     expect(getState().deck.slides[0].elements.find((e) => e.name === "A")?.x).toBe(300);
   });
 
+  it("a stop at op 0 leaves no undo step and no applied-ops note", async () => {
+    commit([{ op: "add", slide: 0, element: { type: "shape", name: "A" } }]);
+    const h = getState().history;
+    const p = play([{ op: "update", target: "A", props: { x: 300 } }], "label");
+    setAi({ paused: true }); // during the glide before op 0
+    await vi.runAllTimersAsync();
+    expect(await p).toEqual({ ok: false, index: 0, message: PAUSED });
+    expect(getState().history).toBe(h);
+  });
+
+  it("pre-batch guards report op 0 without the note", async () => {
+    setAi({ paused: true });
+    expect(await run([{ op: "addSlide" }])).toEqual({ ok: false, index: 0, message: PAUSED });
+  });
+
+  it("empty batch leaves no undo step", async () => {
+    const r = await run([]);
+    expect(r.ok).toBe(true);
+    expect(getState().history.past).toHaveLength(0);
+  });
+
+  it("long batches at watch speed finish within 60 s", async () => {
+    commit([{ op: "add", slide: 0, element: { type: "shape", name: "A" } }]);
+    setAi({ speed: "watch" });
+    const ops = Array.from({ length: 300 }, (_, i) => ({ op: "update", target: "A", props: { x: i } }));
+    const t0 = Date.now();
+    const r = await run(ops);
+    expect(r.ok).toBe(true);
+    expect(Date.now() - t0).toBeLessThanOrEqual(60_000);
+  });
+
+  it("instant follows the slide the last op lands on", async () => {
+    setAi({ speed: "instant" });
+    await play([{ op: "addSlide" }, { op: "add", slide: 1, element: { type: "shape" } }], "label");
+    expect(getState().slide).toBe(1);
+    await play([{ op: "addSlide", index: 0 }], "label");
+    expect(getState().slide).toBe(0);
+  });
+
+  it("the cursor stays on its slide when an earlier slide is inserted", async () => {
+    await run(batch);
+    const sid = getState().deck.slides[0].id;
+    commit([{ op: "addSlide", index: 0 }]);
+    expect(getState().ai.cursor?.slide).toBe(sid);
+  });
+
   describe("interruptions after step 1 stop the batch", () => {
     let b = "";
     async function interrupt(act: () => void) {
@@ -138,7 +184,14 @@ describe("play", () => {
       expect(getState().deck.slides[0].elements.find((e) => e.id === b)?.x).not.toBe(300);
       return res;
     }
+    const applied = " (ops 0..0 were already applied as one undo step; read the outline before retrying)";
     const interrupted = { ok: false, index: 1, message: expect.stringMatching(/^interrupted:/) };
+
+    it("says which ops were already applied", async () => {
+      const r = await interrupt(() => setAi({ paused: true }));
+      expect(r).toMatchObject({ ok: false, index: 1, message: expect.stringMatching(/^paused_by_user:/) });
+      expect(!r.ok && r.message.endsWith(applied)).toBe(true);
+    });
 
     it("user undo", async () => expect(await interrupt(undo)).toMatchObject(interrupted));
     it("user edit", async () =>

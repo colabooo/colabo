@@ -1,0 +1,122 @@
+use std::collections::HashMap;
+use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tiny_http::{Header, Request, Response, Server};
+
+#[derive(Default)]
+pub struct Bridge {
+    pending: Mutex<HashMap<String, Sender<Value>>>,
+    ready: AtomicBool,
+}
+
+fn new_token() -> String {
+    uuid::Uuid::new_v4().simple().to_string()
+}
+
+pub fn start(app: AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let server = Server::http("127.0.0.1:0").map_err(|e| e.to_string())?;
+    let port = server.server_addr().to_ip().ok_or("bridge: no ip address")?.port();
+    let token = new_token();
+    write_session(port, &token)?;
+    app.manage(Bridge::default());
+
+    std::thread::spawn(move || {
+        for req in server.incoming_requests() {
+            let (app, token) = (app.clone(), token.clone());
+            std::thread::spawn(move || handle(&app, &token, req));
+        }
+    });
+    Ok(())
+}
+
+fn write_session(port: u16, token: &str) -> std::io::Result<()> {
+    let dir = dirs::home_dir().ok_or(std::io::ErrorKind::NotFound)?.join(".colabo");
+    std::fs::create_dir_all(&dir)?;
+    let body = json!({ "port": port, "token": token, "pid": std::process::id() }).to_string();
+    let path = dir.join("session.json");
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+    let mut f = opts.open(&path)?;
+    // mode() only applies on creation; tighten a pre-existing file too.
+    #[cfg(unix)]
+    f.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    f.write_all(body.as_bytes())
+}
+
+fn handle(app: &AppHandle, token: &str, mut req: Request) {
+    let (status, body) = route(app, token, &mut req);
+    let header = Header::from_bytes("Content-Type", "application/json").unwrap();
+    let _ = req.respond(Response::from_string(body.to_string()).with_status_code(status).with_header(header));
+}
+
+fn fail(status: u16, error: impl Into<String>) -> (u16, Value) {
+    (status, json!({ "ok": false, "error": error.into() }))
+}
+
+fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
+    if req.method() != &tiny_http::Method::Post || req.url() != "/call" {
+        return fail(404, "not_found");
+    }
+    let expected = format!("Bearer {token}");
+    let authed = req
+        .headers()
+        .iter()
+        .any(|h| h.field.equiv("Authorization") && h.value.as_str() == expected);
+    if !authed {
+        return fail(401, "unauthorized");
+    }
+
+    let mut raw = String::new();
+    if let Err(e) = req.as_reader().read_to_string(&mut raw) {
+        return fail(400, format!("bad_request: {e}"));
+    }
+    let body: Value = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(e) => return fail(400, format!("bad_request: {e}")),
+    };
+    let Some(tool) = body.get("tool").and_then(Value::as_str) else {
+        return fail(400, "bad_request: 'tool' must be a string");
+    };
+    let args = match body.get("args") {
+        None | Some(Value::Null) => json!({}),
+        Some(v @ Value::Object(_)) => v.clone(),
+        Some(_) => return fail(400, "bad_request: 'args' must be an object"),
+    };
+
+    let bridge = app.state::<Bridge>();
+    if !bridge.ready.load(Ordering::SeqCst) {
+        return fail(503, "app_starting");
+    }
+    let rid = new_token();
+    let (tx, rx) = channel();
+    bridge.pending.lock().unwrap().insert(rid.clone(), tx);
+    let result = match app.emit("ai-request", json!({ "rid": rid, "tool": tool, "args": args })) {
+        Err(e) => fail(500, format!("emit failed: {e}")),
+        Ok(()) => match rx.recv_timeout(Duration::from_secs(120)) {
+            Ok(v) => (200, v),
+            Err(_) => fail(504, "app_timeout"),
+        },
+    };
+    bridge.pending.lock().unwrap().remove(&rid);
+    result
+}
+
+#[tauri::command]
+pub fn ai_ready(bridge: State<Bridge>) {
+    bridge.ready.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub fn ai_respond(bridge: State<Bridge>, rid: String, result: Value) {
+    if let Some(tx) = bridge.pending.lock().unwrap().get(&rid) {
+        let _ = tx.send(result);
+    }
+}

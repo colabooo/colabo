@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { decodeDeck, encodeDeck } from "../core/file";
 import { Canvas } from "./Canvas";
+import { readDeckFile, writeDeckFile } from "./fileio";
 import { Inspector } from "./Inspector";
 import { SlideList } from "./SlideList";
 import { TopBar } from "./TopBar";
@@ -18,7 +17,7 @@ async function saveDeck() {
   const path = getState().filePath ?? (await save({ filters }));
   if (!path) return;
   const deck = getState().deck;
-  await invoke("write_file", { path, data: Array.from(encodeDeck(deck)) });
+  await writeDeckFile(path, deck);
   markSaved(path, deck);
 }
 
@@ -26,8 +25,7 @@ async function openDeck() {
   if (!inTauri()) return console.warn("open: not running in Tauri");
   const path = await open({ filters });
   if (typeof path !== "string") return;
-  const buf = await invoke<ArrayBuffer>("read_file", { path });
-  setDeck(decodeDeck(new Uint8Array(buf)), path);
+  setDeck(await readDeckFile(path), path);
 }
 
 const typing = (t: EventTarget | null) =>

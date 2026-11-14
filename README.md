@@ -37,7 +37,7 @@ The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_o
 - **withPrevious delays** show as absolute times in PowerPoint's Animation Pane; playback is identical.
 - **Grow** (115%) shows as a Custom size in PowerPoint.
 - **Transitions** use PowerPoint's own easing curves; durations are exact. Viewers older than PowerPoint 2010 get fast/medium/slow instead.
-- **Theme changes in PowerPoint** only reach colours set to `bg`, `text`, `surface`, `muted` or `accent1`–`accent6`; other tokens export as fixed colours.
+- **Theme changes in PowerPoint** only reach colours set to `bg`, `text`, `surface`, `muted` or `accent1`–`accent6`; other tokens export as fixed colours. Text without its own font follows the theme's body font; explicit run fonts stay fixed.
 - **Line spacing** is slightly tighter than the app for text under 12 px.
 - **Speaker notes** export as plain 12 pt text.
 - **Keynote** attaches transitions one slide earlier and approximates zoom and float.

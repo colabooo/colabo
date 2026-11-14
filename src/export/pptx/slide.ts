@@ -13,12 +13,12 @@ const ALGN = { left: "l", center: "ctr", right: "r" } as const;
 export const lang = (s: string) => (/[ᄀ-ᇿ㄰-㆏가-힯]/.test(s) ? "ko-KR" : "en-US");
 
 function rPr(r: Run, theme: Theme, opacity: number, tag = "a:rPr") {
-  const face = r.font ?? theme.fonts.body;
+  // No run font: the theme's minor (body) font by reference, so PowerPoint's Design → Fonts applies.
   return el(tag, { lang: lang(r.text), sz: sz(r.size ?? DEFAULT_SIZE), b: r.bold ? 1 : undefined, i: r.italic ? 1 : undefined, u: r.underline ? "sng" : undefined }, [
     // Unknown tokens (legacy files only) fall back to the text colour, as the browser inherits it.
     solidFill(color(theme, r.color ?? "text", opacity) ?? color(theme, "text", opacity)),
-    el("a:latin", { typeface: face }),
-    el("a:ea", { typeface: face }),
+    el("a:latin", { typeface: r.font ?? "+mn-lt" }),
+    el("a:ea", { typeface: r.font ?? "+mn-ea" }),
   ]);
 }
 

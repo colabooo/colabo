@@ -24,3 +24,7 @@ it("lists each unusual font once, theme fonts and run fonts", () => {
   );
   expect(fontWarning(withFonts("Pretendard", "Pretendard", "Pretendard"))).toContain(": Pretendard.");
 });
+
+it("ignores the heading font, which nothing renders", () => {
+  expect(fontWarning(withFonts("Pretendard", "Arial"))).toBeNull();
+});

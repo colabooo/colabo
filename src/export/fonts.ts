@@ -8,8 +8,9 @@ const COMMON = new Set(
   ].map((f) => f.toLowerCase()),
 );
 
+// The heading font is not rendered anywhere (text uses body or a run font), so it is not checked.
 export function fontWarning(deck: Deck): string | null {
-  const used = new Set([deck.theme.fonts.heading, deck.theme.fonts.body]);
+  const used = new Set([deck.theme.fonts.body]);
   for (const s of deck.slides)
     for (const e of s.elements) for (const p of ("paragraphs" in e && e.paragraphs) || []) for (const r of p.runs) if (r.font) used.add(r.font);
   const missing = [...used].filter((f) => !COMMON.has(f.toLowerCase()));

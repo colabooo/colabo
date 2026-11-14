@@ -30,9 +30,11 @@ describe("slideXml", () => {
     expect(x).not.toContain("normAutofit");
   });
 
-  it("defaults runs to 24px, text colour and body font, and tags Hangul as ko-KR", () => {
+  it("defaults runs to 24px, text colour and the theme body font, and tags Hangul as ko-KR", () => {
     const x = one({ ...base, type: "text", paragraphs: [{ runs: [{ text: "안녕" }] }] });
-    expect(x).toContain('<a:rPr lang="ko-KR" sz="1800"><a:solidFill><a:schemeClr val="dk1"/></a:solidFill><a:latin typeface="Pretendard"/>');
+    // +mn-lt / +mn-ea point at the theme's minor font, so PowerPoint's Design → Fonts can change it.
+    expect(x).toContain('<a:rPr lang="ko-KR" sz="1800"><a:solidFill><a:schemeClr val="dk1"/></a:solidFill><a:latin typeface="+mn-lt"/><a:ea typeface="+mn-ea"/></a:rPr>');
+    expect(x).not.toContain("Pretendard");
     expect(x).toContain('anchor="t"');
     expect(x).toContain('algn="l"');
   });

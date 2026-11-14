@@ -91,6 +91,7 @@ function shapeDeck(): Deck {
         shape(860, 60, 360, 240, { geometry: "line", stroke: { color: "muted", width: 3 }, paragraphs: [{ runs: [{ text: "labelled line" }] }] }),
         shape(60, 400, 1160, 0, { geometry: "line", stroke: { color: "accent1", width: 0 } }),
         shape(60, 500, 1160, 0, { geometry: "line", stroke: { color: "muted", width: 2 }, paragraphs: [{ runs: [{ text: "flat labelled line" }] }] }),
+        shape(1240, 360, 0, 300, { geometry: "line", stroke: { color: "accent1", width: 4 } }),
       ],
       notes: "",
     },

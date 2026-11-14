@@ -62,6 +62,8 @@ describe("clipboard", () => {
     const d = deck();
     copy(d.slides[0], [d.slides[0].elements[0].id]);
     expect(pasteOps(d.slides[1], "{not json")[0].element).toMatchObject({ name: "title" });
+    expect(pasteOps(d.slides[1], "{}")[0].element).toMatchObject({ name: "title" });
+    expect(pasteOps(d.slides[1], '{"elements":5}')[0].element).toMatchObject({ name: "title" });
   });
 
   it("copyOps names each copy uniquely within one batch", () => {

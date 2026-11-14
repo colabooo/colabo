@@ -12,7 +12,7 @@ let written: string | null = null; // what copy() put on the system clipboard, t
 export function copyOps(slide: Slide, els: Element[], dx: number, dy: number) {
   const names = slide.elements.map((e) => ({ name: e.name }));
   return els.map(({ id: _id, ...el }) => {
-    const name = uniqueName({ elements: names }, el.name);
+    const name = uniqueName({ elements: names }, el.name, el.type);
     names.push({ name });
     return { op: "add" as const, slide: slide.id, element: { ...el, name, x: el.x + dx, y: el.y + dy } };
   });
@@ -31,7 +31,8 @@ export function copy(slide: Slide, ids: string[], cut = false): string | null {
 
 function parse(payload: string): Clip | null {
   try {
-    return JSON.parse(payload) as Clip;
+    const c = JSON.parse(payload);
+    return Array.isArray(c?.elements) && typeof c.slide === "string" ? c : null;
   } catch {
     return null;
   }

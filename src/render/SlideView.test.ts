@@ -16,6 +16,14 @@ describe("SlideView line", () => {
     const html = render(line(200, 0));
     expect(html).not.toMatch(/viewBox="[^"]* 0"/);
     expect(html).toContain('x2="200" y2="0"');
+    // Chromium does not paint an outer <svg> whose used width or height is 0.
+    expect(html).toMatch(/<svg[^>]*min-width:1px;min-height:1px/);
+  });
+
+  it("draws a vertical line", () => {
+    const html = render(line(0, 120));
+    expect(html).toContain('x2="0" y2="120"');
+    expect(html).toMatch(/<svg[^>]*min-width:1px;min-height:1px/);
   });
 
   it("draws a diagonal line corner to corner and gives it a wide hit stroke", () => {

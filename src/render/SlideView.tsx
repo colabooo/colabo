@@ -69,8 +69,9 @@ function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme
   if (el.geometry === "line") {
     // Drawn in px with no viewBox: lines are often flat (h = 0), and a zero-height viewBox renders nothing.
     // The transparent wide stroke underneath is the hit area, so a 2px line can still be clicked.
+    // min 1px: Chromium does not paint an outer <svg> whose used width or height is 0.
     return (
-      <svg width="100%" height="100%" style={{ position: "absolute", inset: 0, overflow: "visible" }}>
+      <svg width="100%" height="100%" style={{ position: "absolute", inset: 0, overflow: "visible", minWidth: 1, minHeight: 1 }}>
         <line x1={0} y1={0} x2={el.w} y2={el.h} stroke="transparent" strokeWidth={10} style={{ pointerEvents: "stroke" }} />
         <line x1={0} y1={0} x2={el.w} y2={el.h} stroke={stroke?.color ?? resolveColor(theme, "text")} strokeWidth={stroke?.width ?? 2} />
       </svg>

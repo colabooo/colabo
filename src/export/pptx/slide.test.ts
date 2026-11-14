@@ -1,0 +1,86 @@
+import { describe, it, expect } from "vitest";
+import { newDeck, newSlide, type Element, type Slide } from "../../core/model";
+import { slideXml } from "./slide";
+
+const theme = newDeck().theme;
+const base = { id: "e", name: "Box", x: 10, y: 20, w: 100, h: 50 };
+const one = (el: Element, extra: Partial<Slide> = {}) => slideXml({ ...newSlide(), ...extra, elements: [el] }, theme);
+
+describe("slideXml", () => {
+  it("writes the background as a solid fill", () => {
+    expect(one({ ...base, type: "text", paragraphs: [] }, { background: "surface" })).toContain(
+      '<p:bg><p:bgPr><a:solidFill><a:schemeClr val="lt2"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>',
+    );
+  });
+
+  it("maps a text element to a zero-inset text box", () => {
+    const x = one({
+      ...base,
+      type: "text",
+      rotation: 30,
+      verticalAlign: "middle",
+      paragraphs: [{ align: "center", runs: [{ text: "Hi", bold: true, italic: true, underline: true, size: 40, color: "accent1", font: "Inter" }] }],
+    });
+    expect(x).toContain('<p:cNvPr id="2" name="Box"/>');
+    expect(x).toContain('<a:xfrm rot="1800000"><a:off x="95250" y="190500"/><a:ext cx="952500" cy="476250"/></a:xfrm>');
+    expect(x).toContain('<a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr">');
+    expect(x).toContain('<a:pPr algn="ctr"><a:lnSpc><a:spcPts val="3600"/></a:lnSpc></a:pPr>');
+    expect(x).toContain('<a:rPr lang="en-US" sz="3000" b="1" i="1" u="sng"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:latin typeface="Inter"/><a:ea typeface="Inter"/></a:rPr><a:t>Hi</a:t>');
+    expect(x).toContain("<a:noAutofit/>");
+    expect(x).not.toContain("normAutofit");
+  });
+
+  it("defaults runs to 24px, text colour and body font, and tags Hangul as ko-KR", () => {
+    const x = one({ ...base, type: "text", paragraphs: [{ runs: [{ text: "안녕" }] }] });
+    expect(x).toContain('<a:rPr lang="ko-KR" sz="1800"><a:solidFill><a:schemeClr val="dk1"/></a:solidFill><a:latin typeface="Pretendard"/>');
+    expect(x).toContain('anchor="t"');
+    expect(x).toContain('algn="l"');
+  });
+
+  it("writes empty paragraphs with endParaRPr only", () => {
+    const x = one({ ...base, type: "text", paragraphs: [{ runs: [{ text: "", size: 32 }] }] });
+    expect(x).toContain('<a:p><a:pPr algn="l"><a:lnSpc><a:spcPts val="2880"/></a:lnSpc></a:pPr><a:endParaRPr lang="en-US" sz="2400"/></a:p>');
+    expect(x).not.toContain("<a:r>");
+  });
+
+  it("maps shapes to preset geometry with centred text", () => {
+    const x = one({ ...base, type: "shape", geometry: "ellipse", fill: "#ff0000", paragraphs: [{ runs: [{ text: "A" }] }] });
+    expect(x).toContain('<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:ln><a:noFill/></a:ln>');
+    expect(x).toContain('anchor="ctr"');
+    expect(x).toContain('algn="ctr"');
+  });
+
+  it("insets stroked boxes by half the stroke so the stroke stays inside, like CSS border-box", () => {
+    const x = one({ ...base, type: "shape", geometry: "rect", stroke: { color: "text", width: 4 } });
+    expect(x).toContain('<a:off x="114300" y="209550"/><a:ext cx="914400" cy="438150"/>');
+    expect(x).toContain('<a:noFill/><a:ln w="38100"><a:solidFill><a:schemeClr val="dk1"/></a:solidFill></a:ln>');
+  });
+
+  it("sets the roundRect corner from radius, default 16, capped at 50000", () => {
+    expect(one({ ...base, type: "shape", geometry: "roundRect" })).toContain('<a:gd name="adj" fmla="val 32000"/>');
+    expect(one({ ...base, type: "shape", geometry: "roundRect", radius: 100 })).toContain('<a:gd name="adj" fmla="val 50000"/>');
+  });
+
+  it("maps a line to a connector with a 2px text-coloured default stroke", () => {
+    const x = one({ ...base, type: "shape", geometry: "line" });
+    expect(x).toContain("<p:cxnSp>");
+    expect(x).toContain('<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="19050"><a:solidFill><a:schemeClr val="dk1"/></a:solidFill></a:ln>');
+  });
+
+  it("approximates opacity with alpha on fill, line and text", () => {
+    const x = one({ ...base, type: "shape", geometry: "rect", opacity: 0.25, fill: "accent1", stroke: { color: "text", width: 1 }, paragraphs: [{ runs: [{ text: "A" }] }] });
+    expect(x.match(/<a:alpha val="25000"\/>/g)).toHaveLength(3);
+  });
+
+  it("numbers shapes from 2 in element order", () => {
+    const x = slideXml(
+      { ...newSlide(), elements: [{ ...base, name: "a", type: "text", paragraphs: [] }, { ...base, name: "b", type: "shape", geometry: "line" }] },
+      theme,
+    );
+    expect(x.indexOf('id="2" name="a"')).toBeLessThan(x.indexOf('id="3" name="b"'));
+  });
+
+  it("turns newlines inside a run into line breaks", () => {
+    expect(one({ ...base, type: "text", paragraphs: [{ runs: [{ text: "a\nb" }] }] })).toMatch(/<a:t>a<\/a:t><\/a:r><a:br>.*<\/a:br><a:r>.*<a:t>b<\/a:t>/);
+  });
+});

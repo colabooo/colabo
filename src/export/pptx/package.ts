@@ -1,0 +1,164 @@
+// PPTX package writer. Package layout follows OPC (ECMA-376 Part 2: content types §10.1.2, relationships
+// §9.3, core properties §11) and the part set PowerPoint writes for a blank 16:9 deck. Part skeletons:
+// presentation 19.2.1.26, presProps 19.2.1.27, viewProps 19.2.2.18, slideMaster 19.3.1.42,
+// slideLayout 19.3.1.39, tableStyles 20.1.4.2.27, extended properties Part 1 §22.2.
+import { strToU8, zipSync } from "fflate";
+import type { Deck } from "../../core/model";
+import { CLR_MAP, NS, XML_DECL, el } from "./xml";
+import { themeXml } from "./theme";
+import { groupHeader, slideXml } from "./slide";
+import { notesMasterXml, notesSlideXml } from "./notes";
+
+const PML = "application/vnd.openxmlformats-officedocument.presentationml.";
+const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+const ns = { "xmlns:a": NS.a, "xmlns:r": NS.r, "xmlns:p": NS.p };
+
+/** Relationship part; ids are rId1.. in list order. */
+const rels = (list: [type: string, target: string][]) =>
+  XML_DECL +
+  el(
+    "Relationships",
+    { xmlns: "http://schemas.openxmlformats.org/package/2006/relationships" },
+    list.map(([type, target], i) => el("Relationship", { Id: `rId${i + 1}`, Type: type.includes("/") ? type : REL + type, Target: target })),
+  );
+
+const emptySpTree = () => el("p:spTree", {}, groupHeader());
+
+export function exportPptx(deck: Deck): Uint8Array {
+  const n = deck.slides.length;
+  const hasNotes = deck.slides.some((s) => s.notes.trim());
+  // [path, content type, xml]. [Content_Types].xml is built from this list and zipped first.
+  const parts: [string, string, string][] = [];
+  const add = (path: string, type: string, xml: string) => parts.push([path, type, xml]);
+
+  add(
+    "_rels/.rels",
+    "",
+    rels([
+      ["officeDocument", "ppt/presentation.xml"],
+      ["http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties", "docProps/core.xml"],
+      ["extended-properties", "docProps/app.xml"],
+    ]),
+  );
+  add(
+    "docProps/core.xml",
+    "application/vnd.openxmlformats-package.core-properties+xml",
+    XML_DECL +
+      el("cp:coreProperties", {
+        "xmlns:cp": "http://schemas.openxmlformats.org/package/2006/metadata/core-properties",
+        "xmlns:dc": "http://purl.org/dc/elements/1.1/",
+        "xmlns:dcterms": "http://purl.org/dc/terms/",
+        "xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+      }),
+  );
+  add(
+    "docProps/app.xml",
+    "application/vnd.openxmlformats-officedocument.extended-properties+xml",
+    XML_DECL +
+      el("Properties", { xmlns: "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" }, [
+        el("Application", {}, ["Colabo"]),
+        el("Slides", {}, [String(n)]),
+      ]),
+  );
+
+  // presentation.xml rels: master, slides, [notes master], props, theme.
+  const slideRel = (i: number) => `rId${i + 2}`;
+  const after = [
+    ...(hasNotes ? ([["notesMaster", "notesMasters/notesMaster1.xml"]] as [string, string][]) : []),
+    ["presProps", "presProps.xml"],
+    ["viewProps", "viewProps.xml"],
+    ["theme", "theme/theme1.xml"],
+    ["tableStyles", "tableStyles.xml"],
+  ] as [string, string][];
+  add(
+    "ppt/presentation.xml",
+    PML + "presentation.main+xml",
+    XML_DECL +
+      el("p:presentation", ns, [
+        el("p:sldMasterIdLst", {}, [el("p:sldMasterId", { id: 2147483648, "r:id": "rId1" })]),
+        hasNotes && el("p:notesMasterIdLst", {}, [el("p:notesMasterId", { "r:id": `rId${n + 2}` })]),
+        el("p:sldIdLst", {}, deck.slides.map((_, i) => el("p:sldId", { id: 256 + i, "r:id": slideRel(i) }))),
+        el("p:sldSz", { cx: 12192000, cy: 6858000 }),
+        el("p:notesSz", { cx: 6858000, cy: 9144000 }),
+      ]),
+  );
+  add(
+    "ppt/_rels/presentation.xml.rels",
+    "",
+    rels([["slideMaster", "slideMasters/slideMaster1.xml"], ...deck.slides.map((_, i): [string, string] => ["slide", `slides/slide${i + 1}.xml`]), ...after]),
+  );
+  add("ppt/presProps.xml", PML + "presProps+xml", XML_DECL + el("p:presentationPr", ns));
+  add("ppt/viewProps.xml", PML + "viewProps+xml", XML_DECL + el("p:viewPr", ns));
+  add(
+    "ppt/tableStyles.xml",
+    PML + "tableStyles+xml",
+    XML_DECL + el("a:tblStyleLst", { "xmlns:a": NS.a, def: "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}" }),
+  );
+  add("ppt/theme/theme1.xml", "application/vnd.openxmlformats-officedocument.theme+xml", themeXml(deck.theme));
+
+  add(
+    "ppt/slideMasters/slideMaster1.xml",
+    PML + "slideMaster+xml",
+    XML_DECL +
+      el("p:sldMaster", ns, [
+        el("p:cSld", {}, [el("p:bg", {}, [el("p:bgRef", { idx: 1001 }, [el("a:schemeClr", { val: "bg1" })])]), emptySpTree()]),
+        el("p:clrMap", CLR_MAP),
+        el("p:sldLayoutIdLst", {}, [el("p:sldLayoutId", { id: 2147483649, "r:id": "rId1" })]),
+        el("p:txStyles", {}, [el("p:titleStyle"), el("p:bodyStyle"), el("p:otherStyle")]),
+      ]),
+  );
+  add(
+    "ppt/slideMasters/_rels/slideMaster1.xml.rels",
+    "",
+    rels([
+      ["slideLayout", "../slideLayouts/slideLayout1.xml"],
+      ["theme", "../theme/theme1.xml"],
+    ]),
+  );
+  add(
+    "ppt/slideLayouts/slideLayout1.xml",
+    PML + "slideLayout+xml",
+    XML_DECL +
+      el("p:sldLayout", { ...ns, type: "blank", preserve: 1 }, [
+        el("p:cSld", { name: "Blank" }, [emptySpTree()]),
+        el("p:clrMapOvr", {}, [el("a:masterClrMapping")]),
+      ]),
+  );
+  add("ppt/slideLayouts/_rels/slideLayout1.xml.rels", "", rels([["slideMaster", "../slideMasters/slideMaster1.xml"]]));
+
+  deck.slides.forEach((s, i) => {
+    const k = i + 1;
+    const notes = s.notes.trim() ? s.notes : "";
+    add(`ppt/slides/slide${k}.xml`, PML + "slide+xml", slideXml(s, deck.theme));
+    add(
+      `ppt/slides/_rels/slide${k}.xml.rels`,
+      "",
+      rels([["slideLayout", "../slideLayouts/slideLayout1.xml"], ...(notes ? [["notesSlide", `../notesSlides/notesSlide${k}.xml`] as [string, string]] : [])]),
+    );
+    if (!notes) return;
+    add(`ppt/notesSlides/notesSlide${k}.xml`, PML + "notesSlide+xml", notesSlideXml(notes));
+    add(
+      `ppt/notesSlides/_rels/notesSlide${k}.xml.rels`,
+      "",
+      rels([
+        ["notesMaster", "../notesMasters/notesMaster1.xml"],
+        ["slide", `../slides/slide${k}.xml`],
+      ]),
+    );
+  });
+
+  if (hasNotes) {
+    add("ppt/notesMasters/notesMaster1.xml", PML + "notesMaster+xml", notesMasterXml());
+    add("ppt/notesMasters/_rels/notesMaster1.xml.rels", "", rels([["theme", "../theme/theme2.xml"]]));
+    add("ppt/theme/theme2.xml", "application/vnd.openxmlformats-officedocument.theme+xml", themeXml(deck.theme));
+  }
+
+  const contentTypes =
+    XML_DECL +
+    el("Types", { xmlns: "http://schemas.openxmlformats.org/package/2006/content-types" }, [
+      el("Default", { Extension: "rels", ContentType: "application/vnd.openxmlformats-package.relationships+xml" }),
+      el("Default", { Extension: "xml", ContentType: "application/xml" }),
+      ...parts.filter(([, type]) => type).map(([path, type]) => el("Override", { PartName: `/${path}`, ContentType: type })),
+    ]);
+  return zipSync({ "[Content_Types].xml": strToU8(contentTypes), ...Object.fromEntries(parts.map(([p, , xml]) => [p, strToU8(xml)])) });
+}

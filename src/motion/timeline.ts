@@ -22,10 +22,10 @@ export function buildSteps(anims: Animation[]): Step[] {
 
 export const stepCount = (slide: Slide): number => buildSteps(slide.animations).length - 1;
 
-/** Element ids hidden once steps[0..step] have finished (step = clicks done; clamped, Infinity = final). */
+/** Element ids hidden once steps[0..step] have finished (step = clicks done; -1 = before step 0, Infinity = final). */
 export function hiddenAt(slide: Slide, step: number): Set<string> {
   const steps = buildSteps(slide.animations);
-  const last = Math.min(Math.max(step, 0), steps.length - 1);
+  const last = Math.min(step, steps.length - 1);
   // State changes in finish order: by step, then by end time (stable on ties).
   const changes = steps.flatMap((s, i) =>
     s.items.filter((it) => it.anim.kind !== "emphasis").map((it) => ({ i, end: it.start + playDuration(it.anim), anim: it.anim })),

@@ -80,6 +80,10 @@ describe("hiddenAt", () => {
     expect(hiddenAt(s, 3)).toEqual(new Set(["x"]));
     expect(hiddenAt(s, 4)).toEqual(new Set());
   });
+  it("step -1 is the state before step 0 plays", () => {
+    expect(hiddenAt(slide(["x"], [a("x", { trigger: "afterPrevious" })]), -1)).toEqual(new Set(["x"]));
+    expect(hiddenAt(slide(["x"], [a("x", { kind: "exit", trigger: "afterPrevious" })]), -1)).toEqual(new Set());
+  });
   it("steps past the end are the final state", () => {
     expect(hiddenAt(s, 99)).toEqual(hiddenAt(s, 4));
     expect(hiddenAt(s, Infinity)).toEqual(new Set());

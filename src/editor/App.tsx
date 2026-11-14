@@ -4,10 +4,11 @@ import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { Canvas } from "./Canvas";
 import { readDeckFile, writeDeckFile } from "./fileio";
 import { Inspector } from "./Inspector";
+import { Presenter, startPresenting } from "../present/Presenter";
 import { SlideList } from "./SlideList";
 import { TopBar } from "./TopBar";
 import { Toolbar, addElement } from "./Toolbar";
-import { commit, getState, markSaved, redo, select, setDeck, setEditing, undo } from "./store";
+import { commit, getState, markSaved, redo, select, setDeck, setEditing, undo, useStore } from "./store";
 import "./app.css";
 
 const inTauri = () => "__TAURI_INTERNALS__" in window;
@@ -38,6 +39,7 @@ const typing = (t: EventTarget | null) =>
 
 export function App() {
   const [error, setError] = useState<string | null>(null);
+  const presenting = useStore((s) => s.presenting);
   const run = (f: () => Promise<void>) => {
     setError(null);
     f().catch((e) => {
@@ -48,11 +50,12 @@ export function App() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (typing(e.target) || getState().editing) return;
+      if (getState().presenting || typing(e.target) || getState().editing) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       const { selection } = getState();
-      if (mod && k === "z") (e.shiftKey ? redo : undo)();
+      if (mod && e.key === "Enter") startPresenting();
+      else if (mod && k === "z") (e.shiftKey ? redo : undo)();
       else if (mod && k === "s") run(saveDeck);
       else if (mod && k === "o") run(openDeck);
       else if (mod) return;
@@ -91,6 +94,7 @@ export function App() {
         <Toolbar />
       </div>
       <Inspector />
+      {presenting && <Presenter />}
     </div>
   );
 }

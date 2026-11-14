@@ -7,7 +7,7 @@ import { getState, markSaved, setDeck } from "../editor/store";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { captureSlide } from "./capture";
-import { PAUSED, play } from "./player";
+import { PAUSED, PRESENTING, play } from "./player";
 
 export type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
 
@@ -16,7 +16,8 @@ const err = (error: string): ToolResult => ({ ok: false, error });
 
 // deck_new / deck_open throw the current deck away; refuse unless that is safe.
 function replaceBlocked(): ToolResult | null {
-  const { ai, editing, dragging, dirty } = getState();
+  const { ai, editing, dragging, dirty, presenting } = getState();
+  if (presenting) return err(PRESENTING);
   if (ai.paused) return err(PAUSED);
   if (editing || dragging.length) return err("user_editing: the user is editing right now; retry shortly");
   if (dirty) return err("unsaved_changes: the current deck has unsaved changes; call deck_save first or ask the user");

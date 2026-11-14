@@ -4,6 +4,7 @@ import { commit, getState, pushHistory, setAi, setSlide } from "../editor/store"
 export const STEP_MS = { watch: 250, fast: 80, instant: 0 };
 
 export const PAUSED = "paused_by_user: the user paused the AI; wait for them to resume";
+export const PRESENTING = "presenting: the user is presenting; wait until they exit";
 const INTERRUPTED = "interrupted: the user changed the deck during playback; read the outline and retry the remaining ops";
 const editingMsg = (name: string) =>
   `user_editing: the user is editing '${name}' right now; work on something else or retry shortly`;
@@ -86,6 +87,7 @@ function stopAt(i: number, message: string): ApplyResult {
 }
 
 export async function play(ops: unknown[], label: string): Promise<ApplyResult> {
+  if (getState().presenting) return stopAt(0, PRESENTING);
   if (getState().ai.paused) return stopAt(0, PAUSED);
   const busy = busyError(ops);
   if (busy) return { ok: false, ...busy };
@@ -119,7 +121,7 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
     let id = "target" in op ? locate(op.target, op.slide)?.el.id : undefined;
     if (id) await point(id, label, ms);
     const s = getState();
-    const stop = s.history !== history ? INTERRUPTED : s.ai.paused ? PAUSED : busyError([op])?.message;
+    const stop = s.history !== history ? INTERRUPTED : s.presenting ? PRESENTING : s.ai.paused ? PAUSED : busyError([op])?.message;
     if (stop) return stopAt(i, stop);
     const r = commit([op], { history: false });
     if (!r.ok) return stopAt(i, r.message);

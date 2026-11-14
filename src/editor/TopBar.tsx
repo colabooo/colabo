@@ -1,3 +1,4 @@
+import { startPresenting } from "../present/Presenter";
 import { setAi, useStore, type Speed } from "./store";
 
 export function TopBar({ error, onSave }: { error: string | null; onSave: () => void }) {
@@ -29,6 +30,7 @@ export function TopBar({ error, onSave }: { error: string | null; onSave: () => 
         <option value="instant">Instant</option>
       </select>
       <button onClick={() => setAi({ paused: !paused })}>{paused ? "▶ Resume AI" : "⏸ Pause AI"}</button>
+      <button onClick={startPresenting}>▶ Present</button>
       <button onClick={onSave}>Save</button>
     </div>
   );

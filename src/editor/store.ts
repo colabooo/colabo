@@ -23,6 +23,7 @@ export type State = {
   ai: AiState;
   filePath: string | null;
   dirty: boolean;
+  presenting: boolean;
 };
 
 let state: State = {
@@ -35,6 +36,7 @@ let state: State = {
   ai: { paused: false, speed: "watch", follow: true, cursor: null, selection: [] },
   filePath: null,
   dirty: false,
+  presenting: false,
 };
 const listeners = new Set<() => void>();
 
@@ -96,6 +98,7 @@ export const setSlide = (slide: number) => set({ slide, selection: [], editing: 
 export const select = (selection: string[]) => set({ selection });
 export const setEditing = (editing: string | null) => set({ editing });
 export const setDragging = (dragging: string[]) => set({ dragging });
+export const setPresenting = (presenting: boolean) => set({ presenting });
 export const setAi = (partial: Partial<AiState>) => set({ ai: { ...state.ai, ...partial } });
 // `saved` is the deck that was written; edits made during the write keep the doc dirty.
 export const markSaved = (filePath: string, saved: Deck) => set({ filePath, dirty: state.deck !== saved });

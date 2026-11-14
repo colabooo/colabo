@@ -7,6 +7,7 @@ type Props = {
   theme: Theme;
   scale?: number;
   editingId?: string | null;
+  hidden?: Set<string>;
   onTextCommit?: (id: string, text: string) => void;
 };
 
@@ -92,10 +93,12 @@ function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme
   );
 }
 
-function ElementView({ el, theme, editing, onTextCommit }: { el: Element; theme: Theme; editing: boolean; onTextCommit?: Props["onTextCommit"] }) {
+// Outer node: box, rotation, opacity, visibility. Inner node (data-anim-for): layout and content,
+// so playback can animate transform/opacity/clip-path without clobbering the element's own.
+function ElementView({ el, theme, editing, hidden, onTextCommit }: { el: Element; theme: Theme; editing: boolean; hidden: boolean; onTextCommit?: Props["onTextCommit"] }) {
   const ps = el.paragraphs ?? [];
   const isText = el.type === "text";
-  const style: CSSProperties = {
+  const outer: CSSProperties = {
     position: "absolute",
     left: el.x,
     top: el.y,
@@ -103,6 +106,11 @@ function ElementView({ el, theme, editing, onTextCommit }: { el: Element; theme:
     height: el.h,
     transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,
     opacity: el.opacity,
+    visibility: hidden ? "hidden" : undefined,
+  };
+  const inner: CSSProperties = {
+    position: "absolute",
+    inset: 0,
     display: "flex",
     flexDirection: "column",
     justifyContent: isText ? justify[el.verticalAlign ?? "top"] : "center",
@@ -113,16 +121,18 @@ function ElementView({ el, theme, editing, onTextCommit }: { el: Element; theme:
     fontFamily: family(theme.fonts.body),
   };
   return (
-    <div data-el-id={el.id} style={style}>
-      {el.type === "shape" && <Geometry el={el} theme={theme} />}
-      <div data-text-for={ps.length ? el.id : undefined} style={{ position: "relative" }}>
-        {editing ? <Editable id={el.id} ps={ps} theme={theme} onCommit={onTextCommit} /> : <Paragraphs ps={ps} theme={theme} />}
+    <div data-el-id={el.id} style={outer}>
+      <div data-anim-for={el.id} style={inner}>
+        {el.type === "shape" && <Geometry el={el} theme={theme} />}
+        <div data-text-for={ps.length ? el.id : undefined} style={{ position: "relative" }}>
+          {editing ? <Editable id={el.id} ps={ps} theme={theme} onCommit={onTextCommit} /> : <Paragraphs ps={ps} theme={theme} />}
+        </div>
       </div>
     </div>
   );
 }
 
-export function SlideView({ slide, theme, scale = 1, editingId, onTextCommit }: Props) {
+export function SlideView({ slide, theme, scale = 1, editingId, hidden, onTextCommit }: Props) {
   return (
     <div style={{ width: SLIDE_W * scale, height: SLIDE_H * scale, overflow: "hidden" }}>
       <div
@@ -137,7 +147,7 @@ export function SlideView({ slide, theme, scale = 1, editingId, onTextCommit }: 
         }}
       >
         {slide.elements.map((el) => (
-          <ElementView key={el.id} el={el} theme={theme} editing={el.id === editingId} onTextCommit={onTextCommit} />
+          <ElementView key={el.id} el={el} theme={theme} editing={el.id === editingId} hidden={!!hidden?.has(el.id)} onTextCommit={onTextCommit} />
         ))}
       </div>
     </div>

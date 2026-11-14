@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck, type Deck } from "../core/model";
 import { applyOps } from "../core/ops";
-import { commit, getState, setAi, setDeck, setDragging, setEditing, setSlide, undo } from "../editor/store";
-import { PAUSED, play } from "./player";
+import { commit, getState, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide, undo } from "../editor/store";
+import { PAUSED, PRESENTING, play } from "./player";
 
 const strip = (d: Deck) => d.slides.map((s) => s.elements.map(({ id: _id, ...rest }) => rest));
 
@@ -22,6 +22,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   setDeck(newDeck(), null);
   setAi({ paused: false, speed: "fast", follow: true, cursor: null, selection: [] });
+  setPresenting(false);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -125,6 +126,13 @@ describe("play", () => {
     expect(getState().history).toBe(h);
   });
 
+  it("presenting blocks the batch before op 0", async () => {
+    setPresenting(true);
+    const before = getState().deck;
+    expect(await run([{ op: "addSlide" }])).toEqual({ ok: false, index: 0, message: PRESENTING });
+    expect(getState().deck).toBe(before);
+  });
+
   it("pre-batch guards report op 0 without the note", async () => {
     setAi({ paused: true });
     expect(await run([{ op: "addSlide" }])).toEqual({ ok: false, index: 0, message: PAUSED });
@@ -201,6 +209,12 @@ describe("play", () => {
         ok: false,
         index: 1,
         message: expect.stringMatching(/^paused_by_user:/),
+      }));
+    it("presenting", async () =>
+      expect(await interrupt(() => setPresenting(true))).toMatchObject({
+        ok: false,
+        index: 1,
+        message: expect.stringMatching(/^presenting: the user is presenting; wait until they exit \(ops 0\.\.0/),
       }));
     it("dragging the next target", async () => {
       const r = await interrupt(() => setDragging([b]));

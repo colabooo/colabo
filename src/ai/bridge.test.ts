@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, getState, setAi, setDeck, setDragging, setEditing, setSlide } from "../editor/store";
+import { commit, getState, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide } from "../editor/store";
 import { readDeckFile, writeDeckFile } from "../editor/fileio";
 import { enqueue, handleTool } from "./bridge";
 import { measureOverflow } from "../lint/measure";
@@ -25,6 +25,7 @@ beforeEach(() => {
   setEditing(null);
   setDragging([]);
   setAi({ paused: false, speed: "instant" });
+  setPresenting(false);
   expect(getState().dirty).toBe(false);
 });
 
@@ -59,6 +60,15 @@ describe("handleTool", () => {
     const r = await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "delete", target: "nope" }], label: "x" });
     expect(r).toEqual({ ok: false, error: "op[1]: no element 'nope'" });
     expect(getState().deck).toBe(before);
+  });
+
+  it("presenting -> presenting error, deck unchanged", async () => {
+    setPresenting(true);
+    const before = getState().deck;
+    const r = await handleTool("apply", { ops: [{ op: "addSlide" }], label: "x" });
+    expect(r).toEqual({ ok: false, error: "op[0]: presenting: the user is presenting; wait until they exit" });
+    expect(getState().deck).toBe(before);
+    expect((await handleTool("outline", {})).ok).toBe(true);
   });
 
   it("paused -> paused_by_user, deck unchanged", async () => {
@@ -156,6 +166,13 @@ describe("handleTool", () => {
       for (const r of await tryReplace()) expect(!r.ok && r.error).toMatch(/^paused_by_user:/);
       expect(getState().deck).toBe(before);
       expect((await handleTool("outline", {})).ok).toBe(true);
+    });
+
+    it("presenting blocks deck_new/deck_open", async () => {
+      setPresenting(true);
+      const before = getState().deck;
+      for (const r of await tryReplace()) expect(!r.ok && r.error).toBe("presenting: the user is presenting; wait until they exit");
+      expect(getState().deck).toBe(before);
     });
 
     it("editing or dragging blocks deck_new/deck_open", async () => {

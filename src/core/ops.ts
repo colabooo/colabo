@@ -1,0 +1,212 @@
+import { z } from "zod";
+import {
+  ShapeElSchema,
+  TextElSchema,
+  newId,
+  newSlide,
+  type Deck,
+  type Element,
+} from "./model";
+
+const SlideRef = z.union([z.string(), z.number().int()]);
+export type SlideRef = z.infer<typeof SlideRef>;
+
+const OpSchema = z.discriminatedUnion("op", [
+  z.object({
+    op: z.literal("add"),
+    slide: SlideRef,
+    element: z.looseObject({ type: z.enum(["text", "shape"]) }),
+    index: z.number().int().optional(),
+  }),
+  z.object({ op: z.literal("update"), target: z.string(), slide: SlideRef.optional(), props: z.record(z.string(), z.unknown()) }),
+  z.object({ op: z.literal("delete"), target: z.string(), slide: SlideRef.optional() }),
+  z.object({ op: z.literal("reorder"), target: z.string(), slide: SlideRef.optional(), index: z.number().int() }),
+  z.object({ op: z.literal("addSlide"), index: z.number().int().optional(), background: z.string().optional() }),
+  z.object({ op: z.literal("deleteSlide"), slide: SlideRef }),
+  z.object({ op: z.literal("moveSlide"), slide: SlideRef, index: z.number().int() }),
+  z.object({
+    op: z.literal("setTheme"),
+    theme: z.object({
+      colors: z.record(z.string(), z.string()).optional(),
+      fonts: z.object({ heading: z.string(), body: z.string() }).partial().optional(),
+    }),
+  }),
+]);
+export type Op = z.infer<typeof OpSchema>;
+
+export type ApplyResult = { ok: true; deck: Deck; created: string[] } | { ok: false; index: number; message: string };
+
+class OpError extends Error {}
+const fail = (message: string): never => {
+  throw new OpError(message);
+};
+
+function resolveSlide(deck: Deck, ref: SlideRef): number | string {
+  if (typeof ref === "number") return ref >= 0 && ref < deck.slides.length ? ref : `slide index ${ref} out of range`;
+  const i = deck.slides.findIndex((s) => s.id === ref);
+  return i >= 0 ? i : `no slide '${ref}'`;
+}
+
+const slideIndex = (deck: Deck, ref: SlideRef) => {
+  const i = resolveSlide(deck, ref);
+  return typeof i === "string" ? fail(i) : i;
+};
+
+export function findElement(
+  deck: Deck,
+  target: string,
+  slide?: SlideRef,
+): { slideIndex: number; elementIndex: number } | string {
+  for (const [si, s] of deck.slides.entries()) {
+    const ei = s.elements.findIndex((e) => e.id === target);
+    if (ei >= 0) return { slideIndex: si, elementIndex: ei };
+  }
+  let slides = deck.slides.map((_, i) => i);
+  if (slide !== undefined) {
+    const si = resolveSlide(deck, slide);
+    if (typeof si === "string") return si;
+    slides = [si];
+  }
+  const hits = slides.flatMap((si) => {
+    const ei = deck.slides[si].elements.findIndex((e) => e.name === target);
+    return ei >= 0 ? [{ slideIndex: si, elementIndex: ei }] : [];
+  });
+  if (hits.length > 1) return `element name '${target}' is ambiguous (on ${hits.length} slides); pass 'slide'`;
+  return hits[0] ?? `no element '${target}'`;
+}
+
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++)
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+function validateElement(el: Record<string, unknown>, label: string): Element {
+  const schema = el.type === "text" ? TextElSchema : ShapeElSchema;
+  const known = Object.keys(schema.shape);
+  for (const key of Object.keys(el)) {
+    if (known.includes(key)) continue;
+    const close = known
+      .map((k) => [k, editDistance(key, k)] as const)
+      .filter(([, d]) => d <= 2)
+      .sort((a, b) => a[1] - b[1])[0];
+    fail(`${label} has no prop '${key}'${close ? ` (did you mean '${close[0]}'?)` : ""}`);
+  }
+  const r = schema.safeParse(el);
+  if (!r.success) {
+    const issue = r.error.issues[0];
+    fail(`${label}: ${issue.path.join(".") || "value"}: ${issue.message}`);
+  }
+  return r.data as Element;
+}
+
+function checkIndex(index: number, max: number) {
+  if (index < 0 || index > max) fail(`index ${index} out of range 0..${max}`);
+}
+
+function locate(deck: Deck, target: string, slide?: SlideRef) {
+  const r = findElement(deck, target, slide);
+  return typeof r === "string" ? fail(r) : r;
+}
+
+function apply(deck: Deck, op: Op, created: string[]) {
+  switch (op.op) {
+    case "add": {
+      const elements = deck.slides[slideIndex(deck, op.slide)].elements;
+      const { id: _ignored, ...given } = op.element;
+      const type = given.type;
+      let name = given.name;
+      if (name === undefined) {
+        let n = 1;
+        while (elements.some((e) => e.name === `${type}-${n}`)) n++;
+        name = `${type}-${n}`;
+      } else if (elements.some((e) => e.name === name)) fail(`element name '${name}' already exists on this slide`);
+      const defaults =
+        type === "text"
+          ? { paragraphs: [{ runs: [{ text: "" }] }] }
+          : { geometry: "rect", fill: "accent1" };
+      const el = validateElement(
+        { x: 64, y: 64, w: 400, h: 100, ...defaults, ...given, id: newId("e"), name },
+        `new ${type} element`,
+      );
+      const index = op.index ?? elements.length;
+      checkIndex(index, elements.length);
+      elements.splice(index, 0, el);
+      created.push(el.id);
+      break;
+    }
+    case "update": {
+      const { slideIndex: si, elementIndex: ei } = locate(deck, op.target, op.slide);
+      const elements = deck.slides[si].elements;
+      const el = elements[ei];
+      for (const k of ["id", "type"]) if (k in op.props) fail(`element '${op.target}': '${k}' cannot be changed`);
+      const name = op.props.name;
+      if (name !== undefined && elements.some((e, i) => i !== ei && e.name === name))
+        fail(`element name '${String(name)}' already exists on this slide`);
+      elements[ei] = validateElement({ ...el, ...op.props }, `element '${op.target}'`);
+      break;
+    }
+    case "delete": {
+      const { slideIndex: si, elementIndex: ei } = locate(deck, op.target, op.slide);
+      deck.slides[si].elements.splice(ei, 1);
+      break;
+    }
+    case "reorder": {
+      const { slideIndex: si, elementIndex: ei } = locate(deck, op.target, op.slide);
+      const elements = deck.slides[si].elements;
+      checkIndex(op.index, elements.length - 1);
+      elements.splice(op.index, 0, ...elements.splice(ei, 1));
+      break;
+    }
+    case "addSlide": {
+      const s = newSlide();
+      if (op.background !== undefined) s.background = op.background;
+      const index = op.index ?? deck.slides.length;
+      checkIndex(index, deck.slides.length);
+      deck.slides.splice(index, 0, s);
+      created.push(s.id);
+      break;
+    }
+    case "deleteSlide": {
+      const si = slideIndex(deck, op.slide);
+      if (deck.slides.length === 1) fail("cannot delete the last slide");
+      deck.slides.splice(si, 1);
+      break;
+    }
+    case "moveSlide": {
+      const si = slideIndex(deck, op.slide);
+      checkIndex(op.index, deck.slides.length - 1);
+      deck.slides.splice(op.index, 0, ...deck.slides.splice(si, 1));
+      break;
+    }
+    case "setTheme": {
+      Object.assign(deck.theme.colors, op.theme.colors);
+      Object.assign(deck.theme.fonts, op.theme.fonts);
+      break;
+    }
+  }
+}
+
+export function applyOps(deck: Deck, ops: unknown[]): ApplyResult {
+  const next = structuredClone(deck);
+  const created: string[] = [];
+  for (const [index, raw] of ops.entries()) {
+    const parsed = OpSchema.safeParse(raw);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      return { ok: false, index, message: `invalid op: ${issue.path.join(".") || "op"}: ${issue.message}` };
+    }
+    try {
+      apply(next, parsed.data, created);
+    } catch (e) {
+      if (e instanceof OpError) return { ok: false, index, message: e.message };
+      throw e;
+    }
+  }
+  return { ok: true, deck: next, created };
+}

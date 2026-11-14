@@ -7,13 +7,16 @@ import { playStep } from "../motion/play";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { paragraphsToText, textToParagraphs } from "../core/text";
 import {
-  HANDLES, angleAt, handleDir, intersects, lineBox, resizeBox, rotateBy, scaleBoxes, snap45, unionBox, type Box, type Handle, type Pt,
+  HANDLES, aabb, angleAt, handleDir, intersects, lineBox, resizeBox, rotateBy, scaleBoxes, snap45, unionBox, type Box, type Handle, type Pt,
 } from "./geometry";
 import { copyOps } from "./clipboard";
 import {
   commit, dropCommit, getState, select, setAi, setDragging, setEditing, setPreviewing, setTool, setView, useStore, type Tool,
 } from "./store";
 import { GridView } from "./GridView";
+import { Guides } from "./Guides";
+import { Measure } from "./Measure";
+import { snapMove, snapResize, type Guide, type Snap } from "./snap";
 import { bounds, ensureVisible, fit, gridBounds, gridRect, toScreen, toSlide, zoomAt, type Rect, type View } from "./viewport";
 
 type Shown = Box & { rotation?: number };
@@ -69,6 +72,7 @@ const boxStyle = (v: View, b: Shown) => {
   return { transform: `translate(${p.x}px, ${p.y}px)${r}`, width: b.w * v.zoom, height: b.h * v.zoom };
 };
 const SLIDE: Rect = { x: 0, y: 0, w: SLIDE_W, h: SLIDE_H };
+const SNAP_PX = 6; // screen px
 const FOLLOW_MARGIN = 80; // room for the cursor's name tag and bubble
 const SMOOTH_MS = 200;
 
@@ -108,6 +112,7 @@ export function Canvas() {
   const [smooth, setSmooth] = useState(0);
   const [preview, setPreview] = useState<{ boxes: Record<string, Shown>; dup: boolean } | null>(null);
   const [rubber, setRubber] = useState<Shown | null>(null); // marquee or the shape being drawn
+  const [guides, setGuides] = useState<Guide[]>([]);
   const fresh = useRef<{ id: string; deck: Deck } | null>(null); // text just made with T, until its first edit ends
   const tool = useStore((s) => s.tool);
   const stage = useRef<HTMLDivElement>(null);
@@ -325,6 +330,40 @@ export function Canvas() {
     return rectFrom(g.start, p);
   }
 
+  // Snap `box` (moving whole, or only the edges `handle` drags) to the other elements and the slide.
+  // ponytail: Cmd/Ctrl held skips snapping, matching Figma's hold-a-modifier-to-not-snap convention.
+  function snapOf(g: Gesture, e: PointerEvent, box: Box, handle?: Handle): Snap | null {
+    if (e.metaKey || e.ctrlKey) return null;
+    // Alt+drag duplicates leave the originals in place, so they are targets too.
+    const others = slide.elements.filter((el) => g.alt || !g.ids.includes(el.id)).map((el) => aabb(el, el.rotation ?? 0));
+    const t = SNAP_PX / getState().view.zoom;
+    return handle ? snapResize(box, handle, others, SLIDE, t) : snapMove(box, others, SLIDE, t);
+  }
+
+  // Drawing: the dragged corner (or line end) snaps like a resize corner of a zero-size box.
+  function drawPoint(g: Gesture, e: PointerEvent): { p: Pt; guides: Guide[] } {
+    const p = pt(e);
+    const s = snapOf(g, e, { ...p, w: 0, h: 0 }, "se");
+    return s ? { p: { x: p.x + s.dx, y: p.y + s.dy }, guides: s.guides } : { p, guides: [] };
+  }
+
+  // Proposed boxes adjusted by snapping. Rotated single elements and lines resize unsnapped.
+  // ponytail: a Shift (keep ratio) resize re-derives the other side, so the snapped edge can drift off by the ratio.
+  function snapped(g: Gesture, at: Pt, e: PointerEvent): { boxes: Record<string, Shown>; guides: Guide[] } {
+    const boxes = propose(g, at, e);
+    const list = Object.values(boxes);
+    if (g.kind === "move") {
+      const s = snapOf(g, e, unionBox(list.map((b) => aabb(b, b.rotation ?? 0))));
+      if (!s) return { boxes, guides: [] };
+      return { boxes: Object.fromEntries(Object.entries(boxes).map(([id, b]) => [id, { ...b, x: b.x + s.dx, y: b.y + s.dy }])), guides: s.guides };
+    }
+    const el = list.length === 1 && slide.elements.find((x) => x.id === g.ids[0]);
+    if (g.kind !== "resize" || (el && (el.rotation || isLine(el)))) return { boxes, guides: [] };
+    const s = snapOf(g, e, unionBox(list), g.handle);
+    if (!s || (!s.dx && !s.dy)) return { boxes, guides: s?.guides ?? [] };
+    return { boxes: propose(g, { x: at.x + s.dx, y: at.y + s.dy }, e), guides: s.guides };
+  }
+
   // Boxes the pointer asks for, before any adjustment.
   function propose(g: Gesture, p: Pt, e: PointerEvent): Record<string, Shown> {
     const dx = p.x - g.start.x, dy = p.y - g.start.y;
@@ -355,10 +394,11 @@ export function Canvas() {
       wrap.current!.setPointerCapture(e.pointerId);
       setDragging(g.ids);
     }
-    const at = pt(e);
     if (g.kind === "marquee" || g.kind === "draw") {
-      const r = dragRect(g, at, e.shiftKey);
+      const d = g.kind === "draw" ? drawPoint(g, e) : { p: pt(e), guides: [] };
+      const r = dragRect(g, d.p, e.shiftKey);
       setRubber(r);
+      setGuides(d.guides);
       if (g.kind === "marquee") {
         const hits = slide.elements.filter((el) => intersects(r, el, el.rotation ?? 0)).map((el) => el.id);
         select([...g.base, ...hits.filter((id) => !g.base.includes(id))]);
@@ -366,15 +406,16 @@ export function Canvas() {
       return;
     }
     g.alt = g.kind === "move" && e.altKey;
-    // Task 3: snapping adjusts the proposed boxes here, between the pointer and the preview.
-    g.last = propose(g, at, e);
+    const s = snapped(g, pt(e), e);
+    g.last = s.boxes;
+    setGuides(s.guides);
     setPreview({ boxes: g.last, dup: g.alt });
   }
 
   function draw(g: Gesture, e: PointerEvent) {
     const tool = getState().tool as Exclude<Tool, "V">;
     const [w, h] = DEFAULT_SIZE[tool];
-    const b = g.moved ? dragRect(g, pt(e), e.shiftKey) : { ...g.start, w, h };
+    const b = g.moved ? dragRect(g, drawPoint(g, e).p, e.shiftKey) : { ...g.start, w, h };
     // A drag shorter than a pixel still makes something visible.
     const box = tool === "L" ? b : { ...b, w: Math.max(1, b.w), h: Math.max(1, b.h) };
     const r = commit([{ op: "add", slide: slide.id, element: { ...newElement(tool), ...round(box) } }]);
@@ -396,6 +437,7 @@ export function Canvas() {
     gesture.current = null;
     if (g?.kind === "draw" && e.type !== "pointercancel") draw(g, e);
     setRubber(null);
+    setGuides([]);
     if (!g?.moved) return;
     const last = g.last;
     if (last) {
@@ -514,6 +556,8 @@ export function Canvas() {
               </div>
             )}
             {rubber && <div className={tool === "V" ? "marquee" : "sel"} style={boxStyle(view, rubber)} />}
+            <Guides guides={guides} view={view} />
+            {!preview && !rubber && <Measure wrap={wrap} elements={shown.elements} view={view} />}
           </>
         )}
         <AiCursor view={view} grid={!single} />

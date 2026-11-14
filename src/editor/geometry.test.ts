@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { angleAt, intersects, lineBox, resizeBox, rotateBy, scaleBoxes, unionBox, type Box } from "./geometry";
+import { aabb, angleAt, intersects, lineBox, resizeBox, rotateBy, scaleBoxes, unionBox, type Box } from "./geometry";
 
 const box = { x: 100, y: 100, w: 200, h: 100 };
 const none = { keepRatio: false, fromCenter: false };
@@ -120,5 +120,16 @@ describe("intersects", () => {
     // At 45° the square is a diamond; the top-left corner region of its bounding box is empty.
     expect(intersects({ x: 90, y: 90, w: 20, h: 20 }, b, 45)).toBe(false);
     expect(intersects({ x: 140, y: 70, w: 20, h: 20 }, b, 45)).toBe(true); // top tip at (150, ~79)
+  });
+});
+
+describe("aabb", () => {
+  it("is the box itself unrotated and swaps sides at 90°", () => {
+    expect(aabb(box, 0)).toEqual(box);
+    const r = aabb(box, 90);
+    expect(r.x).toBeCloseTo(150); expect(r.y).toBeCloseTo(50); expect(r.w).toBeCloseTo(100); expect(r.h).toBeCloseTo(200);
+    const d = aabb({ x: 0, y: 0, w: 100, h: 100 }, 45);
+    expect(d.w).toBeCloseTo(100 * Math.SQRT2);
+    expect(d.x).toBeCloseTo(50 - 50 * Math.SQRT2);
   });
 });

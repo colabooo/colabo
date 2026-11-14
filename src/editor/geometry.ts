@@ -106,3 +106,12 @@ export function intersects(rect: Box, box: Box, rotation: number): boolean {
     return a1 >= b0 && b1 >= a0;
   });
 }
+
+/** Axis-aligned bounding box of `box` rotated about its centre; what snapping and measuring use. */
+export function aabb(box: Box, rotation = 0): Box {
+  const { x, y, w, h } = box;
+  if (!rotation) return { x, y, w, h };
+  const c = Math.abs(Math.cos(rad(rotation))), s = Math.abs(Math.sin(rad(rotation)));
+  const bw = w * c + h * s, bh = w * s + h * c, m = centre(box);
+  return { x: m.x - bw / 2, y: m.y - bh / 2, w: bw, h: bh };
+}

@@ -130,6 +130,20 @@ button:disabled { color: #a1a1aa; cursor: default; background: #ffffff; }
 .sel { outline: 1px solid #0d99ff; }
 .ai-sel { outline: 2px solid var(--ai); }
 .hover-sel { outline: 1px dashed #0d99ff; }
+.guide { position: absolute; min-width: 1px; min-height: 1px; background: #0d99ff; }
+.gap { position: absolute; }
+.gap.gx { border-top: 1px solid #0d99ff; }
+.gap.gy { border-left: 1px solid #0d99ff; }
+.gap::before, .gap::after { content: ""; position: absolute; background: #0d99ff; }
+.gap.gx::before, .gap.gx::after { top: -4px; width: 1px; height: 7px; }
+.gap.gx::before { left: 0; }
+.gap.gx::after { right: 0; }
+.gap.gy::before, .gap.gy::after { left: -4px; width: 7px; height: 1px; }
+.gap.gy::before { top: 0; }
+.gap.gy::after { bottom: 0; }
+.gap-label { position: absolute; left: 50%; top: 50%; padding: 0 4px; border-radius: 2px; background: #0d99ff; color: #ffffff; font-size: 11px; line-height: 16px; white-space: nowrap; }
+.gx > .gap-label { transform: translate(-50%, 4px); }
+.gy > .gap-label { transform: translate(4px, -50%); }
 .grid-slide { position: absolute; cursor: default; }
 .grid-slide.picked { outline: solid #0d99ff; }
 .grid-slide.dragging { opacity: 0.7; }

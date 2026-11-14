@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { newDeck, type Deck, type Slide } from "../core/model";
 import { outline } from "../core/outline";
-import { readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
+import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { fontWarning } from "../export/fonts";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
@@ -71,6 +71,8 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
 
 // Agents may only read and write deck files, never arbitrary paths.
 const isDeckPath = (path: string) => path.toLowerCase().endsWith(".colabo");
+// A relative path would resolve against the app's working directory, which the agent cannot see.
+const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path);
 
 // A slide by 0-based index or by id.
 function findSlide(ref: unknown) {
@@ -79,14 +81,16 @@ function findSlide(ref: unknown) {
 }
 
 // Read-only (no op, no dirty flag), so it runs while paused or presenting.
-async function exportTool({ format, path, steps, slide: ref }: any): Promise<ToolResult> {
+async function exportTool({ format, path, steps, slide: ref, overwrite }: any): Promise<ToolResult> {
   if (!["pptx", "pdf", "png"].includes(format)) return err("export: format must be pptx, pdf or png");
   if (typeof path !== "string" || !path.toLowerCase().endsWith(`.${format}`)) return err(`export: path must end with .${format}`);
+  if (!isAbsolute(path)) return err("export: path must be absolute");
   const { deck, slide: current } = getState();
   let s: Slide | undefined;
   if (format === "png" && !(s = findSlide(ref ?? current))) return err(`slide not found: ${ref ?? current}`);
   const pdfSteps = format === "pdf" && steps === true;
   try {
+    if (overwrite !== true && (await pathExists(path))) return err(`export: ${path} exists; pass overwrite: true to replace it`);
     const bytes =
       format === "pptx" ? exportPptx(deck) : format === "pdf" ? await exportPdf(deck, { steps: pdfSteps }) : await exportPng(deck, deck.slides.indexOf(s!));
     await writeBytes(path, bytes);
@@ -111,6 +115,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     case "deck_open": {
       if (typeof args.path !== "string") return err("deck_open: pass path");
       if (!isDeckPath(args.path)) return err("deck_open: path must end with .colabo");
+      if (!isAbsolute(args.path)) return err("deck_open: path must be absolute");
       const blocked = replaceBlocked();
       if (blocked) return blocked;
       const deck = await readDeckFile(args.path);
@@ -124,6 +129,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       const path: string | null = args.path ?? getState().filePath;
       if (!path) return err("no file path: pass path");
       if (!isDeckPath(path)) return err("deck_save: path must end with .colabo");
+      if (!isAbsolute(path)) return err("deck_save: path must be absolute");
       const deck = getState().deck;
       await writeDeckFile(path, deck);
       markSaved(path, deck);

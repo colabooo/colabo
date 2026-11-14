@@ -12,3 +12,5 @@ export const writeDeckFile = (path: string, deck: Deck) => writeBytes(path, enco
 export async function writeBytes(path: string, bytes: Uint8Array): Promise<void> {
   await invoke("write_file", { path, data: Array.from(bytes) });
 }
+
+export const pathExists = (path: string) => invoke<boolean>("path_exists", { path });

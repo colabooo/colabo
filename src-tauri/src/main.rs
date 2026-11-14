@@ -19,6 +19,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             files::read_file,
             files::write_file,
+            files::path_exists,
             bridge::ai_ready,
             bridge::ai_not_ready,
             bridge::ai_respond

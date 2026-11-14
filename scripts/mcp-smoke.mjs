@@ -109,8 +109,12 @@ for (const [format, sig] of Object.entries(magic)) {
   const path = join(tmpdir(), `colabo-smoke-${process.pid}-${Date.now()}.${format}`);
   const r = await call("export", { format, path, ...(format === "pdf" && { steps: true }) });
   const head = existsSync(path) ? [...readFileSync(path).subarray(0, sig.length)] : [];
+  const again = await call("export", { format, path });
   rmSync(path, { force: true });
   step(`export ${format}`, !r.isError && sig.every((b, i) => head[i] === b), text(r));
+  step(`export ${format} refuses to overwrite`, again.isError && text(again).includes("pass overwrite: true"), text(again));
 }
+const relative = await call("export", { format: "pdf", path: "out.pdf" });
+step("export rejects a relative path", relative.isError && text(relative) === "export: path must be absolute", text(relative));
 
 done(0);

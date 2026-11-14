@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. Every change you make is animated with your own cursor. Slides are 1280×720 px; coordinates are px from the top-left. Typical loop: outline → apply a small batch with a clear label → render to look at the result → fix. Never claim a slide is done without rendering it. If a call fails with user_editing or paused_by_user, the user is busy — wait or work elsewhere. An apply batch is validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. deck_open and deck_save only take paths ending in .colabo. apply returns lint warnings for the slides you changed; fix overflow, contrast, overlap and off-canvas before moving on. Call lint with no slide before declaring a deck done. Add motion only after a slide's content is final, sparingly (see colabo-motion); check each click with render step. If the user wants a file, call export (pptx to edit in PowerPoint, pdf to share) and pass on any font warning.";
+const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. Every change you make is animated with your own cursor. Slides are 1280×720 px; coordinates are px from the top-left. Typical loop: outline → apply a small batch with a clear label → render to look at the result → fix. Never claim a slide is done without rendering it. If a call fails with user_editing or paused_by_user, the user is busy — wait or work elsewhere. An apply batch is validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. deck_open and deck_save only take absolute paths ending in .colabo. apply returns lint warnings for the slides you changed; fix overflow, contrast, overlap and off-canvas before moving on. Call lint with no slide before declaring a deck done. Add motion only after a slide's content is final, sparingly (see colabo-motion); check each click with render step. If the user wants a file, call export (pptx to edit in PowerPoint, pdf to share) and pass on any font warning.";
 
 const APPLY_OPS: &str = r##"Array of ops, applied in order. Every op with an example:
 - add text (optional "index" = z-order insert position, default on top): {"op":"add","slide":0,"element":{"type":"text","name":"title","x":80,"y":64,"w":1120,"h":120,"paragraphs":[{"runs":[{"text":"Q3 results","size":56,"bold":true}]}]}}
@@ -36,8 +36,8 @@ fn tools() -> Value {
     let slide_ref = json!({ "type": ["string", "integer"], "description": "Slide id or 0-based index" });
     json!([
         tool("deck_new", "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user).", json!({}), &[]),
-        tool("deck_open", "Open a .colabo file.", json!({ "path": { "type": "string" } }), &["path"]),
-        tool("deck_save", "Save the deck to a .colabo file. path is required the first time.", json!({ "path": { "type": "string" } }), &[]),
+        tool("deck_open", "Open a .colabo file.", json!({ "path": { "type": "string", "description": "Absolute path ending in .colabo" } }), &["path"]),
+        tool("deck_save", "Save the deck to a .colabo file. path is required the first time.", json!({ "path": { "type": "string", "description": "Absolute path ending in .colabo" } }), &[]),
         tool("outline", "Compact text listing of every slide and element (ids, names, boxes, text). Cheap; call it before editing.", json!({}), &[]),
         tool("slide_get", "Full JSON of one slide. slide = slide id or 0-based index.", json!({ "slide": slide_ref }), &["slide"]),
         tool("apply", "Apply a batch of edit ops to the deck, animated with your cursor.", json!({
@@ -49,11 +49,12 @@ fn tools() -> Value {
             "slide": slide_ref,
             "step": { "type": "integer", "minimum": 0, "description": "step = number of clicks (0 = state on entering the slide); omit to see every element." },
         }), &[]),
-        tool("export", "Write the deck as .pptx (editable, with animations, transitions and morph), .pdf (optionally one page per click step) or .png (one slide). Use when the user asks for a file; the path's extension must match the format.", json!({
+        tool("export", "Write the deck as .pptx (editable, with animations, transitions and morph), .pdf (optionally one page per click step) or .png (one slide). Use when the user asks for a file; the path must be absolute and its extension must match the format. An existing file is never replaced unless you pass overwrite: true (ask the user first).", json!({
             "format": { "type": "string", "enum": ["pptx", "pdf", "png"] },
             "path": { "type": "string", "description": "Absolute file path ending in .pptx, .pdf or .png" },
             "steps": { "type": "boolean", "description": "pdf only: one page per click step instead of one per slide" },
             "slide": { "type": ["string", "integer"], "description": "png only: slide id or 0-based index (default: the slide the user is viewing)" },
+            "overwrite": { "type": "boolean", "description": "Replace the file if it already exists (default false: refuse)" },
         }), &["format", "path"]),
     ])
 }
@@ -247,7 +248,9 @@ mod tests {
         assert_eq!(export["properties"]["steps"]["type"], "boolean");
         assert_eq!(export["properties"]["slide"]["type"], json!(["string", "integer"]));
         assert_eq!(export["required"], json!(["format", "path"]));
-        assert!(find("export")["description"].as_str().unwrap().contains("the path's extension must match the format"));
+        assert_eq!(export["properties"]["overwrite"]["type"], "boolean");
+        let desc = find("export")["description"].as_str().unwrap();
+        assert!(desc.contains("the path must be absolute and its extension must match the format") && desc.contains("overwrite: true"));
         for t in tools {
             assert!(t["name"].is_string());
             assert!(t["description"].is_string());

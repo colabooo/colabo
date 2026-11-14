@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
 import { commit, getState, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide } from "../editor/store";
-import { readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
+import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { enqueue, handleTool } from "./bridge";
@@ -9,7 +9,7 @@ import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { captureSlide } from "./capture";
 
-vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn(), writeBytes: vi.fn() }));
+vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn(), writeBytes: vi.fn(), pathExists: vi.fn(async () => false) }));
 vi.mock("../export/pptx/package", () => ({ exportPptx: vi.fn(() => new Uint8Array([80, 75])) }));
 vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array([37])), exportPng: vi.fn(async () => new Uint8Array([137])) }));
 vi.mock("./capture", () => ({ captureSlide: vi.fn() }));
@@ -402,6 +402,20 @@ describe("handleTool", () => {
     });
   });
 
+  describe("agent paths must be absolute", () => {
+    for (const [tool, extra, ext] of [["export", { format: "pptx" }, "pptx"], ["deck_open", {}, "colabo"], ["deck_save", {}, "colabo"]] as const)
+      it(tool, async () => {
+        for (const path of [`a.${ext}`, `./a.${ext}`, `../x/a.${ext}`, `~/a.${ext}`, `C:a.${ext}`])
+          expect(await handleTool(tool, { ...extra, path })).toEqual({ ok: false, error: `${tool}: path must be absolute` });
+        expect(readDeckFile).not.toHaveBeenCalled();
+        expect(writeDeckFile).not.toHaveBeenCalled();
+        expect(writeBytes).not.toHaveBeenCalled();
+        vi.mocked(readDeckFile).mockResolvedValue(newDeck());
+        for (const path of [`/tmp/a.${ext}`, `C:\\x\\a.${ext}`, `d:/x/a.${ext}`, `\\\\server\\share\\a.${ext}`])
+          expect((await handleTool(tool, { ...extra, path })).ok).toBe(true);
+      });
+  });
+
   describe("export", () => {
     const WARN = "Fonts not embedded: Pretendard. PCs without them will substitute another font.";
     const plainFonts = () => commit([{ op: "setTheme", theme: { fonts: { heading: "Arial", body: "Arial" } } }]);
@@ -470,6 +484,19 @@ describe("handleTool", () => {
       expect((await handleTool("export", { format: "pdf", path: "/tmp/a.pdf" })).ok).toBe(true);
       expect(getState().deck).toBe(before);
       expect(getState().dirty).toBe(false);
+    });
+
+    it("refuses to overwrite an existing file unless overwrite: true", async () => {
+      vi.mocked(pathExists).mockResolvedValue(true);
+      expect(await handleTool("export", { format: "pdf", path: "/tmp/a.pdf" })).toEqual({
+        ok: false,
+        error: "export: /tmp/a.pdf exists; pass overwrite: true to replace it",
+      });
+      expect(writeBytes).not.toHaveBeenCalled();
+      expect(pathExists).toHaveBeenCalledWith("/tmp/a.pdf");
+      expect((await handleTool("export", { format: "pdf", path: "/tmp/a.pdf", overwrite: true })).ok).toBe(true);
+      expect(writeBytes).toHaveBeenCalledWith("/tmp/a.pdf", new Uint8Array([37]));
+      vi.mocked(pathExists).mockResolvedValue(false);
     });
 
     it("maps exporter and write failures to export_failed", async () => {

@@ -4,6 +4,7 @@ import { applyOps, type ApplyResult } from "../core/ops";
 import * as H from "../core/history";
 import type { View } from "./viewport";
 
+export type Tool = "V" | "T" | "R" | "O" | "L"; // select, text, rectangle, ellipse, line
 export type Speed = "watch" | "fast" | "instant";
 export type AiState = {
   paused: boolean;
@@ -29,6 +30,7 @@ export type State = {
   hoverTarget: string | null; // element outlined while its animation row is hovered
   view: View; // canvas pan/zoom; Canvas refits it on start, slide change (single mode) and mode change
   mode: "single" | "grid";
+  tool: Tool;
 };
 
 let state: State = {
@@ -46,6 +48,7 @@ let state: State = {
   hoverTarget: null,
   view: { zoom: 0.5, x: 0, y: 0 },
   mode: "single",
+  tool: "V",
 };
 const listeners = new Set<() => void>();
 
@@ -96,6 +99,15 @@ export function commit(ops: unknown[], opts?: { history?: boolean }): ApplyResul
 
 export const pushHistory = (prev: Deck) => set({ history: H.push(state.history, prev) });
 
+/** Undo the commit that produced `after` without leaving it on the redo stack (a just-made text left empty).
+ * False when anything was committed since, so the caller deletes instead. */
+export function dropCommit(after: Deck): boolean {
+  const r = state.deck === after && H.undo(state.history, state.deck);
+  if (!r) return false;
+  set({ ...withDeck(r.deck), history: { past: r.h.past, future: state.history.future } });
+  return true;
+}
+
 export function undo() {
   const r = H.undo(state.history, state.deck);
   if (r) set({ ...withDeck(r.deck), history: r.h, dirty: true });
@@ -117,6 +129,7 @@ export const setPreviewing = (previewing: boolean) => set({ previewing });
 export const setView = (view: View) => set({ view });
 // Grid view edits no elements, so leave no element selection, text edit or preview behind.
 export const setMode = (mode: State["mode"]) => mode !== state.mode && set({ mode, selection: [], editing: null, previewing: false });
+export const setTool = (tool: Tool) => set({ tool });
 export const setHoverTarget = (hoverTarget: string | null) => set({ hoverTarget });
 export const setAi = (partial: Partial<AiState>) => set({ ai: { ...state.ai, ...partial } });
 // `saved` is the deck that was written; edits made during the write keep the doc dirty.

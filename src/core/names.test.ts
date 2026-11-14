@@ -1,0 +1,16 @@
+import { describe, expect, it } from "vitest";
+import { uniqueName } from "./names";
+
+const slide = (...names: string[]) => ({ elements: names.map((name) => ({ name })) });
+
+describe("uniqueName", () => {
+  it("keeps a free name", () => expect(uniqueName(slide("body"), "title")).toBe("title"));
+  it("numbers from 2", () => {
+    expect(uniqueName(slide("title"), "title")).toBe("title-2");
+    expect(uniqueName(slide("title", "title-2"), "title")).toBe("title-3");
+  });
+  it("numbers from the stem, not the copy", () => {
+    expect(uniqueName(slide("title", "title-2"), "title-2")).toBe("title-3");
+    expect(uniqueName(slide("text-1"), "text-1")).toBe("text-2");
+  });
+});

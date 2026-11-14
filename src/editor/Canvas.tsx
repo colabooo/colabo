@@ -1,27 +1,60 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { SLIDE_H, SLIDE_W, type Element } from "../core/model";
+import { SLIDE_H, SLIDE_W, type Deck, type Element } from "../core/model";
 import { SlideView } from "../render/SlideView";
 import { AiCursor } from "../ai/AiCursor";
 import { typing } from "../env";
 import { playStep } from "../motion/play";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { paragraphsToText, textToParagraphs } from "../core/text";
-import { resizeBox, type Box, type Corner } from "./geometry";
-import { commit, getState, select, setAi, setDragging, setEditing, setPreviewing, setView, useStore } from "./store";
+import {
+  HANDLES, angleAt, handleDir, intersects, lineBox, resizeBox, rotateBy, scaleBoxes, snap45, unionBox, type Box, type Handle, type Pt,
+} from "./geometry";
+import { copyOps } from "./clipboard";
+import {
+  commit, dropCommit, getState, select, setAi, setDragging, setEditing, setPreviewing, setTool, setView, useStore, type Tool,
+} from "./store";
 import { GridView } from "./GridView";
-import { bounds, ensureVisible, fit, gridBounds, gridRect, toScreen, zoomAt, type Rect, type View } from "./viewport";
+import { bounds, ensureVisible, fit, gridBounds, gridRect, toScreen, toSlide, zoomAt, type Rect, type View } from "./viewport";
 
+type Shown = Box & { rotation?: number };
 type Gesture = {
-  kind: "move" | Corner;
+  kind: "move" | "resize" | "rotate" | "marquee" | "draw";
+  handle: Handle; // resize
   ids: string[];
-  start: { x: number; y: number };
-  boxes: Record<string, Box>;
+  start: Pt; // slide px, so a pan or zoom mid-drag keeps the element under the pointer
+  client: Pt; // screen px, for the drag threshold
+  boxes: Record<string, Shown>;
+  angle: number; // rotate: rotateBy's startAngle
+  base: string[]; // marquee: selection kept with Shift
+  alt: boolean; // move: Alt duplicates
   moved: boolean;
-  last: Record<string, Box> | null;
+  last: Record<string, Shown> | null;
 };
 
-const CORNERS: Corner[] = ["nw", "ne", "sw", "se"];
-const boxOf = ({ x, y, w, h }: Element): Box => ({ x, y, w, h });
+const boxOf = ({ x, y, w, h, rotation }: Element): Shown => ({ x, y, w, h, rotation });
+const isLine = (el: Element) => el.type === "shape" && el.geometry === "line";
+const RESIZE_CURSORS = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
+// Resize cursor for a handle on a box rotated by `rot`: the handle's direction snapped to 45°.
+const handleCursor = (h: Handle, rot: number) => {
+  const d = handleDir(h);
+  const i = Math.round(((Math.atan2(d.y, d.x) * 180) / Math.PI + rot) / 45);
+  return RESIZE_CURSORS[((i % 4) + 4) % 4];
+};
+const ROTATE_CORNERS: Handle[] = ["nw", "ne", "se", "sw"];
+const LINE_HANDLES: Handle[] = ["nw", "se"]; // a line's two end points
+const DEFAULT_SIZE = { T: [400, 80], R: [200, 200], O: [200, 200], L: [200, 0] } as const;
+const newElement = (tool: Exclude<Tool, "V">) =>
+  tool === "T"
+    ? { type: "text", paragraphs: [{ runs: [{ text: "", size: 32 }] }] }
+    : { type: "shape", geometry: tool === "R" ? "rect" : tool === "O" ? "ellipse" : "line" };
+const rectFrom = (a: Pt, b: Pt): Box => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) });
+const round = (b: Shown) => ({
+  x: Math.round(b.x),
+  y: Math.round(b.y),
+  w: Math.round(b.w),
+  h: Math.round(b.h),
+  ...(b.rotation !== undefined && { rotation: Math.round(b.rotation * 100) / 100 }),
+});
 const STEP_PAUSE = 400;
 const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -30,9 +63,10 @@ const pause = (ms: number, signal: AbortSignal) =>
   });
 
 // Overlay boxes are in screen px so outlines and handles keep their size at any zoom.
-const boxStyle = (v: View, b: Box) => {
+const boxStyle = (v: View, b: Shown) => {
   const p = toScreen(v, b.x, b.y);
-  return { transform: `translate(${p.x}px, ${p.y}px)`, width: b.w * v.zoom, height: b.h * v.zoom };
+  const r = b.rotation ? ` rotate(${b.rotation}deg)` : "";
+  return { transform: `translate(${p.x}px, ${p.y}px)${r}`, width: b.w * v.zoom, height: b.h * v.zoom };
 };
 const SLIDE: Rect = { x: 0, y: 0, w: SLIDE_W, h: SLIDE_H };
 const FOLLOW_MARGIN = 80; // room for the cursor's name tag and bubble
@@ -72,7 +106,10 @@ export function Canvas() {
   const [panning, setPanning] = useState(false);
   // Bumped for a follow pan: the view eases for SMOOTH_MS, then user gestures move it directly again.
   const [smooth, setSmooth] = useState(0);
-  const [preview, setPreview] = useState<Record<string, Box> | null>(null);
+  const [preview, setPreview] = useState<{ boxes: Record<string, Shown>; dup: boolean } | null>(null);
+  const [rubber, setRubber] = useState<Shown | null>(null); // marquee or the shape being drawn
+  const fresh = useRef<{ id: string; deck: Deck } | null>(null); // text just made with T, until its first edit ends
+  const tool = useStore((s) => s.tool);
   const stage = useRef<HTMLDivElement>(null);
   // Bumped after an animation preview so the slide remounts without its playback styles.
   const [epoch, setEpoch] = useState(0);
@@ -196,7 +233,12 @@ export function Canvas() {
       } else return;
       e.preventDefault();
     }
-    const up = (e: KeyboardEvent) => e.code === "Space" && setSpace(false);
+    // Without preventDefault on keyup a focused button would be clicked by the Space used to pan.
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== "Space") return;
+      setSpace(false);
+      if (!typing(e.target)) e.preventDefault();
+    };
     const blur = () => setSpace(false);
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", up);
@@ -209,17 +251,35 @@ export function Canvas() {
   }, []);
 
   const shown = preview
-    ? { ...slide, elements: slide.elements.map((e) => (preview[e.id] ? { ...e, ...preview[e.id] } : e)) }
+    ? {
+        ...slide,
+        elements: preview.dup
+          ? [...slide.elements, ...slide.elements.filter((e) => preview.boxes[e.id]).map((e) => ({ ...e, ...preview.boxes[e.id], id: "dup-" + e.id }))]
+          : slide.elements.map((e) => (preview.boxes[e.id] ? { ...e, ...preview.boxes[e.id] } : e)),
+      }
     : slide;
 
-  function begin(e: PointerEvent, kind: Gesture["kind"], ids: string[]) {
+  const pt = (e: { clientX: number; clientY: number }): Pt => {
+    const r = wrap.current!.getBoundingClientRect();
+    return toSlide(getState().view, e.clientX - r.left, e.clientY - r.top);
+  };
+
+  function begin(e: PointerEvent, kind: Gesture["kind"], ids: string[], handle: Handle = "se") {
+    // Locked elements can be selected but not moved or transformed.
     const movable = slide.elements.filter((el) => ids.includes(el.id) && !el.locked);
-    if (!movable.length) return;
+    if (!movable.length && (kind === "move" || kind === "resize" || kind === "rotate")) return;
+    const start = pt(e);
+    const one = movable[0];
     gesture.current = {
       kind,
+      handle,
       ids: movable.map((el) => el.id),
-      start: { x: e.clientX, y: e.clientY },
+      start,
+      client: { x: e.clientX, y: e.clientY },
       boxes: Object.fromEntries(movable.map((el) => [el.id, boxOf(el)])),
+      angle: one ? angleAt(one, start) - (one.rotation ?? 0) : 0,
+      base: kind === "marquee" && e.shiftKey ? getState().selection : [],
+      alt: false,
       moved: false,
       last: null,
     };
@@ -227,8 +287,12 @@ export function Canvas() {
 
   function onPointerDown(e: PointerEvent) {
     if (e.button !== 0) return;
+    if (getState().tool !== "V") return begin(e, "draw", []);
     const id = (e.target as HTMLElement).closest("[data-el-id]")?.getAttribute("data-el-id");
-    if (!id) return select([]);
+    if (!id) {
+      if (!e.shiftKey) select([]);
+      return begin(e, "marquee", []);
+    }
     const sel = getState().selection;
     if (e.shiftKey) {
       if (sel.includes(id)) return select(sel.filter((x) => x !== id));
@@ -251,49 +315,104 @@ export function Canvas() {
     setPanning(true);
   }
 
+  // Marquee / drawing rectangle from the press to `p`; Shift makes a square (drawing) or a 45° line.
+  function dragRect(g: Gesture, p: Pt, shift: boolean): Shown {
+    if (g.kind === "draw" && getState().tool === "L") return lineBox(g.start, shift ? snap45(g.start, p) : p);
+    if (g.kind === "draw" && shift) {
+      const s = Math.max(Math.abs(p.x - g.start.x), Math.abs(p.y - g.start.y));
+      p = { x: g.start.x + Math.sign(p.x - g.start.x || 1) * s, y: g.start.y + Math.sign(p.y - g.start.y || 1) * s };
+    }
+    return rectFrom(g.start, p);
+  }
+
+  // Boxes the pointer asks for, before any adjustment.
+  function propose(g: Gesture, p: Pt, e: PointerEvent): Record<string, Shown> {
+    const dx = p.x - g.start.x, dy = p.y - g.start.y;
+    const entries = g.ids.map((id) => [id, g.boxes[id]] as const);
+    if (g.kind === "move") return Object.fromEntries(entries.map(([id, b]) => [id, { ...b, x: b.x + dx, y: b.y + dy }]));
+    if (g.kind === "rotate") return Object.fromEntries(entries.map(([id, b]) => [id, { ...b, rotation: rotateBy(b, g.angle, p, e.shiftKey) }]));
+    const opts = { keepRatio: e.shiftKey, fromCenter: e.altKey };
+    if (entries.length === 1) {
+      const [id, b] = entries[0];
+      const el = slide.elements.find((x) => x.id === id)!;
+      return { [id]: { ...b, ...resizeBox(b, b.rotation ?? 0, g.handle, dx, dy, { ...opts, line: isLine(el) }) } };
+    }
+    const from = unionBox(entries.map(([, b]) => b));
+    const to = resizeBox(from, 0, g.handle, dx, dy, opts);
+    const scaled = scaleBoxes(entries.map(([, b]) => b), from, to);
+    return Object.fromEntries(entries.map(([id, b], i) => [id, { ...b, ...scaled[i] }]));
+  }
+
   function onPointerMove(e: PointerEvent) {
     const p = pan.current;
     if (p) return userView({ ...p.view, x: p.view.x + e.clientX - p.x, y: p.view.y + e.clientY - p.y });
     const g = gesture.current;
     if (!g) return;
-    const sx = e.clientX - g.start.x, sy = e.clientY - g.start.y;
-    if (!g.moved && Math.hypot(sx, sy) < 2) return;
+    if (!g.moved && Math.hypot(e.clientX - g.client.x, e.clientY - g.client.y) < 2) return;
     if (!g.moved) {
       g.moved = true;
       // Capture only once dragging starts so plain clicks still produce dblclick on the element.
       wrap.current!.setPointerCapture(e.pointerId);
       setDragging(g.ids);
     }
-    const zoom = getState().view.zoom;
-    const dx = sx / zoom, dy = sy / zoom;
-    const kind = g.kind;
-    g.last = Object.fromEntries(
-      g.ids.map((id) => {
-        const b = g.boxes[id];
-        return [id, kind === "move" ? { ...b, x: b.x + dx, y: b.y + dy } : resizeBox(b, kind, dx, dy, e.shiftKey)];
-      }),
-    );
-    setPreview(g.last);
+    const at = pt(e);
+    if (g.kind === "marquee" || g.kind === "draw") {
+      const r = dragRect(g, at, e.shiftKey);
+      setRubber(r);
+      if (g.kind === "marquee") {
+        const hits = slide.elements.filter((el) => intersects(r, el, el.rotation ?? 0)).map((el) => el.id);
+        select([...g.base, ...hits.filter((id) => !g.base.includes(id))]);
+      }
+      return;
+    }
+    g.alt = g.kind === "move" && e.altKey;
+    // Task 3: snapping adjusts the proposed boxes here, between the pointer and the preview.
+    g.last = propose(g, at, e);
+    setPreview({ boxes: g.last, dup: g.alt });
   }
 
-  function onPointerUp() {
+  function draw(g: Gesture, e: PointerEvent) {
+    const tool = getState().tool as Exclude<Tool, "V">;
+    const [w, h] = DEFAULT_SIZE[tool];
+    const b = g.moved ? dragRect(g, pt(e), e.shiftKey) : { ...g.start, w, h };
+    // A drag shorter than a pixel still makes something visible.
+    const box = tool === "L" ? b : { ...b, w: Math.max(1, b.w), h: Math.max(1, b.h) };
+    const r = commit([{ op: "add", slide: slide.id, element: { ...newElement(tool), ...round(box) } }]);
+    setTool("V");
+    if (!r.ok) return console.error(r.message);
+    select(r.created);
+    if (tool === "T") {
+      fresh.current = { id: r.created[0], deck: getState().deck };
+      setEditing(r.created[0]);
+    }
+  }
+
+  function onPointerUp(e: PointerEvent) {
     if (pan.current) {
       pan.current = null;
       return setPanning(false);
     }
     const g = gesture.current;
     gesture.current = null;
+    if (g?.kind === "draw") draw(g, e);
+    setRubber(null);
     if (!g?.moved) return;
     const last = g.last;
     if (last) {
-      const r = commit(
-        g.ids.map((id) => {
-          const { x, y, w, h } = last[id];
-          const pos = { x: Math.round(x), y: Math.round(y) };
-          const props = g.kind === "move" ? pos : { ...pos, w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) };
-          return { op: "update", target: id, props };
-        }),
-      );
+      const els = slide.elements.filter((el) => last[el.id]);
+      let r;
+      if (g.alt) {
+        const dx = Math.round(last[els[0].id].x - els[0].x), dy = Math.round(last[els[0].id].y - els[0].y);
+        r = commit(copyOps(slide, els, dx, dy));
+        if (r.ok) select(r.created);
+      } else
+        r = commit(
+          els.map((el) => {
+            const b = round(last[el.id]);
+            const props = g.kind === "move" ? { x: b.x, y: b.y } : g.kind === "rotate" ? { rotation: b.rotation } : b;
+            return { op: "update", target: el.id, props };
+          }),
+        );
       if (!r.ok) console.error(r.message);
     }
     setPreview(null);
@@ -306,6 +425,13 @@ export function Canvas() {
   }
 
   function onTextCommit(id: string, text: string) {
+    const f = fresh.current;
+    fresh.current = null;
+    // A text made with T and left empty is taken back as if it was never made.
+    if (f?.id === id && !text.trim()) {
+      if (!dropCommit(f.deck)) commit([{ op: "delete", target: id }]);
+      return setEditing(null);
+    }
     const el = getState().deck.slides[getState().slide]?.elements.find((x) => x.id === id);
     if (el && text !== paragraphsToText(el.paragraphs ?? []))
       commit([{ op: "update", target: id, props: { paragraphs: textToParagraphs(text, el.paragraphs ?? []) } }]);
@@ -314,10 +440,13 @@ export function Canvas() {
 
   const selected = shown.elements.filter((el) => selection.includes(el.id));
   const single = mode === "single";
+  const one = selected.length === 1 ? selected[0] : null;
+  const frame: Shown | null = one ?? (selected.length > 1 ? unionBox(selected) : null);
+  const transformable = one ? !one.locked && editing !== one.id : selected.some((el) => !el.locked);
   return (
     <div
       ref={wrap}
-      className={`canvas${space ? " grab" : ""}${panning ? " panning" : ""}${smooth ? " smooth" : ""}`}
+      className={`canvas${space ? " grab" : ""}${panning ? " panning" : ""}${smooth ? " smooth" : ""}${single && tool !== "V" ? " draw" : ""}`}
       onPointerDownCapture={onPanStart}
       onPointerDown={single ? onPointerDown : undefined}
       onDoubleClick={single ? onDoubleClick : undefined}
@@ -344,20 +473,43 @@ export function Canvas() {
               ))}
             <HoverOutline elements={shown.elements} view={view} />
             {selected.map((el) => (
-              <div key={el.id} className="sel" style={boxStyle(view, el)}>
-                {selected.length === 1 && !el.locked && editing !== el.id &&
-                  CORNERS.map((c) => (
+              <div key={el.id} className="sel" style={boxStyle(view, el)} />
+            ))}
+            {frame && transformable && (
+              // One element: its own rotated box. Several: their union, unrotated, with no rotation zones.
+              <div className={one ? "frame" : "sel"} style={boxStyle(view, frame)}>
+                {one && !isLine(one) &&
+                  ROTATE_CORNERS.map((h) => {
+                    const d = handleDir(h);
+                    return (
+                      <div
+                        key={"r" + h}
+                        className="rotate-zone"
+                        style={{ left: d.x < 0 ? -12 : "calc(100% - 4px)", top: d.y < 0 ? -12 : "calc(100% - 4px)" }}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          if (e.button === 0) begin(e, "rotate", [one.id]);
+                        }}
+                      />
+                    );
+                  })}
+                {(one && isLine(one) ? LINE_HANDLES : HANDLES).map((h) => {
+                  const d = handleDir(h);
+                  return (
                     <div
-                      key={c}
-                      className={`handle ${c}`}
+                      key={h}
+                      className="handle"
+                      style={{ left: `${(d.x + 1) * 50}%`, top: `${(d.y + 1) * 50}%`, cursor: handleCursor(h, frame.rotation ?? 0) }}
                       onPointerDown={(e) => {
                         e.stopPropagation();
-                        if (e.button === 0) begin(e, c, [el.id]);
+                        if (e.button === 0) begin(e, "resize", selection, h);
                       }}
                     />
-                  ))}
+                  );
+                })}
               </div>
-            ))}
+            )}
+            {rubber && <div className={tool === "V" ? "marquee" : "sel"} style={boxStyle(view, rubber)} />}
           </>
         )}
         <AiCursor view={view} grid={!single} />

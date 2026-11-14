@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { applyOps } from "../core/ops";
+import { newDeck, type Deck } from "../core/model";
+import { copy, copyOps, pasteOps, zOrderOps } from "./clipboard";
+
+function deck(): Deck {
+  const r = applyOps(newDeck(), [
+    { op: "addSlide" },
+    { op: "add", slide: 0, element: { type: "text", name: "title", x: 10, y: 20, w: 300, h: 80 } },
+    { op: "add", slide: 0, element: { type: "shape", name: "box", x: 50, y: 60, w: 100, h: 100 } },
+  ]);
+  if (!r.ok) throw new Error(r.message);
+  const r2 = applyOps(r.deck, [
+    { op: "setAnimations", slide: 0, animations: [{ target: "title", kind: "entrance", effect: "fade" }] },
+  ]);
+  if (!r2.ok) throw new Error(r2.message);
+  return r2.deck;
+}
+
+describe("clipboard", () => {
+  it("paste on the same slide moves +16 and renames", () => {
+    const d = deck();
+    const s0 = d.slides[0];
+    copy(s0, [s0.elements[0].id]);
+    const ops = pasteOps(s0);
+    expect(ops).toEqual([{ op: "add", slide: s0.id, element: expect.objectContaining({ name: "title-2", x: 26, y: 36 }) }]);
+    expect(JSON.stringify(ops)).not.toContain(s0.elements[0].id);
+    const r = applyOps(d, ops);
+    expect(r.ok && r.deck.slides[0].animations).toHaveLength(1); // the copy's animation is not copied
+  });
+
+  it("paste on another slide keeps name and position (a morph pair)", () => {
+    const d = deck();
+    copy(d.slides[0], [d.slides[0].elements[0].id]);
+    const ops = pasteOps(d.slides[1]);
+    expect(ops).toEqual([{ op: "add", slide: d.slides[1].id, element: expect.objectContaining({ name: "title", x: 10, y: 20 }) }]);
+    expect(applyOps(d, ops).ok).toBe(true);
+  });
+
+  it("copyOps names each copy uniquely within one batch", () => {
+    const d = deck();
+    const s0 = d.slides[0];
+    const els = [s0.elements[0], s0.elements[0]];
+    const names = copyOps(s0, els, 16, 16).map((o) => o.element.name);
+    expect(names).toEqual(["title-2", "title-3"]);
+  });
+});
+
+describe("zOrderOps", () => {
+  const els = ["a", "b", "c", "d"].map((id) => ({ id }));
+  const run = (ids: string[], dir: Parameters<typeof zOrderOps>[2]) => {
+    const order = els.map((e) => e.id);
+    for (const o of zOrderOps(els, ids, dir)) order.splice(o.index, 0, ...order.splice(order.indexOf(o.target), 1));
+    return order.join("");
+  };
+  it("forward / backward one step", () => {
+    expect(run(["b"], "forward")).toBe("acbd");
+    expect(run(["b", "c"], "forward")).toBe("adbc");
+    expect(run(["c"], "backward")).toBe("acbd");
+    expect(run(["d"], "forward")).toBe("abcd");
+  });
+  it("to front / back", () => {
+    expect(run(["a", "c"], "front")).toBe("bdac");
+    expect(run(["b", "d"], "back")).toBe("bdac");
+  });
+  it("no ops when nothing changes", () => expect(zOrderOps(els, ["a"], "back")).toEqual([]));
+});

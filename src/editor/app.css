@@ -126,7 +126,7 @@ button:disabled { color: #a1a1aa; cursor: default; background: #ffffff; }
 .stage { position: relative; }
 .overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .sel, .ai-sel, .hover-sel { position: absolute; left: 0; top: 0; }
-.canvas.smooth :is(.plane, .sel, .ai-sel, .hover-sel, .ai-cursor-layer) { transition: transform 200ms ease-out; }
+.canvas.smooth :is(.plane, .sel, .frame, .ai-sel, .hover-sel, .ai-cursor-layer) { transition: transform 200ms ease-out; }
 .sel { outline: 1px solid #0d99ff; }
 .ai-sel { outline: 2px solid var(--ai); }
 .hover-sel { outline: 1px dashed #0d99ff; }
@@ -140,6 +140,8 @@ button:disabled { color: #a1a1aa; cursor: default; background: #ffffff; }
 .ai-name, .ai-bubble { background: var(--ai); color: #ffffff; white-space: nowrap; }
 .ai-name { padding: 1px 6px; border-radius: 8px; font-weight: 600; }
 .ai-bubble { padding: 4px 8px; border-radius: 2px 10px 10px 10px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.frame { position: absolute; left: 0; top: 0; }
+.marquee { position: absolute; left: 0; top: 0; outline: 1px solid #0d99ff; background: rgba(13, 153, 255, 0.08); }
 .handle {
   position: absolute;
   width: 8px;
@@ -149,10 +151,14 @@ button:disabled { color: #a1a1aa; cursor: default; background: #ffffff; }
   border: 1px solid #0d99ff;
   pointer-events: auto;
 }
-.handle.nw { left: 0; top: 0; cursor: nwse-resize; }
-.handle.ne { right: 0; top: 0; margin-right: -4px; cursor: nesw-resize; }
-.handle.sw { left: 0; bottom: 0; margin-bottom: -4px; cursor: nesw-resize; }
-.handle.se { right: 0; bottom: 0; margin-right: -4px; margin-bottom: -4px; cursor: nwse-resize; }
+.rotate-zone {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  pointer-events: auto;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M4 11a6 6 0 1 0 2-5' fill='none' stroke='%23fff' stroke-width='4'/%3E%3Cpath d='M4 11a6 6 0 1 0 2-5' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3Cpath d='M3 2v6h6z' fill='%23000' stroke='%23fff'/%3E%3C/svg%3E") 10 10, crosshair;
+}
+.canvas.draw, .canvas.draw .stage * { cursor: crosshair; }
 
 .toolbar {
   position: absolute;

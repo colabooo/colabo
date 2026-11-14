@@ -36,7 +36,7 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
       if (!mod && (e.key === "Delete" || e.key === "Backspace")) {
         r = commit(sel.map((slide) => ({ op: "deleteSlide", slide })));
         if (r.ok) setPicked([]);
-      } else if (mod && e.key.toLowerCase() === "d") {
+      } else if (mod && e.code === "KeyD") {
         r = commit(sel.map((slide) => ({ op: "duplicateSlide", slide })));
         if (r.ok) setPicked(r.created);
       } else if (!mod && e.key === "Enter") enter(sel[0]);
@@ -50,11 +50,27 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [picked, fitTo]);
 
+  // A press on the empty canvas clears the pick (slides stop their own presses; Space-pan stops it in capture).
+  useEffect(() => {
+    const clear = (e: globalThis.PointerEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.button === 0 && t.closest?.(".canvas") && !t.closest(".grid-slide")) setPicked([]);
+    };
+    document.addEventListener("pointerdown", clear);
+    return () => document.removeEventListener("pointerdown", clear);
+  }, []);
+
+  // A plain pick also makes it the current slide, so the slide list and single view follow.
+  const pick = (id: string) => {
+    setPicked([id]);
+    setSlide(getState().deck.slides.findIndex((s) => s.id === id));
+  };
+
   function onPointerDown(e: PointerEvent, id: string) {
     e.stopPropagation();
     if (e.button !== 0) return;
     if (e.shiftKey) return setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-    if (!picked.includes(id)) setPicked([id]);
+    if (!picked.includes(id)) pick(id);
     press.current = { id, x: e.clientX, y: e.clientY, moved: false };
   }
 
@@ -77,7 +93,7 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
     if (p?.moved && drag && drag.to !== ids.indexOf(p.id)) {
       const r = commit([{ op: "moveSlide", slide: p.id, index: drag.to }]);
       if (!r.ok) console.error(r.message);
-    } else if (p && !p.moved) setPicked([p.id]);
+    } else if (p && !p.moved) pick(p.id);
     setDrag(null);
   }
 

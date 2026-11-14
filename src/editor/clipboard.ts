@@ -1,0 +1,53 @@
+// In-memory element clipboard plus the op builders for duplicate and arrange shortcuts.
+// ponytail: app-internal only; system clipboard text/image paste arrives in Task 8.
+import type { Element, Slide } from "../core/model";
+import { uniqueName } from "../core/names";
+
+export const OFFSET = 16;
+let clip: { slide: string; elements: Element[] } | null = null;
+
+/** Add ops for copies of `els` on `slide`, moved by (dx, dy) and named uniquely there. Animations stay behind. */
+export function copyOps(slide: Slide, els: Element[], dx: number, dy: number) {
+  const names = slide.elements.map((e) => ({ name: e.name }));
+  return els.map(({ id: _id, ...el }) => {
+    const name = uniqueName({ elements: names }, el.name);
+    names.push({ name });
+    return { op: "add" as const, slide: slide.id, element: { ...el, name, x: el.x + dx, y: el.y + dy } };
+  });
+}
+
+/** Remember the slide's elements in `ids` (in z order); false when none of them is there. */
+export function copy(slide: Slide, ids: string[]): boolean {
+  const elements = slide.elements.filter((e) => ids.includes(e.id));
+  if (elements.length) clip = { slide: slide.id, elements: structuredClone(elements) };
+  return elements.length > 0;
+}
+
+/** Same slide: +16px so the copy is visible. Another slide: same place and name (a morph pair). */
+export function pasteOps(slide: Slide) {
+  if (!clip) return [];
+  const d = clip.slide === slide.id ? OFFSET : 0;
+  return copyOps(slide, clip.elements, d, d);
+}
+
+/** Reorder ops moving `ids` one step / all the way to the front (top) or back, keeping their relative order. */
+export function zOrderOps(elements: { id: string }[], ids: string[], dir: "forward" | "backward" | "front" | "back") {
+  const cur = elements.map((e) => e.id);
+  const sel = (id: string) => ids.includes(id);
+  let next = [...cur];
+  if (dir === "front") next = [...cur.filter((id) => !sel(id)), ...cur.filter(sel)];
+  else if (dir === "back") next = [...cur.filter(sel), ...cur.filter((id) => !sel(id))];
+  else if (dir === "forward") {
+    for (let i = next.length - 2; i >= 0; i--)
+      if (sel(next[i]) && !sel(next[i + 1])) [next[i], next[i + 1]] = [next[i + 1], next[i]];
+  } else
+    for (let i = 1; i < next.length; i++)
+      if (sel(next[i]) && !sel(next[i - 1])) [next[i], next[i - 1]] = [next[i - 1], next[i]];
+  const ops: { op: "reorder"; target: string; index: number }[] = [];
+  next.forEach((id, index) => {
+    if (cur[index] === id) return;
+    cur.splice(index, 0, ...cur.splice(cur.indexOf(id), 1));
+    ops.push({ op: "reorder", target: id, index });
+  });
+  return ops;
+}

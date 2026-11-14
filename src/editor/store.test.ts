@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, getState, markSaved, pushHistory, redo, select, setDeck, setPreviewing, setSlide, subscribe, undo } from "./store";
+import { commit, dropCommit, getState, markSaved, pushHistory, redo, select, setDeck, setPreviewing, setSlide, subscribe, undo } from "./store";
 
 const addRect = () => commit([{ op: "add", slide: 0, element: { type: "shape" } }]);
 
@@ -130,5 +130,19 @@ describe("store", () => {
     addRect();
     markSaved("/x.colabo", stale);
     expect(getState().dirty).toBe(true);
+  });
+
+  it("dropCommit undoes without a redo entry, only if nothing came after", () => {
+    const d0 = getState().deck;
+    addRect();
+    const d1 = getState().deck;
+    expect(dropCommit(d1)).toBe(true);
+    expect(getState().deck).toBe(d0);
+    expect(getState().history.future).toHaveLength(0);
+    addRect();
+    const d2 = getState().deck;
+    addRect();
+    expect(dropCommit(d2)).toBe(false);
+    expect(getState().deck.slides[0].elements).toHaveLength(2);
   });
 });

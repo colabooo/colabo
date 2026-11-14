@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { inTauri } from "../env";
 import { Canvas } from "./Canvas";
 import { readDeckFile, writeDeckFile } from "./fileio";
 import { Inspector } from "./Inspector";
@@ -11,7 +12,6 @@ import { Toolbar, addElement } from "./Toolbar";
 import { commit, getState, markSaved, redo, select, setDeck, setEditing, undo, useStore } from "./store";
 import "./app.css";
 
-const inTauri = () => "__TAURI_INTERNALS__" in window;
 const filters = [{ name: "Colabo", extensions: ["colabo"] }];
 
 async function saveDeck() {

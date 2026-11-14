@@ -1,7 +1,7 @@
 import type { Slide, Transition } from "../core/model";
 import { keyframes, transitionFrames } from "./effects";
 import { flip, morphPairs } from "./morph";
-import type { Step } from "./timeline";
+import { buildSteps, hiddenAt, reentering } from "./timeline";
 
 type Opts = { signal?: AbortSignal };
 
@@ -15,37 +15,46 @@ const node = (root: HTMLElement, attr: "data-el-id" | "data-anim-for", id: strin
   root.querySelector<HTMLElement>(`[${attr}="${CSS.escape(id)}"]`);
 
 // Waits for every animation; an abort jumps them all to their end state.
-async function settle(anims: globalThis.Animation[], done: Promise<unknown>[], signal?: AbortSignal) {
+async function settle(anims: globalThis.Animation[], signal?: AbortSignal) {
   const finish = () => anims.forEach((a) => a.playState !== "idle" && a.finish());
   if (signal?.aborted) finish();
   else signal?.addEventListener("abort", finish, { once: true });
-  await Promise.all(done);
+  await Promise.all(anims.map((a) => a.finished.catch(() => {})));
   signal?.removeEventListener("abort", finish);
 }
 
 /**
- * Plays one click step on a rendered SlideView. Entrance targets are made visible as they start
- * (they render hidden), exit targets are hidden once their animation ends. Reduced motion: every
+ * Plays click step `index` of `slide` on a rendered SlideView. Every entrance target is made visible
+ * up front (its fill holds the first frame); afterwards every touched element's visibility is set to
+ * hiddenAt(slide, index), whether the step ran out or was finished early. Reduced motion: every
  * entrance/exit becomes a 150 ms fade, all starting together; emphasis is skipped.
  */
-export async function playStep(root: HTMLElement, slide: Slide, step: Step, opts: Opts = {}): Promise<void> {
+export async function playStep(root: HTMLElement, slide: Slide, index: number, opts: Opts = {}): Promise<void> {
   const reduce = prefersReducedMotion();
+  const step = buildSteps(slide.animations)[index];
   const anims: globalThis.Animation[] = [];
-  const done: Promise<unknown>[] = [];
-  for (const { anim: a, start } of step.items) {
-    const el = slide.elements.find((e) => e.id === a.target);
+  const targets = new Set(step.items.map((it) => it.anim.target));
+  for (const { anim: a } of step.items) {
     const outer = node(root, "data-el-id", a.target);
+    if (outer && a.kind === "entrance") outer.style.visibility = "visible";
+  }
+  for (const [i, { anim: a, start }] of step.items.entries()) {
+    const el = slide.elements.find((e) => e.id === a.target);
     const inner = node(root, "data-anim-for", a.target);
-    if (!el || !outer || !inner || (reduce && a.kind === "emphasis")) continue;
+    if (!el || !inner || (reduce && a.kind === "emphasis")) continue;
     const k = reduce
       ? { frames: a.kind === "exit" ? FADE_OUT : FADE_IN, duration: REDUCED_MS, easing: "linear", fill: "both" as FillMode, composite: "replace" as CompositeOperation }
       : keyframes(a, el);
-    if (a.kind === "entrance") outer.style.visibility = "visible";
-    const anim = inner.animate(k.frames, { duration: k.duration, delay: reduce ? 0 : start, easing: k.easing, fill: k.fill, composite: k.composite });
-    anims.push(anim);
-    done.push(anim.finished.then(() => void (a.kind === "exit" && (outer.style.visibility = "hidden")), () => {}));
+    // A re-entrance must not show its first frame while the earlier exit is still playing.
+    const fill = reentering(step, i) ? "forwards" : k.fill;
+    anims.push(inner.animate(k.frames, { duration: k.duration, delay: reduce ? 0 : start, easing: k.easing, fill, composite: k.composite }));
   }
-  await settle(anims, done, opts.signal);
+  await settle(anims, opts.signal);
+  const hidden = hiddenAt(slide, index);
+  for (const id of targets) {
+    const outer = node(root, "data-el-id", id);
+    if (outer) outer.style.visibility = hidden.has(id) ? "hidden" : "visible";
+  }
 }
 
 const MORPH_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
@@ -64,7 +73,7 @@ export async function playTransition(stage: { from: HTMLElement; to: HTMLElement
     const f = transitionFrames(reduce ? { effect: "fade", duration: REDUCED_MS } : t);
     anims = [stage.from.animate(f.out, { ...timing, easing: f.easing }), stage.to.animate(f.in, { ...timing, easing: f.easing })];
   }
-  await settle(anims, anims.map((a) => a.finished.catch(() => {})), opts.signal);
+  await settle(anims, opts.signal);
 }
 
 // Paired elements FLIP from their old box in the `to` layer; the `from` layer goes on top showing

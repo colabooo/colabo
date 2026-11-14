@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Animation, Element, Slide } from "../core/model";
-import { buildSteps, hiddenAt, stepCount } from "./timeline";
+import { buildSteps, hiddenAt, reentering, stepCount } from "./timeline";
 
 let n = 0;
 const a = (target: string, p: Partial<Animation> = {}): Animation => ({
@@ -107,5 +107,17 @@ describe("hiddenAt", () => {
   it("counts click steps", () => {
     expect(stepCount(s)).toBe(4);
     expect(stepCount(slide([], []))).toBe(0);
+  });
+});
+
+describe("reentering", () => {
+  it("flags only an entrance that follows an exit of the same target in the step", () => {
+    const [, step] = buildSteps([
+      a("x", { kind: "exit" }),
+      a("x", { trigger: "afterPrevious" }),
+      a("y", { trigger: "withPrevious" }),
+      a("x", { kind: "emphasis", effect: "pulse", trigger: "withPrevious" }),
+    ]);
+    expect(step.items.map((_, i) => reentering(step, i))).toEqual([false, true, false, false]);
   });
 });

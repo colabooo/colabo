@@ -47,3 +47,9 @@ export function hiddenAt(slide: Slide, step: number): Set<string> {
   }
   return hidden;
 }
+
+/** Whether item i is an entrance of a target that an earlier item in the same step exits. */
+export const reentering = (step: Step, i: number): boolean => {
+  const { anim } = step.items[i];
+  return anim.kind === "entrance" && step.items.slice(0, i).some((it) => it.anim.target === anim.target && it.anim.kind === "exit");
+};

@@ -2,15 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { SLIDE_H, SLIDE_W } from "../core/model";
+import { inTauri } from "../env";
 import { playStep, playTransition } from "../motion/play";
-import { buildSteps, hiddenAt, stepCount } from "../motion/timeline";
+import { hiddenAt, stepCount } from "../motion/timeline";
 import { SlideView } from "../render/SlideView";
 import { getState, setPresenting } from "../editor/store";
+import { endKey, home, next, prev, type Nav, type Result } from "./nav";
 
 const fullscreen = (on: boolean) => {
-  if ("__TAURI_INTERNALS__" in window) getCurrentWindow().setFullscreen(on).catch(console.error);
+  if (inTauri()) getCurrentWindow().setFullscreen(on).catch(console.error);
 };
 export function startPresenting() {
+  // A focused button would otherwise turn Space into a click on it.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   setPresenting(true);
   fullscreen(true);
 }
@@ -19,9 +23,22 @@ export function stopPresenting() {
   setPresenting(false);
 }
 
-// `slide` === slides.length is the end screen; `done` = last finished step (-1 = before step 0);
+// The first resize after setFullscreen (or 400 ms), so step 0 does not play during the zoom.
+const fullscreenSettled = () =>
+  inTauri()
+    ? new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          window.removeEventListener("resize", done);
+          resolve();
+        };
+        const timer = setTimeout(done, 400);
+        window.addEventListener("resize", done);
+      })
+    : Promise.resolve();
+
 // `from` = the slide still shown under a transition; bumping `epoch` remounts the layers (jumps).
-type View = { slide: number; done: number; from: number | null; epoch: number };
+type View = Nav & { from: number | null; epoch: number };
 
 const fit = () => Math.min(innerWidth / SLIDE_W, innerHeight / SLIDE_H);
 
@@ -29,7 +46,8 @@ export function Presenter() {
   // AI edits are refused and the editor is covered while presenting, so the deck stays put.
   const [deck] = useState(() => getState().deck);
   const slides = deck.slides;
-  const [view, setView] = useState<View>(() => ({ slide: getState().slide, done: -1, from: null, epoch: 0 }));
+  const [counts] = useState(() => slides.map(stepCount));
+  const [view, setView] = useState<View>(() => ({ slide: getState().slide, done: -1, end: false, from: null, epoch: 0 }));
   const [scale, setScale] = useState(fit);
   const viewRef = useRef(view);
   const fromRef = useRef<HTMLDivElement>(null);
@@ -53,42 +71,43 @@ export function Presenter() {
 
   async function playStepAt(k: number) {
     const s = slides[viewRef.current.slide];
-    if ((await play((signal) => playStep(toRef.current!, s, buildSteps(s.animations)[k], { signal }))) !== "stale") go({ done: k });
+    if ((await play((signal) => playStep(toRef.current!, s, k, { signal }))) !== "stale") go({ done: k });
   }
 
-  function jump(slide: number, done: number) {
-    playing.current?.abort();
-    playing.current = null;
-    go({ slide, done, from: null, epoch: viewRef.current.epoch + 1 });
-  }
-
-  async function next() {
-    if (playing.current) return playing.current.abort();
-    const v = viewRef.current;
-    if (v.slide >= slides.length) return stopPresenting();
-    if (v.done < stepCount(slides[v.slide])) return playStepAt(v.done + 1);
-    const n = v.slide + 1;
-    if (n === slides.length) return go({ slide: n, done: 0 });
-    go({ slide: n, done: -1, from: v.slide });
-    const r = await play((signal) => playTransition({ from: fromRef.current!, to: toRef.current! }, slides[n].transition, slides[v.slide], slides[n], { signal }));
-    if (r === "stale") return;
-    go({ from: null });
-    if (r === "done") await playStepAt(0);
-  }
-
-  function prev() {
-    const v = viewRef.current;
-    if (v.slide < slides.length && v.done > 0) jump(v.slide, v.done - 1);
-    else if (v.slide > 0) jump(v.slide - 1, stepCount(slides[v.slide - 1]));
+  async function run({ nav, effect }: Result) {
+    switch (effect.kind) {
+      case "finish":
+        return playing.current?.abort();
+      case "exit":
+        return stopPresenting();
+      case "render":
+        return go(nav);
+      case "jump":
+        // ponytail: remounting drops `grow` emphasis, so a jump back shows it at normal size; replay held emphasis if that matters.
+        playing.current?.abort();
+        playing.current = null;
+        return go({ ...nav, from: null, epoch: viewRef.current.epoch + 1 });
+      case "step":
+        return playStepAt(effect.step);
+      case "transition": {
+        go({ ...nav, from: effect.from });
+        const [a, b] = [slides[effect.from], slides[nav.slide]];
+        const r = await play((signal) => playTransition({ from: fromRef.current!, to: toRef.current! }, b.transition, a, b, { signal }));
+        if (r === "stale") return;
+        go({ from: null });
+        if (r === "done") await playStepAt(0);
+      }
+    }
   }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const last = slides.length - 1;
-      if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") void next();
-      else if (e.key === "ArrowLeft" || e.key === "PageUp") prev();
-      else if (e.key === "Home") jump(0, stepCount(slides[0]));
-      else if (e.key === "End") jump(last, stepCount(slides[last]));
+      const v = viewRef.current;
+      const busy = !!playing.current;
+      if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") void run(next(v, counts, busy));
+      else if (e.key === "ArrowLeft" || e.key === "PageUp") void run(prev(v, counts, busy));
+      else if (e.key === "Home") void run(home(counts));
+      else if (e.key === "End") void run(endKey(counts));
       else if (e.key === "Escape") stopPresenting();
       else return;
       e.preventDefault();
@@ -96,7 +115,11 @@ export function Presenter() {
     const onResize = () => setScale(fit());
     window.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
-    void playStepAt(0);
+    const start = viewRef.current;
+    void fullscreenSettled().then(() => {
+      // Skip if a key press already moved on during the wait.
+      if (viewRef.current === start && !playing.current) void playStepAt(0);
+    });
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", onResize);
@@ -106,8 +129,8 @@ export function Presenter() {
 
   const layers = view.from === null ? [view.slide] : [view.from, view.slide];
   return (
-    <div className="presenter" onClick={() => void next()}>
-      {view.slide >= slides.length ? (
+    <div className="presenter" onClick={() => void run(next(viewRef.current, counts, !!playing.current))}>
+      {view.end ? (
         <span className="presenter-end">End of presentation</span>
       ) : (
         <div style={{ position: "relative", width: SLIDE_W * scale, height: SLIDE_H * scale, overflow: "hidden" }}>

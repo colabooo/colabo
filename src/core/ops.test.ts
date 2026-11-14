@@ -160,3 +160,77 @@ describe("theme and helpers", () => {
     expect(typeof findElement(newDeck(), "ghost")).toBe("string");
   });
 });
+
+describe("fix round 1", () => {
+  const withEls = () =>
+    ok(newDeck(), [
+      { op: "add", slide: 0, element: { type: "shape", name: "a" } },
+      { op: "add", slide: 0, element: { type: "shape", name: "b" } },
+    ]).deck;
+
+  it("rejects unknown op-level keys with hints", () => {
+    const r = applyOps(newDeck(), [{ op: "setTheme", theme: { colours: { bg: "#000" } } }]);
+    expect(r).toMatchObject({ ok: false, index: 0 });
+    if (!r.ok) expect(r.message).toMatch(/'colours'.*did you mean 'colors'/);
+    const r2 = applyOps(withEls(), [{ op: "update", target: "a", slid: 0, props: {} }]);
+    expect(r2.ok).toBe(false);
+    if (!r2.ok) expect(r2.message).toMatch(/'slid'.*did you mean 'slide'/);
+    expect(applyOps(newDeck(), [{ op: "addSlide", idx: 0 }]).ok).toBe(false);
+    expect(applyOps(newDeck(), [{ op: "setTheme", theme: { fonts: { heding: "X" } } }]).ok).toBe(false);
+  });
+
+  it("does not hint when the key is too short to be a typo", () => {
+    const d = withEls();
+    for (const key of ["ab", "foo"]) {
+      const r = applyOps(d, [{ op: "update", target: "a", props: { [key]: 1 } }]);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.message).not.toMatch(/did you mean/);
+    }
+  });
+
+  it("null clears an optional prop, but not a required one", () => {
+    const d = ok(withEls(), [{ op: "update", target: "a", props: { stroke: { color: "text", width: 2 } } }]).deck;
+    const r = ok(d, [{ op: "update", target: "a", props: { stroke: null } }]);
+    expect("stroke" in r.deck.slides[0].elements[0]).toBe(false);
+    expect(applyOps(d, [{ op: "update", target: "a", props: { x: null } }]).ok).toBe(false);
+  });
+
+  it("rejects negative size but allows zero", () => {
+    expect(applyOps(withEls(), [{ op: "update", target: "a", props: { w: -1 } }]).ok).toBe(false);
+    expect(applyOps(withEls(), [{ op: "update", target: "a", props: { h: 0 } }]).ok).toBe(true);
+  });
+
+  it("rejects non-array ops", () => {
+    expect(applyOps(newDeck(), {} as unknown as unknown[])).toEqual({ ok: false, index: -1, message: "ops must be an array" });
+  });
+
+  it("created keeps batch order across addSlide and add", () => {
+    const r = ok(newDeck(), [
+      { op: "add", slide: 0, element: { type: "text" } },
+      { op: "addSlide" },
+      { op: "add", slide: 1, element: { type: "shape" } },
+    ]);
+    expect(r.created).toEqual([r.deck.slides[0].elements[0].id, r.deck.slides[1].id, r.deck.slides[1].elements[0].id]);
+  });
+
+  it("findElement prefers id over name", () => {
+    const d = withEls();
+    const bId = d.slides[0].elements[1].id;
+    const d2 = ok(d, [{ op: "update", target: "a", props: { name: bId } }]).deck;
+    expect(findElement(d2, bId)).toEqual({ slideIndex: 0, elementIndex: 1 });
+  });
+
+  it("setTheme merges fonts", () => {
+    const r = ok(newDeck(), [{ op: "setTheme", theme: { fonts: { heading: "Inter" } } }]);
+    expect(r.deck.theme.fonts).toEqual({ heading: "Inter", body: "Pretendard" });
+  });
+
+  it("rejects unknown key on add and out-of-range reorder/moveSlide", () => {
+    const r = applyOps(newDeck(), [{ op: "add", slide: 0, element: { type: "shape", fil: "bg" } }]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/did you mean 'fill'/);
+    expect(applyOps(withEls(), [{ op: "reorder", target: "a", index: 2 }]).ok).toBe(false);
+    expect(applyOps(withEls(), [{ op: "reorder", target: "a", index: -1 }]).ok).toBe(false);
+    expect(applyOps(newDeck(), [{ op: "moveSlide", slide: 0, index: 1 }]).ok).toBe(false);
+  });
+});

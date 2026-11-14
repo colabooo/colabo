@@ -12,23 +12,23 @@ const SlideRef = z.union([z.string(), z.number().int()]);
 export type SlideRef = z.infer<typeof SlideRef>;
 
 const OpSchema = z.discriminatedUnion("op", [
-  z.object({
+  z.strictObject({
     op: z.literal("add"),
     slide: SlideRef,
     element: z.looseObject({ type: z.enum(["text", "shape"]) }),
     index: z.number().int().optional(),
   }),
-  z.object({ op: z.literal("update"), target: z.string(), slide: SlideRef.optional(), props: z.record(z.string(), z.unknown()) }),
-  z.object({ op: z.literal("delete"), target: z.string(), slide: SlideRef.optional() }),
-  z.object({ op: z.literal("reorder"), target: z.string(), slide: SlideRef.optional(), index: z.number().int() }),
-  z.object({ op: z.literal("addSlide"), index: z.number().int().optional(), background: z.string().optional() }),
-  z.object({ op: z.literal("deleteSlide"), slide: SlideRef }),
-  z.object({ op: z.literal("moveSlide"), slide: SlideRef, index: z.number().int() }),
-  z.object({
+  z.strictObject({ op: z.literal("update"), target: z.string(), slide: SlideRef.optional(), props: z.record(z.string(), z.unknown()) }),
+  z.strictObject({ op: z.literal("delete"), target: z.string(), slide: SlideRef.optional() }),
+  z.strictObject({ op: z.literal("reorder"), target: z.string(), slide: SlideRef.optional(), index: z.number().int() }),
+  z.strictObject({ op: z.literal("addSlide"), index: z.number().int().optional(), background: z.string().optional() }),
+  z.strictObject({ op: z.literal("deleteSlide"), slide: SlideRef }),
+  z.strictObject({ op: z.literal("moveSlide"), slide: SlideRef, index: z.number().int() }),
+  z.strictObject({
     op: z.literal("setTheme"),
-    theme: z.object({
+    theme: z.strictObject({
       colors: z.record(z.string(), z.string()).optional(),
-      fonts: z.object({ heading: z.string(), body: z.string() }).partial().optional(),
+      fonts: z.strictObject({ heading: z.string(), body: z.string() }).partial().optional(),
     }),
   }),
 ]);
@@ -86,17 +86,38 @@ function editDistance(a: string, b: string): number {
   return prev[b.length];
 }
 
+function unknownKey(label: string, key: string, known: string[]): string {
+  const close = known
+    .map((k) => [k, editDistance(key, k)] as const)
+    .filter(([, d]) => d <= 2 && d < key.length)
+    .sort((a, b) => a[1] - b[1])[0];
+  return `${label} has no prop '${key}'${close ? ` (did you mean '${close[0]}'?)` : ""}`;
+}
+
+// Keys of the object schema at `path` inside an op variant, for "did you mean" hints.
+function keysAt(raw: unknown, path: PropertyKey[]): string[] {
+  const op = (raw as { op?: unknown }).op;
+  let s: z.ZodType | undefined = OpSchema.options.find((o) => o.shape.op.value === op);
+  for (const seg of path) {
+    if (s instanceof z.ZodOptional) s = s.unwrap() as z.ZodType;
+    s = s instanceof z.ZodObject ? (s.shape as Record<string, z.ZodType>)[String(seg)] : undefined;
+  }
+  if (s instanceof z.ZodOptional) s = s.unwrap() as z.ZodType;
+  return s instanceof z.ZodObject ? Object.keys(s.shape) : [];
+}
+
+function opError(raw: unknown, error: z.ZodError): string {
+  const issue = error.issues[0];
+  const where = issue.path.join(".");
+  if (issue.code === "unrecognized_keys")
+    return unknownKey(where ? `op '${where}'` : "op", issue.keys[0], keysAt(raw, issue.path));
+  return `invalid op: ${where || "op"}: ${issue.message}`;
+}
+
 function validateElement(el: Record<string, unknown>, label: string): Element {
   const schema = el.type === "text" ? TextElSchema : ShapeElSchema;
   const known = Object.keys(schema.shape);
-  for (const key of Object.keys(el)) {
-    if (known.includes(key)) continue;
-    const close = known
-      .map((k) => [k, editDistance(key, k)] as const)
-      .filter(([, d]) => d <= 2)
-      .sort((a, b) => a[1] - b[1])[0];
-    fail(`${label} has no prop '${key}'${close ? ` (did you mean '${close[0]}'?)` : ""}`);
-  }
+  for (const key of Object.keys(el)) if (!known.includes(key)) fail(unknownKey(label, key, known));
   const r = schema.safeParse(el);
   if (!r.success) {
     const issue = r.error.issues[0];
@@ -148,7 +169,12 @@ function apply(deck: Deck, op: Op, created: string[]) {
       const name = op.props.name;
       if (name !== undefined && elements.some((e, i) => i !== ei && e.name === name))
         fail(`element name '${String(name)}' already exists on this slide`);
-      elements[ei] = validateElement({ ...el, ...op.props }, `element '${op.target}'`);
+      const merged: Record<string, unknown> = { ...el };
+      for (const [k, v] of Object.entries(op.props)) {
+        if (v === null) delete merged[k];
+        else merged[k] = v;
+      }
+      elements[ei] = validateElement(merged, `element '${op.target}'`);
       break;
     }
     case "delete": {
@@ -193,14 +219,12 @@ function apply(deck: Deck, op: Op, created: string[]) {
 }
 
 export function applyOps(deck: Deck, ops: unknown[]): ApplyResult {
+  if (!Array.isArray(ops)) return { ok: false, index: -1, message: "ops must be an array" };
   const next = structuredClone(deck);
   const created: string[] = [];
   for (const [index, raw] of ops.entries()) {
     const parsed = OpSchema.safeParse(raw);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      return { ok: false, index, message: `invalid op: ${issue.path.join(".") || "op"}: ${issue.message}` };
-    }
+    if (!parsed.success) return { ok: false, index, message: opError(raw, parsed.error) };
     try {
       apply(next, parsed.data, created);
     } catch (e) {

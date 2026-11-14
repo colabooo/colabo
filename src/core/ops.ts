@@ -21,6 +21,7 @@ export type SlideRef = z.infer<typeof SlideRef>;
 
 const A = AnimationSchema.shape;
 const AnimationInput = z.strictObject({
+  id: z.string().optional(), // kept when it names an animation already on the slide
   target: z.string(),
   kind: A.kind,
   effect: A.effect,
@@ -268,6 +269,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
     case "setAnimations": {
       const si = slideIndex(deck, op.slide);
       const slide = deck.slides[si];
+      const existing = new Set(slide.animations.map((a) => a.id));
       slide.animations = op.animations.map((a, i) => {
         const label = `animations[${i}]`;
         const el = slide.elements.find((e) => e.id === a.target) ?? slide.elements.find((e) => e.name === a.target);
@@ -280,7 +282,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
         return parseOrFail(
           AnimationSchema,
           {
-            id: newId("a"),
+            id: a.id !== undefined && existing.delete(a.id) ? a.id : newId("a"),
             target: el.id,
             kind: a.kind,
             effect: a.effect,

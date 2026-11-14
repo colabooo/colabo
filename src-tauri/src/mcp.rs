@@ -17,6 +17,7 @@ const APPLY_OPS: &str = r##"Array of ops, applied in order. Every op with an exa
 - deleteSlide: {"op":"deleteSlide","slide":2}
 - moveSlide: {"op":"moveSlide","slide":"s_x","index":0}
 - updateSlide: {"op":"updateSlide","slide":0,"props":{"background":"surface","notes":"..."}}
+- setAnimations (replaces the slide's whole list; pass an animation's existing id to keep it): {"op":"setAnimations","slide":0,"animations":[{"target":"title","kind":"entrance","effect":"fade","trigger":"onClick"}]}
 - setTheme: {"op":"setTheme","theme":{"colors":{"accent1":"#0f766e"},"fonts":{"body":"Pretendard"}}}
 Element fields: id (generated), name (unique per slide; optional, defaults to text-1, shape-1, …), x, y, w, h (default 64, 64, 400, 100), rotation (deg), opacity (0–1), locked. Text: paragraphs[{align: left|center|right, runs[{text, bold, italic, underline, color, size, font}]}], verticalAlign top|middle|bottom. Colors are theme tokens (bg, surface, text, muted, accent1, or any token you add with setTheme) or #hex; setTheme color values must be #hex.
 Validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. A batch is one undo step for the user. Errors start with op[i] (the failing op index) and usually suggest the fix. The result already includes a fresh outline, so no need to call outline after apply."##;

@@ -14,8 +14,8 @@ const slide = (animations: Animation[]): Slide => ({
 const row = (p: Partial<AnimInput>): AnimInput => ({ target: "e1", kind: "entrance", effect: "fade", trigger: "onClick", delay: 0, duration: 500, ...p });
 
 describe("toInputs", () => {
-  it("drops ids and keeps everything else", () => {
-    expect(toInputs(slide([anim({ id: "x", effect: "fly", from: "left" })]))).toEqual([row({ effect: "fly", from: "left" })]);
+  it("keeps ids and everything else", () => {
+    expect(toInputs(slide([anim({ id: "x", effect: "fly", from: "left" })]))).toEqual([row({ id: "x", effect: "fly", from: "left" })]);
   });
 
   it("round-trips through setAnimations unchanged apart from ids", () => {
@@ -28,6 +28,21 @@ describe("toInputs", () => {
     const again = applyOps(r.deck, [{ op: "setAnimations", slide: 0, animations: toInputs(before) }]);
     if (!again.ok) throw new Error(again.message);
     expect(toInputs(again.deck.slides[0])).toEqual(toInputs(before));
+  });
+
+  it("an edit keeps ids, a list without ids (the AI) gets new ones", () => {
+    let r = applyOps(newDeck(), [{ op: "add", slide: 0, element: { type: "shape" } }]);
+    if (!r.ok) throw new Error(r.message);
+    const el = r.deck.slides[0].elements[0].id;
+    r = applyOps(r.deck, [{ op: "setAnimations", slide: 0, animations: [{ target: el, kind: "entrance", effect: "fade" }] }]);
+    if (!r.ok) throw new Error(r.message);
+    const id = r.deck.slides[0].animations[0].id;
+    const edited = applyOps(r.deck, [{ op: "setAnimations", slide: 0, animations: withRow(toInputs(r.deck.slides[0]), 0, { delay: 5 }) }]);
+    if (!edited.ok) throw new Error(edited.message);
+    expect(edited.deck.slides[0].animations[0].id).toBe(id);
+    const ai = applyOps(r.deck, [{ op: "setAnimations", slide: 0, animations: [{ target: el, kind: "entrance", effect: "fade" }] }]);
+    if (!ai.ok) throw new Error(ai.message);
+    expect(ai.deck.slides[0].animations[0].id).not.toBe(id);
   });
 });
 

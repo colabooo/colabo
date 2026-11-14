@@ -36,7 +36,11 @@ function Select<T extends string>({ label, value, options, onChange }: { label: 
 
 function TransitionRow({ slide }: { slide: Slide }) {
   const t = slide.transition;
-  const set = (patch: Partial<Transition>) => run({ op: "setTransition", slide: slide.id, transition: withTransition(t, patch) });
+  // Built from the store's transition at commit time, so a concurrent change is not overwritten.
+  const set = (patch: Partial<Transition>) => {
+    const cur = getState().deck.slides.find((s) => s.id === slide.id)?.transition;
+    return !!cur && run({ op: "setTransition", slide: slide.id, transition: withTransition(cur, patch) });
+  };
   return (
     <>
       <h3>Transition</h3>

@@ -344,6 +344,29 @@ describe("animations", () => {
     expect(ok(d, [{ op: "setAnimations", slide: 0, animations: [] }]).deck.slides[0].animations).toEqual([]);
   });
 
+  it("keeps an existing id passed back in, and generates new ones otherwise", () => {
+    const d = ok(withEls(), [
+      { op: "setAnimations", slide: 0, animations: [{ target: "title", kind: "entrance", effect: "fade" }] },
+    ]).deck;
+    const id = d.slides[0].animations[0].id;
+    const kept = ok(d, [{ op: "setAnimations", slide: 0, animations: [{ id, target: "title", kind: "exit", effect: "zoom" }] }]).deck;
+    expect(kept.slides[0].animations[0]).toMatchObject({ id, kind: "exit", effect: "zoom" });
+    const unknown = ok(d, [{ op: "setAnimations", slide: 0, animations: [{ id: "a_nope", target: "title", kind: "entrance", effect: "fade" }] }]).deck;
+    expect(unknown.slides[0].animations[0].id).not.toBe("a_nope");
+    const dup = ok(d, [
+      {
+        op: "setAnimations",
+        slide: 0,
+        animations: [
+          { id, target: "title", kind: "entrance", effect: "fade" },
+          { id, target: "box", kind: "entrance", effect: "fade" },
+        ],
+      },
+    ]).deck.slides[0].animations;
+    expect(dup[0].id).toBe(id);
+    expect(dup[1].id).not.toBe(id);
+  });
+
   it("target must be on that slide", () => {
     const d = withEls();
     expect(msg(set(d, [{ target: "other", kind: "entrance", effect: "fade" }]))).toBe(

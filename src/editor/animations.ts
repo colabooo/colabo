@@ -1,10 +1,10 @@
 import { EFFECTS_BY_KIND, type Animation, type Effect, type From, type Slide, type Transition } from "../core/model";
 
-/** A row as the setAnimations op takes it (the stored animation minus its id). */
-export type AnimInput = Omit<Animation, "id">;
+/** A row as the setAnimations op takes it; passing the stored id back keeps it. */
+export type AnimInput = Omit<Animation, "id"> & { id?: string };
 export type TransitionInput = { effect: Transition["effect"]; duration?: number; from?: From };
 
-export const toInputs = (slide: Slide): AnimInput[] => slide.animations.map(({ id: _id, ...a }) => a);
+export const toInputs = (slide: Slide): AnimInput[] => slide.animations.map((a) => ({ ...a }));
 
 export const hasFrom = (effect: Effect) => effect === "fly" || effect === "wipe";
 export const transitionHasFrom = (effect: Transition["effect"]) => effect === "push" || effect === "wipe";

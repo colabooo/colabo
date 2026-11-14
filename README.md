@@ -25,6 +25,15 @@ claude                              # then: "Colabo로 3장짜리 소개 덱 만
 
 The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_open`, `deck_save`, `outline`, `slide_get`, `apply`, `render`.
 
+## Install into Claude Code
+
+```sh
+colabo install       # writes ~/.claude/skills/colabo-deck and ~/.claude/skills/colabo-design, registers the MCP server
+colabo uninstall     # removes both skills and the MCP server registration
+```
+
+`colabo install` registers the MCP server with `claude mcp add --scope user colabo -- <path to colabo> mcp`; if the `claude` CLI is not on PATH it prints that command instead. An edited `SKILL.md` is kept as `SKILL.md.bak` before being overwritten. Options: `--claude-dir <path>` (default `~/.claude`), `--no-mcp` (skills only).
+
 ## Checks
 
 ```sh

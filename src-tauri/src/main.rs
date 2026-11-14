@@ -3,11 +3,15 @@
 
 mod bridge;
 mod files;
+mod install;
 mod mcp;
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("mcp") {
-        return mcp::run();
+    let args: Vec<String> = std::env::args().collect();
+    match args.get(1).map(String::as_str) {
+        Some("mcp") => return mcp::run(),
+        Some(cmd @ ("install" | "uninstall")) => std::process::exit(install::run(cmd == "install", &args[2..])),
+        _ => {}
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())

@@ -23,7 +23,7 @@ npm run dev &                       # the debug app loads its UI from Vite
 claude                              # then: "Colabo로 3장짜리 소개 덱 만들어줘"
 ```
 
-The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_open`, `deck_save`, `outline`, `slide_get`, `apply`, `render`.
+The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_open`, `deck_save`, `outline`, `slide_get`, `apply`, `render`, `lint`.
 
 ## Install into Claude Code
 

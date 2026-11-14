@@ -1,6 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from "react";
-import { SLIDE_H, SLIDE_W, resolveColor, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
-import { paragraphsToText } from "../editor/geometry";
+import { SLIDE_H, SLIDE_W, resolveColor, type Element, type Paragraph, type Run, type Slide, type Theme } from "../core/model";
+import { paragraphsToText } from "../core/text";
 
 type Props = {
   slide: Slide;
@@ -12,21 +12,20 @@ type Props = {
 
 const justify = { top: "flex-start", middle: "center", bottom: "flex-end" } as const;
 
+const runStyle = (r: Run, theme: Theme): CSSProperties => ({
+  fontWeight: r.bold ? 700 : undefined,
+  fontStyle: r.italic ? "italic" : undefined,
+  textDecoration: r.underline ? "underline" : undefined,
+  color: r.color && resolveColor(theme, r.color),
+  fontSize: r.size ?? 24,
+  fontFamily: r.font ?? theme.fonts.body,
+});
+
 function Paragraphs({ ps, theme }: { ps: Paragraph[]; theme: Theme }) {
   return ps.map((p, i) => (
     <p key={i} style={{ margin: 0, textAlign: p.align }}>
       {p.runs.map((r, j) => (
-        <span
-          key={j}
-          style={{
-            fontWeight: r.bold ? 700 : undefined,
-            fontStyle: r.italic ? "italic" : undefined,
-            textDecoration: r.underline ? "underline" : undefined,
-            color: r.color && resolveColor(theme, r.color),
-            fontSize: r.size ?? 24,
-            fontFamily: r.font ?? theme.fonts.body,
-          }}
-        >
+        <span key={j} style={runStyle(r, theme)}>
           {r.text}
         </span>
       ))}
@@ -35,7 +34,7 @@ function Paragraphs({ ps, theme }: { ps: Paragraph[]; theme: Theme }) {
   ));
 }
 
-function Editable({ id, ps, onCommit }: { id: string; ps: Paragraph[]; onCommit?: Props["onTextCommit"] }) {
+function Editable({ id, ps, theme, onCommit }: { id: string; ps: Paragraph[]; theme: Theme; onCommit?: Props["onTextCommit"] }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -49,7 +48,7 @@ function Editable({ id, ps, onCommit }: { id: string; ps: Paragraph[]; onCommit?
       ref={ref}
       contentEditable="plaintext-only"
       suppressContentEditableWarning
-      style={{ outline: "none", fontSize: r0?.size ?? 24, textAlign: ps[0]?.align, minHeight: "1.2em" }}
+      style={{ ...runStyle(r0 ?? { text: "" }, theme), outline: "none", textAlign: ps[0]?.align, minHeight: "1.2em" }}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
@@ -114,7 +113,7 @@ function ElementView({ el, theme, editing, onTextCommit }: { el: Element; theme:
     <div data-el-id={el.id} style={style}>
       {el.type === "shape" && <Geometry el={el} theme={theme} />}
       <div style={{ position: "relative" }}>
-        {editing ? <Editable id={el.id} ps={ps} onCommit={onTextCommit} /> : <Paragraphs ps={ps} theme={theme} />}
+        {editing ? <Editable id={el.id} ps={ps} theme={theme} onCommit={onTextCommit} /> : <Paragraphs ps={ps} theme={theme} />}
       </div>
     </div>
   );

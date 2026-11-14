@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import { Fragment, type KeyboardEvent } from "react";
 import { resolveColor, type Element, type Paragraph } from "../core/model";
 import { commit, useStore } from "./store";
 
@@ -28,7 +28,7 @@ type Run = Paragraph["runs"][number];
 const mapRuns = (ps: Paragraph[], f: (r: Run) => Run) => ps.map((p) => ({ ...p, runs: p.runs.map(f) }));
 
 function ElementPanel({ el, colors }: { el: Element; colors: (c: string) => string }) {
-  const num = (k: "x" | "y" | "w" | "h") => (v: string) => v !== "" && Number.isFinite(+v) && update(el.id, { [k]: Math.round(+v) });
+  const num = (k: "x" | "y" | "w" | "h") => (v: string) => v !== "" && Number.isFinite(+v) && update(el.id, { [k]: k === "w" || k === "h" ? Math.max(1, Math.round(+v)) : Math.round(+v) });
   const r0 = el.paragraphs?.[0]?.runs[0];
   return (
     <>
@@ -69,19 +69,19 @@ export function Inspector() {
   return (
     <div className="inspector">
       {el ? (
-        <ElementPanel el={el} colors={colors} />
+        <ElementPanel key={el.id} el={el} colors={colors} />
       ) : selection.length > 1 ? (
         <h3>{selection.length} selected</h3>
       ) : (
-        <>
+        <Fragment key={slide.id}>
           <h3>Slide</h3>
-          {/* Read-only: the op set has no way to change a slide's background yet. */}
-          <label className="field">
-            <span>Background</span>
-            <i className="swatch" style={{ background: colors(slide.background) }} />
-            <input value={slide.background} readOnly />
-          </label>
-        </>
+          <Field
+            label="Background"
+            value={slide.background}
+            swatch={colors(slide.background)}
+            apply={(v) => !!v && commit([{ op: "updateSlide", slide: slide.id, props: { background: v } }]).ok}
+          />
+        </Fragment>
       )}
     </div>
   );

@@ -234,3 +234,25 @@ describe("fix round 1", () => {
     expect(applyOps(newDeck(), [{ op: "moveSlide", slide: 0, index: 1 }]).ok).toBe(false);
   });
 });
+
+describe("updateSlide", () => {
+  it("changes background and notes", () => {
+    const d = ok(twoSlides(), [{ op: "updateSlide", slide: 1, props: { background: "#000000", notes: "hi" } }]).deck;
+    expect(d.slides[1]).toMatchObject({ background: "#000000", notes: "hi" });
+    expect(d.slides[0].background).toBe("bg");
+  });
+
+  it("rejects unknown prop keys with a hint", () => {
+    const r = applyOps(newDeck(), [{ op: "updateSlide", slide: 0, props: { backgrond: "#000" } }]);
+    expect(r).toMatchObject({ ok: false, index: 0 });
+    if (!r.ok) expect(r.message).toMatch(/'backgrond'.*did you mean 'background'/);
+  });
+
+  it("rejects a bad slide ref", () => {
+    expect(applyOps(newDeck(), [{ op: "updateSlide", slide: 5, props: { notes: "x" } }])).toMatchObject({
+      ok: false,
+      message: "slide index 5 out of range",
+    });
+    expect(applyOps(newDeck(), [{ op: "updateSlide", slide: "nope", props: {} }])).toMatchObject({ ok: false });
+  });
+});

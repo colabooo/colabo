@@ -42,6 +42,7 @@ export function subscribe(fn: () => void) {
   return () => void listeners.delete(fn);
 }
 
+// Selectors must return primitives or existing references; a fresh object each call loops useSyncExternalStore.
 export function useStore<T>(selector: (s: State) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
 }
@@ -91,4 +92,5 @@ export const select = (selection: string[]) => set({ selection });
 export const setEditing = (editing: string | null) => set({ editing });
 export const setDragging = (dragging: string[]) => set({ dragging });
 export const setAi = (partial: Partial<AiState>) => set({ ai: { ...state.ai, ...partial } });
-export const markSaved = (filePath: string) => set({ filePath, dirty: false });
+// `saved` is the deck that was written; edits made during the write keep the doc dirty.
+export const markSaved = (filePath: string, saved: Deck) => set({ filePath, dirty: state.deck !== saved });

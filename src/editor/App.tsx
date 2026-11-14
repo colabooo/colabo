@@ -7,7 +7,7 @@ import { Inspector } from "./Inspector";
 import { SlideList } from "./SlideList";
 import { TopBar } from "./TopBar";
 import { Toolbar, addElement } from "./Toolbar";
-import { commit, getState, markSaved, redo, select, setDeck, undo } from "./store";
+import { commit, getState, markSaved, redo, select, setDeck, setEditing, undo } from "./store";
 import "./app.css";
 
 const inTauri = () => "__TAURI_INTERNALS__" in window;
@@ -17,8 +17,9 @@ async function saveDeck() {
   if (!inTauri()) return console.warn("save: not running in Tauri");
   const path = getState().filePath ?? (await save({ filters }));
   if (!path) return;
-  await invoke("write_file", { path, data: Array.from(encodeDeck(getState().deck)) });
-  markSaved(path);
+  const deck = getState().deck;
+  await invoke("write_file", { path, data: Array.from(encodeDeck(deck)) });
+  markSaved(path, deck);
 }
 
 async function openDeck() {
@@ -61,6 +62,7 @@ export function App() {
         const els = getState().deck.slides[getState().slide].elements.filter((el) => selection.includes(el.id) && !el.locked);
         if (els.length) commit(els.map((el) => ({ op: "update", target: el.id, props: { x: el.x + dx, y: el.y + dy } })));
       } else if (e.key === "Escape") select([]);
+      else if (k === "v") setEditing(null); // select tool: the only mode there is
       else if (k === "t" || k === "r" || k === "o") addElement(k.toUpperCase() as "T" | "R" | "O");
       else return;
       e.preventDefault();

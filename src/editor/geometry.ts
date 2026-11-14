@@ -1,5 +1,3 @@
-import type { Paragraph } from "../core/model";
-
 export type Box = { x: number; y: number; w: number; h: number };
 export type Corner = "nw" | "ne" | "sw" | "se";
 
@@ -13,16 +11,4 @@ export function resizeBox(box: Box, corner: Corner, dx: number, dy: number, keep
     h = Math.max(1, box.h * s);
   }
   return { x: west ? box.x + box.w - w : box.x, y: north ? box.y + box.h - h : box.y, w, h };
-}
-
-export function textToParagraphs(text: string, prev: Paragraph[]): Paragraph[] {
-  return text.split("\n").map((line, i) => {
-    const { text: _t, ...style } = prev[i]?.runs[0] ?? prev[0]?.runs[0] ?? { text: "" };
-    const align = prev[i]?.align;
-    return { ...(align && { align }), runs: [{ text: line, ...style }] };
-  });
-}
-
-export function paragraphsToText(ps: Paragraph[]): string {
-  return ps.map((p) => p.runs.map((r) => r.text).join("")).join("\n");
 }

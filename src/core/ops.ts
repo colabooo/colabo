@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ShapeElSchema,
+  SlideSchema,
   TextElSchema,
   newId,
   newSlide,
@@ -23,6 +24,11 @@ const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("reorder"), target: z.string(), slide: SlideRef.optional(), index: z.number().int() }),
   z.strictObject({ op: z.literal("addSlide"), index: z.number().int().optional(), background: z.string().optional() }),
   z.strictObject({ op: z.literal("deleteSlide"), slide: SlideRef }),
+  z.strictObject({
+    op: z.literal("updateSlide"),
+    slide: SlideRef,
+    props: z.strictObject({ background: z.string().optional(), notes: z.string().optional() }),
+  }),
   z.strictObject({ op: z.literal("moveSlide"), slide: SlideRef, index: z.number().int() }),
   z.strictObject({
     op: z.literal("setTheme"),
@@ -202,6 +208,13 @@ function apply(deck: Deck, op: Op, created: string[]) {
       const si = slideIndex(deck, op.slide);
       if (deck.slides.length === 1) fail("cannot delete the last slide");
       deck.slides.splice(si, 1);
+      break;
+    }
+    case "updateSlide": {
+      const si = slideIndex(deck, op.slide);
+      const r = SlideSchema.safeParse({ ...deck.slides[si], ...op.props });
+      if (!r.success) fail(`slide ${si}: ${r.error.issues[0].path.join(".")}: ${r.error.issues[0].message}`);
+      deck.slides[si] = r.data!;
       break;
     }
     case "moveSlide": {

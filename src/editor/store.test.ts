@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, getState, pushHistory, redo, select, setDeck, setSlide, subscribe, undo } from "./store";
+import { commit, getState, markSaved, pushHistory, redo, select, setDeck, setSlide, subscribe, undo } from "./store";
 
 const addRect = () => commit([{ op: "add", slide: 0, element: { type: "shape" } }]);
 
@@ -59,5 +59,29 @@ describe("store", () => {
     off();
     setDeck(newDeck(), "/a/b.colabo");
     expect(getState()).toMatchObject({ filePath: "/a/b.colabo", dirty: false, history: { past: [], future: [] } });
+  });
+
+  it("undo of addSlide while on that slide clamps slide and prunes selection", () => {
+    const r = commit([{ op: "addSlide" }]);
+    if (!r.ok) throw new Error();
+    setSlide(1);
+    const a = commit([{ op: "add", slide: 1, element: { type: "shape" } }]);
+    if (!a.ok) throw new Error();
+    select(a.created);
+    undo();
+    undo();
+    expect(getState()).toMatchObject({ slide: 0, selection: [] });
+  });
+
+  it("markSaved keeps dirty when the deck changed during the write", () => {
+    addRect();
+    const saving = getState().deck;
+    markSaved("/x.colabo", saving);
+    expect(getState()).toMatchObject({ dirty: false, filePath: "/x.colabo" });
+    addRect();
+    const stale = getState().deck;
+    addRect();
+    markSaved("/x.colabo", stale);
+    expect(getState().dirty).toBe(true);
   });
 });

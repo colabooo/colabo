@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { SLIDE_H, SLIDE_W, type Element } from "../core/model";
 import { SlideView } from "../render/SlideView";
-import { paragraphsToText, resizeBox, textToParagraphs, type Box, type Corner } from "./geometry";
+import { paragraphsToText, textToParagraphs } from "../core/text";
+import { resizeBox, type Box, type Corner } from "./geometry";
 import { commit, getState, select, setDragging, setEditing, useStore } from "./store";
 
 type Gesture = {
@@ -97,8 +98,8 @@ export function Canvas() {
     gesture.current = null;
     if (!g?.moved) return;
     const last = g.last;
-    if (last)
-      commit(
+    if (last) {
+      const r = commit(
         g.ids.map((id) => {
           const { x, y, w, h } = last[id];
           const pos = { x: Math.round(x), y: Math.round(y) };
@@ -106,6 +107,8 @@ export function Canvas() {
           return { op: "update", target: id, props };
         }),
       );
+      if (!r.ok) console.error(r.message);
+    }
     setPreview(null);
     setDragging([]);
   }

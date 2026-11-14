@@ -7,9 +7,12 @@ import { el } from "./xml";
 
 // dir (ST_TransitionSideDirectionType) is the direction the slide travels: PowerPoint's default Push
 // ("From Bottom") saves dir="u" and its default Wipe ("From Right") the schema default dir="l".
+// LibreOffice imports a horizontal push mirrored (l → fromLeft): https://bugs.documentfoundation.org/show_bug.cgi?id=83637 (tdf#83637).
 const DIR: Record<From, string> = { bottom: "u", top: "d", left: "r", right: "l" };
 
-const spd = (ms: number) => (ms <= 500 ? "fast" : ms <= 1000 ? "med" : "slow");
+// Fallback speed: the nearest of fast 500 / med 750 / slow 1000 ms (PowerPoint saves 700 ms as med and
+// 1000 ms as slow).
+const spd = (ms: number) => (ms <= 625 ? "fast" : ms <= 875 ? "med" : "slow");
 
 export function transitionXml(t: Transition): string {
   if (t.effect === "none") return "";

@@ -69,6 +69,10 @@ const sp = (id: number, name: string, spPr: string[], body?: string, txBox?: boo
     body,
   ]);
 
+/** Whether a shape's text exports as a separate "<name> text" box (ellipse, triangle, line with text). */
+export const splitsText = (e: Element) =>
+  e.type === "shape" && ["ellipse", "triangle", "line"].includes(e.geometry) && (e.paragraphs ?? []).some((p) => p.runs.some((r) => r.text));
+
 /** p:sp / p:cxnSp parts for one element; `nextId` hands out shape ids in z-order and records which
  * shapes (and whether they hold text) the element became, for animation targets. */
 function element(e: Element, nextId: (text: boolean) => number, theme: Theme, name: string): string[] {
@@ -77,18 +81,20 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
     return [sp(nextId(true), name, [xfrm(e), geom("rect"), el("a:noFill")], txBody(e.paragraphs, theme, op, ANCHOR[e.verticalAlign ?? "top"], "left"), true)];
 
   const ps = e.paragraphs ?? [];
-  const hasText = ps.some((p) => p.runs.some((r) => r.text));
   const centred = () => txBody(ps, theme, op, "ctr", "center");
   // PowerPoint lays ellipse/triangle text into the inscribed text rectangle, not the full box SlideView
   // uses, and a connector cannot hold text; so that text rides in its own box directly above the shape
   // (the element's box and rotation, so the label sits level in it as in SlideView).
-  const textBox = () => sp(nextId(true), `${name} text`, [xfrm(e), geom("rect"), el("a:noFill")], centred(), true);
+  // A flat line (h = 0) still needs one line of height for its label, centred on the line.
+  const lineH = 1.2 * Math.max(0, ...ps.flatMap((p) => p.runs.map((r) => r.size ?? DEFAULT_SIZE)));
+  const boxEl = e.h >= lineH ? e : { ...e, y: e.y + (e.h - lineH) / 2, h: lineH };
+  const textBox = () => sp(nextId(true), `${name} text`, [xfrm(boxEl), geom("rect"), el("a:noFill")], centred(), true);
   if (e.geometry === "line") {
     const s = e.stroke ?? { color: "text", width: 2 };
     const ln = s.width > 0 ? el("a:ln", { w: lnW(s.width) }, [solidFill(color(theme, s.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
     const spPr = [xfrm(e), geom("line"), ln];
     const cxn = el("p:cxnSp", {}, [el("p:nvCxnSpPr", {}, [el("p:cNvPr", { id: nextId(false), name }), el("p:cNvCxnSpPr"), el("p:nvPr")]), el("p:spPr", {}, spPr)]);
-    return hasText ? [cxn, textBox()] : [cxn];
+    return splitsText(e) ? [cxn, textBox()] : [cxn];
   }
 
   const stroke = e.stroke && e.stroke.width > 0 ? e.stroke : undefined;
@@ -104,7 +110,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   const fill = e.fill ? solidFill(color(theme, e.fill, op)) : el("a:noFill");
   const ln = stroke ? el("a:ln", { w: lnW(stroke.width) }, [solidFill(color(theme, stroke.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
   const spPr = [xfrm(e, inset), geom(e.geometry, gd), fill, ln];
-  if (hasText && (e.geometry === "ellipse" || e.geometry === "triangle")) return [sp(nextId(false), name, spPr), textBox()];
+  if (splitsText(e)) return [sp(nextId(false), name, spPr), textBox()];
   return [sp(nextId(true), name, spPr, centred())];
 }
 
@@ -113,7 +119,7 @@ export const groupHeader = () => [
   el("p:grpSpPr"),
 ];
 
-/** `morph`: element names matched across a morph transition, written as "!!name" so PowerPoint pairs them. */
+/** `morph`: ids of elements paired across a morph transition, written as "!!name" so PowerPoint pairs them. */
 export function slideXml(slide: Slide, theme: Theme, morph: ReadonlySet<string> = new Set()): string {
   let id = 1;
   const targets: Targets = new Map();
@@ -121,7 +127,7 @@ export function slideXml(slide: Slide, theme: Theme, morph: ReadonlySet<string> 
     const mine: { spid: number; text: boolean }[] = [];
     targets.set(e.id, mine);
     const nextId = (text: boolean) => (mine.push({ spid: ++id, text }), id);
-    return element(e, nextId, theme, morph.has(e.name) ? `!!${e.name}` : e.name);
+    return element(e, nextId, theme, morph.has(e.id) ? `!!${e.name}` : e.name);
   });
   const transition = transitionXml(slide.transition);
   // Schema order: cSld, clrMapOvr, transition, timing.

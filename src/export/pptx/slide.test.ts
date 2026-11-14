@@ -120,6 +120,13 @@ describe("slideXml", () => {
     expect(box).toContain("<a:t>L</a:t>");
   });
 
+  it("gives a flat labelled line's text box at least one line of height, centred on the line", () => {
+    const x = one({ ...base, h: 0, type: "shape", geometry: "line", paragraphs: [{ runs: [{ text: "L" }, { text: "M", size: 40 }] }] });
+    const box = x.split("</p:cxnSp>")[1];
+    // 1.2 × 40px = 48px tall, from y 20 − 24 = −4px.
+    expect(box).toContain('<a:off x="95250" y="-38100"/><a:ext cx="952500" cy="457200"/>');
+  });
+
   it("puts the transition after clrMapOvr and before timing, declaring mc/p14/p159", () => {
     const x = slideXml(
       {
@@ -148,17 +155,17 @@ describe("slideXml", () => {
     expect([...x.matchAll(/spTgt spid="(\d+)"/g)].map((m) => m[1])).toEqual(["4", "4"]);
   });
 
-  it("prefixes morph-matched names, and their text boxes, with !!", () => {
+  it("prefixes morph-matched elements (by id), and their text boxes, with !!", () => {
     const x = slideXml(
       {
         ...newSlide(),
         elements: [
-          { ...base, name: "m", type: "shape", geometry: "ellipse", paragraphs: [{ runs: [{ text: "t" }] }] },
-          { ...base, name: "other", type: "text", paragraphs: [] },
+          { ...base, id: "m1", name: "m", type: "shape", geometry: "ellipse", paragraphs: [{ runs: [{ text: "t" }] }] },
+          { ...base, id: "o", name: "other", type: "text", paragraphs: [] },
         ],
       },
       theme,
-      new Set(["m"]),
+      new Set(["m1"]),
     );
     expect(x).toContain('name="!!m"');
     expect(x).toContain('name="!!m text"');

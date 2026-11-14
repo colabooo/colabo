@@ -1,3 +1,7 @@
+// Policy: app motion = the PowerPoint preset we export; values come from the cited captures (see the
+// EFFECTS table). Each row holds both the keyframes the app plays and the PPTX nodes it exports, built from
+// the same constants. None of the captured presets carries accel/decel on its cTns, so every effect is linear
+// in PowerPoint and therefore linear here, and the export writes no accel/decel.
 import { DEFAULT_FROM, SLIDE_H, SLIDE_W, type Animation, type Effect, type From, type Transition } from "../core/model";
 
 type Box = { x: number; y: number; w: number; h: number; rotation?: number };
@@ -12,8 +16,15 @@ const CLOSED: Record<From, string> = {
 };
 const OPEN = "inset(0 0 0 0)";
 
-// Distance that puts the rotated element's bounding box just off the slide, expressed in the
-// element's own (rotated about its centre) frame, since the frames run on an inner node.
+// A slide-space offset expressed in the element's own (rotated about its centre) frame, since the
+// frames run on an inner node: R(-rotation) · (dx, dy).
+function slideTranslate(dx: number, dy: number, b: Box): string {
+  const t = ((b.rotation ?? 0) * Math.PI) / 180;
+  const cos = Math.cos(t), sin = Math.sin(t);
+  return `translate(${r6(dx * cos + dy * sin)}px, ${r6(-dx * sin + dy * cos)}px)`;
+}
+
+// Distance that puts the rotated element's bounding box just off the slide.
 function offCanvas(from: From, b: Box): string {
   const t = ((b.rotation ?? 0) * Math.PI) / 180;
   const cos = Math.cos(t), sin = Math.sin(t);
@@ -26,9 +37,17 @@ function offCanvas(from: From, b: Box): string {
     top: [0, -(cy + hh)],
     bottom: [0, SLIDE_H - (cy - hh)],
   }[from];
-  // R(-rotation) · (dx, dy)
-  return `translate(${r6(dx * cos + dy * sin)}px, ${r6(-dx * sin + dy * cos)}px)`;
+  return slideTranslate(dx, dy, b);
 }
+
+// Shared by keyframes and export. Float In/Out: 10% of the slide height ("#ppt_y+.1"). Pulse: scale 105%
+// over half the duration and back (autoRev), plus a fade-out filter whose tmFilter maps time to progress.
+// Grow/Shrink: our 115% (PowerPoint's default is 150%); Spin: one full turn.
+const FLOAT = 0.1;
+const PULSE = 1.05;
+const PULSE_DIP: [t: number, progress: number][] = [[0, 0], [0.2, 0.5], [0.8, 0.5], [1, 0]];
+const GROW = 1.15;
+const pct = (scale: number) => Math.round(scale * 100000);
 
 /** Behaviour-node builders handed to a row's `pptx.nodes` (src/export/pptx/timing.ts implements them for the
  * animation's kind, target and duration). `away` is the entrance's start value written with `#` (the shape's own
@@ -76,9 +95,8 @@ export const EFFECTS = {
   fade: { frames: () => [{ opacity: 0 }, { opacity: 1 }], pptx: { id: 10, nodes: (b) => [b.filter("fade")] } },
   fly: {
     frames: (a, b) => [
-      { offset: 0, transform: offCanvas(a.from ?? DEFAULT_FROM.animation.fly, b), opacity: 0 },
-      { offset: 0.3, opacity: 1 },
-      { offset: 1, transform: "translate(0px, 0px)", opacity: 1 },
+      { transform: offCanvas(a.from ?? DEFAULT_FROM.animation.fly, b) },
+      { transform: "translate(0px, 0px)" },
     ],
     pptx: { id: 2, subtype: (f) => EDGE[f], nodes: (b, f) => [b.anim("ppt_x", FLY[f][0], true), b.anim("ppt_y", FLY[f][1], true)] },
   },
@@ -87,22 +105,34 @@ export const EFFECTS = {
     pptx: { id: 22, subtype: (f) => EDGE[f], nodes: (b, f) => [b.filter(`wipe(${WIPE[f]})`)] },
   },
   zoom: {
-    frames: () => [{ transform: "scale(0.6)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
+    frames: () => [{ transform: "scale(0)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
     pptx: { id: 53, subtype: (_, k) => (k === "exit" ? 32 : 16), nodes: (b) => [b.anim("ppt_w", 0), b.anim("ppt_h", 0), b.filter("fade")] },
   },
   float: {
-    frames: () => [{ transform: "translateY(40px)", opacity: 0 }, { transform: "translateY(0)", opacity: 1 }],
-    pptx: { id: 42, nodes: (b) => [b.filter("fade"), b.anim("ppt_x", "#ppt_x"), b.anim("ppt_y", "#ppt_y+.1")] },
+    frames: (_, b) => [{ transform: slideTranslate(0, FLOAT * SLIDE_H, b), opacity: 0 }, { transform: slideTranslate(0, 0, b), opacity: 1 }],
+    pptx: { id: 42, nodes: (b) => [b.filter("fade"), b.anim("ppt_x", "#ppt_x"), b.anim("ppt_y", `#ppt_y+${String(FLOAT).replace(/^0/, "")}`)] },
   },
   pulse: {
-    frames: () => [{ transform: "scale(1)" }, { transform: "scale(1.06)" }, { transform: "scale(1)" }],
-    pptx: { id: 26, nodes: (b) => [b.filter("fade", { transition: "out", tmFilter: "0, 0; .2, .5; .8, .5; 1, 0" }), b.scale(106000, { autoRev: true })] },
+    // Emphasis composites additively, so the dip is a negative offset on the element's own opacity.
+    frames: () =>
+      [...PULSE_DIP.map(([t]) => t), 0.5]
+        .sort((x, y) => x - y)
+        .map((t) => {
+          const dip = PULSE_DIP.find(([d]) => d === t);
+          return { offset: t, transform: `scale(${r6(1 + (PULSE - 1) * (1 - Math.abs(1 - 2 * t)))})`, ...(dip && { opacity: -dip[1] || 0 }) };
+        }),
+    pptx: {
+      id: 26,
+      nodes: (b) => [
+        b.filter("fade", { transition: "out", tmFilter: PULSE_DIP.map((p) => p.map((v) => String(v).replace(/^0\./, ".")).join(", ")).join("; ") }),
+        b.scale(pct(PULSE), { autoRev: true }),
+      ],
+    },
   },
   spin: { frames: () => [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], pptx: { id: 8, nodes: (b) => [b.rot(21600000)] } },
-  grow: { frames: () => [{ transform: "scale(1)" }, { transform: "scale(1.15)" }], pptx: { id: 6, nodes: (b) => [b.scale(115000)] } },
+  grow: { frames: () => [{ transform: "scale(1)" }, { transform: `scale(${GROW})` }], pptx: { id: 6, nodes: (b) => [b.scale(pct(GROW))] } },
 } satisfies Record<Effect, { frames: (a: Animation, box: Box) => Keyframe[]; pptx: Pptx }>;
 
-const EASING = { entrance: "cubic-bezier(0.2, 0.8, 0.2, 1)", exit: "cubic-bezier(0.4, 0, 1, 1)", emphasis: "ease-in-out" };
 
 /** Played length in ms; appear is 1 ms (not 0) so every engine still fires `finish`. */
 export const playDuration = (a: Animation): number => (a.effect === "appear" ? 1 : a.duration);
@@ -116,7 +146,7 @@ export function keyframes(
   const fill: FillMode = a.kind !== "emphasis" ? "both" : a.effect === "grow" ? "forwards" : "none";
   return {
     frames: a.kind === "exit" ? frames.reverse().map((f) => (f.offset == null ? f : { ...f, offset: 1 - f.offset })) : frames,
-    easing: EASING[a.kind],
+    easing: "linear", // the captured presets have no accel/decel (see header)
     duration: playDuration(a),
     fill,
     composite: a.kind === "emphasis" ? "add" : "replace",

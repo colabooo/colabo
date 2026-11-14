@@ -81,12 +81,44 @@ describe("keyframes", () => {
     expect(frames.at(-1)!.clipPath).toBe("inset(0 0 0 0)");
   });
 
-  it("easing, duration and fill per kind", () => {
-    expect(keyframes(anim({}), box)).toMatchObject({ easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", duration: 500, fill: "both" });
-    expect(keyframes(anim({ kind: "exit" }), box)).toMatchObject({ easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "both" });
-    expect(keyframes(anim({ kind: "emphasis", effect: "pulse" }), box)).toMatchObject({ easing: "ease-in-out", fill: "none" });
+  it("linear easing (the captured presets carry no accel/decel), duration and fill per kind", () => {
+    expect(keyframes(anim({}), box)).toMatchObject({ easing: "linear", duration: 500, fill: "both" });
+    expect(keyframes(anim({ kind: "exit" }), box)).toMatchObject({ easing: "linear", fill: "both" });
+    expect(keyframes(anim({ kind: "emphasis", effect: "pulse" }), box)).toMatchObject({ easing: "linear", fill: "none" });
     expect(keyframes(anim({ kind: "emphasis", effect: "grow" }), box).fill).toBe("forwards");
     expect(keyframes(anim({ effect: "appear", duration: 800 }), box).duration).toBe(1);
+  });
+
+  it("fly only moves, like PowerPoint's Fly In (no fade)", () => {
+    for (const f of keyframes(anim({ effect: "fly", from: "left" }), box).frames) expect(f.opacity).toBeUndefined();
+  });
+
+  it("zoom scales from 0 while fading in, like PowerPoint's Zoom", () => {
+    expect(keyframes(anim({ effect: "zoom" }), box).frames).toEqual([
+      { transform: "scale(0)", opacity: 0 },
+      { transform: "scale(1)", opacity: 1 },
+    ]);
+  });
+
+  it("float rises 10% of the slide height while fading in, like Float In, in the element's frame", () => {
+    expect(keyframes(anim({ effect: "float" }), box).frames).toEqual([
+      { transform: "translate(0px, 72px)", opacity: 0 },
+      { transform: "translate(0px, 0px)", opacity: 1 },
+    ]);
+    // Rotated 90deg: slide-space (0, 72) is (72, 0) in the element frame.
+    expect(translate(keyframes(anim({ effect: "float" }), { ...box, rotation: 90 }).frames[0].transform)).toEqual([72, 0]);
+  });
+
+  it("pulse is PowerPoint's Pulse: scale to 1.05 and back (autoRev), opacity dip from the tmFilter", () => {
+    // tmFilter "0, 0; .2, .5; .8, .5; 1, 0" on a fade-out: opacity 1 → 0.5 by 20%, held to 80%, back to 1.
+    // Emphasis composites additively, so the dip is written as a negative offset on the element's opacity.
+    expect(keyframes(anim({ kind: "emphasis", effect: "pulse" }), box).frames).toEqual([
+      { offset: 0, transform: "scale(1)", opacity: 0 },
+      { offset: 0.2, transform: "scale(1.02)", opacity: -0.5 },
+      { offset: 0.5, transform: "scale(1.05)" },
+      { offset: 0.8, transform: "scale(1.02)", opacity: -0.5 },
+      { offset: 1, transform: "scale(1)", opacity: 0 },
+    ]);
   });
 });
 

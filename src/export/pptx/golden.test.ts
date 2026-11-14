@@ -4,9 +4,10 @@ import { describe, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { DeckSchema, EFFECTS_BY_KIND, newDeck, type Animation, type Deck, type Element, type From, type Slide, type Transition } from "../../core/model";
+import { DEFAULT_FROM, DeckSchema, EFFECTS_BY_KIND, newDeck, type Animation, type Deck, type Element, type From, type Slide, type Transition } from "../../core/model";
 import { SlideView } from "../../render/SlideView";
-import { exportPptx } from "./package";
+import { exportPptx, morphIds } from "./package";
+import { splitsText } from "./slide";
 
 declare const process: { env: Record<string, string | undefined> };
 const OUT = ".superpowers/export-check";
@@ -88,6 +89,7 @@ function shapeDeck(): Deck {
         shape(460, 60, 360, 240, { geometry: "triangle", fill: "#f59e0b", rotation: 10, paragraphs: [{ runs: [{ text: "triangle text", bold: true }] }] }),
         shape(860, 60, 360, 240, { geometry: "line", stroke: { color: "muted", width: 3 }, paragraphs: [{ runs: [{ text: "labelled line" }] }] }),
         shape(60, 400, 1160, 0, { geometry: "line", stroke: { color: "accent1", width: 0 } }),
+        shape(60, 500, 1160, 0, { geometry: "line", stroke: { color: "muted", width: 2 }, paragraphs: [{ runs: [{ text: "flat labelled line" }] }] }),
       ],
       notes: "",
     },
@@ -175,12 +177,34 @@ function motionDeck(): Deck {
   return DeckSchema.parse(deck);
 }
 
+const defaultFrom = (table: Partial<Record<string, From>>, effect: string, from?: From) => from ?? table[effect];
+
+/** What scripts/pptx-check.mjs should find after a LibreOffice round trip, per slide: the exported
+ * name, effect and trigger of each animated shape (split text boxes run withPrevious), the transition with
+ * its resolved side, and the "!!" morph names. */
+function expected(deck: Deck) {
+  const morph = morphIds(deck);
+  return deck.slides.map((slide, i) => {
+    const name = (e: Element) => (morph[i].has(e.id) ? `!!${e.name}` : e.name);
+    const t = slide.transition;
+    return {
+      transition: { effect: t.effect, from: defaultFrom(DEFAULT_FROM.transition, t.effect, t.from) },
+      morphNames: slide.elements.filter((e) => morph[i].has(e.id)).flatMap((e) => [name(e), ...(splitsText(e) ? [`${name(e)} text`] : [])]),
+      shapes: slide.animations.flatMap((a) => {
+        const e = slide.elements.find((x) => x.id === a.target)!;
+        const row = { name: name(e), kind: a.kind, effect: a.effect, from: defaultFrom(DEFAULT_FROM.animation, a.effect, a.from), trigger: a.trigger };
+        return splitsText(e) ? [row, { ...row, name: `${row.name} text`, trigger: "withPrevious" }] : [row];
+      }),
+    };
+  });
+}
+
 describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", () => {
   it("writes golden decks", () => {
     mkdirSync(OUT, { recursive: true });
     for (const [name, deck] of [["text", textDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()]] as const) {
       writeFileSync(`${OUT}/${name}.pptx`, exportPptx(deck));
-      writeFileSync(`${OUT}/${name}.json`, JSON.stringify(deck, null, 2));
+      writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ ...deck, expect: expected(deck) }, null, 2));
       deck.slides.forEach((slide, i) => {
         const body = renderToStaticMarkup(createElement(SlideView, { slide, theme: deck.theme }));
         writeFileSync(`${OUT}/${name}-ref-${i + 1}.html`, `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:12px system-ui}</style>${body}`);

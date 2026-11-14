@@ -80,7 +80,7 @@ describe("timingXml", () => {
     expect(float).toContain('<p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="ppt_y+.1"/></p:val></p:tav>');
     expect(float).toContain('<p:cond delay="999"/>');
     expect(timingXml([a("y", { kind: "emphasis", effect: "pulse" })], T)).toContain(
-      '<p:animEffect transition="out" filter="fade"><p:cBhvr><p:cTn id="6" dur="500" tmFilter="0, 0; .2, .5; .8, .5; 1, 0"/><p:tgtEl><p:spTgt spid="3"/></p:tgtEl></p:cBhvr></p:animEffect><p:animScale><p:cBhvr><p:cTn id="7" dur="250" autoRev="1" fill="hold"/><p:tgtEl><p:spTgt spid="3"/></p:tgtEl></p:cBhvr><p:by x="106000" y="106000"/></p:animScale>',
+      '<p:animEffect transition="out" filter="fade"><p:cBhvr><p:cTn id="6" dur="500" tmFilter="0, 0; .2, .5; .8, .5; 1, 0"/><p:tgtEl><p:spTgt spid="3"/></p:tgtEl></p:cBhvr></p:animEffect><p:animScale><p:cBhvr><p:cTn id="7" dur="250" autoRev="1" fill="hold"/><p:tgtEl><p:spTgt spid="3"/></p:tgtEl></p:cBhvr><p:by x="105000" y="105000"/></p:animScale>',
     );
     expect(timingXml([a("y", { kind: "emphasis", effect: "spin", duration: 2000 })], T)).toContain(
       '<p:animRot by="21600000"><p:cBhvr><p:cTn id="6" dur="2000" fill="hold"/><p:tgtEl><p:spTgt spid="3"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot>',

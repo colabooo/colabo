@@ -23,9 +23,8 @@ function step(label, fn) {
 
 // LibreOffice's names for the PowerPoint presets we export (oox/source/ppt/commontimenodecontext.cxx,
 // preset_mapping and convert_subtype), and what its importer makes of our transitions
-// (oox/source/ppt/slidetransition.cxx). Note its push import maps dir l/r to fromLeft/fromRight while u/d
-// map to fromBottom/fromTop; dir is the direction of travel ([MS-PWVPDP] CT_Transition), so it reads our
-// horizontal pushes mirrored. We assert what it reports.
+// (oox/source/ppt/slidetransition.cxx). What to expect per slide comes from golden.test.ts (`expect` in
+// <name>.json: exported shape names, resolved sides, morph names).
 const LO_PRESET = {
   entrance: { appear: "ooo-entrance-appear", fade: "ooo-entrance-fade-in", fly: "ooo-entrance-fly-in", wipe: "ooo-entrance-wipe", zoom: "ooo-entrance-fade-in-and-zoom", float: "ooo-entrance-ascend" },
   exit: { appear: "ooo-exit-disappear", fade: "ooo-exit-fade-out", fly: "ooo-exit-fly-out", wipe: "ooo-exit-wipe", zoom: "ooo-exit-fade-out-and-zoom", float: "ooo-exit-descend" },
@@ -33,61 +32,40 @@ const LO_PRESET = {
 };
 const LO_NODE = { onClick: "on-click", withPrevious: "with-previous", afterPrevious: "after-previous" };
 const LO_TRANSITION = {
-  none: "",
+  none: () => "",
   fade: () => "fade/crossfade",
   morph: () => "fade/crossfade", // no p159 support: the fade fallback
+  // Our dir is the direction of travel ([MS-PWVPDP] CT_Transition); LibreOffice imports horizontal pushes
+  // mirrored (l → fromLeft), tdf#83637: https://bugs.documentfoundation.org/show_bug.cgi?id=83637
   push: (f) => `pushWipe/${{ top: "fromTop", bottom: "fromBottom", left: "fromRight", right: "fromLeft" }[f]}`,
   wipe: (f) => ({ top: "barWipe/topToBottom", bottom: "barWipe/topToBottom/reverse", left: "barWipe/leftToRight", right: "barWipe/leftToRight/reverse" })[f],
 };
-const DEFAULT_FROM = { fly: "bottom", wipe: "bottom", push: "bottom", transitionWipe: "right" };
 const attr = (tag, name) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
-const hasText = (e) => (e.paragraphs ?? []).some((p) => p.runs.some((r) => r.text));
-const split = (e) => e.type === "shape" && ["ellipse", "triangle", "line"].includes(e.geometry) && hasText(e);
 
-function morphNames(deck) {
-  const names = deck.slides.map(() => new Set());
-  deck.slides.forEach((s, i) => {
-    if (!i || s.transition.effect !== "morph") return;
-    const prev = new Set(deck.slides[i - 1].elements.map((e) => e.name));
-    for (const e of s.elements) if (prev.has(e.name)) [i - 1, i].forEach((k) => names[k].add(e.name));
-  });
-  return names;
-}
-
-function recognition(deck, content) {
+function recognition(expect, content) {
   const problems = [];
   const styles = Object.fromEntries([...content.matchAll(/<style:style style:name="([^"]+)"[^>]*>([\s\S]*?)<\/style:style>/g)].map((m) => [m[1], m[2]]));
   const pages = [...content.matchAll(/(<draw:page [^>]*>)([\s\S]*?)<\/draw:page>/g)];
-  if (pages.length !== deck.slides.length) return [`${pages.length} pages for ${deck.slides.length} slides`];
-  const morph = morphNames(deck);
-  deck.slides.forEach((slide, i) => {
+  if (pages.length !== expect.length) return [`${pages.length} pages for ${expect.length} slides`];
+  expect.forEach((want, i) => {
     const [, pageTag, body] = pages[i];
     const where = `slide ${i + 1}`;
-    // Transition
-    const t = slide.transition;
     const style = styles[attr(pageTag, "draw:style-name")] ?? "";
     const got = [attr(style, "smil:type"), attr(style, "smil:subtype"), attr(style, "smil:direction")].filter(Boolean).join("/");
-    const want = t.effect === "none" ? "" : LO_TRANSITION[t.effect](t.from ?? (t.effect === "push" ? DEFAULT_FROM.push : DEFAULT_FROM.transitionWipe));
-    if (got !== want) problems.push(`${where}: transition ${t.effect} read as '${got}', want '${want}'`);
-    // Shape names (morph pairs carry !!)
+    const wantT = LO_TRANSITION[want.transition.effect](want.transition.from);
+    if (got !== wantT) problems.push(`${where}: transition ${want.transition.effect} read as '${got}', want '${wantT}'`);
     const shapes = [...body.matchAll(/<draw:[\w-]+ [^>]*draw:name="([^"]*)"[^>]*>/g)].map((m) => [attr(m[0], "draw:id"), m[1]]);
     const ids = Object.fromEntries(shapes);
     const bang = shapes.map(([, n]) => n).filter((n) => n.startsWith("!!")).sort();
-    const wantBang = slide.elements.filter((e) => morph[i].has(e.name)).flatMap((e) => [`!!${e.name}`, ...(split(e) ? [`!!${e.name} text`] : [])]).sort();
-    if (bang.join() !== wantBang.join()) problems.push(`${where}: morph names [${bang}] want [${wantBang}]`);
+    if (bang.join() !== [...want.morphNames].sort().join()) problems.push(`${where}: morph names [${bang}] want [${want.morphNames}]`);
     // Animations, in document order: one effect par per exported shape.
     const actual = [...body.matchAll(/<anim:par [^>]*presentation:preset-id[^>]*>[\s\S]*?smil:targetElement="([^"]+)"/g)].map((m) =>
       [ids[m[1]], attr(m[0], "presentation:preset-id"), attr(m[0], "presentation:preset-sub-type") ?? "", attr(m[0], "presentation:node-type")].join(" | "),
     );
-    const expected = slide.animations.flatMap((a) => {
-      const e = slide.elements.find((x) => x.id === a.target);
-      const name = morph[i].has(e.name) ? `!!${e.name}` : e.name;
-      const from = a.from ?? DEFAULT_FROM[a.effect];
-      const sub = a.effect === "fly" || a.effect === "wipe" ? `from-${from}` : a.effect === "zoom" ? (a.kind === "exit" ? "out" : "in") : "";
+    const expected = want.shapes.map((s) => {
+      const sub = s.effect === "fly" || s.effect === "wipe" ? `from-${s.from}` : s.effect === "zoom" ? (s.kind === "exit" ? "out" : "in") : "";
       // The on-entry group's first item exports as afterEffect/withEffect, i.e. its own trigger.
-      const rows = [[name, LO_PRESET[a.kind][a.effect], sub, LO_NODE[a.trigger]]];
-      if (split(e)) rows.push([`${name} text`, LO_PRESET[a.kind][a.effect], sub, "with-previous"]);
-      return rows.map((r) => r.join(" | "));
+      return [s.name, LO_PRESET[s.kind][s.effect], sub, LO_NODE[s.trigger]].join(" | ");
     });
     if (actual.join("\n") !== expected.join("\n"))
       problems.push(`${where}: animations differ\n  got:\n    ${actual.join("\n    ")}\n  want:\n    ${expected.join("\n    ")}`);
@@ -132,9 +110,9 @@ for (const file of existsSync(OUT) ? readdirSync(OUT).filter((f) => f.endsWith("
     const deck = JSON.parse(readFileSync(join(OUT, `${name}.json`), "utf8"));
     run("soffice", [`-env:UserInstallation=${pathToFileURL(join(OUT, "lo-profile")).href}`, "--headless", "--convert-to", "odp", "--outdir", OUT, join(OUT, file)], { timeout: 120000 });
     const content = strFromU8(unzipSync(readFileSync(join(OUT, `${name}.odp`)))["content.xml"]);
-    const problems = recognition(deck, content);
+    const problems = recognition(deck.expect, content);
     if (problems.length) throw new Error(problems.join("\n"));
-    return `${deck.slides.reduce((n, s) => n + s.animations.length, 0)} animations, ${deck.slides.filter((s) => s.transition.effect !== "none").length} transitions`;
+    return `${deck.expect.reduce((n, s) => n + s.shapes.length, 0)} animated shapes, ${deck.expect.filter((s) => s.transition.effect !== "none").length} transitions`;
   });
 
   step(`${name}: page PNGs`, () => {

@@ -116,4 +116,16 @@ describe("exportPptx package", () => {
     expect(names(3)).toEqual(["hero"]);
     expect(p["ppt/slides/slide2.xml"]).toContain("<p159:morph");
   });
+
+  it("marks morph pairs by element, so a duplicate name stays unpaired", () => {
+    const deck = newDeck();
+    const box = (id: string, name: string) => ({ id, name, type: "shape" as const, geometry: "rect" as const, x: 0, y: 0, w: 10, h: 10 });
+    deck.slides = [
+      { ...newSlide(), elements: [box("a", "hero")] },
+      { ...newSlide(), elements: [box("b", "hero"), box("c", "hero")], transition: { effect: "morph", duration: 700 } },
+    ];
+    const p = parts(deck);
+    expect(attrs(p["ppt/slides/slide1.xml"], "p:cNvPr", "name").slice(1)).toEqual(["!!hero"]);
+    expect(attrs(p["ppt/slides/slide2.xml"], "p:cNvPr", "name").slice(1)).toEqual(["!!hero", "hero"]);
+  });
 });

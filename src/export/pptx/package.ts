@@ -25,6 +25,19 @@ const rels = (list: [type: string, target: string][]) =>
 
 const emptySpTree = () => el("p:spTree", {}, groupHeader());
 
+/** Per slide, the ids of elements paired (by morphPairs) across a morph transition into or out of it. */
+export function morphIds(deck: Deck): Set<string>[] {
+  const ids = deck.slides.map(() => new Set<string>());
+  deck.slides.forEach((s, i) => {
+    if (i === 0 || s.transition.effect !== "morph") return;
+    for (const [p, n] of morphPairs(deck.slides[i - 1], s).pairs) {
+      ids[i - 1].add(p.id);
+      ids[i].add(n.id);
+    }
+  });
+  return ids;
+}
+
 export function exportPptx(deck: Deck): Uint8Array {
   const n = deck.slides.length;
   const hasNotes = deck.slides.some((s) => s.notes.trim());
@@ -127,16 +140,7 @@ export function exportPptx(deck: Deck): Uint8Array {
   );
   add("ppt/slideLayouts/_rels/slideLayout1.xml.rels", "", rels([["slideMaster", "../slideMasters/slideMaster1.xml"]]));
 
-  // Morph pairs: names matched between a morph slide and the slide before it, marked on both.
-  const morph = deck.slides.map(() => new Set<string>());
-  deck.slides.forEach((s, i) => {
-    if (i === 0 || s.transition.effect !== "morph") return;
-    for (const [p] of morphPairs(deck.slides[i - 1], s).pairs) {
-      morph[i - 1].add(p.name);
-      morph[i].add(p.name);
-    }
-  });
-
+  const morph = morphIds(deck);
   deck.slides.forEach((s, i) => {
     const k = i + 1;
     const notes = s.notes.trim() ? s.notes : "";

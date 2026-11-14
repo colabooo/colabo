@@ -1,27 +1,8 @@
-import { Fragment, type KeyboardEvent } from "react";
+import { Fragment, useState } from "react";
 import { resolveColor, type Element, type Paragraph } from "../core/model";
+import { AnimatePanel } from "./AnimatePanel";
+import { Field } from "./Field";
 import { commit, useStore } from "./store";
-
-const blurOnEnter = (e: KeyboardEvent<HTMLInputElement>) => e.key === "Enter" && e.currentTarget.blur();
-
-// Uncontrolled input that commits on blur/Enter; `apply` returns false to reset the shown value.
-function Field({ label, value, apply, swatch }: { label: string; value: string; apply: (v: string) => boolean; swatch?: string }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      {swatch && <i className="swatch" style={{ background: swatch }} />}
-      <input
-        key={value}
-        defaultValue={value}
-        onKeyDown={blurOnEnter}
-        onBlur={(e) => {
-          const v = e.currentTarget.value.trim();
-          if (v !== value && !apply(v)) e.currentTarget.value = value;
-        }}
-      />
-    </label>
-  );
-}
 
 const update = (target: string, props: Record<string, unknown>) => commit([{ op: "update", target, props }]).ok;
 type Run = Paragraph["runs"][number];
@@ -60,29 +41,57 @@ function ElementPanel({ el, colors }: { el: Element; colors: (c: string) => stri
   );
 }
 
-export function Inspector() {
+type Tab = "design" | "animate";
+const TAB_KEY = "colabo.inspectorTab";
+const loadTab = (): Tab => {
+  try {
+    return localStorage.getItem(TAB_KEY) === "animate" ? "animate" : "design";
+  } catch {
+    return "design";
+  }
+};
+
+function DesignPanel() {
   const deck = useStore((s) => s.deck);
   const slide = deck.slides[useStore((s) => s.slide)];
   const selection = useStore((s) => s.selection);
   const colors = (c: string) => resolveColor(deck.theme, c);
   const el = selection.length === 1 ? slide.elements.find((e) => e.id === selection[0]) : undefined;
+  return el ? (
+    <ElementPanel key={el.id} el={el} colors={colors} />
+  ) : selection.length > 1 ? (
+    <h3>{selection.length} selected</h3>
+  ) : (
+    <Fragment key={slide.id}>
+      <h3>Slide</h3>
+      <Field
+        label="Background"
+        value={slide.background}
+        swatch={colors(slide.background)}
+        apply={(v) => !!v && commit([{ op: "updateSlide", slide: slide.id, props: { background: v } }]).ok}
+      />
+    </Fragment>
+  );
+}
+
+export function Inspector() {
+  const [tab, setTab] = useState(loadTab);
+  const pick = (t: Tab) => {
+    setTab(t);
+    try {
+      localStorage.setItem(TAB_KEY, t);
+    } catch {}
+  };
   return (
     <div className="inspector">
-      {el ? (
-        <ElementPanel key={el.id} el={el} colors={colors} />
-      ) : selection.length > 1 ? (
-        <h3>{selection.length} selected</h3>
-      ) : (
-        <Fragment key={slide.id}>
-          <h3>Slide</h3>
-          <Field
-            label="Background"
-            value={slide.background}
-            swatch={colors(slide.background)}
-            apply={(v) => !!v && commit([{ op: "updateSlide", slide: slide.id, props: { background: v } }]).ok}
-          />
-        </Fragment>
-      )}
+      <div className="tabs" role="tablist">
+        {(["design", "animate"] as const).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => pick(t)}>
+            {t === "design" ? "Design" : "Animate"}
+          </button>
+        ))}
+      </div>
+      {tab === "design" ? <DesignPanel /> : <AnimatePanel />}
     </div>
   );
 }

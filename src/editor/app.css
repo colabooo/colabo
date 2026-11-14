@@ -33,7 +33,17 @@ input {
   border-radius: 4px;
   padding: 4px 6px;
 }
-input:focus { outline: 1px solid #0d99ff; border-color: #0d99ff; }
+input:focus, select:focus { outline: 1px solid #0d99ff; border-color: #0d99ff; }
+select {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #e4e4e7;
+  border-radius: 4px;
+  padding: 3px 2px;
+  background: #ffffff;
+}
+button:disabled { color: #a1a1aa; cursor: default; background: #ffffff; }
 
 .app {
   display: grid;
@@ -95,6 +105,7 @@ input:focus { outline: 1px solid #0d99ff; border-color: #0d99ff; }
 .overlay { position: absolute; inset: 0; pointer-events: none; }
 .sel { position: absolute; outline: 1px solid #0d99ff; }
 .ai-sel { position: absolute; outline: 2px solid var(--ai); }
+.hover-sel { position: absolute; outline: 1px dashed #0d99ff; }
 .ai-cursor { position: absolute; left: 0; top: 0; pointer-events: none; }
 .ai-cursor svg { display: block; }
 .ai-tags { position: absolute; left: 14px; top: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
@@ -144,6 +155,24 @@ input:focus { outline: 1px solid #0d99ff; border-color: #0d99ff; }
 .field { display: flex; align-items: center; gap: 6px; }
 .field > span { width: 20px; flex: none; color: #71717a; }
 .inspector > .field > span { width: 64px; }
+.tabs { display: flex; gap: 2px; margin: -4px 0 4px; }
+.tabs button { border-color: transparent; color: #71717a; padding: 4px 8px; }
+.tabs button.active { color: #18181b; font-weight: 600; }
+.inspector { overflow-y: auto; }
+.anim-head { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.anim-head h3 { margin: 0; }
+.anims { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.anim { border: 1px solid #e4e4e7; border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+.anim:hover { border-color: #0d99ff; }
+.anim:focus-visible { outline: 1px solid #0d99ff; }
+.click-label { color: #71717a; font-size: 11px; }
+.anim-title { display: flex; align-items: center; gap: 6px; }
+.handle-drag { width: 18px; text-align: center; color: #71717a; cursor: grab; flex: none; }
+.anim-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.anim-del { border-color: transparent; padding: 0 6px; }
+.anim-fields .field { flex-direction: column; align-items: stretch; gap: 2px; }
+.anim-fields .field > span { width: auto; }
+.empty { margin: 0; color: #71717a; }
 .swatch { width: 16px; height: 16px; flex: none; border-radius: 3px; border: 1px solid #e4e4e7; }
 .presenter {
   position: fixed;

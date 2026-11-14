@@ -24,6 +24,8 @@ export type State = {
   filePath: string | null;
   dirty: boolean;
   presenting: boolean;
+  previewing: boolean; // Animate panel preview playing on the canvas
+  hoverTarget: string | null; // element outlined while its animation row is hovered
 };
 
 let state: State = {
@@ -37,6 +39,8 @@ let state: State = {
   filePath: null,
   dirty: false,
   presenting: false,
+  previewing: false,
+  hoverTarget: null,
 };
 const listeners = new Set<() => void>();
 
@@ -66,6 +70,7 @@ function withDeck(deck: Deck): Partial<State> {
   return {
     deck,
     slide: slide >= 0 ? slide : Math.min(state.slide, deck.slides.length - 1),
+    previewing: state.previewing && slide >= 0,
     selection: keep(state.selection),
     editing: state.editing && ids.has(state.editing) ? state.editing : null,
     ai: { ...state.ai, selection: keep(state.ai.selection) },
@@ -93,12 +98,14 @@ export function redo() {
 }
 
 export const setDeck = (deck: Deck, filePath: string | null) =>
-  set({ deck, filePath, history: H.emptyHistory(), dirty: false, slide: 0, selection: [], editing: null, dragging: [] });
-export const setSlide = (slide: number) => set({ slide, selection: [], editing: null });
+  set({ deck, filePath, history: H.emptyHistory(), dirty: false, slide: 0, selection: [], editing: null, dragging: [], previewing: false });
+export const setSlide = (slide: number) => set({ slide, selection: [], editing: null, previewing: false });
 export const select = (selection: string[]) => set({ selection });
 export const setEditing = (editing: string | null) => set({ editing });
 export const setDragging = (dragging: string[]) => set({ dragging });
-export const setPresenting = (presenting: boolean) => set({ presenting });
+export const setPresenting = (presenting: boolean) => set({ presenting, previewing: false });
+export const setPreviewing = (previewing: boolean) => set({ previewing });
+export const setHoverTarget = (hoverTarget: string | null) => set({ hoverTarget });
 export const setAi = (partial: Partial<AiState>) => set({ ai: { ...state.ai, ...partial } });
 // `saved` is the deck that was written; edits made during the write keep the doc dirty.
 export const markSaved = (filePath: string, saved: Deck) => set({ filePath, dirty: state.deck !== saved });

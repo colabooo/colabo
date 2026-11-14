@@ -1,10 +1,12 @@
-import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { SLIDE_H, SLIDE_W, type Element } from "../core/model";
 import { SlideView } from "../render/SlideView";
 import { AiCursor } from "../ai/AiCursor";
+import { playStep } from "../motion/play";
+import { hiddenAt, stepCount } from "../motion/timeline";
 import { paragraphsToText, textToParagraphs } from "../core/text";
 import { resizeBox, type Box, type Corner } from "./geometry";
-import { commit, getState, select, setDragging, setEditing, useStore } from "./store";
+import { commit, getState, select, setDragging, setEditing, setPreviewing, useStore } from "./store";
 
 type Gesture = {
   kind: "move" | Corner;
@@ -17,6 +19,12 @@ type Gesture = {
 
 const CORNERS: Corner[] = ["nw", "ne", "sw", "se"];
 const boxOf = ({ x, y, w, h }: Element): Box => ({ x, y, w, h });
+const STEP_PAUSE = 400;
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const t = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => (clearTimeout(t), resolve()), { once: true });
+  });
 
 export function Canvas() {
   const deck = useStore((s) => s.deck);
@@ -24,12 +32,40 @@ export function Canvas() {
   const selection = useStore((s) => s.selection);
   const editing = useStore((s) => s.editing);
   const aiSelection = useStore((s) => s.ai.selection);
+  const previewing = useStore((s) => s.previewing);
+  const hoverTarget = useStore((s) => s.hoverTarget);
   const slide = deck.slides[slideIndex];
 
   const wrap = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const [scale, setScale] = useState(0.5);
   const [preview, setPreview] = useState<Record<string, Box> | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  // Bumped after an animation preview so the slide remounts without its playback styles.
+  const [epoch, setEpoch] = useState(0);
+
+  // Animation preview: hide entrance targets, then play step 0 and every click step in turn.
+  useEffect(() => {
+    if (!previewing) return;
+    const ctrl = new AbortController();
+    const root = stage.current!;
+    const s = getState().deck.slides[getState().slide];
+    for (const id of hiddenAt(s, -1)) {
+      const n = root.querySelector<HTMLElement>(`[data-el-id="${CSS.escape(id)}"]`);
+      if (n) n.style.visibility = "hidden";
+    }
+    void (async () => {
+      for (let k = 0; k <= stepCount(s) && !ctrl.signal.aborted; k++) {
+        if (k) await pause(STEP_PAUSE, ctrl.signal);
+        if (!ctrl.signal.aborted) await playStep(root, s, k, { signal: ctrl.signal });
+      }
+      if (!ctrl.signal.aborted) setPreviewing(false);
+    })();
+    return () => {
+      ctrl.abort();
+      setEpoch((e) => e + 1);
+    };
+  }, [previewing]);
 
   useLayoutEffect(() => {
     const el = wrap.current!;
@@ -132,13 +168,14 @@ export function Canvas() {
     <div
       ref={wrap}
       className="canvas"
+      onPointerDownCapture={() => getState().previewing && setPreviewing(false)}
       onPointerDown={(e) => e.target === e.currentTarget && select([])}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
-      <div className="stage" onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
-        <SlideView slide={shown} theme={deck.theme} scale={scale} editingId={editing} onTextCommit={onTextCommit} />
+      <div ref={stage} className="stage" onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
+        <SlideView key={epoch} slide={shown} theme={deck.theme} scale={scale} editingId={editing} onTextCommit={onTextCommit} />
         <div className="overlay">
           {shown.elements
             .filter((el) => aiSelection.includes(el.id))
@@ -146,6 +183,15 @@ export function Canvas() {
               <div
                 key={"ai" + el.id}
                 className="ai-sel"
+                style={{ left: el.x * scale, top: el.y * scale, width: el.w * scale, height: el.h * scale }}
+              />
+            ))}
+          {shown.elements
+            .filter((el) => el.id === hoverTarget)
+            .map((el) => (
+              <div
+                key={"hover" + el.id}
+                className="hover-sel"
                 style={{ left: el.x * scale, top: el.y * scale, width: el.w * scale, height: el.h * scale }}
               />
             ))}

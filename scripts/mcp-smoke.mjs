@@ -6,7 +6,13 @@ const bin = new URL("../src-tauri/target/debug/colabo", import.meta.url).pathnam
 const child = spawn(bin, ["mcp"], { stdio: ["pipe", "pipe", "inherit"] });
 const waiting = new Map();
 createInterface({ input: child.stdout }).on("line", (line) => {
-  const msg = JSON.parse(line);
+  let msg;
+  try {
+    msg = JSON.parse(line);
+  } catch {
+    step("stdout carries only JSON-RPC", false, `non-JSON line: ${line.slice(0, 200)}`);
+  }
+  if (msg.error) step(`request ${msg.id}`, false, `JSON-RPC error ${msg.error.code}: ${msg.error.message}`);
   waiting.get(msg.id)?.(msg);
   waiting.delete(msg.id);
 });
@@ -22,7 +28,11 @@ const request = (method, params) =>
 const call = async (name, args = {}) => (await request("tools/call", { name, arguments: args })).result;
 const text = (r) => r.content.filter((c) => c.type === "text").map((c) => c.text).join("\n");
 
+child.on("error", (e) => step("spawn colabo mcp", false, e.message));
+child.on("exit", (code) => step("mcp server stays up", false, `exited with ${code}`));
+
 function done(code) {
+  child.removeAllListeners("exit");
   child.kill();
   process.exit(code);
 }

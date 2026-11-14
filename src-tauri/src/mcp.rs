@@ -7,18 +7,19 @@ use serde_json::{Value, json};
 const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. Every change you make is animated with your own cursor. Slides are 1280×720 px; coordinates are px from the top-left. Typical loop: outline → apply a small batch with a clear label → render to look at the result → fix. Never claim a slide is done without rendering it. If a call fails with user_editing or paused_by_user, the user is busy — wait or work elsewhere.";
 
 const APPLY_OPS: &str = r##"Array of ops, applied in order. Every op with an example:
-- add text: {"op":"add","slide":0,"element":{"type":"text","name":"title","x":80,"y":64,"w":1120,"h":120,"paragraphs":[{"runs":[{"text":"Q3 results","size":56,"bold":true}]}]}}
+- add text (optional "index" = z-order insert position, default on top): {"op":"add","slide":0,"element":{"type":"text","name":"title","x":80,"y":64,"w":1120,"h":120,"paragraphs":[{"runs":[{"text":"Q3 results","size":56,"bold":true}]}]}}
 - add shape: {"op":"add","slide":0,"element":{"type":"shape","geometry":"rect","x":80,"y":240,"w":400,"h":240,"fill":"accent1","radius":0}} — geometry: rect | roundRect | ellipse | triangle | line; stroke: {color, width}; shapes may also have paragraphs.
-- update: {"op":"update","target":"title","props":{"y":80}} — target = element id or name (pass slide if the name exists on several slides); a prop set to null removes it.
+- update: {"op":"update","target":"title","props":{"y":80}} — target = element id or name (pass slide if the name exists on several slides); a prop set to null removes it; id and type cannot be changed.
 - delete: {"op":"delete","target":"e_ab12cd"}
 - reorder: {"op":"reorder","target":"title","index":0} (index = z-order, 0 = back)
+  delete and reorder also accept "slide" to disambiguate a name used on several slides.
 - addSlide: {"op":"addSlide","index":1,"background":"bg"}
 - deleteSlide: {"op":"deleteSlide","slide":2}
 - moveSlide: {"op":"moveSlide","slide":"s_x","index":0}
 - updateSlide: {"op":"updateSlide","slide":0,"props":{"background":"surface","notes":"..."}}
 - setTheme: {"op":"setTheme","theme":{"colors":{"accent1":"#0f766e"},"fonts":{"heading":"Pretendard"}}}
-Element fields: id (generated), name (unique per slide), x, y, w, h, rotation (deg), opacity (0–1), locked. Text: paragraphs[{align: left|center|right, runs[{text, bold, italic, underline, color, size, font}]}], verticalAlign top|middle|bottom. Colors are theme tokens (bg, surface, text, muted, accent1, or any token you add with setTheme) or #hex.
-The whole batch is atomic and one undo step for the user. Errors name the failing op index and usually suggest the fix."##;
+Element fields: id (generated), name (unique per slide; optional, defaults to text-1, shape-1, …), x, y, w, h (default 64, 64, 400, 100), rotation (deg), opacity (0–1), locked. Text: paragraphs[{align: left|center|right, runs[{text, bold, italic, underline, color, size, font}]}], verticalAlign top|middle|bottom. Colors are theme tokens (bg, surface, text, muted, accent1, or any token you add with setTheme) or #hex.
+The whole batch is atomic and one undo step for the user. Errors name the failing op index and usually suggest the fix. The result already includes a fresh outline, so no need to call outline after apply."##;
 
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
     json!({
@@ -60,8 +61,9 @@ fn map_result(r: &Value) -> Value {
 /// One JSON-RPC message in, at most one response out. `call(tool, args)` returns a bridge ToolResult.
 fn dispatch(msg: &Value, call: impl FnOnce(&str, &Value) -> Value) -> Option<Value> {
     let id = msg.get("id")?.clone();
+    let method = msg.get("method")?.as_str().unwrap_or(""); // no method: a client response, ignore it
     let params = &msg["params"];
-    let result = match msg["method"].as_str().unwrap_or("") {
+    let result = match method {
         "initialize" => json!({
             "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
             "capabilities": { "tools": {} },
@@ -107,14 +109,27 @@ enum Fail {
     Down(String),
     /// The app is there but not usable yet: retry.
     Retry(String),
+    /// Retrying will not help.
+    Final(String),
+}
+
+/// Only a refused or unresolvable connection means the app is down; a timeout or a reset
+/// mid-request means it was running, so launching another instance would be wrong.
+fn classify(kind: ureq::ErrorKind, reason: String) -> Fail {
+    match kind {
+        ureq::ErrorKind::ConnectionFailed | ureq::ErrorKind::Dns => Fail::Down(reason),
+        _ => Fail::Final(reason),
+    }
 }
 
 fn try_call(tool: &str, args: &Value) -> Result<Value, Fail> {
     let path = dirs::home_dir().ok_or(Fail::Down("no home directory".into()))?.join(".colabo/session.json");
     let raw = std::fs::read_to_string(&path).map_err(|e| Fail::Down(format!("no session file ({e})")))?;
-    let session: Value = serde_json::from_str(&raw).map_err(|e| Fail::Retry(format!("bad session file ({e})")))?;
+    // Retry rather than fail: the app may be writing the file right now.
+    let corrupt = || Fail::Retry(format!("corrupt session file; delete {} and retry", path.display()));
+    let session: Value = serde_json::from_str(&raw).map_err(|_| corrupt())?;
     let (Some(port), Some(token)) = (session["port"].as_u64(), session["token"].as_str()) else {
-        return Err(Fail::Retry("bad session file".into()));
+        return Err(corrupt());
     };
     let resp = ureq::post(&format!("http://127.0.0.1:{port}/call"))
         .timeout(Duration::from_secs(130))
@@ -126,7 +141,7 @@ fn try_call(tool: &str, args: &Value) -> Result<Value, Fail> {
         Err(ureq::Error::Status(401, _)) => return Err(Fail::Retry("unauthorized (stale session file?)".into())),
         Err(ureq::Error::Status(503, _)) => return Err(Fail::Retry("app_starting".into())),
         Err(ureq::Error::Status(_, r)) => r,
-        Err(e @ ureq::Error::Transport(_)) => return Err(Fail::Down(e.to_string())),
+        Err(e @ ureq::Error::Transport(_)) => return Err(classify(e.kind(), e.to_string())),
     };
     let status = resp.status();
     // into_reader has no size cap, unlike into_string; render PNGs can be several MB.
@@ -141,8 +156,9 @@ fn call_app(tool: &str, args: &Value) -> Value {
         let reason = match try_call(tool, args) {
             Ok(v) => return v,
             Err(Fail::Retry(r)) => r,
+            Err(Fail::Final(r)) => return unreachable(&r),
             Err(Fail::Down(r)) => {
-                if !launched {
+                if !launched && Instant::now() < deadline {
                     launched = true;
                     if let Err(e) = launch() {
                         eprintln!("colabo mcp: could not launch the app: {e}");
@@ -152,11 +168,15 @@ fn call_app(tool: &str, args: &Value) -> Value {
             }
         };
         if Instant::now() >= deadline {
-            let error = format!("app_unreachable: {reason}. Is the Colabo app installed and allowed to start?");
-            return json!({ "ok": false, "error": error });
+            return unreachable(&reason);
         }
         std::thread::sleep(Duration::from_millis(500));
     }
+}
+
+fn unreachable(reason: &str) -> Value {
+    let error = format!("app_unreachable: {reason}. Is the Colabo app installed and allowed to start?");
+    json!({ "ok": false, "error": error })
 }
 
 /// Starts this same binary without arguments (the app), detached from our stdio and process group.
@@ -203,6 +223,20 @@ mod tests {
             assert!(t["description"].is_string());
             assert_eq!(t["inputSchema"]["type"], "object");
         }
+    }
+
+    #[test]
+    fn client_response_gets_no_response() {
+        assert!(dispatch(&json!({"jsonrpc":"2.0","id":7,"result":{}}), no_call).is_none());
+    }
+
+    #[test]
+    fn only_connection_failures_count_as_down() {
+        use ureq::ErrorKind::*;
+        assert!(matches!(classify(ConnectionFailed, "refused".into()), Fail::Down(_)));
+        assert!(matches!(classify(Dns, "dns".into()), Fail::Down(_)));
+        assert!(matches!(classify(Io, "timed out".into()), Fail::Final(_)));
+        assert!(matches!(classify(ProxyConnect, "x".into()), Fail::Final(_)));
     }
 
     #[test]

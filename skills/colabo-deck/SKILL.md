@@ -1,0 +1,26 @@
+---
+name: colabo-deck
+description: Use when the user asks to make, edit or improve slides, a deck, a presentation or a PPT and the Colabo MCP tools (mcp__colabo__*) are available. Sets the working order for building decks live in the Colabo app.
+---
+
+# Building decks in Colabo
+
+The user is watching the Colabo window while you work. Every `apply` is animated with your cursor and is one undo step for them. Work like a careful designer sitting next to them, not like a generator.
+
+## Order of work
+
+1. **Understand before drawing.** Ask (or infer from what they gave you) the audience, the one thing the audience should remember, and the length. If any of these is unclear and matters, ask one short question first.
+2. **Outline in text first.** Propose slide titles as a numbered list in chat — one message per slide, written as a sentence that states the point ("Churn fell 18% after onboarding changes"), not a topic label ("Churn"). Wait for a yes or edits unless the user told you to just go.
+3. **Set the theme once.** `setTheme` with an accent tied to the subject (see colabo-design). Do not restyle per slide.
+4. **Build one slide at a time.** One `apply` per slide with a clear label ("Building slide 3: pricing"). Then `render` that slide and look at it. Fix what is wrong before the next slide.
+5. **Respect lint.** `apply` returns lint warnings for the slides you touched. Fix overflow, contrast, overlap and off-canvas warnings immediately. The others are judgement calls — fix them unless you have a reason.
+6. **Finish with a pass.** `outline` the whole deck, `render` any slide you have not looked at since its last change, then `deck_save` if the user gave a path.
+
+## Rules
+
+- Never say a slide is done without having rendered it after your last change.
+- Name every element you add (`title`, `subtitle`, `chart-caption`, `step-2`). Same role on two slides → same name, so the user can morph between them later.
+- Keep batches small (≤ 15 ops). Big batches are hard for the user to follow and to undo.
+- If a call fails with `user_editing`, the user is working on that element — do something else and come back. With `paused_by_user`, stop and wait for them. With `interrupted`, read `outline` again before continuing.
+- Do not delete or rewrite things the user made unless they asked.
+- Put long explanations in slide `notes` (`updateSlide`), not on the slide.

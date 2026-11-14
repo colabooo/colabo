@@ -116,11 +116,13 @@ export function Presenter() {
     window.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
     const start = viewRef.current;
+    let alive = true;
     void fullscreenSettled().then(() => {
-      // Skip if a key press already moved on during the wait.
-      if (viewRef.current === start && !playing.current) void playStepAt(0);
+      // Skip if a key press already moved on, or the presenter closed, during the wait.
+      if (alive && viewRef.current === start && !playing.current) void playStepAt(0);
     });
     return () => {
+      alive = false;
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", onResize);
       playing.current?.abort();

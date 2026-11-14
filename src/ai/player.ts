@@ -48,6 +48,7 @@ function slideOf(op: Op): number {
     case "add":
     case "updateSlide":
     case "deleteSlide":
+    case "duplicateSlide":
     case "moveSlide":
     case "setAnimations":
     case "setTransition":
@@ -142,4 +143,5 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
 // Slide index an op that moves or inserts a slide ends on (read after the commit).
 function landedOn(op: Op): number | undefined {
   if (op.op === "addSlide" || op.op === "moveSlide") return op.index ?? getState().deck.slides.length - 1;
+  if (op.op === "duplicateSlide") return op.index ?? slideAt(op.slide) + 1;
 }

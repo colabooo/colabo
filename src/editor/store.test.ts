@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, getState, markSaved, pushHistory, redo, select, setDeck, setSlide, subscribe, undo } from "./store";
+import { commit, getState, markSaved, pushHistory, redo, select, setDeck, setPreviewing, setSlide, subscribe, undo } from "./store";
 
 const addRect = () => commit([{ op: "add", slide: 0, element: { type: "shape" } }]);
 
@@ -80,6 +80,22 @@ describe("store", () => {
       commit([{ op: "deleteSlide", slide: 1 }, { op: "deleteSlide", slide: 1 }]);
       expect(getState().slide).toBe(0);
     });
+  });
+
+  it("a change to the viewed slide's elements or animations stops the preview", () => {
+    commit([{ op: "addSlide" }, { op: "add", slide: 0, element: { type: "shape", name: "A" } }]);
+    setPreviewing(true);
+    commit([{ op: "add", slide: 1, element: { type: "shape" } }]);
+    commit([{ op: "setTransition", slide: 0, transition: { effect: "fade" } }]);
+    expect(getState().previewing).toBe(true);
+    commit([{ op: "update", target: "A", props: { x: 5 } }]);
+    expect(getState().previewing).toBe(false);
+    setPreviewing(true);
+    commit([{ op: "setAnimations", slide: 0, animations: [{ target: "A", kind: "entrance", effect: "fade" }] }]);
+    expect(getState().previewing).toBe(false);
+    setPreviewing(true);
+    undo();
+    expect(getState().previewing).toBe(false);
   });
 
   it("notifies subscribers and setDeck resets", () => {

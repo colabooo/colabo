@@ -1,5 +1,6 @@
 import { HexColor, resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
 import { paragraphsToText } from "../core/text";
+import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 
 export type RuleId = "off-canvas" | "text-overlap" | "contrast" | "font-count" | "near-align"
@@ -28,9 +29,16 @@ function offCanvas(el: Element): string | undefined {
   if (out.length) return `${q(el)} extends off the slide (${out.join(", ")}); move or resize it to fit 0..${SLIDE_W}×0..${SLIDE_H}`;
 }
 
-function overlaps(el: Element, below: Element[]): string[] {
+// Whether two elements are ever both shown once a click step has finished (always, without animations).
+function together(slide: Slide): (a: string, b: string) => boolean {
+  if (!slide.animations.length) return () => true;
+  const states = Array.from({ length: stepCount(slide) + 1 }, (_, k) => hiddenAt(slide, k));
+  return (a, b) => states.some((h) => !h.has(a) && !h.has(b));
+}
+
+function overlaps(el: Element, below: Element[], seen: (a: string, b: string) => boolean): string[] {
   if (!hasText(el)) return [];
-  return below.filter(hasText).flatMap((o) => {
+  return below.filter((o) => hasText(o) && seen(el.id, o.id)).flatMap((o) => {
     const w = Math.min(el.x + el.w, o.x + o.w) - Math.max(el.x, o.x);
     const h = Math.min(el.y + el.h, o.y + o.h) - Math.max(el.y, o.y);
     return w > 0 && h > 0 ? [`${q(el)} overlaps text ${q(o)} by ${fmt(w)}×${fmt(h)}px; move one or resize so they don't touch`] : [];
@@ -106,11 +114,12 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     const push = (rule: RuleId, message: string | undefined, element?: string) =>
       message && out.push({ slide: slide.id, ...(element && { element }), rule, message });
     const overflowed = new Set(opts.overflow?.(slide.id) ?? []);
+    const seen = together(slide);
 
     slide.elements.forEach((el, i) => {
       const below = slide.elements.slice(0, i);
       push("off-canvas", offCanvas(el), el.id);
-      for (const m of overlaps(el, below)) push("text-overlap", m, el.id);
+      for (const m of overlaps(el, below, seen)) push("text-overlap", m, el.id);
       if (hasText(el)) push("contrast", contrast(theme, slide, i), el.id);
       for (const m of nearAlign(el, below)) push("near-align", m, el.id);
       if (el.type === "shape" && el.geometry !== "line" && el.fill && isPurple(hexOf(theme, el.fill)))

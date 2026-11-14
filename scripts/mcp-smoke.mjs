@@ -89,4 +89,16 @@ step("render step 0 reports the click", text(first).includes("step 0 of 1"), tex
 const full = await call("render");
 step("render without step counts the clicks", !full.isError && text(full).includes("1 click steps"), text(full));
 
+const morph = await call("apply", {
+  label: "Smoke morph",
+  ops: [
+    { op: "duplicateSlide", slide: 0 },
+    { op: "update", target: "title", slide: 1, props: { y: 200 } },
+    { op: "setTransition", slide: 1, transition: { effect: "morph" } },
+  ],
+});
+step("apply duplicateSlide + morph", !morph.isError, text(morph).split("\n")[0]);
+const after = text(await call("outline"));
+step("outline shows 2 slides and the morph", (after.match(/^Slide \d+ /gm) ?? []).length === 2 && after.includes("transition: morph"), after);
+
 done(0);

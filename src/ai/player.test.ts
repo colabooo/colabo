@@ -162,6 +162,18 @@ describe("play", () => {
     expect(getState().slide).toBe(0);
   });
 
+  it("duplicateSlide follows the copy", async () => {
+    setAi({ speed: "instant" });
+    await play([{ op: "duplicateSlide", slide: 0 }], "label");
+    expect(getState().slide).toBe(1);
+    setSlide(0);
+    setAi({ speed: "fast" });
+    await run([{ op: "duplicateSlide", slide: 1, index: 0 }]);
+    expect(getState().slide).toBe(0);
+    await run([{ op: "duplicateSlide", slide: 2 }]);
+    expect(getState().slide).toBe(3);
+  });
+
   it("the cursor stays on its slide when an earlier slide is inserted", async () => {
     await run(batch);
     const sid = getState().deck.slides[0].id;

@@ -44,6 +44,7 @@ const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("reorder"), target: z.string(), slide: SlideRef.optional(), index: z.number().int() }),
   z.strictObject({ op: z.literal("addSlide"), index: z.number().int().optional(), background: Color.optional() }),
   z.strictObject({ op: z.literal("deleteSlide"), slide: SlideRef }),
+  z.strictObject({ op: z.literal("duplicateSlide"), slide: SlideRef, index: z.number().int().optional() }),
   z.strictObject({
     op: z.literal("updateSlide"),
     slide: SlideRef,
@@ -247,6 +248,21 @@ function apply(deck: Deck, op: Op, created: string[]) {
       checkIndex(index, deck.slides.length);
       deck.slides.splice(index, 0, s);
       created.push(s.id);
+      break;
+    }
+    case "duplicateSlide": {
+      const si = slideIndex(deck, op.slide);
+      const copy = structuredClone(deck.slides[si]);
+      const ids = new Map(copy.elements.map((e) => [e.id, (e.id = newId("e"))]));
+      for (const a of copy.animations) {
+        a.id = newId("a");
+        a.target = ids.get(a.target)!;
+      }
+      copy.id = newId("s");
+      const index = op.index ?? si + 1;
+      checkIndex(index, deck.slides.length);
+      deck.slides.splice(index, 0, copy);
+      created.push(copy.id);
       break;
     }
     case "deleteSlide": {

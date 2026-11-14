@@ -472,3 +472,50 @@ describe("transitions", () => {
     expect(r.ok ? "" : r.message).toMatch(/'duraton'.*did you mean 'duration'/);
   });
 });
+
+describe("duplicateSlide", () => {
+  const src = () =>
+    ok(twoSlides(), [
+      { op: "updateSlide", slide: 0, props: { background: "surface", notes: "say hi" } },
+      { op: "add", slide: 0, element: { type: "text", name: "title" } },
+      { op: "add", slide: 0, element: { type: "shape", name: "box" } },
+      { op: "setAnimations", slide: 0, animations: [{ target: "title", kind: "entrance", effect: "fade" }, { target: "box", kind: "emphasis", effect: "pulse" }] },
+      { op: "setTransition", slide: 0, transition: { effect: "fade" } },
+    ]).deck;
+
+  it("deep-copies the slide right after the source with new ids and remapped targets", () => {
+    const d = src();
+    const r = ok(d, [{ op: "duplicateSlide", slide: 0 }]);
+    const [a, b] = r.deck.slides;
+    expect(r.deck.slides).toHaveLength(3);
+    expect(r.created).toEqual([b.id]);
+    expect(b.id).not.toBe(a.id);
+    expect(b).toMatchObject({ background: "surface", notes: "say hi", transition: a.transition });
+    expect(b.elements.map((e) => e.name)).toEqual(["title", "box"]);
+    b.elements.forEach((e, i) => {
+      expect(e.id).not.toBe(a.elements[i].id);
+      expect({ ...e, id: "" }).toEqual({ ...a.elements[i], id: "" });
+    });
+    b.animations.forEach((x, i) => {
+      expect(x.id).not.toBe(a.animations[i].id);
+      expect(x.target).toBe(b.elements[i].id);
+      expect({ ...x, id: "", target: "" }).toEqual({ ...a.animations[i], id: "", target: "" });
+    });
+    // editing the copy leaves the source alone
+    const e = ok(r.deck, [{ op: "update", target: "title", slide: 1, props: { x: 999 } }]).deck;
+    expect(e.slides[0].elements[0].x).not.toBe(999);
+    expect(e.slides[1].elements[0].x).toBe(999);
+    expect(DeckSchema.safeParse(e).success).toBe(true);
+  });
+
+  it("honours index and slide ids, rejects bad refs and unknown keys", () => {
+    const d = src();
+    const r = ok(d, [{ op: "duplicateSlide", slide: d.slides[1].id, index: 0 }]);
+    expect(r.deck.slides[0].id).toBe(r.created[0]);
+    expect(r.deck.slides[2].id).toBe(d.slides[1].id);
+    expect(applyOps(d, [{ op: "duplicateSlide", slide: 5 }])).toMatchObject({ ok: false, message: "slide index 5 out of range" });
+    expect(applyOps(d, [{ op: "duplicateSlide", slide: 0, index: 9 }]).ok).toBe(false);
+    const typo = applyOps(d, [{ op: "duplicateSlide", slide: 0, idx: 1 }]);
+    expect(typo.ok ? "" : typo.message).toMatch(/'idx'.*did you mean 'index'/);
+  });
+});

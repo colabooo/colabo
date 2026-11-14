@@ -52,6 +52,17 @@ describe("lintDeck", () => {
     expect(rules(deck([shape("bg", 0, 0, 400, 400, "#ffffff"), text("a", 0, 0, 200, 100), text("b", 200, 0, 200, 100)]))).not.toContain("text-overlap");
   });
 
+  it("text-overlap: skips pairs that are never visible at the same click step", () => {
+    const anim = (id: string, target: string, kind: "entrance" | "exit", trigger: "onClick" | "withPrevious" = "onClick") =>
+      ({ id, target, kind, effect: "fade" as const, trigger, delay: 0, duration: 300 });
+    const swap = deck([text("a", 0, 0, 200, 100), text("b", 0, 0, 200, 100)]);
+    swap.slides[0].animations = [anim("x1", "a", "exit"), anim("x2", "b", "entrance", "withPrevious")];
+    expect(rules(swap)).not.toContain("text-overlap");
+    const both = deck([text("a", 0, 0, 200, 100), text("b", 0, 0, 200, 100)]);
+    both.slides[0].animations = [anim("x1", "a", "entrance"), anim("x2", "b", "entrance")];
+    expect(rules(both)).toContain("text-overlap");
+  });
+
   it("contrast: checks run colour against the shape behind or the background", () => {
     const fail = lintDeck(deck([text("sub", 0, 0, 200, 100, [p("x", { color: "#9ca3af", size: 18 })])]));
     expect(fail).toEqual([

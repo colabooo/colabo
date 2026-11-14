@@ -9,7 +9,7 @@ Motion should explain, not decorate. Every animation must answer "what does this
 
 ## When to animate
 - **Reveal in speaking order.** Steps of a process, items the presenter talks through one by one, a chart's key bar after the context. One click = one new idea.
-- **Show change.** Before/after, a number that moves, a layout that reorganises — use a **morph transition**: duplicate the slide, keep element `name`s the same, change position/size/colour on the second slide, and set `setTransition` to `morph` on the second slide.
+- **Show change.** Before/after, a number that moves, a layout that reorganises — use a **morph transition**: `duplicateSlide`, then on the copy change position, size or rotation (keep element `name`s), and `setTransition` `morph` on the copy. Morph animates position, size, rotation and opacity; colour changes switch instantly.
 - **Point at something.** One emphasis (`pulse`) on the thing the presenter is about to talk about.
 
 ## When not to
@@ -19,7 +19,7 @@ Motion should explain, not decorate. Every animation must answer "what does this
 
 ## Defaults that look professional
 - Entrance: `fade` 300–500 ms, or `float` 400 ms for a list. Exit: `fade` 250 ms.
-- Several items on one click: first `onClick`, the rest `afterPrevious` with `delay` 80–120 ms (a quick stagger), not all at once and not one click each unless the presenter talks between them.
+- Several items on one click: first `onClick`, the rest `withPrevious` with `delay` 80–120 ms — each `withPrevious` delay counts from the previous item's start, so they cascade quickly. Use `afterPrevious` only when the next item should wait until everything before it has finished.
 - Transitions: `fade` 300–400 ms between sections, `morph` 600–800 ms for change, `push` only for a sequence that moves forward in space. Never mix more than two transition types in a deck.
 - Total motion on one slide under ~1.5 s per click.
 

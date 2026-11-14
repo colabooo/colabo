@@ -62,6 +62,8 @@ function slideOf(op: Op): number {
 
 function follow(i: number) {
   const s = getState();
+  // setSlide clears editing and would unmount the text the user is typing.
+  if (s.editing || s.dragging.length) return;
   if (s.ai.follow && i !== s.slide && i >= 0 && i < s.deck.slides.length) setSlide(i);
 }
 

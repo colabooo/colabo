@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck, type Deck } from "../core/model";
 import { applyOps } from "../core/ops";
-import { commit, getState, setAi, setDeck, setDragging, setSlide, undo } from "../editor/store";
+import { commit, getState, setAi, setDeck, setDragging, setEditing, setSlide, undo } from "../editor/store";
 import { play } from "./player";
 
 const strip = (d: Deck) => d.slides.map((s) => s.elements.map(({ id: _id, ...rest }) => rest));
@@ -80,6 +80,20 @@ describe("play", () => {
     setAi({ follow: false });
     await run([op]);
     expect(getState().slide).toBe(0);
+  });
+
+  it("does not follow while the user is editing", async () => {
+    const a = commit([{ op: "add", slide: 0, element: { type: "text", name: "A" } }, { op: "addSlide" }]);
+    if (!a.ok) throw new Error();
+    setSlide(0);
+    setEditing(a.created[0]);
+    const r = await run([{ op: "add", slide: 1, element: { type: "shape" } }]);
+    const { slide, editing } = getState();
+    setEditing(null);
+    expect(r.ok).toBe(true);
+    expect(getState().deck.slides[1].elements).toHaveLength(1);
+    expect(slide).toBe(0);
+    expect(editing).toBe(a.created[0]);
   });
 
   it("stops at an op the user invalidated mid-batch", async () => {

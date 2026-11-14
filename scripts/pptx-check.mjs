@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { unzipSync } from "fflate";
 
 const OUT = resolve(".superpowers/export-check");
@@ -44,7 +45,7 @@ for (const file of existsSync(OUT) ? readdirSync(OUT).filter((f) => f.endsWith("
   });
 
   step(`${name}: LibreOffice → PDF`, () => {
-    run("soffice", [`-env:UserInstallation=file://${join(OUT, "lo-profile")}`, "--headless", "--convert-to", "pdf", "--outdir", OUT, join(OUT, file)], { timeout: 120000 });
+    run("soffice", [`-env:UserInstallation=${pathToFileURL(join(OUT, "lo-profile")).href}`, "--headless", "--convert-to", "pdf", "--outdir", OUT, join(OUT, file)], { timeout: 120000 });
     if (!existsSync(join(OUT, `${name}.pdf`))) throw new Error("no PDF produced");
   });
 
@@ -60,7 +61,7 @@ for (const file of existsSync(OUT) ? readdirSync(OUT).filter((f) => f.endsWith("
   if (existsSync(CHROME))
     step(`${name}: our render PNGs (Chrome)`, () => {
       for (let i = 1; i <= slides; i++)
-        run(CHROME, ["--headless", "--hide-scrollbars", "--window-size=1280,720", "--force-device-scale-factor=0.5", `--screenshot=${join(OUT, `${name}-ref-${i}.png`)}`, `file://${join(OUT, `${name}-ref-${i}.html`)}`], { timeout: 60000 });
+        run(CHROME, ["--headless", "--hide-scrollbars", "--window-size=1280,720", "--force-device-scale-factor=0.5", `--screenshot=${join(OUT, `${name}-ref-${i}.png`)}`, pathToFileURL(join(OUT, `${name}-ref-${i}.html`)).href], { timeout: 60000 });
     });
 }
 

@@ -268,7 +268,7 @@ describe("colors and fonts cannot reach the network", () => {
   const url = "url(https://evil.example/x.png)";
 
   it("colors are tokens or hex", () => {
-    for (const fill of ["accent1", "my-token_2", "#abc", "#abcd", "#a1b2c3", "#a1b2c3d4"])
+    for (const fill of ["accent1", "#abc", "#abcd", "#a1b2c3", "#a1b2c3d4"])
       good([{ op: "add", slide: 0, element: { type: "shape", fill } }]);
     for (const fill of [url, "#ab", "#abcde", "rgb(0,0,0)", "1abc", ""])
       bad([{ op: "add", slide: 0, element: { type: "shape", fill } }]);
@@ -517,5 +517,33 @@ describe("duplicateSlide", () => {
     expect(applyOps(d, [{ op: "duplicateSlide", slide: 0, index: 9 }]).ok).toBe(false);
     const typo = applyOps(d, [{ op: "duplicateSlide", slide: 0, idx: 1 }]);
     expect(typo.ok ? "" : typo.message).toMatch(/'idx'.*did you mean 'index'/);
+  });
+});
+
+describe("colours must be a theme token or #hex", () => {
+  const msg = (ops: unknown[], deck = twoSlides()) => {
+    const r = applyOps(deck, ops);
+    return r.ok ? "" : r.message;
+  };
+  const unknown = /colour 'red' is not a theme token \(bg, surface, text, muted, accent1\) or #hex/;
+
+  it("rejects unknown tokens on every colour-bearing field", () => {
+    expect(msg([{ op: "add", slide: 0, element: { type: "shape", fill: "red" } }])).toMatch(unknown);
+    expect(msg([{ op: "add", slide: 0, element: { type: "shape", stroke: { color: "red", width: 1 } } }])).toMatch(unknown);
+    expect(msg([{ op: "add", slide: 0, element: { type: "text", paragraphs: [{ runs: [{ text: "x", color: "red" }] }] } }])).toMatch(unknown);
+    expect(msg([{ op: "add", slide: 0, element: { type: "shape", name: "s" } }, { op: "update", target: "s", props: { fill: "red" } }])).toMatch(unknown);
+    expect(msg([{ op: "addSlide", background: "red" }])).toMatch(unknown);
+    expect(msg([{ op: "updateSlide", slide: 0, props: { background: "red" } }])).toMatch(unknown);
+  });
+
+  it("accepts tokens once setTheme adds them", () => {
+    expect(msg([{ op: "setTheme", theme: { colors: { red: "#ff0000" } } }, { op: "add", slide: 0, element: { type: "shape", fill: "red" } }])).toBe("");
+  });
+
+  it("does not re-check untouched legacy colours on update or duplicate", () => {
+    const d = twoSlides();
+    d.slides[0].background = "legacy";
+    d.slides[0].elements.push({ id: "e1", name: "old", type: "shape", geometry: "rect", x: 0, y: 0, w: 1, h: 1, fill: "legacy" });
+    expect(msg([{ op: "update", target: "old", slide: 0, props: { x: 5 } }, { op: "duplicateSlide", slide: 0 }, { op: "updateSlide", slide: 0, props: { notes: "n" } }], d)).toBe("");
   });
 });

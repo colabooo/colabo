@@ -83,4 +83,48 @@ describe("slideXml", () => {
   it("turns newlines inside a run into line breaks", () => {
     expect(one({ ...base, type: "text", paragraphs: [{ runs: [{ text: "a\nb" }] }] })).toMatch(/<a:t>a<\/a:t><\/a:r><a:br>.*<\/a:br><a:r>.*<a:t>b<\/a:t>/);
   });
+
+  it("clamps line spacing to ST_TextSpacingPoint 0..158400", () => {
+    expect(one({ ...base, type: "text", paragraphs: [{ runs: [{ text: "x", size: 5000 }] }] })).toContain('<a:spcPts val="158400"/>');
+  });
+
+  it("keeps rect and roundRect text inside the shape", () => {
+    const x = one({ ...base, type: "shape", geometry: "roundRect", paragraphs: [{ runs: [{ text: "A" }] }] });
+    expect(x.match(/<p:sp>/g)).toHaveLength(1);
+    expect(x).toContain("<a:t>A</a:t>");
+  });
+
+  it("splits ellipse and triangle text into a text box right above the shape", () => {
+    for (const geometry of ["ellipse", "triangle"] as const) {
+      const x = one({ ...base, type: "shape", geometry, rotation: 10, fill: "accent1", paragraphs: [{ runs: [{ text: "A" }] }] });
+      const [shape, box] = x.split("</p:sp>");
+      expect(shape).toContain('<p:cNvPr id="2" name="Box"/>');
+      expect(shape).toContain(`prst="${geometry}"`);
+      expect(shape).not.toContain("txBody");
+      expect(box).toContain('<p:cNvPr id="3" name="Box text"/>');
+      expect(box).toContain('<a:xfrm rot="600000"><a:off x="95250" y="190500"/><a:ext cx="952500" cy="476250"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/>');
+      expect(box).toContain('anchor="ctr"');
+      expect(box).toContain('algn="ctr"');
+      expect(box).toContain("<a:t>A</a:t>");
+    }
+    expect(one({ ...base, type: "shape", geometry: "ellipse" }).match(/<p:sp>/g)).toHaveLength(1);
+  });
+
+  it("writes a line with text as a line-geometry p:sp", () => {
+    const x = one({ ...base, type: "shape", geometry: "line", paragraphs: [{ runs: [{ text: "L" }] }] });
+    expect(x).not.toContain("cxnSp");
+    expect(x).toContain('<a:prstGeom prst="line"><a:avLst/></a:prstGeom>');
+    expect(x).toContain("<a:t>L</a:t>");
+  });
+
+  it("draws no line for a stroke width of 0 or less, else uses the stroke", () => {
+    expect(one({ ...base, type: "shape", geometry: "line", stroke: { color: "accent1", width: 0 } })).toContain("<a:ln><a:noFill/></a:ln>");
+    expect(one({ ...base, type: "shape", geometry: "line", stroke: { color: "accent1", width: 3 } })).toContain('<a:ln w="28575"><a:solidFill><a:schemeClr val="accent1"/>');
+  });
+
+  it("drops carriage returns", () => {
+    const x = one({ ...base, type: "text", paragraphs: [{ runs: [{ text: "a\r\nb\r" }] }] });
+    expect(x).not.toContain("\r");
+    expect(x.match(/<a:br>/g)).toHaveLength(1);
+  });
 });

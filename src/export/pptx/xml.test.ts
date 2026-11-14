@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { newDeck } from "../../core/model";
-import { color, el, emu, esc, rot, sz } from "./xml";
+import { color, el, emu, esc, lnW, rot, sz } from "./xml";
 
 describe("units", () => {
   it("converts px to EMU", () => {
@@ -12,6 +12,15 @@ describe("units", () => {
   it("converts px font size to hundredths of a point", () => {
     expect(sz(24)).toBe(1800);
     expect(sz(13)).toBe(975);
+  });
+  it("clamps font size to ST_TextFontSize 100..400000", () => {
+    expect(sz(0)).toBe(100);
+    expect(sz(10000)).toBe(400000);
+  });
+  it("clamps line width to ST_LineWidth 0..20116800", () => {
+    expect(lnW(-1)).toBe(0);
+    expect(lnW(4)).toBe(38100);
+    expect(lnW(1e6)).toBe(20116800);
   });
   it("converts degrees to 60000ths, normalised to [0, 360)", () => {
     expect(rot(90)).toBe(5400000);
@@ -58,6 +67,11 @@ describe("color", () => {
     expect(color(theme, "text", 0.5)).toBe('<a:schemeClr val="dk1"><a:alpha val="50000"/></a:schemeClr>');
     expect(color(theme, "#00000080")).toBe('<a:srgbClr val="000000"><a:alpha val="50196"/></a:srgbClr>');
     expect(color(theme, "#0008", 0.5)).toBe('<a:srgbClr val="000000"><a:alpha val="26667"/></a:srgbClr>');
+  });
+  it("carries theme-slot hex alpha onto schemeClr, times opacity", () => {
+    const t = { ...theme, colors: { ...theme.colors, surface: "#ffffff80" } };
+    expect(color(t, "surface")).toBe('<a:schemeClr val="lt2"><a:alpha val="50196"/></a:schemeClr>');
+    expect(color(t, "surface", 0.5)).toBe('<a:schemeClr val="lt2"><a:alpha val="25098"/></a:schemeClr>');
   });
   it("returns undefined for an unknown token", () => {
     expect(color(theme, "nope")).toBeUndefined();

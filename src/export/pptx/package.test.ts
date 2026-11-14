@@ -83,6 +83,12 @@ describe("exportPptx package", () => {
     expect(some["ppt/slides/_rels/slide2.xml.rels"]).toContain("../notesSlides/notesSlide2.xml");
   });
 
+  it("drops carriage returns in notes", () => {
+    const notes = parts(twoSlides("one\r\ntwo"))["ppt/notesSlides/notesSlide2.xml"];
+    expect(notes).not.toContain("\r");
+    expect(notes).toContain("<a:t>one</a:t>");
+  });
+
   it("writes theme colours and fonts from the deck theme", () => {
     const deck = newDeck();
     deck.theme.fonts = { heading: "Head Font", body: "Body Font" };

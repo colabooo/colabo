@@ -32,7 +32,7 @@ export function notesMasterXml(): string {
 }
 
 export function notesSlideXml(notes: string): string {
-  const paras = notes.split("\n").map((line) =>
+  const paras = notes.replace(/\r/g, "").split("\n").map((line) =>
     el("a:p", {}, [line ? el("a:r", {}, [el("a:rPr", { lang: lang(line), sz: 1200 }), el("a:t", {}, [esc(line)])]) : el("a:endParaRPr", { lang: lang(line), sz: 1200 })]),
   );
   return (

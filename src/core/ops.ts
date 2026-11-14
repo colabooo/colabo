@@ -173,6 +173,19 @@ function parseOrFail<S extends z.ZodType>(schema: S, value: unknown, label: stri
   return r.data as z.infer<S>;
 }
 
+/** A colour must be #hex or a token the deck theme defines (the schema alone admits any token). */
+function checkColor(deck: Deck, c: string | undefined) {
+  if (c === undefined || HexColor.safeParse(c).success || Object.hasOwn(deck.theme.colors, c)) return;
+  fail(`colour '${c}' is not a theme token (${Object.keys(deck.theme.colors).join(", ")}) or #hex`);
+}
+
+/** Checks only the given element fields, so untouched legacy colours keep loading and editing. */
+function checkElementColors(deck: Deck, el: Partial<Element>, keys: string[]) {
+  if (keys.includes("fill") && el.type === "shape") checkColor(deck, el.fill);
+  if (keys.includes("stroke") && el.type === "shape") checkColor(deck, el.stroke?.color);
+  if (keys.includes("paragraphs")) for (const p of el.paragraphs ?? []) for (const r of p.runs) checkColor(deck, r.color);
+}
+
 function checkIndex(index: number, max: number) {
   if (index < 0 || index > max) fail(`index ${index} out of range 0..${max}`);
 }
@@ -202,6 +215,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
         { x: 64, y: 64, w: 400, h: 100, ...defaults, ...given, id: newId("e"), name },
         `new ${type} element`,
       );
+      checkElementColors(deck, el, Object.keys(el));
       const index = op.index ?? elements.length;
       checkIndex(index, elements.length);
       elements.splice(index, 0, el);
@@ -225,6 +239,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
         else merged[k] = v;
       }
       elements[ei] = validateElement(merged, `element '${op.target}'`);
+      checkElementColors(deck, elements[ei], Object.keys(op.props));
       break;
     }
     case "delete": {
@@ -243,6 +258,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
     }
     case "addSlide": {
       const s = newSlide();
+      checkColor(deck, op.background);
       if (op.background !== undefined) s.background = op.background;
       const index = op.index ?? deck.slides.length;
       checkIndex(index, deck.slides.length);
@@ -273,6 +289,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
     }
     case "updateSlide": {
       const si = slideIndex(deck, op.slide);
+      checkColor(deck, op.props.background);
       deck.slides[si] = parseOrFail(SlideSchema, { ...deck.slides[si], ...op.props }, `slide ${si}`);
       break;
     }

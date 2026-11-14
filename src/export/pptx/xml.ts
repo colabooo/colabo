@@ -2,7 +2,13 @@ import { resolveColor, type Color, type Theme } from "../../core/model";
 
 // Units (ECMA-376 Part 1, 20.1.10): 1 px = 9525 EMU, font size in 1/100 pt, angles in 1/60000 deg.
 export const emu = (px: number) => Math.round(px * 9525);
-export const sz = (px: number) => Math.round(px * 75);
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** ST_TextFontSize 100..400000. */
+export const sz = (px: number) => clamp(Math.round(px * 75), 100, 400000);
+/** ST_TextSpacingPoint 0..158400 (1/100 pt), from px. */
+export const spcPts = (px: number) => clamp(Math.round(px * 75), 0, 158400);
+/** ST_LineWidth 0..20116800 EMU, from px. */
+export const lnW = (px: number) => clamp(emu(px), 0, 20116800);
 export const rot = (deg: number) => Math.round((((deg % 360) + 360) % 360) * 60000);
 
 // XML 1.0 Char production: no C0 controls but tab/LF/CR, no U+FFFE/FFFF, no lone surrogates.
@@ -49,7 +55,8 @@ export function parseHex(hex: string): [string, number] | undefined {
 /** DrawingML colour for a deck colour; undefined when the token resolves to nothing. */
 export function color(theme: Theme, c: Color, opacity = 1): string | undefined {
   const slot = SCHEME_SLOT[c];
-  const hex = slot ? undefined : parseHex(resolveColor(theme, c));
+  // Slots always resolve (theme part fills them); their alpha still comes from the deck theme hex.
+  const hex = parseHex(slot ? (theme.colors[c] ?? "#000") : resolveColor(theme, c));
   if (!slot && !hex) return undefined;
   const alpha = opacity * (hex?.[1] ?? 1);
   const kids = [alpha < 1 && el("a:alpha", { val: Math.round(alpha * 100000) })];

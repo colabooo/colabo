@@ -3,7 +3,6 @@
 import { describe, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-// @ts-expect-error the app tsconfig is browser-only (no @types/node); vitest runs this under Node.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { DeckSchema, newDeck, type Deck, type Element } from "../../core/model";
 import { SlideView } from "../../render/SlideView";
@@ -78,6 +77,17 @@ function shapeDeck(): Deck {
         shape(960, 300, 260, 160, { fill: "accent1", rotation: 30, opacity: 0.4, paragraphs: [{ runs: [{ text: "30° 40%" }] }] }),
         shape(60, 540, 1160, 4, { geometry: "line", stroke: { color: "muted", width: 2 } }),
         shape(60, 580, 400, 100, { stroke: { color: "#7c3aed", width: 2 }, paragraphs: [{ align: "left", runs: [{ text: "outline only, left text" }] }] }),
+      ],
+      notes: "",
+    },
+    {
+      ...base,
+      id: "s3",
+      elements: [
+        shape(60, 60, 360, 240, { geometry: "ellipse", fill: "accent1", paragraphs: [{ runs: [{ text: "ellipse with a longer label that wraps", color: "bg" }] }] }),
+        shape(460, 60, 360, 240, { geometry: "triangle", fill: "#f59e0b", rotation: 10, paragraphs: [{ runs: [{ text: "triangle text", bold: true }] }] }),
+        shape(860, 60, 360, 240, { geometry: "line", stroke: { color: "muted", width: 3 }, paragraphs: [{ runs: [{ text: "labelled line" }] }] }),
+        shape(60, 400, 1160, 0, { geometry: "line", stroke: { color: "accent1", width: 0 } }),
       ],
       notes: "",
     },

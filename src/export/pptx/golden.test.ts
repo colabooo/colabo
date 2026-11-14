@@ -4,7 +4,7 @@ import { describe, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { DeckSchema, newDeck, type Deck, type Element } from "../../core/model";
+import { DeckSchema, EFFECTS_BY_KIND, newDeck, type Animation, type Deck, type Element, type From, type Slide, type Transition } from "../../core/model";
 import { SlideView } from "../../render/SlideView";
 import { exportPptx } from "./package";
 
@@ -96,10 +96,89 @@ function shapeDeck(): Deck {
   return DeckSchema.parse(deck);
 }
 
+// Every effect × kind (every side for fly/wipe), all triggers with delays, an on-entry step, several
+// animations on one element, split text boxes, every transition and side, and a morph pair.
+function motionDeck(): Deck {
+  const deck = newDeck();
+  const base = deck.slides[0];
+  let k = 0;
+  const anim = (target: string, p: Partial<Animation>): Animation => ({
+    id: `a${++k}`, target, kind: "entrance", effect: "fade", trigger: "onClick", delay: 0, duration: 500, ...p,
+  });
+  const box = (i: number, label: string, geometry: "rect" | "ellipse" = "rect"): Element => ({
+    ...at(40 + (i % 4) * 300, 40 + Math.floor(i / 4) * 220, 260, 160),
+    type: "shape",
+    geometry,
+    fill: "accent1",
+    paragraphs: [{ runs: [{ text: label, color: "bg" }] }],
+  });
+  const variants = (kind: "entrance" | "exit"): { effect: Animation["effect"]; from?: From }[] =>
+    EFFECTS_BY_KIND[kind].flatMap((effect): { effect: Animation["effect"]; from?: From }[] =>
+      effect === "fly" || effect === "wipe" ? (["top", "right", "bottom", "left"] as From[]).map((from) => ({ effect, from })) : [{ effect, from: undefined }],
+    );
+  const effectSlide = (id: string, kind: "entrance" | "exit"): Slide => {
+    const elements = variants(kind).map((v, i) => box(i, `${v.effect}${v.from ? ` ${v.from}` : ""}`, i === 1 ? "ellipse" : "rect"));
+    return {
+      ...base,
+      id,
+      elements,
+      animations: variants(kind).map((v, i) => anim(elements[i].id, { kind, effect: v.effect, ...(v.from && { from: v.from }), trigger: i % 3 === 2 ? "withPrevious" : "onClick" })),
+    };
+  };
+  const emph = [box(0, "pulse"), box(1, "spin"), box(2, "grow"), box(3, "multi", "ellipse"), box(4, "long"), box(5, "after long"), box(6, "with chain")];
+  const id = (i: number) => emph[i].id;
+  const plain = (sid: string, label: string, transition: Transition, extra: Element[] = []): Slide => ({
+    ...base,
+    id: sid,
+    elements: [text(80, 300, 1120, 120, "", { paragraphs: [{ align: "center", runs: [{ text: label, size: 48 }] }] }), ...extra],
+    animations: [],
+    transition,
+  });
+  const hero = (x: number, y: number, rotation: number): Element => ({
+    id: `hero${x}`,
+    name: "hero",
+    type: "shape",
+    geometry: "ellipse",
+    x, y, w: 300, h: 200, rotation,
+    fill: "accent2",
+    paragraphs: [{ runs: [{ text: "morph me", color: "bg" }] }],
+  });
+  deck.slides = [
+    effectSlide("entr", "entrance"),
+    effectSlide("exit", "exit"),
+    {
+      ...base,
+      id: "emph",
+      elements: emph,
+      animations: [
+        // on-entry step: runs on slide start
+        anim(id(0), { kind: "emphasis", effect: "pulse", trigger: "afterPrevious", delay: 200 }),
+        anim(id(1), { kind: "emphasis", effect: "spin", trigger: "withPrevious", delay: 100, duration: 1000 }),
+        anim(id(2), { kind: "emphasis", effect: "grow", trigger: "onClick" }),
+        // several animations on one split element
+        anim(id(3), { kind: "entrance", effect: "zoom" }),
+        anim(id(3), { kind: "emphasis", effect: "pulse", trigger: "afterPrevious" }),
+        anim(id(3), { kind: "exit", effect: "fade", trigger: "afterPrevious", delay: 300 }),
+        // afterPrevious after a long item, with a withPrevious chain
+        anim(id(4), { kind: "emphasis", effect: "spin", duration: 3000 }),
+        anim(id(6), { kind: "emphasis", effect: "grow", trigger: "withPrevious", delay: 100 }),
+        anim(id(6), { kind: "emphasis", effect: "pulse", trigger: "withPrevious", delay: 200 }),
+        anim(id(5), { kind: "emphasis", effect: "pulse", trigger: "afterPrevious", delay: 250 }),
+      ],
+    },
+    plain("t-fade", "fade", { effect: "fade", duration: 700 }),
+    ...(["top", "right", "bottom", "left"] as From[]).map((from) => plain(`t-push-${from}`, `push from ${from}`, { effect: "push", duration: 400, from })),
+    ...(["top", "right", "bottom", "left"] as From[]).map((from) => plain(`t-wipe-${from}`, `wipe from ${from}`, { effect: "wipe", duration: 1200, from })),
+    plain("m-1", "morph from", { effect: "none", duration: 0 }, [hero(100, 100, 0), box(6, "leaves")]),
+    plain("m-2", "morph to", { effect: "morph", duration: 1000 }, [hero(800, 400, 30), box(4, "enters")]),
+  ];
+  return DeckSchema.parse(deck);
+}
+
 describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", () => {
   it("writes golden decks", () => {
     mkdirSync(OUT, { recursive: true });
-    for (const [name, deck] of [["text", textDeck()], ["shapes", shapeDeck()]] as const) {
+    for (const [name, deck] of [["text", textDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()]] as const) {
       writeFileSync(`${OUT}/${name}.pptx`, exportPptx(deck));
       writeFileSync(`${OUT}/${name}.json`, JSON.stringify(deck, null, 2));
       deck.slides.forEach((slide, i) => {

@@ -30,26 +30,77 @@ function offCanvas(from: From, b: Box): string {
   return `translate(${r6(dx * cos + dy * sin)}px, ${r6(-dx * sin + dy * cos)}px)`;
 }
 
+/** Behaviour-node builders handed to a row's `pptx.nodes` (src/export/pptx/timing.ts implements them for the
+ * animation's kind, target and duration). `away` is the entrance's start value written with `#` (the shape's own
+ * value); an exit runs it backwards without the `#`, as PowerPoint's "out" presets do. */
+export type PptxNodes = {
+  filter(name: string, opts?: { transition?: "in" | "out"; tmFilter?: string }): string;
+  anim(attr: "ppt_x" | "ppt_y" | "ppt_w" | "ppt_h", away: string | number, additive?: boolean): string;
+  scale(by: number, opts?: { autoRev?: boolean }): string;
+  rot(by: number): string;
+};
+type Pptx = { id: number; subtype?: (from: From, kind: Animation["kind"]) => number; nodes: (b: PptxNodes, from: From) => string[] };
+
+// PowerPoint presetSubtype for an edge: a bitmask naming the edge the shape enters from / leaves by
+// (1 top, 2 right, 4 bottom, 8 left), the same for entrance and exit (LibreOffice convert_subtype table).
+const EDGE: Record<From, number> = { top: 1, right: 2, bottom: 4, left: 8 };
+// Off-slide start of a fly: the shape's centre half its size beyond the edge (PowerPoint "Fly In").
+const FLY: Record<From, [x: string, y: string]> = {
+  top: ["#ppt_x", "0-#ppt_h/2"],
+  bottom: ["#ppt_x", "1+#ppt_h/2"],
+  left: ["0-#ppt_w/2", "#ppt_y"],
+  right: ["1+#ppt_w/2", "#ppt_y"],
+};
+// wipe(dir) names the edge the wipe starts at for up/down and left/right alike: PowerPoint saves "From
+// Bottom" (subtype 4) as wipe(down), and LibreOffice maps wipe(down) to barWipe topToBottom reversed
+// (= from bottom) and wipe(left) to leftToRight forward (= from left).
+const WIPE: Record<From, string> = { top: "up", bottom: "down", left: "left", right: "right" };
+
 // One row per effect. Entrance/exit rows give the entrance frames (exit = reversed);
 // emphasis rows are played as-is. Never includes the element's own rotation: playback
 // animates an inner wrapper.
+//
+// `pptx`: the PowerPoint preset (presetID, presetSubtype, behaviour nodes) each effect exports as. Exit is
+// PowerPoint's "out" variant of the same preset id. Sources:
+// - PowerPoint-saved timing XML, one preset per file (Mac PowerPoint 16 captures, default options):
+//   https://github.com/office-kit/pptx/tree/main/test/fixtures/native/animations
+//   (entrance/01-appear, 05-fly-in, 13-wipe, 15-fade, 17-zoom, 19-float-in; exit/38-disappear, 40-fly-out,
+//   48-wipe, 50-fade, 52-zoom, 55-float-out; emphasis/74-grow-shrink, 76-spin, 87-pulse)
+// - LibreOffice's PowerPoint preset table (presetClass + presetID → its own preset names), subtype table and
+//   wipe filter table: https://github.com/LibreOffice/core/blob/master/oox/source/ppt/commontimenodecontext.cxx,
+//   https://github.com/LibreOffice/core/blob/master/oox/source/ppt/pptfilterhelpers.cxx
+// zoom → "Zoom" (53, fade + scale from 0; subtype 16 in / 32 out), float → "Float In"/"Float Out" (42),
+// pulse → "Pulse" (26), spin → "Spin" (8), grow → "Grow/Shrink" (6). Scale amounts are ours (1.06, 1.15).
 export const EFFECTS = {
-  appear: { frames: () => [{ opacity: 0 }, { opacity: 1 }] },
-  fade: { frames: () => [{ opacity: 0 }, { opacity: 1 }] },
+  appear: { frames: () => [{ opacity: 0 }, { opacity: 1 }], pptx: { id: 1, nodes: () => [] } },
+  fade: { frames: () => [{ opacity: 0 }, { opacity: 1 }], pptx: { id: 10, nodes: (b) => [b.filter("fade")] } },
   fly: {
     frames: (a, b) => [
       { offset: 0, transform: offCanvas(a.from ?? DEFAULT_FROM.animation.fly, b), opacity: 0 },
       { offset: 0.3, opacity: 1 },
       { offset: 1, transform: "translate(0px, 0px)", opacity: 1 },
     ],
+    pptx: { id: 2, subtype: (f) => EDGE[f], nodes: (b, f) => [b.anim("ppt_x", FLY[f][0], true), b.anim("ppt_y", FLY[f][1], true)] },
   },
-  wipe: { frames: (a) => [{ clipPath: CLOSED[a.from ?? DEFAULT_FROM.animation.wipe] }, { clipPath: OPEN }] },
-  zoom: { frames: () => [{ transform: "scale(0.6)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }] },
-  float: { frames: () => [{ transform: "translateY(40px)", opacity: 0 }, { transform: "translateY(0)", opacity: 1 }] },
-  pulse: { frames: () => [{ transform: "scale(1)" }, { transform: "scale(1.06)" }, { transform: "scale(1)" }] },
-  spin: { frames: () => [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }] },
-  grow: { frames: () => [{ transform: "scale(1)" }, { transform: "scale(1.15)" }] },
-} satisfies Record<Effect, { frames: (a: Animation, box: Box) => Keyframe[] }>;
+  wipe: {
+    frames: (a) => [{ clipPath: CLOSED[a.from ?? DEFAULT_FROM.animation.wipe] }, { clipPath: OPEN }],
+    pptx: { id: 22, subtype: (f) => EDGE[f], nodes: (b, f) => [b.filter(`wipe(${WIPE[f]})`)] },
+  },
+  zoom: {
+    frames: () => [{ transform: "scale(0.6)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
+    pptx: { id: 53, subtype: (_, k) => (k === "exit" ? 32 : 16), nodes: (b) => [b.anim("ppt_w", 0), b.anim("ppt_h", 0), b.filter("fade")] },
+  },
+  float: {
+    frames: () => [{ transform: "translateY(40px)", opacity: 0 }, { transform: "translateY(0)", opacity: 1 }],
+    pptx: { id: 42, nodes: (b) => [b.filter("fade"), b.anim("ppt_x", "#ppt_x"), b.anim("ppt_y", "#ppt_y+.1")] },
+  },
+  pulse: {
+    frames: () => [{ transform: "scale(1)" }, { transform: "scale(1.06)" }, { transform: "scale(1)" }],
+    pptx: { id: 26, nodes: (b) => [b.filter("fade", { transition: "out", tmFilter: "0, 0; .2, .5; .8, .5; 1, 0" }), b.scale(106000, { autoRev: true })] },
+  },
+  spin: { frames: () => [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], pptx: { id: 8, nodes: (b) => [b.rot(21600000)] } },
+  grow: { frames: () => [{ transform: "scale(1)" }, { transform: "scale(1.15)" }], pptx: { id: 6, nodes: (b) => [b.scale(115000)] } },
+} satisfies Record<Effect, { frames: (a: Animation, box: Box) => Keyframe[]; pptx: Pptx }>;
 
 const EASING = { entrance: "cubic-bezier(0.2, 0.8, 0.2, 1)", exit: "cubic-bezier(0.4, 0, 1, 1)", emphasis: "ease-in-out" };
 

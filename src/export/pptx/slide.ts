@@ -3,6 +3,8 @@
 // body font, shape text centred, CSS border-box strokes, line from top-left to bottom-right.
 import type { Element, Paragraph, Run, Slide, Theme } from "../../core/model";
 import { NS, XML_DECL, color, el, emu, esc, lnW, rot, solidFill, spcPts, sz } from "./xml";
+import { timingXml, type Targets } from "./timing";
+import { transitionXml } from "./transition";
 
 const DEFAULT_SIZE = 24;
 const ANCHOR = { top: "t", middle: "ctr", bottom: "b" } as const;
@@ -67,24 +69,26 @@ const sp = (id: number, name: string, spPr: string[], body?: string, txBox?: boo
     body,
   ]);
 
-/** p:sp / p:cxnSp parts for one element; `nextId` hands out shape ids in z-order. */
-function element(e: Element, nextId: () => number, theme: Theme): string[] {
+/** p:sp / p:cxnSp parts for one element; `nextId` hands out shape ids in z-order and records which
+ * shapes (and whether they hold text) the element became, for animation targets. */
+function element(e: Element, nextId: (text: boolean) => number, theme: Theme, name: string): string[] {
   const op = e.opacity ?? 1;
   if (e.type === "text")
-    return [sp(nextId(), e.name, [xfrm(e), geom("rect"), el("a:noFill")], txBody(e.paragraphs, theme, op, ANCHOR[e.verticalAlign ?? "top"], "left"), true)];
+    return [sp(nextId(true), name, [xfrm(e), geom("rect"), el("a:noFill")], txBody(e.paragraphs, theme, op, ANCHOR[e.verticalAlign ?? "top"], "left"), true)];
 
   const ps = e.paragraphs ?? [];
   const hasText = ps.some((p) => p.runs.some((r) => r.text));
   const centred = () => txBody(ps, theme, op, "ctr", "center");
+  // PowerPoint lays ellipse/triangle text into the inscribed text rectangle, not the full box SlideView
+  // uses, and a connector cannot hold text; so that text rides in its own box directly above the shape
+  // (the element's box and rotation, so the label sits level in it as in SlideView).
+  const textBox = () => sp(nextId(true), `${name} text`, [xfrm(e), geom("rect"), el("a:noFill")], centred(), true);
   if (e.geometry === "line") {
     const s = e.stroke ?? { color: "text", width: 2 };
     const ln = s.width > 0 ? el("a:ln", { w: lnW(s.width) }, [solidFill(color(theme, s.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
     const spPr = [xfrm(e), geom("line"), ln];
-    // A connector cannot hold text, so a labelled line becomes a line-geometry shape.
-    if (hasText) return [sp(nextId(), e.name, spPr, centred())];
-    return [
-      el("p:cxnSp", {}, [el("p:nvCxnSpPr", {}, [el("p:cNvPr", { id: nextId(), name: e.name }), el("p:cNvCxnSpPr"), el("p:nvPr")]), el("p:spPr", {}, spPr)]),
-    ];
+    const cxn = el("p:cxnSp", {}, [el("p:nvCxnSpPr", {}, [el("p:cNvPr", { id: nextId(false), name }), el("p:cNvCxnSpPr"), el("p:nvPr")]), el("p:spPr", {}, spPr)]);
+    return hasText ? [cxn, textBox()] : [cxn];
   }
 
   const stroke = e.stroke && e.stroke.width > 0 ? e.stroke : undefined;
@@ -100,11 +104,8 @@ function element(e: Element, nextId: () => number, theme: Theme): string[] {
   const fill = e.fill ? solidFill(color(theme, e.fill, op)) : el("a:noFill");
   const ln = stroke ? el("a:ln", { w: lnW(stroke.width) }, [solidFill(color(theme, stroke.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
   const spPr = [xfrm(e, inset), geom(e.geometry, gd), fill, ln];
-  // PowerPoint lays ellipse/triangle text into the inscribed text rectangle, not the full box SlideView
-  // uses, so that text rides in its own box directly above the shape.
-  if (hasText && (e.geometry === "ellipse" || e.geometry === "triangle"))
-    return [sp(nextId(), e.name, spPr), sp(nextId(), `${e.name} text`, [xfrm(e), geom("rect"), el("a:noFill")], centred(), true)];
-  return [sp(nextId(), e.name, spPr, centred())];
+  if (hasText && (e.geometry === "ellipse" || e.geometry === "triangle")) return [sp(nextId(false), name, spPr), textBox()];
+  return [sp(nextId(true), name, spPr, centred())];
 }
 
 export const groupHeader = () => [
@@ -112,17 +113,35 @@ export const groupHeader = () => [
   el("p:grpSpPr"),
 ];
 
-export function slideXml(slide: Slide, theme: Theme): string {
+/** `morph`: element names matched across a morph transition, written as "!!name" so PowerPoint pairs them. */
+export function slideXml(slide: Slide, theme: Theme, morph: ReadonlySet<string> = new Set()): string {
   let id = 1;
-  const nextId = () => ++id;
+  const targets: Targets = new Map();
+  const shapes = slide.elements.flatMap((e) => {
+    const mine: { spid: number; text: boolean }[] = [];
+    targets.set(e.id, mine);
+    const nextId = (text: boolean) => (mine.push({ spid: ++id, text }), id);
+    return element(e, nextId, theme, morph.has(e.name) ? `!!${e.name}` : e.name);
+  });
+  const transition = transitionXml(slide.transition);
+  // Schema order: cSld, clrMapOvr, transition, timing.
   return (
     XML_DECL +
-    el("p:sld", { "xmlns:a": NS.a, "xmlns:r": NS.r, "xmlns:p": NS.p }, [
+    el("p:sld", { "xmlns:a": NS.a, "xmlns:r": NS.r, "xmlns:p": NS.p, ...(transition && EXT_NS) }, [
       el("p:cSld", {}, [
         el("p:bg", {}, [el("p:bgPr", {}, [solidFill(color(theme, slide.background)), el("a:effectLst")])]),
-        el("p:spTree", {}, [...groupHeader(), ...slide.elements.flatMap((e) => element(e, nextId, theme))]),
+        el("p:spTree", {}, [...groupHeader(), ...shapes]),
       ]),
       el("p:clrMapOvr", {}, [el("a:masterClrMapping")]),
+      transition,
+      timingXml(slide.animations, targets),
     ])
   );
 }
+
+const EXT_NS = {
+  "xmlns:mc": "http://schemas.openxmlformats.org/markup-compatibility/2006",
+  "xmlns:p14": "http://schemas.microsoft.com/office/powerpoint/2010/main",
+  "xmlns:p159": "http://schemas.microsoft.com/office/powerpoint/2015/09/main",
+  "mc:Ignorable": "p14 p159",
+};

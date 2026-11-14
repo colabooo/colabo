@@ -330,7 +330,7 @@ describe("animations", () => {
     expect(a[0].id).toMatch(/^a_[0-9a-z]{6}$/);
     expect(new Set(a.map((x) => x.id)).size).toBe(5);
     expect(a[1]).toMatchObject({ target: box.id, from: "bottom" });
-    expect(a[2]).toMatchObject({ target: box.id, from: "left", trigger: "afterPrevious", delay: 200, duration: 1000 });
+    expect(a[2]).toMatchObject({ target: box.id, from: "bottom", trigger: "afterPrevious", delay: 200, duration: 1000 });
     expect(a[3].duration).toBe(0);
     expect("from" in a[0]).toBe(false);
   });
@@ -456,10 +456,10 @@ describe("transitions", () => {
   it("fills defaults per effect", () => {
     expect(get({ effect: "fade" })).toEqual({ effect: "fade", duration: 400 });
     expect(get({ effect: "morph" })).toEqual({ effect: "morph", duration: 700 });
-    expect(get({ effect: "push" })).toEqual({ effect: "push", duration: 400, from: "right" });
+    expect(get({ effect: "push" })).toEqual({ effect: "push", duration: 400, from: "bottom" });
     expect(get({ effect: "wipe", from: "top", duration: 1000 })).toEqual({ effect: "wipe", duration: 1000, from: "top" });
     expect(get({ effect: "none" })).toEqual({ effect: "none", duration: 0 });
-    expect(get({ effect: "wipe" })).toEqual({ effect: "wipe", duration: 400, from: "left" });
+    expect(get({ effect: "wipe" })).toEqual({ effect: "wipe", duration: 400, from: "right" });
   });
 
   it("validates effect, from and duration", () => {

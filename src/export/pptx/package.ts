@@ -8,6 +8,7 @@ import { CLR_MAP, NS, XML_DECL, el } from "./xml";
 import { themeXml } from "./theme";
 import { groupHeader, slideXml } from "./slide";
 import { notesMasterXml, notesSlideXml } from "./notes";
+import { morphPairs } from "../../motion/morph";
 
 const PML = "application/vnd.openxmlformats-officedocument.presentationml.";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
@@ -126,10 +127,20 @@ export function exportPptx(deck: Deck): Uint8Array {
   );
   add("ppt/slideLayouts/_rels/slideLayout1.xml.rels", "", rels([["slideMaster", "../slideMasters/slideMaster1.xml"]]));
 
+  // Morph pairs: names matched between a morph slide and the slide before it, marked on both.
+  const morph = deck.slides.map(() => new Set<string>());
+  deck.slides.forEach((s, i) => {
+    if (i === 0 || s.transition.effect !== "morph") return;
+    for (const [p] of morphPairs(deck.slides[i - 1], s).pairs) {
+      morph[i - 1].add(p.name);
+      morph[i].add(p.name);
+    }
+  });
+
   deck.slides.forEach((s, i) => {
     const k = i + 1;
     const notes = s.notes.trim() ? s.notes : "";
-    add(`ppt/slides/slide${k}.xml`, PML + "slide+xml", slideXml(s, deck.theme));
+    add(`ppt/slides/slide${k}.xml`, PML + "slide+xml", slideXml(s, deck.theme, morph[i]));
     add(
       `ppt/slides/_rels/slide${k}.xml.rels`,
       "",

@@ -110,11 +110,60 @@ describe("slideXml", () => {
     expect(one({ ...base, type: "shape", geometry: "ellipse" }).match(/<p:sp>/g)).toHaveLength(1);
   });
 
-  it("writes a line with text as a line-geometry p:sp", () => {
-    const x = one({ ...base, type: "shape", geometry: "line", paragraphs: [{ runs: [{ text: "L" }] }] });
-    expect(x).not.toContain("cxnSp");
-    expect(x).toContain('<a:prstGeom prst="line"><a:avLst/></a:prstGeom>');
-    expect(x).toContain("<a:t>L</a:t>");
+  it("splits a labelled line into a connector and a horizontal text box over its box", () => {
+    const x = one({ ...base, type: "shape", geometry: "line", rotation: 10, paragraphs: [{ runs: [{ text: "L" }] }] });
+    const [line, box] = x.split("</p:cxnSp>");
+    expect(line).toContain('<p:cNvPr id="2" name="Box"/>');
+    expect(line).not.toContain("txBody");
+    expect(box).toContain('<p:cNvPr id="3" name="Box text"/>');
+    expect(box).toContain('<a:xfrm rot="600000"><a:off x="95250" y="190500"/><a:ext cx="952500" cy="476250"/></a:xfrm><a:prstGeom prst="rect">');
+    expect(box).toContain("<a:t>L</a:t>");
+  });
+
+  it("puts the transition after clrMapOvr and before timing, declaring mc/p14/p159", () => {
+    const x = slideXml(
+      {
+        ...newSlide(),
+        elements: [{ ...base, type: "text", paragraphs: [{ runs: [{ text: "A" }] }] }],
+        animations: [{ id: "a", target: "e", kind: "entrance", effect: "fade", trigger: "onClick", delay: 0, duration: 500 }],
+        transition: { effect: "fade", duration: 700 },
+      },
+      theme,
+    );
+    expect(x).toMatch(/<\/p:clrMapOvr><mc:AlternateContent>.*<\/mc:AlternateContent><p:timing>.*<\/p:timing><\/p:sld>$/);
+    expect(x).toContain('xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/09/main" mc:Ignorable="p14 p159"');
+    expect(x).toContain('<p:spTgt spid="2"/>');
+    expect(one({ ...base, type: "text", paragraphs: [] })).not.toContain("xmlns:mc");
+  });
+
+  it("targets the animated element's shape id", () => {
+    const x = slideXml(
+      {
+        ...newSlide(),
+        elements: [{ ...base, id: "a", type: "shape", geometry: "ellipse", paragraphs: [{ runs: [{ text: "t" }] }] }, { ...base, id: "b", type: "shape", geometry: "rect" }],
+        animations: [{ id: "x", target: "b", kind: "entrance", effect: "fade", trigger: "onClick", delay: 0, duration: 500 }],
+      },
+      theme,
+    );
+    expect([...x.matchAll(/spTgt spid="(\d+)"/g)].map((m) => m[1])).toEqual(["4", "4"]);
+  });
+
+  it("prefixes morph-matched names, and their text boxes, with !!", () => {
+    const x = slideXml(
+      {
+        ...newSlide(),
+        elements: [
+          { ...base, name: "m", type: "shape", geometry: "ellipse", paragraphs: [{ runs: [{ text: "t" }] }] },
+          { ...base, name: "other", type: "text", paragraphs: [] },
+        ],
+      },
+      theme,
+      new Set(["m"]),
+    );
+    expect(x).toContain('name="!!m"');
+    expect(x).toContain('name="!!m text"');
+    expect(x).toContain('name="other"');
+    expect(x.match(/!!/g)).toHaveLength(2);
   });
 
   it("draws no line for a stroke width of 0 or less, else uses the stroke", () => {

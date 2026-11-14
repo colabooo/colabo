@@ -101,10 +101,12 @@ export const TransitionSchema = z
   });
 export type Transition = z.infer<typeof TransitionSchema>;
 
-/** Side used when `from` is omitted (PowerPoint defaults). */
+/** Side used when `from` is omitted: PowerPoint's defaults, as PowerPoint saves them (Fly In and Wipe
+ * entrances subtype 4 = from bottom; Push transition dir="u" = from bottom; Wipe transition with the schema
+ * default dir="l" = from right). Captures: https://github.com/office-kit/pptx/tree/main/test/fixtures/native */
 export const DEFAULT_FROM = {
-  animation: { fly: "bottom", wipe: "left" },
-  transition: { push: "right", wipe: "left" },
+  animation: { fly: "bottom", wipe: "bottom" },
+  transition: { push: "bottom", wipe: "right" },
 } as const satisfies { animation: Partial<Record<Effect, From>>; transition: Partial<Record<Transition["effect"], From>> };
 
 export const SlideSchema = z.strictObject({

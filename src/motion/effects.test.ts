@@ -71,7 +71,7 @@ describe("keyframes", () => {
   });
 
   it("missing from uses the model defaults", () => {
-    expect(keyframes(anim({ effect: "wipe" }), box).frames[0].clipPath).toBe("inset(0 100% 0 0)");
+    expect(keyframes(anim({ effect: "wipe" }), box).frames[0].clipPath).toBe("inset(100% 0 0 0)");
     expect(translate(keyframes(anim({ effect: "fly" }), box).frames[0].transform)).toEqual([0, SLIDE_H - box.y]);
   });
 

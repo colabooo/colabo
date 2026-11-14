@@ -100,4 +100,20 @@ describe("exportPptx package", () => {
     expect(theme).toMatch(/<a:majorFont><a:latin typeface="Head Font"\/><a:ea typeface="Head Font"\/><a:cs typeface="Head Font"\/>/);
     expect(theme).toMatch(/<a:minorFont><a:latin typeface="Body Font"\/>/);
   });
+
+  it("marks only elements paired by a morph transition with !!, on both slides", () => {
+    const deck = newDeck();
+    const box = (id: string, name: string, x = 0) => ({ id, name, type: "shape" as const, geometry: "rect" as const, x, y: 0, w: 10, h: 10 });
+    deck.slides = [
+      { ...newSlide(), elements: [box("a", "hero"), box("b", "gone")] },
+      { ...newSlide(), elements: [box("c", "hero", 300), box("d", "new")], transition: { effect: "morph", duration: 700 } },
+      { ...newSlide(), elements: [box("e", "hero")], transition: { effect: "fade", duration: 300 } },
+    ];
+    const p = parts(deck);
+    const names = (k: number) => attrs(p[`ppt/slides/slide${k}.xml`], "p:cNvPr", "name").slice(1);
+    expect(names(1)).toEqual(["!!hero", "gone"]);
+    expect(names(2)).toEqual(["!!hero", "new"]);
+    expect(names(3)).toEqual(["hero"]);
+    expect(p["ppt/slides/slide2.xml"]).toContain("<p159:morph");
+  });
 });

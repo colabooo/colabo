@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contrastRatio, hue } from "./color";
 import { lintDeck } from "./rules";
-import { newDeck, type Deck, type Element, type Paragraph } from "../core/model";
+import { newDeck, newSlide, type Deck, type Element, type Paragraph } from "../core/model";
 
 const p = (text: string, run: Partial<Paragraph["runs"][number]> = {}): Paragraph => ({ runs: [{ text, ...run }] });
 
@@ -15,7 +15,7 @@ function shape(id: string, x: number, y: number, w: number, h: number, fill?: st
 
 function deck(...slides: Element[][]): Deck {
   const d = newDeck();
-  d.slides = slides.map((elements, i) => ({ id: `s${i + 1}`, background: "bg", elements, notes: "" }));
+  d.slides = slides.map((elements, i) => ({ ...newSlide(), id: `s${i + 1}`, elements }));
   return d;
 }
 

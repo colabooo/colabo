@@ -48,6 +48,8 @@ function slideOf(op: Op): number {
     case "updateSlide":
     case "deleteSlide":
     case "moveSlide":
+    case "setAnimations":
+    case "setTransition":
       return slideAt(op.slide);
     case "update":
     case "delete":

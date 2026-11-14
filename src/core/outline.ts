@@ -1,4 +1,4 @@
-import type { Deck, Element, Paragraph } from "./model";
+import type { Animation, Deck, Element, Paragraph, Slide } from "./model";
 
 const MAX = 80;
 
@@ -15,11 +15,21 @@ function line(e: Element): string {
   return `  shape:${e.geometry} ${box}${e.fill ? ` fill=${e.fill}` : ""}${t ? `: ${t}` : ""}`;
 }
 
+function anim(s: Slide, a: Animation, i: number): string {
+  const name = s.elements.find((e) => e.id === a.target)?.name ?? a.target;
+  const timing = [a.trigger, ...(a.delay > 0 ? [`+${a.delay}ms`] : []), `${a.duration}ms`].join(", ");
+  return `  anim ${i + 1}: "${name}" ${a.kind} ${a.effect}${a.from ? ` from ${a.from}` : ""} (${timing})`;
+}
+
 export function outline(deck: Deck): string {
   return deck.slides
     .flatMap((s, i) => [
       `Slide ${i + 1} [${s.id}] bg=${s.background}`,
+      ...(s.transition.effect === "none"
+        ? []
+        : [`  transition: ${s.transition.effect} ${s.transition.duration}ms${s.transition.from ? ` from ${s.transition.from}` : ""}`]),
       ...(s.elements.length ? s.elements.map(line) : ["  (empty)"]),
+      ...s.animations.map((a, j) => anim(s, a, j)),
     ])
     .join("\n");
 }

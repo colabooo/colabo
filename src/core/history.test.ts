@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { newDeck, type Deck } from "./model";
+import { newDeck, newSlide, type Deck } from "./model";
 import { emptyHistory, push, redo, undo } from "./history";
 
-const deck = (n: number): Deck => ({ ...newDeck(), slides: [{ id: `s_${n}`, background: "bg", elements: [], notes: "" }] });
+const deck = (n: number): Deck => ({ ...newDeck(), slides: [{ ...newSlide(), id: `s_${n}` }] });
 
 describe("history", () => {
   it("round trips push → undo → redo", () => {

@@ -60,11 +60,55 @@ export type ShapeEl = z.infer<typeof ShapeElSchema>;
 export const ElementSchema = z.discriminatedUnion("type", [TextElSchema, ShapeElSchema]);
 export type Element = z.infer<typeof ElementSchema>;
 
+export const FromSchema = z.enum(["left", "right", "top", "bottom"]);
+export type From = z.infer<typeof FromSchema>;
+
+export const EFFECTS_BY_KIND = {
+  entrance: ["appear", "fade", "fly", "wipe", "zoom", "float"],
+  exit: ["appear", "fade", "fly", "wipe", "zoom", "float"],
+  emphasis: ["pulse", "spin", "grow"],
+} as const;
+const Duration = z.number().min(0).max(10000);
+
+export const AnimationSchema = z
+  .strictObject({
+    id: z.string(),
+    target: z.string(),
+    kind: z.enum(["entrance", "emphasis", "exit"]),
+    effect: z.enum(["appear", "fade", "fly", "wipe", "zoom", "float", "pulse", "spin", "grow"]),
+    from: FromSchema.optional(),
+    trigger: z.enum(["onClick", "withPrevious", "afterPrevious"]),
+    delay: z.number().min(0),
+    duration: Duration,
+  })
+  .superRefine((a, ctx) => {
+    const allowed: readonly string[] = EFFECTS_BY_KIND[a.kind];
+    if (!allowed.includes(a.effect))
+      ctx.addIssue({ code: "custom", message: `effect '${a.effect}' is not valid for kind '${a.kind}' (use one of ${allowed.join(", ")})` });
+    if (a.from !== undefined && a.effect !== "fly" && a.effect !== "wipe")
+      ctx.addIssue({ code: "custom", message: "'from' only applies to fly and wipe" });
+  });
+export type Animation = z.infer<typeof AnimationSchema>;
+
+export const TransitionSchema = z
+  .strictObject({
+    effect: z.enum(["none", "fade", "push", "wipe", "morph"]),
+    duration: Duration,
+    from: FromSchema.optional(),
+  })
+  .superRefine((t, ctx) => {
+    if (t.from !== undefined && t.effect !== "push" && t.effect !== "wipe")
+      ctx.addIssue({ code: "custom", message: "'from' only applies to push and wipe" });
+  });
+export type Transition = z.infer<typeof TransitionSchema>;
+
 export const SlideSchema = z.strictObject({
   id: z.string(),
   background: Color,
   elements: z.array(ElementSchema),
   notes: z.string(),
+  animations: z.array(AnimationSchema).default([]),
+  transition: TransitionSchema.default({ effect: "none", duration: 0 }),
 });
 export type Slide = z.infer<typeof SlideSchema>;
 
@@ -86,7 +130,7 @@ export function newId(prefix: string): string {
 }
 
 export function newSlide(): Slide {
-  return { id: newId("s"), background: "bg", elements: [], notes: "" };
+  return { id: newId("s"), background: "bg", elements: [], notes: "", animations: [], transition: { effect: "none", duration: 0 } };
 }
 
 export function newDeck(): Deck {

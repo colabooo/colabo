@@ -14,6 +14,8 @@ describe("outline", () => {
           id: "s_ab12",
           background: "bg",
           notes: "",
+          animations: [],
+          transition: { effect: "none", duration: 0 },
           elements: [
             { id: "e_x", name: "title", type: "text", x: 64, y: 64, w: 1152, h: 120, paragraphs: [p("분기 ", "실적")] },
             { id: "e_y", name: "box-1", type: "shape", geometry: "rect", x: 100.4, y: 199.6, w: 300, h: 150, fill: "accent1", paragraphs: [p("hi")] },
@@ -24,7 +26,7 @@ describe("outline", () => {
             { id: "e_s", name: "blank", type: "shape", geometry: "ellipse", x: 0, y: 0, w: 1, h: 1, fill: "#fff", paragraphs: [p("")] },
           ],
         },
-        { id: "s_cd34", background: "#000000", notes: "", elements: [] },
+        { id: "s_cd34", background: "#000000", notes: "", elements: [], animations: [], transition: { effect: "none", duration: 0 } },
       ],
     };
     expect(outline(deck)).toBe(
@@ -38,6 +40,44 @@ describe("outline", () => {
         '  text "empty" [e_e] (0,0 1×1): ""',
         '  shape:ellipse "blank" [e_s] (0,0 1×1) fill=#fff',
         "Slide 2 [s_cd34] bg=#000000",
+        "  (empty)",
+      ].join("\n"),
+    );
+  });
+
+  it("lists transitions and animations", () => {
+    const base = newDeck();
+    const deck: Deck = {
+      ...base,
+      slides: [
+        {
+          ...base.slides[0],
+          id: "s_1",
+          transition: { effect: "morph", duration: 700 },
+          elements: [
+            { id: "e_t", name: "title", type: "text", x: 0, y: 0, w: 1, h: 1, paragraphs: [p("hi")] },
+            { id: "e_b", name: "box", type: "shape", geometry: "rect", x: 0, y: 0, w: 1, h: 1 },
+          ],
+          animations: [
+            { id: "a_1", target: "e_t", kind: "entrance", effect: "fade", trigger: "onClick", delay: 0, duration: 500 },
+            { id: "a_2", target: "e_b", kind: "entrance", effect: "fly", from: "bottom", trigger: "afterPrevious", delay: 200, duration: 500 },
+            { id: "a_3", target: "e_t", kind: "emphasis", effect: "pulse", trigger: "withPrevious", delay: 0, duration: 800 },
+          ],
+        },
+        { ...base.slides[0], id: "s_2", transition: { effect: "push", duration: 400, from: "right" } },
+      ],
+    };
+    expect(outline(deck)).toBe(
+      [
+        "Slide 1 [s_1] bg=bg",
+        "  transition: morph 700ms",
+        '  text "title" [e_t] (0,0 1×1): hi',
+        '  shape:rect "box" [e_b] (0,0 1×1)',
+        '  anim 1: "title" entrance fade (onClick, 500ms)',
+        '  anim 2: "box" entrance fly from bottom (afterPrevious, +200ms, 500ms)',
+        '  anim 3: "title" emphasis pulse (withPrevious, 800ms)',
+        "Slide 2 [s_2] bg=bg",
+        "  transition: push 400ms from right",
         "  (empty)",
       ].join("\n"),
     );

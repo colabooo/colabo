@@ -298,3 +298,148 @@ describe("colors and fonts cannot reach the network", () => {
     expect(DeckSchema.safeParse({ ...d, theme: { ...d.theme, colors: { bg: url } } }).success).toBe(false);
   });
 });
+
+describe("animations", () => {
+  const withEls = () =>
+    ok(twoSlides(), [
+      { op: "add", slide: 0, element: { type: "text", name: "title" } },
+      { op: "add", slide: 0, element: { type: "shape", name: "box" } },
+      { op: "add", slide: 1, element: { type: "text", name: "other" } },
+    ]).deck;
+  const set = (deck: Deck, animations: unknown[]) => applyOps(deck, [{ op: "setAnimations", slide: 0, animations }]);
+  const msg = (r: ReturnType<typeof applyOps>) => (r.ok ? "" : r.message);
+
+  it("new slides start with no animations and no transition", () => {
+    expect(newDeck().slides[0]).toMatchObject({ animations: [], transition: { effect: "none", duration: 0 } });
+    expect(twoSlides().slides[1]).toMatchObject({ animations: [], transition: { effect: "none", duration: 0 } });
+  });
+
+  it("fills defaults, resolves names to ids and generates ids", () => {
+    const d = withEls();
+    const [title, box] = d.slides[0].elements;
+    const r = set(d, [
+      { target: "title", kind: "entrance", effect: "fade" },
+      { target: box.id, kind: "entrance", effect: "fly" },
+      { target: "box", kind: "exit", effect: "wipe", trigger: "afterPrevious", delay: 200, duration: 1000 },
+      { target: "title", kind: "entrance", effect: "appear" },
+      { target: "title", kind: "emphasis", effect: "pulse", trigger: "withPrevious" },
+    ]);
+    if (!r.ok) throw new Error(r.message);
+    const a = r.deck.slides[0].animations;
+    expect(a[0]).toEqual({ id: a[0].id, target: title.id, kind: "entrance", effect: "fade", trigger: "onClick", delay: 0, duration: 500 });
+    expect(a[0].id).toMatch(/^a_[0-9a-z]{6}$/);
+    expect(new Set(a.map((x) => x.id)).size).toBe(5);
+    expect(a[1]).toMatchObject({ target: box.id, from: "bottom" });
+    expect(a[2]).toMatchObject({ target: box.id, from: "left", trigger: "afterPrevious", delay: 200, duration: 1000 });
+    expect(a[3].duration).toBe(0);
+    expect("from" in a[0]).toBe(false);
+  });
+
+  it("replaces the whole list", () => {
+    const d = ok(withEls(), [
+      { op: "setAnimations", slide: 0, animations: [{ target: "title", kind: "entrance", effect: "fade" }] },
+      { op: "setAnimations", slide: 0, animations: [{ target: "box", kind: "entrance", effect: "zoom" }] },
+    ]).deck;
+    expect(d.slides[0].animations.map((a) => a.effect)).toEqual(["zoom"]);
+    expect(ok(d, [{ op: "setAnimations", slide: 0, animations: [] }]).deck.slides[0].animations).toEqual([]);
+  });
+
+  it("target must be on that slide", () => {
+    const d = withEls();
+    expect(msg(set(d, [{ target: "other", kind: "entrance", effect: "fade" }]))).toBe(
+      "animations[0]: no element 'other' on this slide",
+    );
+    const otherId = d.slides[1].elements[0].id;
+    expect(set(d, [{ target: otherId, kind: "entrance", effect: "fade" }]).ok).toBe(false);
+  });
+
+  it("rejects effects that do not fit the kind", () => {
+    const d = withEls();
+    expect(
+      msg(set(d, [
+        { target: "title", kind: "entrance", effect: "fade" },
+        { target: "title", kind: "entrance", effect: "fade" },
+        { target: "title", kind: "entrance", effect: "pulse" },
+      ])),
+    ).toBe("animations[2]: effect 'pulse' is not valid for kind 'entrance' (use one of appear, fade, fly, wipe, zoom, float)");
+    expect(msg(set(d, [{ target: "title", kind: "emphasis", effect: "fade" }]))).toBe(
+      "animations[0]: effect 'fade' is not valid for kind 'emphasis' (use one of pulse, spin, grow)",
+    );
+    expect(set(d, [{ target: "title", kind: "exit", effect: "spin" }]).ok).toBe(false);
+  });
+
+  it("only fly and wipe take 'from'", () => {
+    const d = withEls();
+    expect(msg(set(d, [{ target: "title", kind: "entrance", effect: "fade", from: "left" }]))).toBe(
+      "animations[0]: 'from' only applies to fly and wipe",
+    );
+    expect(set(d, [{ target: "title", kind: "entrance", effect: "fly", from: "top" }]).ok).toBe(true);
+    expect(set(d, [{ target: "title", kind: "entrance", effect: "fly", from: "up" }]).ok).toBe(false);
+  });
+
+  it("validates delay and duration", () => {
+    const d = withEls();
+    const a = (extra: object) => set(d, [{ target: "title", kind: "entrance", effect: "fade", ...extra }]).ok;
+    expect(a({ delay: -1 })).toBe(false);
+    expect(a({ duration: -1 })).toBe(false);
+    expect(a({ duration: 10001 })).toBe(false);
+    expect(a({ duration: 10000, delay: 5000 })).toBe(true);
+  });
+
+  it("hints unknown keys inside the list", () => {
+    const r = set(withEls(), [{ target: "title", kind: "entrance", efect: "fade" }]);
+    expect(msg(r)).toBe("op 'animations[0]' has no prop 'efect' (did you mean 'effect'?)");
+    const r2 = applyOps(withEls(), [{ op: "setAnimations", slide: 0, animation: [] }]);
+    expect(msg(r2)).toMatch(/'animation'.*did you mean 'animations'/);
+  });
+
+  it("deleting an element drops its animations", () => {
+    const d = ok(withEls(), [
+      {
+        op: "setAnimations",
+        slide: 0,
+        animations: [
+          { target: "title", kind: "entrance", effect: "fade" },
+          { target: "box", kind: "entrance", effect: "fade" },
+          { target: "title", kind: "exit", effect: "fade" },
+        ],
+      },
+      { op: "delete", target: "title" },
+    ]).deck;
+    const box = d.slides[0].elements[0];
+    expect(d.slides[0].animations.map((a) => a.target)).toEqual([box.id]);
+  });
+
+  it("update and updateSlide cannot touch animations or transition", () => {
+    const d = withEls();
+    expect(applyOps(d, [{ op: "update", target: "title", props: { animations: [] } }]).ok).toBe(false);
+    expect(applyOps(d, [{ op: "updateSlide", slide: 0, props: { animations: [] } }]).ok).toBe(false);
+    expect(applyOps(d, [{ op: "updateSlide", slide: 0, props: { transition: { effect: "fade", duration: 1 } } }]).ok).toBe(false);
+  });
+});
+
+describe("transitions", () => {
+  const tr = (transition: unknown) => applyOps(newDeck(), [{ op: "setTransition", slide: 0, transition }]);
+  const get = (transition: unknown) => {
+    const r = tr(transition);
+    if (!r.ok) throw new Error(r.message);
+    return r.deck.slides[0].transition;
+  };
+
+  it("fills defaults per effect", () => {
+    expect(get({ effect: "fade" })).toEqual({ effect: "fade", duration: 400 });
+    expect(get({ effect: "morph" })).toEqual({ effect: "morph", duration: 700 });
+    expect(get({ effect: "push" })).toEqual({ effect: "push", duration: 400, from: "right" });
+    expect(get({ effect: "wipe", from: "top", duration: 1000 })).toEqual({ effect: "wipe", duration: 1000, from: "top" });
+    expect(get({ effect: "none" })).toEqual({ effect: "none", duration: 0 });
+  });
+
+  it("validates effect, from and duration", () => {
+    expect(tr({ effect: "fade", from: "left" })).toMatchObject({ ok: false, message: "transition: 'from' only applies to push and wipe" });
+    expect(tr({ effect: "dissolve" }).ok).toBe(false);
+    expect(tr({ effect: "fade", duration: 10001 }).ok).toBe(false);
+    expect(tr({ effect: "fade", duration: -1 }).ok).toBe(false);
+    const r = tr({ effect: "fade", duraton: 3 });
+    expect(r.ok ? "" : r.message).toMatch(/'duraton'.*did you mean 'duration'/);
+  });
+});

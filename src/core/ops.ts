@@ -1,19 +1,34 @@
 import { z } from "zod";
 import {
+  AnimationSchema,
   Color,
   Font,
   HexColor,
   ShapeElSchema,
   SlideSchema,
   TextElSchema,
+  TransitionSchema,
   newId,
   newSlide,
   type Deck,
   type Element,
+  type From,
 } from "./model";
 
 const SlideRef = z.union([z.string(), z.number().int()]);
 export type SlideRef = z.infer<typeof SlideRef>;
+
+const A = AnimationSchema.shape;
+const AnimationInput = z.strictObject({
+  target: z.string(),
+  kind: A.kind,
+  effect: A.effect,
+  from: A.from,
+  trigger: A.trigger.optional(),
+  delay: A.delay.optional(),
+  duration: A.duration.optional(),
+});
+const T = TransitionSchema.shape;
 
 const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({
@@ -33,6 +48,12 @@ const OpSchema = z.discriminatedUnion("op", [
     props: z.strictObject({ background: z.string().optional(), notes: z.string().optional() }),
   }),
   z.strictObject({ op: z.literal("moveSlide"), slide: SlideRef, index: z.number().int() }),
+  z.strictObject({ op: z.literal("setAnimations"), slide: SlideRef, animations: z.array(AnimationInput) }),
+  z.strictObject({
+    op: z.literal("setTransition"),
+    slide: SlideRef,
+    transition: z.strictObject({ effect: T.effect, duration: T.duration.optional(), from: T.from }),
+  }),
   z.strictObject({
     op: z.literal("setTheme"),
     theme: z.strictObject({
@@ -109,6 +130,10 @@ function keysAt(raw: unknown, path: PropertyKey[]): string[] {
   let s: z.ZodType | undefined = OpSchema.options.find((o) => o.shape.op.value === op);
   for (const seg of path) {
     if (s instanceof z.ZodOptional) s = s.unwrap() as z.ZodType;
+    if (s instanceof z.ZodArray) {
+      s = s.element as z.ZodType;
+      continue;
+    }
     s = s instanceof z.ZodObject ? (s.shape as Record<string, z.ZodType>)[String(seg)] : undefined;
   }
   if (s instanceof z.ZodOptional) s = s.unwrap() as z.ZodType;
@@ -116,8 +141,9 @@ function keysAt(raw: unknown, path: PropertyKey[]): string[] {
 }
 
 function opError(raw: unknown, error: z.ZodError): string {
-  const issue = error.issues[0];
-  const where = issue.path.join(".");
+  // A typo'd key also shows up as a missing one; the typo is the useful report.
+  const issue = error.issues.find((i) => i.code === "unrecognized_keys") ?? error.issues[0];
+  const where = issue.path.map((p, i) => (typeof p === "number" ? `[${p}]` : i ? `.${String(p)}` : String(p))).join("");
   if (issue.code === "unrecognized_keys")
     return unknownKey(where ? `op '${where}'` : "op", issue.keys[0], keysAt(raw, issue.path));
   return `invalid op: ${where || "op"}: ${issue.message}`;
@@ -133,6 +159,15 @@ function validateElement(el: Record<string, unknown>, label: string): Element {
     fail(`${label}: ${issue.path.join(".") || "value"}: ${issue.message}`);
   }
   return r.data as Element;
+}
+
+function parseOrFail<S extends z.ZodType>(schema: S, value: unknown, label: string): z.infer<S> {
+  const r = schema.safeParse(value);
+  if (!r.success) {
+    const where = r.error.issues[0].path.join(".");
+    fail(`${label}: ${where ? `${where}: ` : ""}${r.error.issues[0].message}`);
+  }
+  return r.data as z.infer<S>;
 }
 
 function checkIndex(index: number, max: number) {
@@ -191,7 +226,9 @@ function apply(deck: Deck, op: Op, created: string[]) {
     }
     case "delete": {
       const { slideIndex: si, elementIndex: ei } = locate(deck, op.target, op.slide);
-      deck.slides[si].elements.splice(ei, 1);
+      const slide = deck.slides[si];
+      const [gone] = slide.elements.splice(ei, 1);
+      slide.animations = slide.animations.filter((a) => a.target !== gone.id);
       break;
     }
     case "reorder": {
@@ -227,6 +264,41 @@ function apply(deck: Deck, op: Op, created: string[]) {
       const si = slideIndex(deck, op.slide);
       checkIndex(op.index, deck.slides.length - 1);
       deck.slides.splice(op.index, 0, ...deck.slides.splice(si, 1));
+      break;
+    }
+    case "setAnimations": {
+      const slide = deck.slides[slideIndex(deck, op.slide)];
+      slide.animations = op.animations.map((a, i) => {
+        const label = `animations[${i}]`;
+        const el = slide.elements.find((e) => e.id === a.target) ?? slide.elements.find((e) => e.name === a.target);
+        if (!el) return fail(`${label}: no element '${a.target}' on this slide`);
+        const from = a.from ?? ({ fly: "bottom", wipe: "left" } as Partial<Record<string, From>>)[a.effect];
+        return parseOrFail(
+          AnimationSchema,
+          {
+            id: newId("a"),
+            target: el.id,
+            kind: a.kind,
+            effect: a.effect,
+            ...(from && { from }),
+            trigger: a.trigger ?? "onClick",
+            delay: a.delay ?? 0,
+            duration: a.duration ?? (a.effect === "appear" ? 0 : 500),
+          },
+          label,
+        );
+      });
+      break;
+    }
+    case "setTransition": {
+      const t = op.transition;
+      const from = t.from ?? ({ push: "right", wipe: "left" } as Partial<Record<string, From>>)[t.effect];
+      const duration = t.duration ?? { none: 0, morph: 700 }[t.effect as string] ?? 400;
+      deck.slides[slideIndex(deck, op.slide)].transition = parseOrFail(
+        TransitionSchema,
+        { effect: t.effect, duration, ...(from && { from }) },
+        "transition",
+      );
       break;
     }
     case "setTheme": {

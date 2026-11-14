@@ -70,7 +70,9 @@ describe("lintDeck", () => {
   it("font-count: deck-level warning on the first slide at 3+ fonts", () => {
     const d = deck([text("a", 0, 0, 100, 50, [p("x", { font: "Inter" }), p("z")])],[text("b", 0, 0, 100, 50, [p("y", { font: "Lora" })])]);
     expect(lintDeck(d)).toEqual([{ slide: "s1", rule: "font-count", message: expect.stringContaining("3 fonts") }]);
-    expect(lintDeck(d, { slides: ["s2"] })).toEqual([]);
+    expect(lintDeck(d)[0].message).toContain("stick to 1–2 font families");
+    // deck-level rules attach to the first linted slide, so linting any slide surfaces them
+    expect(lintDeck(d, { slides: ["s2"] })).toEqual([{ slide: "s2", rule: "font-count", message: expect.stringContaining("3 fonts") }]);
     expect(rules(deck([text("a", 0, 0, 100, 50, [p("x", { font: "Inter" })])]))).not.toContain("font-count");
   });
 
@@ -89,6 +91,9 @@ describe("lintDeck", () => {
       { slide: "s1", rule: "ai-palette", message: expect.stringContaining("accent2") },
     ]);
     expect(rules(deck([shape("blob", 0, 0, 100, 100, "#0f766e")]))).toEqual([]);
+    const two = deck([], []);
+    two.theme.colors.accent1 = "#7c3aed";
+    expect(lintDeck(two, { slides: ["s2"] })).toEqual([{ slide: "s2", rule: "ai-palette", message: expect.stringContaining("accent1") }]);
   });
 
   it("emoji-bullet: flags paragraphs that start with an emoji", () => {
@@ -146,6 +151,16 @@ describe("lintDeck", () => {
     const white = [p("x", { color: "#ffffff" })];
     expect(rules(deck([{ ...shape("ln", 0, 0, 400, 400, "#000000"), geometry: "line" } as Element, text("t", 0, 0, 200, 100, white)]))).toContain("contrast");
     expect(rules(deck([{ ...shape("veil", 0, 0, 400, 400, "#000000"), opacity: 0.5 }, text("t", 0, 0, 200, 100, white)]))).toContain("contrast");
+  });
+
+  it("contrast backdrop: alpha hex fills are not solid; a non-hex own fill falls through", () => {
+    const white = [p("x", { color: "#ffffff" })];
+    const dark = (...els: Element[]) => { const d = deck(els); d.slides[0].background = "#000000"; return d; };
+    expect(rules(dark(shape("veil", 0, 0, 400, 400, "#ffffff80"), text("t", 0, 0, 200, 100, white)))).not.toContain("contrast");
+    expect(rules(dark(shape("veil", 0, 0, 400, 400, "#fff8"), text("t", 0, 0, 200, 100, white)))).not.toContain("contrast");
+    expect(rules(dark(shape("card", 0, 0, 400, 400, "#ffffffff"), text("t", 0, 0, 200, 100, white)))).toContain("contrast");
+    expect(lintDeck(dark(shape("btn", 0, 0, 200, 100, "transparent", white)))).toEqual([]);
+    expect(rules(dark(shape("btn", 0, 0, 200, 100, "#ffffff80", white)))).not.toContain("contrast");
   });
 
   it("ai-palette ignores line fills", () => {

@@ -29,7 +29,7 @@ The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_o
 
 ```sh
 colabo install       # writes ~/.claude/skills/colabo-deck and ~/.claude/skills/colabo-design, registers the MCP server
-colabo uninstall     # removes both skills and the MCP server registration
+colabo uninstall     # removes the two skill folders entirely (including your edits and .bak files) and the MCP registration
 ```
 
 From an installed app, call the bundled binary:

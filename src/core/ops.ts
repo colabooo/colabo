@@ -179,7 +179,10 @@ function apply(deck: Deck, op: Op, created: string[]) {
       if (name !== undefined && elements.some((e, i) => i !== ei && e.name === name))
         fail(`element name '${String(name)}' already exists on this slide`);
       const merged: Record<string, unknown> = { ...el };
+      const known = Object.keys((el.type === "text" ? TextElSchema : ShapeElSchema).shape);
       for (const [k, v] of Object.entries(op.props)) {
+        // Deleting a key that can't exist would otherwise pass silently.
+        if (v === null && !known.includes(k)) fail(unknownKey(`element '${op.target}'`, k, known));
         if (v === null) delete merged[k];
         else merged[k] = v;
       }

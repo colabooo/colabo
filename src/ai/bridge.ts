@@ -24,14 +24,23 @@ function replaceBlocked(): ToolResult | null {
 }
 
 // Lint lines for the given slides; text overflow is measured in the DOM first, since lintDeck is synchronous.
+// A measure failure only loses the overflow check, not the other rules.
 async function lintLines(deck: Deck, slides: Slide[]): Promise<string[]> {
   const overflow = new Map<string, string[]>();
-  for (const s of slides) overflow.set(s.id, await measureOverflow(s, deck.theme));
-  return lintDeck(deck, { slides: slides.map((s) => s.id), overflow: (id) => overflow.get(id) ?? [] }).map((w) => {
+  let unmeasured: string | undefined;
+  try {
+    for (const s of slides) overflow.set(s.id, await measureOverflow(s, deck.theme));
+  } catch (e) {
+    unmeasured = e instanceof Error ? e.message : String(e);
+    overflow.clear();
+  }
+  const lines = lintDeck(deck, { slides: slides.map((s) => s.id), overflow: (id) => overflow.get(id) ?? [] }).map((w) => {
     const i = deck.slides.findIndex((s) => s.id === w.slide);
     const el = w.element && deck.slides[i].elements.find((e) => e.id === w.element);
-    return `- [${w.rule}] slide ${i + 1}${el ? ` "${el.name}"` : ""}: ${w.message}`;
+    return `- [${w.rule}] slide ${i + 1} [${w.slide}]${el ? ` "${el.name}" [${el.id}]` : ""}: ${w.message}`;
   });
+  if (unmeasured !== undefined) lines.push(`- [text-overflow] not checked: ${unmeasured}`);
+  return lines;
 }
 
 // Replies only after the cursor playback finishes, so a following render matches the screen.
@@ -106,8 +115,12 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       const { deck } = getState();
       const slides = args.slide == null ? deck.slides : [findSlide(args.slide)];
       if (!slides[0]) return err(`slide not found: ${args.slide}`);
-      const lines = await lintLines(deck, slides as Slide[]);
-      return ok(lines.length ? lines.join("\n") : "No issues.");
+      try {
+        const lines = await lintLines(deck, slides as Slide[]);
+        return ok(lines.length ? lines.join("\n") : "No issues.");
+      } catch (e) {
+        return err(`lint_failed: ${e instanceof Error ? e.message : e}`);
+      }
     }
     case "render": {
       const { deck, slide } = getState();

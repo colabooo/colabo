@@ -12,8 +12,14 @@ const q = (el: Element) => `"${el.name}"`;
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
 // Tokens resolve through the theme; anything else (e.g. "white") is not checkable.
 const hexOf = (theme: Theme, c: string) => { const v = resolveColor(theme, c); return HexColor.safeParse(v).success ? v : undefined; };
-// Lines and translucent shapes don't hide what's behind them.
-const solid = (el: Element) => el.type === "shape" && el.geometry !== "line" && (el.opacity ?? 1) >= 1 && el.fill !== undefined;
+// #rgba / #rrggbbaa below full alpha lets what's behind show through.
+const opaque = (hex: string) => (hex.length === 5 ? hex[4].repeat(2) : hex.length === 9 ? hex.slice(7) : "ff").toLowerCase() === "ff";
+// The raw fill of a shape that hides what's behind it; lines, translucent shapes and non-hex or alpha fills don't.
+const solidFill = (theme: Theme, el: Element) => {
+  if (el.type !== "shape" || el.geometry === "line" || (el.opacity ?? 1) < 1 || el.fill === undefined) return undefined;
+  const hex = hexOf(theme, el.fill);
+  return hex && opaque(hex) ? el.fill : undefined;
+};
 
 function offCanvas(el: Element): string | undefined {
   const out = [
@@ -31,14 +37,16 @@ function overlaps(el: Element, below: Element[]): string[] {
   });
 }
 
-// The raw colour value behind the element: its own fill, the topmost solid hex-filled shape under its centre, or the slide background.
+// The raw colour value behind the element: its own solid fill, the topmost solid shape under its centre, or the slide background.
 function backdrop(theme: Theme, slide: Slide, i: number): string {
   const el = slide.elements[i];
-  if (el.type === "shape" && solid(el)) return el.fill!;
+  const own = solidFill(theme, el);
+  if (own) return own;
   const cx = el.x + el.w / 2, cy = el.y + el.h / 2;
   for (let j = i - 1; j >= 0; j--) {
     const s = slide.elements[j];
-    if (s.type === "shape" && solid(s) && hexOf(theme, s.fill!) && cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h) return s.fill!;
+    const fill = solidFill(theme, s);
+    if (fill && cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h) return fill;
   }
   return slide.background;
 }
@@ -92,7 +100,8 @@ function nearAlign(el: Element, below: Element[]): string[] {
 export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slideId: string) => string[] } = {}): Warning[] {
   const { theme } = deck;
   const out: Warning[] = [];
-  for (const [si, slide] of deck.slides.entries()) {
+  let first = true;
+  for (const slide of deck.slides) {
     if (opts.slides && !opts.slides.includes(slide.id)) continue;
     const push = (rule: RuleId, message: string | undefined, element?: string) =>
       message && out.push({ slide: slide.id, ...(element && { element }), rule, message });
@@ -111,10 +120,12 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       if (overflowed.has(el.id)) push("text-overflow", `${q(el)} text overflows its box; shorten it, lower the font size or enlarge the box`, el.id);
     });
 
-    if (si === 0) {
+    // Deck-level rules ride on the first linted slide, so linting any slide surfaces them.
+    if (first) {
+      first = false;
       const fonts = [...new Set(deck.slides.flatMap((s) => s.elements.flatMap((e) =>
         paras(e).flatMap((p) => p.runs.filter((r) => r.text.trim()).map((r) => (r.font ?? theme.fonts.body).trim().toLowerCase())))))];
-      if (fonts.length >= 3) push("font-count", `${fonts.length} fonts in use (${fonts.join(", ")}); stick to 2 at most — one for headings, one for body`);
+      if (fonts.length >= 3) push("font-count", `${fonts.length} fonts in use (${fonts.join(", ")}); stick to 1–2 font families`);
       for (const [name, hex] of Object.entries(theme.colors))
         if (name.startsWith("accent") && isPurple(hex)) push("ai-palette", `theme ${name} ${hex}: ${PURPLE}`);
     }

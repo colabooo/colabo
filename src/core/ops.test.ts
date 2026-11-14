@@ -195,6 +195,11 @@ describe("fix round 1", () => {
     expect(applyOps(d, [{ op: "update", target: "a", props: { x: null } }]).ok).toBe(false);
   });
 
+  it("null on an unknown key is an error with a hint, not a silent no-op", () => {
+    const r = applyOps(withEls(), [{ op: "update", target: "a", props: { strok: null } }]);
+    expect(r).toMatchObject({ ok: false, message: "element 'a' has no prop 'strok' (did you mean 'stroke'?)" });
+  });
+
   it("rejects negative size but allows zero", () => {
     expect(applyOps(withEls(), [{ op: "update", target: "a", props: { w: -1 } }]).ok).toBe(false);
     expect(applyOps(withEls(), [{ op: "update", target: "a", props: { h: 0 } }]).ok).toBe(true);

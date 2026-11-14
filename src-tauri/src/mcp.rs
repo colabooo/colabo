@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. Every change you make is animated with your own cursor. Slides are 1280×720 px; coordinates are px from the top-left. Typical loop: outline → apply a small batch with a clear label → render to look at the result → fix. Never claim a slide is done without rendering it. If a call fails with user_editing or paused_by_user, the user is busy — wait or work elsewhere. An apply batch is validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. deck_open and deck_save only take paths ending in .colabo. apply returns lint warnings for the slides you changed; fix overflow, contrast, overlap and off-canvas before moving on.";
+const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. Every change you make is animated with your own cursor. Slides are 1280×720 px; coordinates are px from the top-left. Typical loop: outline → apply a small batch with a clear label → render to look at the result → fix. Never claim a slide is done without rendering it. If a call fails with user_editing or paused_by_user, the user is busy — wait or work elsewhere. An apply batch is validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. deck_open and deck_save only take paths ending in .colabo. apply returns lint warnings for the slides you changed; fix overflow, contrast, overlap and off-canvas before moving on. Call lint with no slide before declaring a deck done.";
 
 const APPLY_OPS: &str = r##"Array of ops, applied in order. Every op with an example:
 - add text (optional "index" = z-order insert position, default on top): {"op":"add","slide":0,"element":{"type":"text","name":"title","x":80,"y":64,"w":1120,"h":120,"paragraphs":[{"runs":[{"text":"Q3 results","size":56,"bold":true}]}]}}
@@ -17,7 +17,7 @@ const APPLY_OPS: &str = r##"Array of ops, applied in order. Every op with an exa
 - deleteSlide: {"op":"deleteSlide","slide":2}
 - moveSlide: {"op":"moveSlide","slide":"s_x","index":0}
 - updateSlide: {"op":"updateSlide","slide":0,"props":{"background":"surface","notes":"..."}}
-- setTheme: {"op":"setTheme","theme":{"colors":{"accent1":"#0f766e"},"fonts":{"heading":"Pretendard"}}}
+- setTheme: {"op":"setTheme","theme":{"colors":{"accent1":"#0f766e"},"fonts":{"body":"Pretendard"}}}
 Element fields: id (generated), name (unique per slide; optional, defaults to text-1, shape-1, …), x, y, w, h (default 64, 64, 400, 100), rotation (deg), opacity (0–1), locked. Text: paragraphs[{align: left|center|right, runs[{text, bold, italic, underline, color, size, font}]}], verticalAlign top|middle|bottom. Colors are theme tokens (bg, surface, text, muted, accent1, or any token you add with setTheme) or #hex; setTheme color values must be #hex.
 Validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. A batch is one undo step for the user. Errors start with op[i] (the failing op index) and usually suggest the fix. The result already includes a fresh outline, so no need to call outline after apply."##;
 
@@ -41,7 +41,7 @@ fn tools() -> Value {
             "ops": { "type": "array", "items": { "type": "object" }, "description": APPLY_OPS },
             "label": { "type": "string", "description": "Short present-tense description shown next to your cursor, e.g. 'Adding title'" },
         }), &["ops", "label"]),
-        tool("lint", "Design checks for one slide (id or 0-based index) or the whole deck: overflow, contrast, overlap, off-canvas, alignment near-misses, AI-default palette, emoji bullets, text density. apply already returns these for the slides you changed.", json!({ "slide": slide_ref }), &[]),
+        tool("lint", "Design checks for one slide (id or 0-based index) or the whole deck: overflow, contrast, overlap, off-canvas, alignment near-misses, font count, AI-default palette, emoji bullets, text density. apply already returns these for the slides you changed; call it with no slide before declaring a deck done.", json!({ "slide": slide_ref }), &[]),
         tool("render", "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually.", json!({ "slide": slide_ref }), &[]),
     ])
 }
@@ -207,6 +207,7 @@ mod tests {
         assert_eq!(r["result"]["serverInfo"]["name"], "colabo");
         assert!(r["result"]["instructions"].as_str().unwrap().contains("1280×720"));
         assert!(r["result"]["instructions"].as_str().unwrap().contains("apply returns lint warnings"));
+        assert!(r["result"]["instructions"].as_str().unwrap().contains("Call lint with no slide before declaring a deck done."));
     }
 
     #[test]

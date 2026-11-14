@@ -20,7 +20,9 @@ describe("keyframes", () => {
         for (const from of [undefined, "left", "right", "top", "bottom"] as const) {
           const { frames } = keyframes(anim({ kind, effect, from }), box);
           expect(frames.length).toBeGreaterThanOrEqual(2);
-          for (const f of frames) for (const k of Object.keys(f)) expect(ALLOWED, `${kind}/${effect}: ${k}`).toContain(k);
+          // The one exception: pulse's opacity dip is a filter (see effects.ts header).
+          const allowed = effect === "pulse" ? new Set([...ALLOWED, "filter"]) : ALLOWED;
+          for (const f of frames) for (const k of Object.keys(f)) expect(allowed, `${kind}/${effect}: ${k}`).toContain(k);
         }
   });
 
@@ -111,13 +113,13 @@ describe("keyframes", () => {
 
   it("pulse is PowerPoint's Pulse: scale to 1.05 and back (autoRev), opacity dip from the tmFilter", () => {
     // tmFilter "0, 0; .2, .5; .8, .5; 1, 0" on a fade-out: opacity 1 → 0.5 by 20%, held to 80%, back to 1.
-    // Emphasis composites additively, so the dip is written as a negative offset on the element's opacity.
+    // The dip is a filter (additive opacity is clamped in WebKit; an added filter composes).
     expect(keyframes(anim({ kind: "emphasis", effect: "pulse" }), box).frames).toEqual([
-      { offset: 0, transform: "scale(1)", opacity: 0 },
-      { offset: 0.2, transform: "scale(1.02)", opacity: -0.5 },
+      { offset: 0, transform: "scale(1)", filter: "opacity(1)" },
+      { offset: 0.2, transform: "scale(1.02)", filter: "opacity(0.5)" },
       { offset: 0.5, transform: "scale(1.05)" },
-      { offset: 0.8, transform: "scale(1.02)", opacity: -0.5 },
-      { offset: 1, transform: "scale(1)", opacity: 0 },
+      { offset: 0.8, transform: "scale(1.02)", filter: "opacity(0.5)" },
+      { offset: 1, transform: "scale(1)", filter: "opacity(1)" },
     ]);
   });
 });

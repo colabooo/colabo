@@ -179,6 +179,7 @@ function motionDeck(): Deck {
 
 const defaultFrom = (table: Partial<Record<string, From>>, effect: string, from?: From) => from ?? table[effect];
 
+// The LibreOffice check verifies LibreOffice's reading of the export, not these helpers (unit-tested).
 /** What scripts/pptx-check.mjs should find after a LibreOffice round trip, per slide: the exported
  * name, effect and trigger of each animated shape (split text boxes run withPrevious), the transition with
  * its resolved side, and the "!!" morph names. */

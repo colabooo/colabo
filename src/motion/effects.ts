@@ -2,6 +2,9 @@
 // EFFECTS table). Each row holds both the keyframes the app plays and the PPTX nodes it exports, built from
 // the same constants. None of the captured presets carries accel/decel on its cTns, so every effect is linear
 // in PowerPoint and therefore linear here, and the export writes no accel/decel.
+// Frames animate transform, opacity and clip-path only, with one exception: pulse's opacity dip is a
+// `filter: opacity()`, because emphasis composites additively and WebKit (WKWebView, the macOS app) clamps
+// additive negative opacity, while an added filter composes.
 import { DEFAULT_FROM, SLIDE_H, SLIDE_W, type Animation, type Effect, type From, type Transition } from "../core/model";
 
 type Box = { x: number; y: number; w: number; h: number; rotation?: number };
@@ -89,7 +92,7 @@ const WIPE: Record<From, string> = { top: "up", bottom: "down", left: "left", ri
 //   wipe filter table: https://github.com/LibreOffice/core/blob/master/oox/source/ppt/commontimenodecontext.cxx,
 //   https://github.com/LibreOffice/core/blob/master/oox/source/ppt/pptfilterhelpers.cxx
 // zoom → "Zoom" (53, fade + scale from 0; subtype 16 in / 32 out), float → "Float In"/"Float Out" (42),
-// pulse → "Pulse" (26), spin → "Spin" (8), grow → "Grow/Shrink" (6). Scale amounts are ours (1.06, 1.15).
+// pulse → "Pulse" (26), spin → "Spin" (8), grow → "Grow/Shrink" (6). Values match the captures except grow, which is our 1.15 (PowerPoint: 1.5).
 export const EFFECTS = {
   appear: { frames: () => [{ opacity: 0 }, { opacity: 1 }], pptx: { id: 1, nodes: () => [] } },
   fade: { frames: () => [{ opacity: 0 }, { opacity: 1 }], pptx: { id: 10, nodes: (b) => [b.filter("fade")] } },
@@ -113,13 +116,12 @@ export const EFFECTS = {
     pptx: { id: 42, nodes: (b) => [b.filter("fade"), b.anim("ppt_x", "#ppt_x"), b.anim("ppt_y", `#ppt_y+${String(FLOAT).replace(/^0/, "")}`)] },
   },
   pulse: {
-    // Emphasis composites additively, so the dip is a negative offset on the element's own opacity.
     frames: () =>
       [...PULSE_DIP.map(([t]) => t), 0.5]
         .sort((x, y) => x - y)
         .map((t) => {
           const dip = PULSE_DIP.find(([d]) => d === t);
-          return { offset: t, transform: `scale(${r6(1 + (PULSE - 1) * (1 - Math.abs(1 - 2 * t)))})`, ...(dip && { opacity: -dip[1] || 0 }) };
+          return { offset: t, transform: `scale(${r6(1 + (PULSE - 1) * (1 - Math.abs(1 - 2 * t)))})`, ...(dip && { filter: `opacity(${1 - dip[1]})` }) };
         }),
     pptx: {
       id: 26,

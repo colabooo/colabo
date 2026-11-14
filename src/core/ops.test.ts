@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { newDeck, resolveColor, type Deck } from "./model";
+import { DeckSchema, newDeck, resolveColor, type Deck } from "./model";
 import { applyOps, findElement } from "./ops";
 
 function ok(deck: Deck, ops: unknown[]) {
@@ -254,5 +254,42 @@ describe("updateSlide", () => {
       message: "slide index 5 out of range",
     });
     expect(applyOps(newDeck(), [{ op: "updateSlide", slide: "nope", props: {} }])).toMatchObject({ ok: false });
+  });
+});
+
+describe("colors and fonts cannot reach the network", () => {
+  const bad = (ops: unknown[]) => expect(applyOps(newDeck(), ops).ok).toBe(false);
+  const good = (ops: unknown[]) => expect(applyOps(newDeck(), ops).ok).toBe(true);
+  const url = "url(https://evil.example/x.png)";
+
+  it("colors are tokens or hex", () => {
+    for (const fill of ["accent1", "my-token_2", "#abc", "#abcd", "#a1b2c3", "#a1b2c3d4"])
+      good([{ op: "add", slide: 0, element: { type: "shape", fill } }]);
+    for (const fill of [url, "#ab", "#abcde", "rgb(0,0,0)", "1abc", ""])
+      bad([{ op: "add", slide: 0, element: { type: "shape", fill } }]);
+    bad([{ op: "add", slide: 0, element: { type: "shape", stroke: { color: url, width: 1 } } }]);
+    bad([{ op: "add", slide: 0, element: { type: "text", paragraphs: [{ runs: [{ text: "x", color: url }] }] } }]);
+    bad([{ op: "addSlide", background: url }]);
+    bad([{ op: "updateSlide", slide: 0, props: { background: url } }]);
+  });
+
+  it("theme color values must be hex", () => {
+    good([{ op: "setTheme", theme: { colors: { brand: "#0f766e" } } }]);
+    bad([{ op: "setTheme", theme: { colors: { brand: "accent1" } } }]);
+    bad([{ op: "setTheme", theme: { colors: { brand: url } } }]);
+  });
+
+  it("font names reject css injection", () => {
+    good([{ op: "setTheme", theme: { fonts: { heading: "Noto Sans KR" } } }]);
+    for (const f of [url, "A; color: red", "A{", "A}"]) {
+      bad([{ op: "setTheme", theme: { fonts: { body: f } } }]);
+      bad([{ op: "add", slide: 0, element: { type: "text", paragraphs: [{ runs: [{ text: "x", font: f }] }] } }]);
+    }
+  });
+
+  it("a deck file with a remote color is rejected", () => {
+    const d = newDeck();
+    expect(DeckSchema.safeParse(d).success).toBe(true);
+    expect(DeckSchema.safeParse({ ...d, theme: { ...d.theme, colors: { bg: url } } }).success).toBe(false);
   });
 });

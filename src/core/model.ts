@@ -3,8 +3,11 @@ import { z } from "zod";
 export const SLIDE_W = 1280;
 export const SLIDE_H = 720;
 
-const Color = z.string();
+// Tokens or hex only: any other CSS colour string could be url(...) and make the webview fetch.
+export const HexColor = z.string().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, "expected #hex");
+export const Color = z.union([z.string().regex(/^[A-Za-z][\w-]*$/), HexColor], { error: "expected a theme token or #hex" });
 export type Color = z.infer<typeof Color>;
+export const Font = z.string().refine((f) => !/url\(|[;{}]/i.test(f), "font name may not contain url(, ;, { or }");
 
 export const RunSchema = z.strictObject({
   text: z.string(),
@@ -13,7 +16,7 @@ export const RunSchema = z.strictObject({
   underline: z.boolean().optional(),
   color: Color.optional(),
   size: z.number().optional(),
-  font: z.string().optional(),
+  font: Font.optional(),
 });
 export type Run = z.infer<typeof RunSchema>;
 
@@ -66,8 +69,8 @@ export const SlideSchema = z.strictObject({
 export type Slide = z.infer<typeof SlideSchema>;
 
 export const ThemeSchema = z.strictObject({
-  colors: z.record(z.string(), z.string()),
-  fonts: z.strictObject({ heading: z.string(), body: z.string() }),
+  colors: z.record(z.string(), HexColor),
+  fonts: z.strictObject({ heading: Font, body: Font }),
 });
 export type Theme = z.infer<typeof ThemeSchema>;
 

@@ -1,5 +1,8 @@
 import { z } from "zod";
 import {
+  Color,
+  Font,
+  HexColor,
   ShapeElSchema,
   SlideSchema,
   TextElSchema,
@@ -22,7 +25,7 @@ const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("update"), target: z.string(), slide: SlideRef.optional(), props: z.record(z.string(), z.unknown()) }),
   z.strictObject({ op: z.literal("delete"), target: z.string(), slide: SlideRef.optional() }),
   z.strictObject({ op: z.literal("reorder"), target: z.string(), slide: SlideRef.optional(), index: z.number().int() }),
-  z.strictObject({ op: z.literal("addSlide"), index: z.number().int().optional(), background: z.string().optional() }),
+  z.strictObject({ op: z.literal("addSlide"), index: z.number().int().optional(), background: Color.optional() }),
   z.strictObject({ op: z.literal("deleteSlide"), slide: SlideRef }),
   z.strictObject({
     op: z.literal("updateSlide"),
@@ -33,8 +36,8 @@ const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("setTheme"),
     theme: z.strictObject({
-      colors: z.record(z.string(), z.string()).optional(),
-      fonts: z.strictObject({ heading: z.string(), body: z.string() }).partial().optional(),
+      colors: z.record(z.string(), HexColor).optional(),
+      fonts: z.strictObject({ heading: Font, body: Font }).partial().optional(),
     }),
   }),
 ]);

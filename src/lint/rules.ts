@@ -1,6 +1,6 @@
-import { resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
+import { HexColor, resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
 import { paragraphsToText } from "../core/text";
-import { contrastRatio, hue } from "./color";
+import { contrastRatio, hue, luminance } from "./color";
 
 export type RuleId = "off-canvas" | "text-overlap" | "contrast" | "font-count" | "near-align"
   | "ai-palette" | "emoji-bullet" | "text-density" | "text-overflow";
@@ -10,6 +10,10 @@ const paras = (el: Element): Paragraph[] => el.paragraphs ?? [];
 const hasText = (el: Element) => paragraphsToText(paras(el)).trim() !== "";
 const q = (el: Element) => `"${el.name}"`;
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
+// Tokens resolve through the theme; anything else (e.g. "white") is not checkable.
+const hexOf = (theme: Theme, c: string) => { const v = resolveColor(theme, c); return HexColor.safeParse(v).success ? v : undefined; };
+// Lines and translucent shapes don't hide what's behind them.
+const solid = (el: Element) => el.type === "shape" && el.geometry !== "line" && (el.opacity ?? 1) >= 1 && el.fill !== undefined;
 
 function offCanvas(el: Element): string | undefined {
   const out = [
@@ -27,50 +31,61 @@ function overlaps(el: Element, below: Element[]): string[] {
   });
 }
 
+// The raw colour value behind the element: its own fill, the topmost solid hex-filled shape under its centre, or the slide background.
 function backdrop(theme: Theme, slide: Slide, i: number): string {
   const el = slide.elements[i];
-  if (el.type === "shape" && el.fill) return resolveColor(theme, el.fill);
+  if (el.type === "shape" && solid(el)) return el.fill!;
   const cx = el.x + el.w / 2, cy = el.y + el.h / 2;
   for (let j = i - 1; j >= 0; j--) {
     const s = slide.elements[j];
-    if (s.type === "shape" && s.fill && cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h) return resolveColor(theme, s.fill);
+    if (s.type === "shape" && solid(s) && hexOf(theme, s.fill!) && cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h) return s.fill!;
   }
-  return resolveColor(theme, slide.background);
+  return slide.background;
 }
 
 // One warning per element: the run that misses its target by the widest margin.
 function contrast(theme: Theme, slide: Slide, i: number): string | undefined {
   const el = slide.elements[i];
-  const bg = backdrop(theme, slide, i);
+  const bgRaw = backdrop(theme, slide, i);
+  const bg = hexOf(theme, bgRaw);
+  const unchecked = (c: string) => `colour "${c}" on ${q(el)} is not a theme token or #hex; use a theme token or #hex so contrast can be checked`;
+  if (!bg) return unchecked(bgRaw);
   let worst: { score: number; msg: string } | undefined;
   for (const r of paras(el).flatMap((p) => p.runs)) {
     if (!r.text.trim()) continue;
     const size = r.size ?? 24;
     const need = size >= 24 || (r.bold && size >= 19) ? 3 : 4.5;
-    const fg = resolveColor(theme, r.color ?? "text");
+    const fg = hexOf(theme, r.color ?? "text");
+    if (!fg) return unchecked(r.color ?? "text");
     const ratio = contrastRatio(fg, bg);
     if (ratio >= need || (worst && ratio / need >= worst.score)) continue;
     // Floor so a 4.48 never prints as a passing 4.5.
     const shown = Math.floor(ratio * 10) / 10;
-    worst = { score: ratio / need, msg: `contrast ${shown}:1 for ${q(el)} (${fg} on ${bg}); needs ${need === 3 ? "3.0" : need}:1 — darken the text or change the background` };
+    worst = { score: ratio / need, msg: `contrast ${shown}:1 for ${q(el)} (${fg} on ${bg}); needs ${need === 3 ? "3.0" : need}:1 — ${luminance(fg) >= luminance(bg) ? "lighten" : "darken"} the text or change the background` };
   }
   return worst?.msg;
 }
 
-const isPurple = (hex: string) => {
+const isPurple = (hex: string | undefined) => {
+  if (!hex) return false;
   const { h, s, l } = hue(hex);
   return h >= 235 && h <= 290 && s >= 35 && l >= 25 && l <= 75;
 };
 const PURPLE = "purple/indigo reads as the default AI look; pick a hue tied to the subject";
 
+// Per pair, at most one hit on x (skipped if any x kind already lines up) and one on y.
 function nearAlign(el: Element, below: Element[]): string[] {
-  const edges = (e: Element): [string, number][] => [["x", e.x], ["center-x", e.x + e.w / 2], ["right", e.x + e.w], ["y", e.y]];
+  const xs = (e: Element): [string, number][] => [["x", e.x], ["center-x", e.x + e.w / 2], ["right", e.x + e.w]];
   return below.flatMap((o) => {
-    const ours = edges(el), theirs = edges(o);
-    const k = ours.findIndex(([, v], n) => { const d = Math.abs(v - theirs[n][1]); return d >= 1 && d <= 6; });
-    if (k < 0) return [];
-    const [name, v] = ours[k];
-    return [`${name}=${fmt(v)} vs ${name}=${fmt(theirs[k][1])} (${q(el)} vs ${q(o)}): align or separate clearly`];
+    const axes = [[xs(el), xs(o)], [[["y", el.y]], [["y", o.y]]]] as [string, number][][][];
+    return axes.flatMap(([ours, theirs]) => {
+      const d = ours.map(([, v], n) => Math.abs(v - theirs[n][1]));
+      if (d.some((x) => x < 1)) return [];
+      const k = d.findIndex((x) => x <= 6);
+      if (k < 0) return [];
+      const [name, v] = ours[k];
+      return [`${name}=${fmt(v)} vs ${name}=${fmt(theirs[k][1])} (${q(el)} vs ${q(o)}): align or separate clearly`];
+    });
   });
 }
 
@@ -89,16 +104,16 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       for (const m of overlaps(el, below)) push("text-overlap", m, el.id);
       if (hasText(el)) push("contrast", contrast(theme, slide, i), el.id);
       for (const m of nearAlign(el, below)) push("near-align", m, el.id);
-      if (el.type === "shape" && el.fill && isPurple(resolveColor(theme, el.fill)))
+      if (el.type === "shape" && el.geometry !== "line" && el.fill && isPurple(hexOf(theme, el.fill)))
         push("ai-palette", `${q(el)} fill ${resolveColor(theme, el.fill)}: ${PURPLE}`, el.id);
-      const emoji = paras(el).filter((p) => /^\p{Extended_Pictographic}/u.test(paragraphsToText([p]).trimStart())).length;
+      const emoji = paras(el).filter((p) => /^(\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)/u.test(paragraphsToText([p]).trimStart())).length;
       if (emoji) push("emoji-bullet", `${q(el)} starts ${emoji} paragraph(s) with an emoji; drop it or use a plain bullet`, el.id);
       if (overflowed.has(el.id)) push("text-overflow", `${q(el)} text overflows its box; shorten it, lower the font size or enlarge the box`, el.id);
     });
 
     if (si === 0) {
       const fonts = [...new Set(deck.slides.flatMap((s) => s.elements.flatMap((e) =>
-        paras(e).flatMap((p) => p.runs.filter((r) => r.text.trim()).map((r) => r.font ?? theme.fonts.body)))))];
+        paras(e).flatMap((p) => p.runs.filter((r) => r.text.trim()).map((r) => (r.font ?? theme.fonts.body).trim().toLowerCase())))))];
       if (fonts.length >= 3) push("font-count", `${fonts.length} fonts in use (${fonts.join(", ")}); stick to 2 at most — one for headings, one for body`);
       for (const [name, hex] of Object.entries(theme.colors))
         if (name.startsWith("accent") && isPurple(hex)) push("ai-palette", `theme ${name} ${hex}: ${PURPLE}`);

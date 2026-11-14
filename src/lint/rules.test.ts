@@ -112,6 +112,60 @@ describe("lintDeck", () => {
     expect(lintDeck(d)).toEqual([]);
   });
 
+  it("near-align: skips x when already aligned on any x kind, y independent, one hit per axis", () => {
+    expect(rules(deck([text("a", 80, 0, 100, 50), text("b", 80, 300, 300, 50)]))).not.toContain("near-align");
+    expect(rules(deck([text("a", 100, 0, 200, 50), text("b", 150, 300, 100, 50)]))).not.toContain("near-align");
+    const y = lintDeck(deck([text("a", 0, 100, 100, 50), text("b", 500, 103, 100, 50)]));
+    expect(y).toEqual([{ slide: "s1", element: "b", rule: "near-align", message: expect.stringContaining("y=103 vs y=100") }]);
+    const both = lintDeck(deck([text("a", 80, 100, 100, 50), text("b", 82, 103, 100, 50)])).filter((w) => w.rule === "near-align");
+    expect(both.map((w) => w.message)).toEqual([expect.stringContaining("x=82 vs x=80"), expect.stringContaining("y=103 vs y=100")]);
+  });
+
+  it("contrast: non-hex colours get one clear warning, never NaN", () => {
+    const run = lintDeck(deck([text("t", 0, 0, 200, 100, [p("x", { color: "white" })])]));
+    expect(run).toEqual([{ slide: "s1", element: "t", rule: "contrast",
+      message: 'colour "white" on "t" is not a theme token or #hex; use a theme token or #hex so contrast can be checked' }]);
+    // a non-hex shape fill is not a backdrop; the slide background is used instead
+    expect(lintDeck(deck([shape("box", 0, 0, 400, 400, "transparent"), text("t", 0, 0, 200, 100)]))).toEqual([]);
+    const d = deck([text("t", 0, 0, 200, 100)]);
+    d.slides[0].background = "transparent";
+    expect(lintDeck(d)).toEqual([{ slide: "s1", element: "t", rule: "contrast", message: expect.stringContaining('colour "transparent"') }]);
+    expect(rules(deck([shape("blob", 0, 0, 100, 100, "white")]))).toEqual([]);
+    expect(JSON.stringify(lintDeck(d))).not.toContain("NaN");
+  });
+
+  it("contrast: advises lightening text on dark backgrounds", () => {
+    const d = deck([text("t", 0, 0, 200, 100, [p("x", { color: "#444444", size: 18 })])]);
+    d.slides[0].background = "#000000";
+    expect(lintDeck(d)[0].message).toMatch(/lighten the text or change the background/);
+    expect(lintDeck(deck([text("t", 0, 0, 200, 100, [p("x", { color: "#9ca3af", size: 18 })])]))[0].message)
+      .toMatch(/darken the text or change the background/);
+  });
+
+  it("contrast backdrop ignores lines and translucent shapes", () => {
+    const white = [p("x", { color: "#ffffff" })];
+    expect(rules(deck([{ ...shape("ln", 0, 0, 400, 400, "#000000"), geometry: "line" } as Element, text("t", 0, 0, 200, 100, white)]))).toContain("contrast");
+    expect(rules(deck([{ ...shape("veil", 0, 0, 400, 400, "#000000"), opacity: 0.5 }, text("t", 0, 0, 200, 100, white)]))).toContain("contrast");
+  });
+
+  it("ai-palette ignores line fills", () => {
+    expect(rules(deck([{ ...shape("ln", 0, 0, 100, 100, "#7c3aed"), geometry: "line" } as Element]))).toEqual([]);
+  });
+
+  it("emoji-bullet ignores text symbols like © and ™, catches FE0F emoji", () => {
+    expect(rules(deck([text("l", 0, 0, 400, 100, [p("© 2026 Acme"), p("™ mark"), p("‼ wow")])]))).toEqual([]);
+    expect(rules(deck([text("l", 0, 0, 400, 100, [p("❤️ love")])]))).toEqual(["emoji-bullet"]);
+  });
+
+  it("font-count normalises names", () => {
+    const d = deck([text("a", 0, 0, 100, 50, [p("x", { font: "Inter" }), p("y", { font: " inter " }), p("z", { font: "pretendard" })])]);
+    expect(rules(d)).not.toContain("font-count");
+  });
+
+  it("text-overflow ignores ids not on the slide", () => {
+    expect(lintDeck(deck([text("a", 0, 0, 100, 50)]), { overflow: () => ["ghost"] })).toEqual([]);
+  });
+
   it("restricts to opts.slides and orders by slide then z-order", () => {
     const d = deck([text("a", -10, 0, 100, 50)], [text("b", -10, 0, 100, 50), text("c", 1250, 0, 100, 50)]);
     expect(lintDeck(d, { slides: ["s2"] }).map((w) => w.element)).toEqual(["b", "c"]);

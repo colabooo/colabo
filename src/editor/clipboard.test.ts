@@ -37,6 +37,16 @@ describe("clipboard", () => {
     expect(applyOps(d, ops).ok).toBe(true);
   });
 
+  it("pastes the serialized payload from the clipboard data", () => {
+    const d = deck();
+    const payload = copy(d.slides[0], [d.slides[0].elements[1].id])!;
+    copy(d.slides[0], [d.slides[0].elements[0].id]); // in-memory copy now differs
+    expect(pasteOps(d.slides[1], payload)).toEqual([
+      { op: "add", slide: d.slides[1].id, element: expect.objectContaining({ name: "box", x: 50, y: 60 }) },
+    ]);
+    expect(copy(d.slides[0], ["nope"])).toBeNull();
+  });
+
   it("copyOps names each copy uniquely within one batch", () => {
     const d = deck();
     const s0 = d.slides[0];

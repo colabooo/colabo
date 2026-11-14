@@ -5,6 +5,8 @@ mod bridge;
 mod files;
 mod install;
 mod mcp;
+#[cfg(target_os = "macos")]
+mod menu;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -13,7 +15,11 @@ fn main() {
         Some(cmd @ ("install" | "uninstall")) => std::process::exit(install::run(cmd == "install", &args[2..])),
         _ => {}
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Windows / Linux have no menu bar by default; their shortcuts arrive as keydown in the page.
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu::build).on_menu_event(menu::on_event);
+    builder
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| bridge::start(app.handle().clone()))
         .invoke_handler(tauri::generate_handler![

@@ -9,7 +9,8 @@ import { Presenter, startPresenting } from "../present/Presenter";
 import { SlideList } from "./SlideList";
 import { TopBar } from "./TopBar";
 import { Toolbar } from "./Toolbar";
-import { copy, copyOps, OFFSET, pasteOps, zOrderOps } from "./clipboard";
+import { listen } from "@tauri-apps/api/event";
+import { copy, copyOps, MIME, OFFSET, pasteOps, zOrderOps } from "./clipboard";
 import { commit, getState, markSaved, redo, select, setDeck, setEditing, setTool, undo, useStore, type Tool } from "./store";
 import "./app.css";
 
@@ -22,6 +23,53 @@ async function saveDeck() {
   const deck = getState().deck;
   await writeDeckFile(path, deck);
   markSaved(path, deck);
+}
+
+// macOS: Cmd+Z / Cmd+Shift+Z / Cmd+A belong to the app menu (src-tauri/src/menu.rs) and never reach keydown.
+const MENU_KEYS = inTauri() && /Mac/.test(navigator.platform);
+
+type EditCommand = "undo" | "redo" | "selectAll";
+// From the menu or keydown: a focused text field gets the native command, otherwise the deck does.
+function editCommand(cmd: EditCommand) {
+  const s = getState();
+  if (s.presenting) return;
+  if (typing(document.activeElement)) return void document.execCommand(cmd);
+  if (cmd === "undo") undo();
+  else if (cmd === "redo") redo();
+  else if (s.mode === "single") select(s.deck.slides[s.slide].elements.map((el) => el.id));
+}
+
+// Commit `ops` and select what they made (paste, duplicate).
+function make(ops: unknown[]) {
+  if (!ops.length) return;
+  const r = commit(ops);
+  if (r.ok) select(r.created);
+  else console.error(r.message);
+}
+
+// Copy / cut / paste arrive as DOM clipboard events (from the Edit menu on macOS, from the keys elsewhere),
+// so text fields keep their native behaviour. Elements also travel as MIME in the clipboard data.
+function onClipboard(e: ClipboardEvent) {
+  const s = getState();
+  if (s.presenting || s.mode !== "single" || typing(e.target)) return;
+  const slide = s.deck.slides[s.slide];
+  if (e.type === "paste") {
+    const ops = pasteOps(slide, e.clipboardData?.getData(MIME) || undefined);
+    if (!ops.length) return; // ponytail: system text / image paste is Task 8
+    e.preventDefault();
+    return make(ops);
+  }
+  const payload = copy(slide, s.selection);
+  if (!payload) return;
+  e.preventDefault();
+  e.clipboardData?.setData(MIME, payload);
+  if (e.type === "cut") commit(s.selection.map((target) => ({ op: "delete", target })));
+}
+
+// WebKit enables Edit > Cut / Copy / Paste outside text fields only when these are cancelled.
+function onBeforeClipboard(e: Event) {
+  const s = getState();
+  if (!s.presenting && s.mode === "single" && !typing(e.target)) e.preventDefault();
 }
 
 const confirmDiscard = async () =>
@@ -55,28 +103,18 @@ export function App() {
       const { selection, deck, slide: si } = getState();
       const slide = deck.slides[si];
       const selected = slide.elements.filter((el) => selection.includes(el.id)); // z order
-      // Commit `ops` and select what they made (paste, duplicate).
-      const make = (ops: unknown[]) => {
-        if (!ops.length) return;
-        const r = commit(ops);
-        if (r.ok) select(r.created);
-        else console.error(r.message);
-      };
       const arrange = (dir: Parameters<typeof zOrderOps>[2]) => {
         const ops = zOrderOps(slide.elements, selection, dir);
         if (ops.length) commit(ops);
       };
       const bracket = e.code === "BracketRight" ? "forward" : e.code === "BracketLeft" ? "backward" : null;
       if (mod && e.key === "Enter") startPresenting();
-      else if (mod && k === "z") (e.shiftKey ? redo : undo)();
+      else if (mod && (k === "z" || k === "a") && MENU_KEYS && e.metaKey) return; // the menu has them
+      else if (mod && k === "z") editCommand(e.shiftKey ? "redo" : "undo");
       else if (mod && k === "s") run(saveDeck);
       else if (mod && k === "o") run(openDeck);
       else if (getState().mode === "grid") return; // grid view has its own keys (GridView)
-      else if (mod && k === "a") select(slide.elements.map((el) => el.id));
-      else if (mod && k === "c") copy(slide, selection);
-      else if (mod && k === "x") {
-        if (copy(slide, selection)) commit(selection.map((target) => ({ op: "delete", target })));
-      } else if (mod && k === "v") make(pasteOps(slide));
+      else if (mod && k === "a") editCommand("selectAll");
       else if (mod && k === "d") make(copyOps(slide, selected, OFFSET, OFFSET));
       else if (mod && bracket) arrange(e.altKey ? (bracket === "forward" ? "front" : "back") : bracket);
       else if (mod) return;
@@ -100,7 +138,16 @@ export function App() {
       e.preventDefault();
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const clip = ["copy", "cut", "paste"] as const;
+    for (const t of clip) document.addEventListener(t, onClipboard);
+    for (const t of clip) document.addEventListener("before" + t, onBeforeClipboard);
+    const unlisten = inTauri() ? listen<EditCommand>("menu", (e) => editCommand(e.payload)) : null;
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      for (const t of clip) document.removeEventListener(t, onClipboard);
+      for (const t of clip) document.removeEventListener("before" + t, onBeforeClipboard);
+      void unlisten?.then((f) => f());
+    };
   }, []);
 
   useEffect(() => {

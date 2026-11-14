@@ -16,18 +16,24 @@ export function copyOps(slide: Slide, els: Element[], dx: number, dy: number) {
   });
 }
 
-/** Remember the slide's elements in `ids` (in z order); false when none of them is there. */
-export function copy(slide: Slide, ids: string[]): boolean {
+/** Clipboard type carrying copied elements next to the in-memory copy. */
+export const MIME = "application/x-colabo+json";
+
+/** Remember the slide's elements in `ids` (in z order) and return them serialized for MIME; null when none is there. */
+export function copy(slide: Slide, ids: string[]): string | null {
   const elements = slide.elements.filter((e) => ids.includes(e.id));
-  if (elements.length) clip = { slide: slide.id, elements: structuredClone(elements) };
-  return elements.length > 0;
+  if (!elements.length) return null;
+  clip = { slide: slide.id, elements: structuredClone(elements) };
+  return JSON.stringify(clip);
 }
 
-/** Same slide: +16px so the copy is visible. Another slide: same place and name (a morph pair). */
-export function pasteOps(slide: Slide) {
-  if (!clip) return [];
-  const d = clip.slide === slide.id ? OFFSET : 0;
-  return copyOps(slide, clip.elements, d, d);
+/** Same slide: +16px so the copy is visible. Another slide: same place and name (a morph pair).
+ * `payload` (from the MIME type) wins over the in-memory copy when given. */
+export function pasteOps(slide: Slide, payload?: string) {
+  const c: typeof clip = payload ? JSON.parse(payload) : clip;
+  if (!c) return [];
+  const d = c.slide === slide.id ? OFFSET : 0;
+  return copyOps(slide, c.elements, d, d);
 }
 
 /** Reorder ops moving `ids` one step / all the way to the front (top) or back, keeping their relative order. */

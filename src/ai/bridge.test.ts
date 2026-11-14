@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, getState, setAi, setDeck, setDragging, setEditing } from "../editor/store";
+import { commit, getState, setAi, setDeck, setDragging, setEditing, setSlide } from "../editor/store";
 import { readDeckFile, writeDeckFile } from "../editor/fileio";
 import { enqueue, handleTool } from "./bridge";
+import { captureSlide } from "./capture";
 
 vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn() }));
+vi.mock("./capture", () => ({ captureSlide: vi.fn() }));
 
 const addText = (name = "Title") =>
   commit([{ op: "add", slide: 0, element: { type: "text", name } }]);
@@ -188,5 +190,38 @@ describe("handleTool", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("render", () => {
+    const twoSlides = () => commit([{ op: "addSlide" }]);
+
+    it("defaults to the slide the user sees", async () => {
+      twoSlides();
+      setSlide(1);
+      vi.mocked(captureSlide).mockResolvedValue("PNG");
+      const { deck } = getState();
+      const r = await handleTool("render", {});
+      expect(r).toEqual({ ok: true, text: `Slide 2 of 2 [${deck.slides[1].id}], 1280×720`, image: "PNG" });
+      expect(captureSlide).toHaveBeenCalledWith(deck.slides[1], deck.theme);
+    });
+
+    it("renders an explicit index or id, even while paused", async () => {
+      twoSlides();
+      setAi({ paused: true });
+      vi.mocked(captureSlide).mockResolvedValue("PNG");
+      const { deck } = getState();
+      expect(await handleTool("render", { slide: 0 })).toMatchObject({ ok: true, text: `Slide 1 of 2 [${deck.slides[0].id}], 1280×720` });
+      expect(await handleTool("render", { slide: deck.slides[1].id })).toMatchObject({ ok: true, text: expect.stringContaining("Slide 2 of 2") });
+    });
+
+    it("unknown slide", async () => {
+      expect(await handleTool("render", { slide: 9 })).toEqual({ ok: false, error: "slide not found: 9" });
+      expect(captureSlide).not.toHaveBeenCalled();
+    });
+
+    it("maps capture failure", async () => {
+      vi.mocked(captureSlide).mockRejectedValue(new Error("boom"));
+      expect(await handleTool("render", {})).toEqual({ ok: false, error: "render_failed: boom" });
+    });
   });
 });

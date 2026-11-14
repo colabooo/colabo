@@ -4,6 +4,7 @@ import { newDeck } from "../core/model";
 import { outline } from "../core/outline";
 import { readDeckFile, writeDeckFile } from "../editor/fileio";
 import { getState, markSaved, setDeck } from "../editor/store";
+import { captureSlide } from "./capture";
 import { PAUSED, busyError, play } from "./player";
 
 export type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
@@ -29,6 +30,12 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   if (!r.ok) return err(`op[${r.index}]: ${r.message}`);
   const created = r.created.length ? r.created.join(", ") : "none";
   return ok(`Applied ${ops.length} ops (${label}). Created: ${created}\n\n${outline(getState().deck)}`);
+}
+
+// A slide by 0-based index or by id.
+function findSlide(ref: unknown) {
+  const { slides } = getState().deck;
+  return typeof ref === "number" ? slides[ref] : slides.find((x) => x.id === ref);
 }
 
 export async function handleTool(tool: string, args: any): Promise<ToolResult> {
@@ -62,15 +69,24 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     case "outline":
       return ok(outline(getState().deck));
     case "slide_get": {
-      const { slides } = getState().deck;
-      const ref = args.slide;
-      const s = typeof ref === "number" ? slides[ref] : slides.find((x) => x.id === ref);
-      return s ? ok(JSON.stringify(s, null, 2)) : err(`slide not found: ${ref}`);
+      const s = findSlide(args.slide);
+      return s ? ok(JSON.stringify(s, null, 2)) : err(`slide not found: ${args.slide}`);
     }
     case "apply":
       return Array.isArray(args.ops) ? apply(args.ops, String(args.label ?? "")) : err("apply: ops must be an array");
-    case "render":
-      return err("render is not available yet");
+    case "render": {
+      const { deck, slide } = getState();
+      const ref = args.slide ?? slide;
+      const s = findSlide(ref);
+      if (!s) return err(`slide not found: ${ref}`);
+      try {
+        const image = await captureSlide(s, deck.theme);
+        const n = deck.slides.indexOf(s) + 1;
+        return { ok: true, text: `Slide ${n} of ${deck.slides.length} [${s.id}], 1280×720`, image };
+      } catch (e) {
+        return err(`render_failed: ${e instanceof Error ? e.message : e}`);
+      }
+    }
     default:
       return err(`unknown tool: ${tool}`);
   }

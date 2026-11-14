@@ -12,13 +12,16 @@ type Props = {
 
 const justify = { top: "flex-start", middle: "center", bottom: "flex-end" } as const;
 
+// Generic fallback: the PNG capture cannot see user-installed fonts and would otherwise drop to serif.
+const family = (name: string) => `"${name}", sans-serif`;
+
 const runStyle = (r: Run, theme: Theme): CSSProperties => ({
   fontWeight: r.bold ? 700 : undefined,
   fontStyle: r.italic ? "italic" : undefined,
   textDecoration: r.underline ? "underline" : undefined,
   color: r.color && resolveColor(theme, r.color),
   fontSize: r.size ?? 24,
-  fontFamily: r.font ?? theme.fonts.body,
+  fontFamily: family(r.font ?? theme.fonts.body),
 });
 
 function Paragraphs({ ps, theme }: { ps: Paragraph[]; theme: Theme }) {
@@ -107,7 +110,7 @@ function ElementView({ el, theme, editing, onTextCommit }: { el: Element; theme:
     whiteSpace: "pre-wrap",
     lineHeight: 1.2,
     color: resolveColor(theme, "text"),
-    fontFamily: theme.fonts.body,
+    fontFamily: family(theme.fonts.body),
   };
   return (
     <div data-el-id={el.id} style={style}>

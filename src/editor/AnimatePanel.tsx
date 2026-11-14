@@ -57,31 +57,51 @@ export function AnimatePanel() {
   const selection = useStore((s) => s.selection);
   const previewing = useStore((s) => s.previewing);
   const list = useRef<HTMLOListElement>(null);
-  const dragFrom = useRef<number | null>(null);
-  useEffect(() => () => setHoverTarget(null), []);
+  const dragged = useRef<string | null>(null);
+  useEffect(
+    () => () => {
+      setHoverTarget(null);
+      setPreviewing(false);
+    },
+    [],
+  );
+
+  // Any new list (ours, undo, the AI) remounts the rows under new ids, so mouseleave never comes.
+  useEffect(() => setHoverTarget(null), [slide.animations]);
 
   const rows = toInputs(slide);
   const labels = clickLabels(slide);
+  // Edits name rows by animation id and resolve them against the store at the moment of the edit,
+  // so a concurrent change (undo, the AI) is never overwritten with a stale list.
+  const current = () => getState().deck.slides.find((s) => s.id === slide.id);
+  const indexOf = (id: string) => current()?.animations.findIndex((a) => a.id === id) ?? -1;
   const save = (animations: unknown[]) => run({ op: "setAnimations", slide: slide.id, animations });
-  const patch = (i: number, p: Partial<AnimInput>) => save(withRow(rows, i, p));
-  const reorder = (from: number, to: number) => {
-    if (from === to || to < 0 || to >= rows.length) return false;
-    return save(move(rows, from, to));
+  const edit = (id: string, f: (rows: AnimInput[], i: number) => AnimInput[]) => {
+    const s = current();
+    const i = indexOf(id);
+    return !!s && i >= 0 && save(f(toInputs(s), i));
+  };
+  const patch = (id: string, p: Partial<AnimInput>) => edit(id, (rs, i) => withRow(rs, i, p));
+  const reorder = (id: string, to: number) => {
+    const i = indexOf(id);
+    const n = current()?.animations.length ?? 0;
+    return i >= 0 && i !== to && to >= 0 && to < n && edit(id, (rs) => move(rs, i, to));
   };
   const target = selection.length === 1 ? slide.elements.find((e) => e.id === selection[0]) : undefined;
 
-  function onRowKey(e: KeyboardEvent<HTMLLIElement>, i: number) {
-    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+  function onRowKey(e: KeyboardEvent<HTMLLIElement>, id: string) {
+    if (e.target !== e.currentTarget || !e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
     e.preventDefault();
     e.stopPropagation(); // the window handler would nudge the selected elements
-    const to = i + (e.key === "ArrowUp" ? -1 : 1);
-    if (reorder(i, to)) requestAnimationFrame(() => (list.current?.children[to] as HTMLElement | undefined)?.focus());
+    const to = indexOf(id) + (e.key === "ArrowUp" ? -1 : 1);
+    if (reorder(id, to)) requestAnimationFrame(() => (list.current?.children[to] as HTMLElement | undefined)?.focus());
   }
 
-  function onDrop(e: DragEvent, i: number) {
+  function onDrop(e: DragEvent, overId: string) {
     e.preventDefault();
-    if (dragFrom.current !== null) reorder(dragFrom.current, i);
-    dragFrom.current = null;
+    const to = indexOf(overId);
+    if (dragged.current && to >= 0) reorder(dragged.current, to);
+    dragged.current = null;
   }
 
   return (
@@ -96,18 +116,19 @@ export function AnimatePanel() {
       {rows.length ? (
         <ol className="anims" ref={list}>
           {rows.map((a, i) => {
+            const id = slide.animations[i].id;
             const name = slide.elements.find((e) => e.id === a.target)?.name ?? "missing";
             const effects: readonly Effect[] = EFFECTS_BY_KIND[a.kind];
             return (
               <li
-                key={i}
+                key={id}
                 tabIndex={0}
                 className="anim"
-                onKeyDown={(e) => onRowKey(e, i)}
+                onKeyDown={(e) => onRowKey(e, id)}
                 onMouseEnter={() => setHoverTarget(a.target)}
                 onMouseLeave={() => setHoverTarget(null)}
                 onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => onDrop(e, i)}
+                onDrop={(e) => onDrop(e, id)}
               >
                 {labels[i] !== null && <div className="click-label">Click {labels[i]}</div>}
                 <div className="anim-title">
@@ -116,7 +137,7 @@ export function AnimatePanel() {
                     draggable
                     title="Drag to reorder (Alt+Up/Down)"
                     onDragStart={(e) => {
-                      dragFrom.current = i;
+                      dragged.current = id;
                       e.dataTransfer.effectAllowed = "move";
                       e.dataTransfer.setData("text/plain", String(i));
                     }}
@@ -124,19 +145,19 @@ export function AnimatePanel() {
                     {i + 1}
                   </span>
                   <span className="anim-name">{name}</span>
-                  <button className="anim-del" aria-label="Delete animation" onClick={() => save(rows.filter((_, j) => j !== i))}>
+                  <button className="anim-del" aria-label="Delete animation" onClick={() => edit(id, (rs, j) => rs.filter((_, k) => k !== j))}>
                     ×
                   </button>
                 </div>
                 <div className="grid2 anim-fields">
-                  <Select label="Kind" value={a.kind} options={KINDS} onChange={(kind) => patch(i, { kind })} />
-                  <Select label="Effect" value={a.effect} options={effects} onChange={(effect) => patch(i, { effect })} />
+                  <Select label="Kind" value={a.kind} options={KINDS} onChange={(kind) => patch(id, { kind })} />
+                  <Select label="Effect" value={a.effect} options={effects} onChange={(effect) => patch(id, { effect })} />
                   {hasFrom(a.effect) && (
-                    <Select label="From" value={a.from ?? DEFAULT_FROM.animation[a.effect as "fly" | "wipe"]} options={FROMS} onChange={(from) => patch(i, { from })} />
+                    <Select label="From" value={a.from ?? DEFAULT_FROM.animation[a.effect as "fly" | "wipe"]} options={FROMS} onChange={(from) => patch(id, { from })} />
                   )}
-                  <Select label="Start" value={a.trigger} options={TRIGGERS} onChange={(trigger) => patch(i, { trigger })} />
-                  <Field label="Delay" value={String(a.delay)} apply={(v) => { const d = clampMs(v); return d !== null && d !== a.delay && patch(i, { delay: d }); }} />
-                  <Field label="ms" value={String(a.duration)} apply={(v) => { const d = clampMs(v, MAX_MS); return d !== null && d !== a.duration && patch(i, { duration: d }); }} />
+                  <Select label="Start" value={a.trigger} options={TRIGGERS} onChange={(trigger) => patch(id, { trigger })} />
+                  <Field label="Delay" value={String(a.delay)} apply={(v) => { const d = clampMs(v); return d !== null && d !== a.delay && patch(id, { delay: d }); }} />
+                  <Field label="ms" value={String(a.duration)} apply={(v) => { const d = clampMs(v, MAX_MS); return d !== null && d !== a.duration && patch(id, { duration: d }); }} />
                 </div>
               </li>
             );
@@ -145,7 +166,7 @@ export function AnimatePanel() {
       ) : (
         <p className="empty">No animations on this slide. Select an element and add one.</p>
       )}
-      <button disabled={!target} onClick={() => target && save([...rows, { target: target.id, kind: "entrance", effect: "fade", trigger: "onClick" }])}>
+      <button disabled={!target} onClick={() => target && save([...toInputs(current() ?? slide), { target: target.id, kind: "entrance", effect: "fade", trigger: "onClick" }])}>
         + Add animation
       </button>
     </>

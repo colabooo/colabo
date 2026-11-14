@@ -26,6 +26,14 @@ const pause = (ms: number, signal: AbortSignal) =>
     signal.addEventListener("abort", () => (clearTimeout(t), resolve()), { once: true });
   });
 
+// Dashed box around the element whose Animate row is hovered; its own subscription keeps hovering from re-rendering Canvas.
+function HoverOutline({ elements, scale }: { elements: Element[]; scale: number }) {
+  const id = useStore((s) => s.hoverTarget);
+  const el = id && elements.find((e) => e.id === id);
+  if (!el) return null;
+  return <div className="hover-sel" style={{ left: el.x * scale, top: el.y * scale, width: el.w * scale, height: el.h * scale }} />;
+}
+
 export function Canvas() {
   const deck = useStore((s) => s.deck);
   const slideIndex = useStore((s) => s.slide);
@@ -33,7 +41,6 @@ export function Canvas() {
   const editing = useStore((s) => s.editing);
   const aiSelection = useStore((s) => s.ai.selection);
   const previewing = useStore((s) => s.previewing);
-  const hoverTarget = useStore((s) => s.hoverTarget);
   const slide = deck.slides[slideIndex];
 
   const wrap = useRef<HTMLDivElement>(null);
@@ -186,15 +193,7 @@ export function Canvas() {
                 style={{ left: el.x * scale, top: el.y * scale, width: el.w * scale, height: el.h * scale }}
               />
             ))}
-          {shown.elements
-            .filter((el) => el.id === hoverTarget)
-            .map((el) => (
-              <div
-                key={"hover" + el.id}
-                className="hover-sel"
-                style={{ left: el.x * scale, top: el.y * scale, width: el.w * scale, height: el.h * scale }}
-              />
-            ))}
+          <HoverOutline elements={shown.elements} scale={scale} />
           {selected.map((el) => (
             <div
               key={el.id}

@@ -12,17 +12,19 @@ export const transitionHasFrom = (effect: Transition["effect"]) => effect === "p
 /** Copy of `list` with item `from` moved to index `to` (clamped). */
 export function move<T>(list: T[], from: number, to: number): T[] {
   const next = [...list];
+  if (from < 0 || from >= list.length) return next;
   const [x] = next.splice(from, 1);
   next.splice(Math.max(0, Math.min(to, next.length)), 0, x);
   return next;
 }
 
-/** Patches row i; an effect invalid for the kind becomes the kind's first effect, and `from` goes unless fly/wipe. */
+/** Patches row i; an effect invalid for the kind becomes the kind's first effect, `from` goes unless fly/wipe, and switching to appear zeroes duration. */
 export function withRow(list: AnimInput[], i: number, patch: Partial<AnimInput>): AnimInput[] {
   const a = { ...list[i], ...patch };
   const allowed: readonly Effect[] = EFFECTS_BY_KIND[a.kind];
   if (!allowed.includes(a.effect)) a.effect = allowed[0];
   if (!hasFrom(a.effect)) delete a.from;
+  if (a.effect === "appear" && list[i].effect !== "appear") a.duration = 0;
   return list.map((x, j) => (j === i ? a : x));
 }
 

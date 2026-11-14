@@ -44,6 +44,11 @@ describe("move", () => {
     expect(move(["a", "b"], 1, 5)).toEqual(["a", "b"]);
     expect(move(["a", "b"], 0, 9)).toEqual(["b", "a"]);
   });
+
+  it("returns an unchanged copy for an out-of-range source", () => {
+    expect(move(["a", "b"], 5, 0)).toEqual(["a", "b"]);
+    expect(move(["a", "b"], -1, 0)).toEqual(["a", "b"]);
+  });
 });
 
 describe("withRow", () => {
@@ -68,6 +73,21 @@ describe("withRow", () => {
     expect(withRow([row({ effect: "fly", from: "top" })], 0, { effect: "fade" })[0]).not.toHaveProperty("from");
     expect(withRow([row({ effect: "fly", from: "top" })], 0, { kind: "emphasis" })[0]).not.toHaveProperty("from");
     expect(withRow([row({ effect: "fly", from: "top" })], 0, { effect: "wipe" })[0].from).toBe("top");
+  });
+});
+
+describe("withRow appear", () => {
+  it("switching to appear sets duration 0", () => {
+    expect(withRow([row({ duration: 700 })], 0, { effect: "appear" })[0].duration).toBe(0);
+  });
+
+  it("a kind reset that lands on appear also sets duration 0", () => {
+    expect(withRow([row({ kind: "emphasis", effect: "pulse", duration: 700 })], 0, { kind: "entrance" })[0]).toMatchObject({ effect: "appear", duration: 0 });
+  });
+
+  it("other edits keep the duration", () => {
+    expect(withRow([row({ effect: "appear", duration: 0 })], 0, { delay: 5 })[0].duration).toBe(0);
+    expect(withRow([row({ duration: 700 })], 0, { effect: "zoom" })[0].duration).toBe(700);
   });
 });
 

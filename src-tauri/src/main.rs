@@ -12,6 +12,7 @@ fn main() {
             files::read_file,
             files::write_file,
             bridge::ai_ready,
+            bridge::ai_not_ready,
             bridge::ai_respond
         ])
         .run(tauri::generate_context!())

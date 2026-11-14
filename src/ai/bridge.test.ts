@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
 import { commit, getState, setAi, setDeck, setDragging, setEditing } from "../editor/store";
+import { readDeckFile, writeDeckFile } from "../editor/fileio";
 import { handleTool } from "./bridge";
 
 vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn() }));
@@ -9,8 +10,12 @@ const addText = (name = "Title") =>
   commit([{ op: "add", slide: 0, element: { type: "text", name } }]);
 
 beforeEach(() => {
-  setDeck(newDeck(), null);
+  vi.clearAllMocks();
+  setDeck(newDeck(), null); // also clears dirty (no separate setter exists)
+  setEditing(null);
+  setDragging([]);
   setAi({ paused: false });
+  expect(getState().dirty).toBe(false);
 });
 
 describe("handleTool", () => {
@@ -81,5 +86,89 @@ describe("handleTool", () => {
 
   it("unknown tool", async () => {
     expect(await handleTool("nope", {})).toEqual({ ok: false, error: "unknown tool: nope" });
+  });
+
+  it("deck_new replaces the deck", async () => {
+    const before = getState().deck;
+    const r = await handleTool("deck_new", {});
+    expect(getState().deck).not.toBe(before);
+    expect(r.ok && r.text).toMatch(/^New deck created\.\nSlide 1 \[/);
+  });
+
+  it("deck_open reads the path and sets filePath", async () => {
+    const deck = newDeck();
+    vi.mocked(readDeckFile).mockResolvedValue(deck);
+    const r = await handleTool("deck_open", { path: "/tmp/a.colabo" });
+    expect(readDeckFile).toHaveBeenCalledWith("/tmp/a.colabo");
+    expect(getState().deck).toBe(deck);
+    expect(getState().filePath).toBe("/tmp/a.colabo");
+    expect(r.ok && r.text).toContain(`[${deck.slides[0].id}]`);
+    expect(await handleTool("deck_open", {})).toEqual({ ok: false, error: "deck_open: pass path" });
+  });
+
+  it("deck_save writes and marks saved", async () => {
+    addText();
+    const deck = getState().deck;
+    const r = await handleTool("deck_save", { path: "/tmp/b.colabo" });
+    expect(writeDeckFile).toHaveBeenCalledWith("/tmp/b.colabo", deck);
+    expect(getState().filePath).toBe("/tmp/b.colabo");
+    expect(getState().dirty).toBe(false);
+    expect(r).toEqual({ ok: true, text: "Saved to /tmp/b.colabo" });
+    expect(await handleTool("deck_save", { path: 3 })).toEqual({ ok: false, error: "deck_save: path must be a string" });
+  });
+
+  describe("mutating tools respect the user", () => {
+    const tryReplace = async () => {
+      vi.mocked(readDeckFile).mockResolvedValue(newDeck());
+      return [await handleTool("deck_new", {}), await handleTool("deck_open", { path: "/tmp/a.colabo" })];
+    };
+
+    it("paused blocks deck_new/deck_open", async () => {
+      setAi({ paused: true });
+      const before = getState().deck;
+      for (const r of await tryReplace()) expect(!r.ok && r.error).toMatch(/^paused_by_user:/);
+      expect(getState().deck).toBe(before);
+      expect((await handleTool("outline", {})).ok).toBe(true);
+    });
+
+    it("editing or dragging blocks deck_new/deck_open", async () => {
+      addText();
+      const id = getState().deck.slides[0].elements[0].id;
+      setDeck(getState().deck, null); // clean, so only the editing guard can fire
+      const before = getState().deck;
+      const msg = { ok: false, error: "user_editing: the user is editing right now; retry shortly" };
+      setEditing(id);
+      for (const r of await tryReplace()) expect(r).toEqual(msg);
+      setEditing(null);
+      setDragging([id]);
+      for (const r of await tryReplace()) expect(r).toEqual(msg);
+      expect(getState().deck).toBe(before);
+    });
+
+    it("dirty blocks deck_new/deck_open", async () => {
+      addText();
+      const before = getState().deck;
+      for (const r of await tryReplace())
+        expect(r).toEqual({
+          ok: false,
+          error: "unsaved_changes: the current deck has unsaved changes; call deck_save first or ask the user",
+        });
+      expect(getState().deck).toBe(before);
+      expect(readDeckFile).not.toHaveBeenCalled();
+    });
+
+    it("deleteSlide of a slide holding the edited element -> user_editing", async () => {
+      addText("Title");
+      const { id } = getState().deck.slides[0].elements[0];
+      const before = getState().deck;
+      setEditing(id);
+      const r = await handleTool("apply", { ops: [{ op: "deleteSlide", slide: 0 }], label: "x" });
+      expect(!r.ok && r.error).toMatch(/^user_editing: the user is editing 'Title'/);
+      setEditing(null);
+      setDragging([id]);
+      const r2 = await handleTool("apply", { ops: [{ op: "deleteSlide", slide: before.slides[0].id }], label: "x" });
+      expect(!r2.ok && r2.error).toMatch(/^user_editing:/);
+      expect(getState().deck).toBe(before);
+    });
   });
 });

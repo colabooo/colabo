@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::Mutex;
@@ -61,6 +61,13 @@ fn fail(status: u16, error: impl Into<String>) -> (u16, Value) {
     (status, json!({ "ok": false, "error": error.into() }))
 }
 
+const MAX_BODY: u64 = 8 * 1024 * 1024;
+
+// Constant-time compare so the token cannot be guessed byte by byte from timing.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
 fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     if req.method() != &tiny_http::Method::Post || req.url() != "/call" {
         return fail(404, "not_found");
@@ -69,16 +76,19 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     let authed = req
         .headers()
         .iter()
-        .any(|h| h.field.equiv("Authorization") && h.value.as_str() == expected);
+        .any(|h| h.field.equiv("Authorization") && same(h.value.as_str().as_bytes(), expected.as_bytes()));
     if !authed {
         return fail(401, "unauthorized");
     }
 
-    let mut raw = String::new();
-    if let Err(e) = req.as_reader().read_to_string(&mut raw) {
+    let mut raw = Vec::new();
+    if let Err(e) = req.as_reader().take(MAX_BODY + 1).read_to_end(&mut raw) {
         return fail(400, format!("bad_request: {e}"));
     }
-    let body: Value = match serde_json::from_str(&raw) {
+    if raw.len() as u64 > MAX_BODY {
+        return fail(413, "too_large");
+    }
+    let body: Value = match serde_json::from_slice(&raw) {
         Ok(v) => v,
         Err(e) => return fail(400, format!("bad_request: {e}")),
     };
@@ -112,6 +122,11 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
 #[tauri::command]
 pub fn ai_ready(bridge: State<Bridge>) {
     bridge.ready.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub fn ai_not_ready(bridge: State<Bridge>) {
+    bridge.ready.store(false, Ordering::SeqCst);
 }
 
 #[tauri::command]

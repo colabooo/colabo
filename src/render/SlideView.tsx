@@ -1,0 +1,143 @@
+import { useEffect, useRef, type CSSProperties } from "react";
+import { SLIDE_H, SLIDE_W, resolveColor, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
+import { paragraphsToText } from "../editor/geometry";
+
+type Props = {
+  slide: Slide;
+  theme: Theme;
+  scale?: number;
+  editingId?: string | null;
+  onTextCommit?: (id: string, text: string) => void;
+};
+
+const justify = { top: "flex-start", middle: "center", bottom: "flex-end" } as const;
+
+function Paragraphs({ ps, theme }: { ps: Paragraph[]; theme: Theme }) {
+  return ps.map((p, i) => (
+    <p key={i} style={{ margin: 0, textAlign: p.align }}>
+      {p.runs.map((r, j) => (
+        <span
+          key={j}
+          style={{
+            fontWeight: r.bold ? 700 : undefined,
+            fontStyle: r.italic ? "italic" : undefined,
+            textDecoration: r.underline ? "underline" : undefined,
+            color: r.color && resolveColor(theme, r.color),
+            fontSize: r.size ?? 24,
+            fontFamily: r.font ?? theme.fonts.body,
+          }}
+        >
+          {r.text}
+        </span>
+      ))}
+      {p.runs.every((r) => !r.text) && "​"}
+    </p>
+  ));
+}
+
+function Editable({ id, ps, onCommit }: { id: string; ps: Paragraph[]; onCommit?: Props["onTextCommit"] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    el.innerText = paragraphsToText(ps);
+    el.focus();
+    getSelection()?.selectAllChildren(el);
+  }, []);
+  const r0 = ps[0]?.runs[0];
+  return (
+    <div
+      ref={ref}
+      contentEditable="plaintext-only"
+      suppressContentEditableWarning
+      style={{ outline: "none", fontSize: r0?.size ?? 24, textAlign: ps[0]?.align, minHeight: "1.2em" }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") e.currentTarget.blur();
+      }}
+      onBlur={(e) => onCommit?.(id, e.currentTarget.innerText.replace(/\n$/, ""))}
+    />
+  );
+}
+
+function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme }) {
+  const fill = el.fill ? resolveColor(theme, el.fill) : "transparent";
+  const stroke = el.stroke && { color: resolveColor(theme, el.stroke.color), width: el.stroke.width };
+  if (el.geometry === "triangle" || el.geometry === "line") {
+    const line = el.geometry === "line";
+    return (
+      <svg width="100%" height="100%" viewBox={`0 0 ${el.w} ${el.h}`} style={{ position: "absolute", inset: 0, overflow: "visible" }}>
+        {line ? (
+          <line x1={0} y1={0} x2={el.w} y2={el.h} stroke={stroke?.color ?? resolveColor(theme, "text")} strokeWidth={stroke?.width ?? 2} />
+        ) : (
+          <polygon points={`${el.w / 2},0 ${el.w},${el.h} 0,${el.h}`} fill={fill} stroke={stroke?.color} strokeWidth={stroke?.width} />
+        )}
+      </svg>
+    );
+  }
+  const radius = el.geometry === "ellipse" ? "50%" : el.geometry === "roundRect" ? (el.radius ?? 16) : 0;
+  return (
+    <div
+      style={{
+        position: "absolute",
+        inset: 0,
+        background: fill,
+        borderRadius: radius,
+        border: stroke ? `${stroke.width}px solid ${stroke.color}` : undefined,
+        boxSizing: "border-box",
+      }}
+    />
+  );
+}
+
+function ElementView({ el, theme, editing, onTextCommit }: { el: Element; theme: Theme; editing: boolean; onTextCommit?: Props["onTextCommit"] }) {
+  const ps = el.paragraphs ?? [];
+  const isText = el.type === "text";
+  const style: CSSProperties = {
+    position: "absolute",
+    left: el.x,
+    top: el.y,
+    width: el.w,
+    height: el.h,
+    transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,
+    opacity: el.opacity,
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: isText ? justify[el.verticalAlign ?? "top"] : "center",
+    textAlign: isText ? undefined : "center",
+    whiteSpace: "pre-wrap",
+    lineHeight: 1.2,
+    color: resolveColor(theme, "text"),
+    fontFamily: theme.fonts.body,
+  };
+  return (
+    <div data-el-id={el.id} style={style}>
+      {el.type === "shape" && <Geometry el={el} theme={theme} />}
+      <div style={{ position: "relative" }}>
+        {editing ? <Editable id={el.id} ps={ps} onCommit={onTextCommit} /> : <Paragraphs ps={ps} theme={theme} />}
+      </div>
+    </div>
+  );
+}
+
+export function SlideView({ slide, theme, scale = 1, editingId, onTextCommit }: Props) {
+  return (
+    <div style={{ width: SLIDE_W * scale, height: SLIDE_H * scale, overflow: "hidden" }}>
+      <div
+        style={{
+          position: "relative",
+          overflow: "hidden",
+          width: SLIDE_W,
+          height: SLIDE_H,
+          transform: `scale(${scale})`,
+          transformOrigin: "0 0",
+          background: resolveColor(theme, slide.background),
+        }}
+      >
+        {slide.elements.map((el) => (
+          <ElementView key={el.id} el={el} theme={theme} editing={el.id === editingId} onTextCommit={onTextCommit} />
+        ))}
+      </div>
+    </div>
+  );
+}

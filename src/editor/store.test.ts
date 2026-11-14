@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { newDeck } from "../core/model";
+import { commit, getState, pushHistory, redo, select, setDeck, setSlide, subscribe, undo } from "./store";
+
+const addRect = () => commit([{ op: "add", slide: 0, element: { type: "shape" } }]);
+
+beforeEach(() => setDeck(newDeck(), null));
+
+describe("store", () => {
+  it("commit, undo, redo", () => {
+    const d0 = getState().deck;
+    const r = addRect();
+    expect(r.ok).toBe(true);
+    const d1 = getState().deck;
+    expect(d1.slides[0].elements).toHaveLength(1);
+    expect(getState().dirty).toBe(true);
+    undo();
+    expect(getState().deck).toBe(d0);
+    redo();
+    expect(getState().deck).toBe(d1);
+  });
+
+  it("failed commit leaves state untouched", () => {
+    const before = getState();
+    const r = commit([{ op: "delete", target: "nope" }]);
+    expect(r).toMatchObject({ ok: false, index: 0 });
+    expect(getState()).toBe(before);
+  });
+
+  it("history:false does not push; pushHistory does", () => {
+    const d0 = getState().deck;
+    commit([{ op: "addSlide" }], { history: false });
+    expect(getState().history.past).toHaveLength(0);
+    pushHistory(getState().deck);
+    expect(getState().history.past).toHaveLength(1);
+    expect(getState().history.past[0]).not.toBe(d0);
+  });
+
+  it("prunes selection after delete", () => {
+    const r = addRect();
+    if (!r.ok) throw new Error();
+    select(r.created);
+    commit([{ op: "delete", target: r.created[0] }]);
+    expect(getState().selection).toEqual([]);
+  });
+
+  it("clamps slide after deleteSlide", () => {
+    commit([{ op: "addSlide" }]);
+    setSlide(1);
+    commit([{ op: "deleteSlide", slide: 1 }]);
+    expect(getState().slide).toBe(0);
+  });
+
+  it("notifies subscribers and setDeck resets", () => {
+    let n = 0;
+    const off = subscribe(() => n++);
+    addRect();
+    expect(n).toBe(1);
+    off();
+    setDeck(newDeck(), "/a/b.colabo");
+    expect(getState()).toMatchObject({ filePath: "/a/b.colabo", dirty: false, history: { past: [], future: [] } });
+  });
+});

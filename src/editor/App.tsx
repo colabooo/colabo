@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
-import { inTauri, typing } from "../env";
+import { inTauri, shortcutKey, typing } from "../env";
 import { Canvas } from "./Canvas";
 import { readDeckFile, writeDeckFile } from "./fileio";
 import { Inspector } from "./Inspector";
@@ -59,7 +59,9 @@ function onClipboard(e: ClipboardEvent) {
     e.preventDefault();
     return make(ops);
   }
-  const payload = copy(slide, s.selection);
+  // Text the user selected in a panel copies as text, not as the selected elements.
+  if (!(getSelection()?.isCollapsed ?? true)) return;
+  const payload = copy(slide, s.selection, e.type === "cut");
   if (!payload) return;
   e.preventDefault();
   e.clipboardData?.setData(MIME, payload);
@@ -98,8 +100,7 @@ export function App() {
     function onKey(e: KeyboardEvent) {
       if (getState().presenting || typing(e.target) || getState().editing) return;
       const mod = e.metaKey || e.ctrlKey;
-      // Physical key, so letter shortcuts work under any input source (e.key is "ㅊ" for C with Korean input).
-      const k = e.code.startsWith("Key") ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
+      const k = shortcutKey(e);
       const { selection, deck, slide: si } = getState();
       const slide = deck.slides[si];
       const selected = slide.elements.filter((el) => selection.includes(el.id)); // z order

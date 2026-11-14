@@ -145,4 +145,11 @@ describe("store", () => {
     expect(dropCommit(d2)).toBe(false);
     expect(getState().deck.slides[0].elements).toHaveLength(2);
   });
+
+  it("dropCommit on a clean deck leaves it clean", () => {
+    expect(getState().dirty).toBe(false);
+    addRect();
+    expect(dropCommit(getState().deck)).toBe(true);
+    expect(getState().dirty).toBe(false);
+  });
 });

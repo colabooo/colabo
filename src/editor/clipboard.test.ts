@@ -47,6 +47,23 @@ describe("clipboard", () => {
     expect(copy(d.slides[0], ["nope"])).toBeNull();
   });
 
+  it("repeated same-slide paste cascades; paste after cut lands in place first", () => {
+    const d = deck();
+    const s0 = d.slides[0];
+    copy(s0, [s0.elements[0].id]);
+    expect(pasteOps(s0)[0].element).toMatchObject({ x: 26, y: 36 });
+    expect(pasteOps(s0)[0].element).toMatchObject({ x: 42, y: 52 });
+    copy(s0, [s0.elements[0].id], true);
+    expect(pasteOps(s0)[0].element).toMatchObject({ x: 10, y: 20 });
+    expect(pasteOps(s0)[0].element).toMatchObject({ x: 26, y: 36 });
+  });
+
+  it("falls back to the in-memory copy when the payload is not ours or is malformed", () => {
+    const d = deck();
+    copy(d.slides[0], [d.slides[0].elements[0].id]);
+    expect(pasteOps(d.slides[1], "{not json")[0].element).toMatchObject({ name: "title" });
+  });
+
   it("copyOps names each copy uniquely within one batch", () => {
     const d = deck();
     const s0 = d.slides[0];

@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
 import { SlideView } from "../render/SlideView";
-import { typing } from "../env";
+import { shortcutKey, typing } from "../env";
 import { commit, getState, setMode, setSlide, useStore } from "./store";
 import { bounds, gridIndexAt, gridRect, toSlide, type Rect } from "./viewport";
 
@@ -36,7 +36,7 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
       if (!mod && (e.key === "Delete" || e.key === "Backspace")) {
         r = commit(sel.map((slide) => ({ op: "deleteSlide", slide })));
         if (r.ok) setPicked([]);
-      } else if (mod && e.code === "KeyD") {
+      } else if (mod && shortcutKey(e) === "d") {
         r = commit(sel.map((slide) => ({ op: "duplicateSlide", slide })));
         if (r.ok) setPicked(r.created);
       } else if (!mod && e.key === "Enter") enter(sel[0]);

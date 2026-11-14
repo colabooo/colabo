@@ -4,7 +4,9 @@ import type { Element, Slide } from "../core/model";
 import { uniqueName } from "../core/names";
 
 export const OFFSET = 16;
-let clip: { slide: string; elements: Element[] } | null = null;
+type Clip = { slide: string; elements: Element[]; cut?: boolean };
+let clip: Clip | null = null;
+let written: string | null = null; // what copy() put on the system clipboard, to recognise our own payload
 
 /** Add ops for copies of `els` on `slide`, moved by (dx, dy) and named uniquely there. Animations stay behind. */
 export function copyOps(slide: Slide, els: Element[], dx: number, dy: number) {
@@ -20,20 +22,34 @@ export function copyOps(slide: Slide, els: Element[], dx: number, dy: number) {
 export const MIME = "application/x-colabo+json";
 
 /** Remember the slide's elements in `ids` (in z order) and return them serialized for MIME; null when none is there. */
-export function copy(slide: Slide, ids: string[]): string | null {
+export function copy(slide: Slide, ids: string[], cut = false): string | null {
   const elements = slide.elements.filter((e) => ids.includes(e.id));
   if (!elements.length) return null;
-  clip = { slide: slide.id, elements: structuredClone(elements) };
-  return JSON.stringify(clip);
+  clip = { slide: slide.id, elements: structuredClone(elements), cut };
+  return (written = JSON.stringify(clip));
 }
 
-/** Same slide: +16px so the copy is visible. Another slide: same place and name (a morph pair).
- * `payload` (from the MIME type) wins over the in-memory copy when given. */
+function parse(payload: string): Clip | null {
+  try {
+    return JSON.parse(payload) as Clip;
+  } catch {
+    return null;
+  }
+}
+
+/** Same slide: +16px from the last paste so copies cascade (after a cut, first in place). Another slide: same
+ * place and name (a morph pair). A foreign `payload` (MIME from elsewhere) wins over the in-memory copy;
+ * our own or a malformed one falls back to it. */
 export function pasteOps(slide: Slide, payload?: string) {
-  const c: typeof clip = payload ? JSON.parse(payload) : clip;
+  const c = (payload && payload !== written && parse(payload)) || clip;
   if (!c) return [];
-  const d = c.slide === slide.id ? OFFSET : 0;
-  return copyOps(slide, c.elements, d, d);
+  const d = c.slide === slide.id && !c.cut ? OFFSET : 0;
+  const ops = copyOps(slide, c.elements, d, d);
+  if (c === clip && c.slide === slide.id) {
+    for (const e of c.elements) (e.x += d), (e.y += d);
+    c.cut = false;
+  }
+  return ops;
 }
 
 /** Reorder ops moving `ids` one step / all the way to the front (top) or back, keeping their relative order. */

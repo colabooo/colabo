@@ -394,7 +394,7 @@ export function Canvas() {
     }
     const g = gesture.current;
     gesture.current = null;
-    if (g?.kind === "draw") draw(g, e);
+    if (g?.kind === "draw" && e.type !== "pointercancel") draw(g, e);
     setRubber(null);
     if (!g?.moved) return;
     const last = g.last;
@@ -441,8 +441,12 @@ export function Canvas() {
   const selected = shown.elements.filter((el) => selection.includes(el.id));
   const single = mode === "single";
   const one = selected.length === 1 ? selected[0] : null;
-  const frame: Shown | null = one ?? (selected.length > 1 ? unionBox(selected) : null);
-  const transformable = one ? !one.locked && editing !== one.id : selected.some((el) => !el.locked);
+  // Several: the union of the unlocked members, the same box the resize gesture scales.
+  // ponytail: unrotated boxes, so rotated members can poke out and a non-uniform scale skews them;
+  // unionBox over rotated AABBs fixes the enclosure if that matters.
+  const unlocked = selected.filter((el) => !el.locked);
+  const frame: Shown | null = one ?? (selected.length > 1 && unlocked.length ? unionBox(unlocked) : null);
+  const transformable = one ? !one.locked && editing !== one.id : unlocked.length > 0;
   return (
     <div
       ref={wrap}

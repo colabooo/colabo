@@ -50,6 +50,7 @@ let state: State = {
   mode: "single",
   tool: "V",
 };
+let saved = state.deck; // the deck as last opened or written, so dropping a commit can make the doc clean again
 const listeners = new Set<() => void>();
 
 export const getState = () => state;
@@ -104,7 +105,7 @@ export const pushHistory = (prev: Deck) => set({ history: H.push(state.history, 
 export function dropCommit(after: Deck): boolean {
   const r = state.deck === after && H.undo(state.history, state.deck);
   if (!r) return false;
-  set({ ...withDeck(r.deck), history: { past: r.h.past, future: state.history.future } });
+  set({ ...withDeck(r.deck), history: { past: r.h.past, future: state.history.future }, dirty: r.deck !== saved });
   return true;
 }
 
@@ -118,8 +119,10 @@ export function redo() {
   if (r) set({ ...withDeck(r.deck), history: r.h, dirty: true });
 }
 
-export const setDeck = (deck: Deck, filePath: string | null) =>
+export function setDeck(deck: Deck, filePath: string | null) {
+  saved = deck;
   set({ deck, filePath, history: H.emptyHistory(), dirty: false, slide: 0, selection: [], editing: null, dragging: [], previewing: false });
+}
 export const setSlide = (slide: number) => set({ slide, selection: [], editing: null, previewing: false });
 export const select = (selection: string[]) => set({ selection });
 export const setEditing = (editing: string | null) => set({ editing });
@@ -133,4 +136,4 @@ export const setTool = (tool: Tool) => set({ tool });
 export const setHoverTarget = (hoverTarget: string | null) => set({ hoverTarget });
 export const setAi = (partial: Partial<AiState>) => set({ ai: { ...state.ai, ...partial } });
 // `saved` is the deck that was written; edits made during the write keep the doc dirty.
-export const markSaved = (filePath: string, saved: Deck) => set({ filePath, dirty: state.deck !== saved });
+export const markSaved = (filePath: string, written: Deck) => ((saved = written), set({ filePath, dirty: state.deck !== written }));

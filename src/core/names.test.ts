@@ -11,6 +11,9 @@ describe("uniqueName", () => {
   });
   it("numbers from the stem, not the copy", () => {
     expect(uniqueName(slide("title", "title-2"), "title-2")).toBe("title-3");
-    expect(uniqueName(slide("text-1"), "text-1")).toBe("text-2");
+    expect(uniqueName(slide("text-1", "text-2"), "text-1")).toBe("text-3");
+  });
+  it("keeps a number that is part of the name", () => {
+    expect(uniqueName(slide("plan-2024"), "plan-2024")).toBe("plan-2024-2");
   });
 });

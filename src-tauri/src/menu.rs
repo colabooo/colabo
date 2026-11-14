@@ -5,7 +5,7 @@
 use tauri::menu::{AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID};
 use tauri::{AppHandle, Emitter, Runtime};
 
-pub const EDIT_IDS: [&str; 3] = ["undo", "redo", "selectAll"];
+const EDIT_IDS: [&str; 3] = ["undo", "redo", "selectAll"];
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let name = app.package_info().name.clone();

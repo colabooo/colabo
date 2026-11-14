@@ -66,15 +66,20 @@ function Editable({ id, ps, theme, onCommit }: { id: string; ps: Paragraph[]; th
 function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme }) {
   const fill = el.fill ? resolveColor(theme, el.fill) : "transparent";
   const stroke = el.stroke && { color: resolveColor(theme, el.stroke.color), width: el.stroke.width };
-  if (el.geometry === "triangle" || el.geometry === "line") {
-    const line = el.geometry === "line";
+  if (el.geometry === "line") {
+    // Drawn in px with no viewBox: lines are often flat (h = 0), and a zero-height viewBox renders nothing.
+    // The transparent wide stroke underneath is the hit area, so a 2px line can still be clicked.
+    return (
+      <svg width="100%" height="100%" style={{ position: "absolute", inset: 0, overflow: "visible" }}>
+        <line x1={0} y1={0} x2={el.w} y2={el.h} stroke="transparent" strokeWidth={10} style={{ pointerEvents: "stroke" }} />
+        <line x1={0} y1={0} x2={el.w} y2={el.h} stroke={stroke?.color ?? resolveColor(theme, "text")} strokeWidth={stroke?.width ?? 2} />
+      </svg>
+    );
+  }
+  if (el.geometry === "triangle") {
     return (
       <svg width="100%" height="100%" viewBox={`0 0 ${el.w} ${el.h}`} style={{ position: "absolute", inset: 0, overflow: "visible" }}>
-        {line ? (
-          <line x1={0} y1={0} x2={el.w} y2={el.h} stroke={stroke?.color ?? resolveColor(theme, "text")} strokeWidth={stroke?.width ?? 2} />
-        ) : (
-          <polygon points={`${el.w / 2},0 ${el.w},${el.h} 0,${el.h}`} fill={fill} stroke={stroke?.color} strokeWidth={stroke?.width} />
-        )}
+        <polygon points={`${el.w / 2},0 ${el.w},${el.h} 0,${el.h}`} fill={fill} stroke={stroke?.color} strokeWidth={stroke?.width} />
       </svg>
     );
   }

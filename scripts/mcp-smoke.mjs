@@ -1,5 +1,8 @@
 // E2E smoke: drive `colabo mcp` over stdio against the running (or auto-launched) app.
 import { spawn } from "node:child_process";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 const bin = new URL("../src-tauri/target/debug/colabo", import.meta.url).pathname;
@@ -47,7 +50,7 @@ step("initialize", init.result?.serverInfo?.name === "colabo");
 send({ method: "notifications/initialized" });
 
 const list = await request("tools/list");
-step("tools/list has 8 tools", list.result?.tools?.length === 8, list.result?.tools?.map((t) => t.name).join(", "));
+step("tools/list has 9 tools", list.result?.tools?.length === 9, list.result?.tools?.map((t) => t.name).join(", "));
 
 const fresh = await call("deck_new");
 if (fresh.isError && text(fresh).startsWith("unsaved_changes")) {
@@ -100,5 +103,14 @@ const morph = await call("apply", {
 step("apply duplicateSlide + morph", !morph.isError, text(morph).split("\n")[0]);
 const after = text(await call("outline"));
 step("outline shows 2 slides and the morph", (after.match(/^Slide \d+ /gm) ?? []).length === 2 && after.includes("transition: morph"), after);
+
+const magic = { pptx: [0x50, 0x4b], pdf: [0x25, 0x50, 0x44, 0x46], png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] };
+for (const [format, sig] of Object.entries(magic)) {
+  const path = join(tmpdir(), `colabo-smoke-${process.pid}-${Date.now()}.${format}`);
+  const r = await call("export", { format, path, ...(format === "pdf" && { steps: true }) });
+  const head = existsSync(path) ? [...readFileSync(path).subarray(0, sig.length)] : [];
+  rmSync(path, { force: true });
+  step(`export ${format}`, !r.isError && sig.every((b, i) => head[i] === b), text(r));
+}
 
 done(0);

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. Every change you make is animated with your own cursor. Slides are 1280×720 px; coordinates are px from the top-left. Typical loop: outline → apply a small batch with a clear label → render to look at the result → fix. Never claim a slide is done without rendering it. If a call fails with user_editing or paused_by_user, the user is busy — wait or work elsewhere. An apply batch is validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. deck_open and deck_save only take paths ending in .colabo. apply returns lint warnings for the slides you changed; fix overflow, contrast, overlap and off-canvas before moving on. Call lint with no slide before declaring a deck done. Add motion only after a slide's content is final, sparingly (see colabo-motion); check each click with render step.";
+const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. Every change you make is animated with your own cursor. Slides are 1280×720 px; coordinates are px from the top-left. Typical loop: outline → apply a small batch with a clear label → render to look at the result → fix. Never claim a slide is done without rendering it. If a call fails with user_editing or paused_by_user, the user is busy — wait or work elsewhere. An apply batch is validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. deck_open and deck_save only take paths ending in .colabo. apply returns lint warnings for the slides you changed; fix overflow, contrast, overlap and off-canvas before moving on. Call lint with no slide before declaring a deck done. Add motion only after a slide's content is final, sparingly (see colabo-motion); check each click with render step. If the user wants a file, call export (pptx to edit in PowerPoint, pdf to share) and pass on any font warning.";
 
 const APPLY_OPS: &str = r##"Array of ops, applied in order. Every op with an example:
 - add text (optional "index" = z-order insert position, default on top): {"op":"add","slide":0,"element":{"type":"text","name":"title","x":80,"y":64,"w":1120,"h":120,"paragraphs":[{"runs":[{"text":"Q3 results","size":56,"bold":true}]}]}}
@@ -49,6 +49,12 @@ fn tools() -> Value {
             "slide": slide_ref,
             "step": { "type": "integer", "minimum": 0, "description": "step = number of clicks (0 = state on entering the slide); omit to see every element." },
         }), &[]),
+        tool("export", "Write the deck as .pptx (editable, with animations, transitions and morph), .pdf (optionally one page per click step) or .png (one slide). Use when the user asks for a file; the path's extension must match the format.", json!({
+            "format": { "type": "string", "enum": ["pptx", "pdf", "png"] },
+            "path": { "type": "string", "description": "Absolute file path ending in .pptx, .pdf or .png" },
+            "steps": { "type": "boolean", "description": "pdf only: one page per click step instead of one per slide" },
+            "slide": { "type": ["string", "integer"], "description": "png only: slide id or 0-based index (default: the slide the user is viewing)" },
+        }), &["format", "path"]),
     ])
 }
 
@@ -215,6 +221,7 @@ mod tests {
         assert!(r["result"]["instructions"].as_str().unwrap().contains("apply returns lint warnings"));
         assert!(r["result"]["instructions"].as_str().unwrap().contains("Call lint with no slide before declaring a deck done."));
         assert!(r["result"]["instructions"].as_str().unwrap().contains("see colabo-motion"));
+        assert!(r["result"]["instructions"].as_str().unwrap().contains("If the user wants a file, call export"));
     }
 
     #[test]
@@ -224,10 +231,10 @@ mod tests {
     }
 
     #[test]
-    fn tools_list_has_eight_tools() {
+    fn tools_list_has_nine_tools() {
         let r = dispatch(&json!({"jsonrpc":"2.0","id":"a","method":"tools/list"}), no_call).unwrap();
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 8);
+        assert_eq!(tools.len(), 9);
         assert!(tools.iter().any(|t| t["name"] == "lint"));
         let find = |n: &str| tools.iter().find(|t| t["name"] == n).unwrap();
         let ops = find("apply")["inputSchema"]["properties"]["ops"]["description"].as_str().unwrap();
@@ -235,6 +242,12 @@ mod tests {
         assert!(ops.contains(r#""op":"duplicateSlide""#) && ops.contains(r#""trigger":"withPrevious","delay":100"#));
         assert_eq!(ops.matches("- setAnimations").count(), 1);
         assert_eq!(find("render")["inputSchema"]["properties"]["step"]["type"], "integer");
+        let export = &find("export")["inputSchema"];
+        assert_eq!(export["properties"]["format"]["enum"], json!(["pptx", "pdf", "png"]));
+        assert_eq!(export["properties"]["steps"]["type"], "boolean");
+        assert_eq!(export["properties"]["slide"]["type"], json!(["string", "integer"]));
+        assert_eq!(export["required"], json!(["format", "path"]));
+        assert!(find("export")["description"].as_str().unwrap().contains("the path's extension must match the format"));
         for t in tools {
             assert!(t["name"].is_string());
             assert!(t["description"].is_string());

@@ -14,7 +14,7 @@ The user is watching the Colabo window while you work. Every `apply` is animated
 3. **Set the theme once.** `setTheme` with an accent tied to the subject (see colabo-design). Do not restyle per slide.
 4. **Build one slide at a time.** One `apply` per slide with a clear label ("Building slide 3: pricing"). Then `render` that slide and look at it. Fix what is wrong before the next slide.
 5. **Respect lint.** `apply` returns lint warnings for the slides you touched. Fix overflow, contrast, overlap and off-canvas warnings immediately. The others are judgement calls — fix them unless you have a reason. Fix warnings on elements you made; for elements the user made, tell them instead of changing them.
-6. **Finish with a pass.** `outline` the whole deck, `lint` it (no slide argument), `render` any slide you have not looked at since its last change, then `deck_save` if the user gave a path.
+6. **Finish with a pass.** `outline` the whole deck, `lint` it (no slide argument), `render` any slide you have not looked at since its last change, then `deck_save` if the user gave a path. If the user wants a file, `export` it (pptx for editing in PowerPoint, pdf for sharing) and mention any font warning.
 
 ## Rules
 

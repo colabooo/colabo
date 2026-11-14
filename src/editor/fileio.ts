@@ -7,6 +7,8 @@ export async function readDeckFile(path: string): Promise<Deck> {
   return decodeDeck(new Uint8Array(buf));
 }
 
-export async function writeDeckFile(path: string, deck: Deck): Promise<void> {
-  await invoke("write_file", { path, data: Array.from(encodeDeck(deck)) });
+export const writeDeckFile = (path: string, deck: Deck) => writeBytes(path, encodeDeck(deck));
+
+export async function writeBytes(path: string, bytes: Uint8Array): Promise<void> {
+  await invoke("write_file", { path, data: Array.from(bytes) });
 }

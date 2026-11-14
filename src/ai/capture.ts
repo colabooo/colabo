@@ -32,8 +32,10 @@ const capture = (slide: Slide, theme: Theme, { hidden, pixelRatio = 1, format = 
       canvas.height = Math.round(SLIDE_H * pixelRatio);
       const ctx = canvas.getContext("2d")!;
       ctx.scale(pixelRatio, pixelRatio);
-      // JPEG has no alpha: paint the slide background first so transparent areas don't turn black.
+      // JPEG has no alpha: paint white, then the slide background (may be unknown or translucent), so nothing turns black.
       if (format === "jpeg") {
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
         ctx.fillStyle = resolveColor(theme, slide.background);
         ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
       }

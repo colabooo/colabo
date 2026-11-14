@@ -2,7 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { newDeck, type Deck, type Slide } from "../core/model";
 import { outline } from "../core/outline";
-import { readDeckFile, writeDeckFile } from "../editor/fileio";
+import { readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
+import { fontWarning } from "../export/fonts";
+import { exportPptx } from "../export/pptx/package";
+import { exportPdf, exportPng } from "../export/raster";
 import { getState, markSaved, setDeck } from "../editor/store";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
@@ -75,6 +78,27 @@ function findSlide(ref: unknown) {
   return typeof ref === "number" ? slides[ref] : slides.find((x) => x.id === ref);
 }
 
+// Read-only (no op, no dirty flag), so it runs while paused or presenting.
+async function exportTool({ format, path, steps, slide: ref }: any): Promise<ToolResult> {
+  if (!["pptx", "pdf", "png"].includes(format)) return err("export: format must be pptx, pdf or png");
+  if (typeof path !== "string" || !path.toLowerCase().endsWith(`.${format}`)) return err(`export: path must end with .${format}`);
+  const { deck, slide: current } = getState();
+  let s: Slide | undefined;
+  if (format === "png" && !(s = findSlide(ref ?? current))) return err(`slide not found: ${ref ?? current}`);
+  const pdfSteps = format === "pdf" && steps === true;
+  try {
+    const bytes =
+      format === "pptx" ? exportPptx(deck) : format === "pdf" ? await exportPdf(deck, { steps: pdfSteps }) : await exportPng(deck, deck.slides.indexOf(s!));
+    await writeBytes(path, bytes);
+  } catch (e) {
+    return err(`export_failed: ${e instanceof Error ? e.message : e}`);
+  }
+  const n = format === "png" ? 1 : deck.slides.length;
+  const pages = pdfSteps ? ` (${deck.slides.reduce((t, x) => t + stepCount(x) + 1, 0)} pages)` : "";
+  const warning = format === "pptx" && fontWarning(deck); // pdf/png carry the fonts as pixels
+  return ok(`Exported ${n} slide${n === 1 ? "" : "s"} to ${path}${pages}${warning ? `\n${warning}` : ""}`);
+}
+
 export async function handleTool(tool: string, args: any): Promise<ToolResult> {
   args ??= {};
   switch (tool) {
@@ -143,6 +167,8 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
         return err(`render_failed: ${e instanceof Error ? e.message : e}`);
       }
     }
+    case "export":
+      return exportTool(args);
     default:
       return err(`unknown tool: ${tool}`);
   }

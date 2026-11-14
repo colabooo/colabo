@@ -5,7 +5,7 @@ import { writePdf, type PdfPage } from "./pdf";
 
 const RATIO = 2;
 
-// One page per slide (final state), or with steps one page per click state 0..stepCount.
+// One page per slide (all elements, as in the editor), or with steps one page per click state 0..stepCount.
 // Captures run one at a time to keep memory bounded.
 export async function exportPdf(deck: Deck, { steps = false }: { steps?: boolean } = {}): Promise<Uint8Array> {
   const pages: PdfPage[] = [];

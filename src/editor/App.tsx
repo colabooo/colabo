@@ -87,7 +87,7 @@ export function App() {
 
   return (
     <div className="app">
-      <TopBar error={error} onSave={() => run(saveDeck)} />
+      <TopBar error={error} onSave={() => run(saveDeck)} run={run} />
       <SlideList />
       <div className="center">
         <Canvas />

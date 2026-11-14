@@ -1,7 +1,12 @@
+import { useState } from "react";
 import { startPresenting } from "../present/Presenter";
+import { ExportMenu, type Status } from "./ExportMenu";
 import { setAi, useStore, type Speed } from "./store";
 
-export function TopBar({ error, onSave }: { error: string | null; onSave: () => void }) {
+type Props = { error: string | null; onSave: () => void; run: (f: () => Promise<void>) => void };
+
+export function TopBar({ error, onSave, run }: Props) {
+  const [status, setStatus] = useState<Status>(null);
   const filePath = useStore((s) => s.filePath);
   const dirty = useStore((s) => s.dirty);
   const paused = useStore((s) => s.ai.paused);
@@ -15,6 +20,12 @@ export function TopBar({ error, onSave }: { error: string | null; onSave: () => 
         {dirty && " •"}
       </span>
       {error && <span className="error">{error}</span>}
+      {status && (
+        <span className="status" title={status.warning ?? undefined}>
+          {status.text}
+          {status.warning && <small>{status.warning}</small>}
+        </span>
+      )}
       <div className="spacer" />
       <button
         className={`avatar${follow ? " following" : ""}`}
@@ -31,6 +42,7 @@ export function TopBar({ error, onSave }: { error: string | null; onSave: () => 
       </select>
       <button onClick={() => setAi({ paused: !paused })}>{paused ? "▶ Resume AI" : "⏸ Pause AI"}</button>
       <button onClick={startPresenting}>▶ Present</button>
+      <ExportMenu run={run} setStatus={setStatus} />
       <button onClick={onSave}>Save</button>
     </div>
   );

@@ -1,0 +1,17 @@
+import type { Deck } from "../core/model";
+
+// Fonts PowerPoint users usually have; anything else (including the app-bundled Pretendard) is not embedded.
+const COMMON = new Set(
+  [
+    "Arial", "Helvetica", "Helvetica Neue", "Calibri", "Cambria", "Georgia", "Times New Roman", "Verdana",
+    "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR",
+  ].map((f) => f.toLowerCase()),
+);
+
+export function fontWarning(deck: Deck): string | null {
+  const used = new Set([deck.theme.fonts.heading, deck.theme.fonts.body]);
+  for (const s of deck.slides)
+    for (const e of s.elements) for (const p of ("paragraphs" in e && e.paragraphs) || []) for (const r of p.runs) if (r.font) used.add(r.font);
+  const missing = [...used].filter((f) => !COMMON.has(f.toLowerCase()));
+  return missing.length ? `Fonts not embedded: ${missing.join(", ")}. PCs without them will substitute another font.` : null;
+}

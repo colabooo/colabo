@@ -1,13 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
 import { commit, getState, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide } from "../editor/store";
-import { readDeckFile, writeDeckFile } from "../editor/fileio";
+import { readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
+import { exportPptx } from "../export/pptx/package";
+import { exportPdf, exportPng } from "../export/raster";
 import { enqueue, handleTool } from "./bridge";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { captureSlide } from "./capture";
 
-vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn() }));
+vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn(), writeBytes: vi.fn() }));
+vi.mock("../export/pptx/package", () => ({ exportPptx: vi.fn(() => new Uint8Array([80, 75])) }));
+vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array([37])), exportPng: vi.fn(async () => new Uint8Array([137])) }));
 vi.mock("./capture", () => ({ captureSlide: vi.fn() }));
 vi.mock("../lint/measure", () => ({ measureOverflow: vi.fn(async () => []) }));
 vi.mock("../lint/rules", async (orig) => {
@@ -395,6 +399,86 @@ describe("handleTool", () => {
     it("lint errors are prefixed lint_failed", async () => {
       vi.mocked(lintDeck).mockImplementationOnce(() => { throw new Error("boom"); });
       expect(await handleTool("lint", {})).toEqual({ ok: false, error: "lint_failed: boom" });
+    });
+  });
+
+  describe("export", () => {
+    const WARN = "Fonts not embedded: Pretendard. PCs without them will substitute another font.";
+    const plainFonts = () => commit([{ op: "setTheme", theme: { fonts: { heading: "Arial", body: "Arial" } } }]);
+
+    it("pptx writes the bytes and reports slides plus the font warning", async () => {
+      const r = await handleTool("export", { format: "pptx", path: "/tmp/a.pptx" });
+      expect(r).toEqual({ ok: true, text: `Exported 1 slide to /tmp/a.pptx\n${WARN}` });
+      expect(exportPptx).toHaveBeenCalledWith(getState().deck);
+      expect(writeBytes).toHaveBeenCalledWith("/tmp/a.pptx", new Uint8Array([80, 75]));
+    });
+
+    it("pdf and png bake the fonts in, so no font warning", async () => {
+      expect(await handleTool("export", { format: "pdf", path: "/tmp/a.pdf" })).toEqual({ ok: true, text: "Exported 1 slide to /tmp/a.pdf" });
+      expect(await handleTool("export", { format: "png", path: "/tmp/a.png" })).toEqual({ ok: true, text: "Exported 1 slide to /tmp/a.png" });
+    });
+
+    it("no warning line with common fonts; plural slides", async () => {
+      plainFonts();
+      commit([{ op: "addSlide" }]);
+      expect(await handleTool("export", { format: "pptx", path: "/tmp/A.PPTX" })).toEqual({ ok: true, text: "Exported 2 slides to /tmp/A.PPTX" });
+    });
+
+    it("pdf passes steps and reports the page count only with steps", async () => {
+      plainFonts();
+      commit([{ op: "add", slide: 0, element: { type: "text", name: "t" } }]);
+      commit([{ op: "setAnimations", slide: 0, animations: [{ target: "t", kind: "entrance", effect: "fade" }] }]);
+      expect(await handleTool("export", { format: "pdf", path: "/tmp/a.pdf" })).toEqual({ ok: true, text: "Exported 1 slide to /tmp/a.pdf" });
+      expect(exportPdf).toHaveBeenLastCalledWith(getState().deck, { steps: false });
+      expect(await handleTool("export", { format: "pdf", path: "/tmp/a.pdf", steps: true })).toEqual({
+        ok: true,
+        text: "Exported 1 slide to /tmp/a.pdf (2 pages)",
+      });
+      expect(exportPdf).toHaveBeenLastCalledWith(getState().deck, { steps: true });
+      expect(writeBytes).toHaveBeenLastCalledWith("/tmp/a.pdf", new Uint8Array([37]));
+    });
+
+    it("png exports one slide: default current, by index or id, unknown", async () => {
+      plainFonts();
+      commit([{ op: "addSlide" }]);
+      setSlide(1);
+      expect(await handleTool("export", { format: "png", path: "/tmp/a.png" })).toEqual({ ok: true, text: "Exported 1 slide to /tmp/a.png" });
+      expect(exportPng).toHaveBeenLastCalledWith(getState().deck, 1);
+      await handleTool("export", { format: "png", path: "/tmp/a.png", slide: getState().deck.slides[0].id });
+      expect(exportPng).toHaveBeenLastCalledWith(getState().deck, 0);
+      await handleTool("export", { format: "png", path: "/tmp/a.png", slide: 1, steps: true });
+      expect(exportPng).toHaveBeenLastCalledWith(getState().deck, 1);
+      expect(await handleTool("export", { format: "png", path: "/tmp/a.png", slide: 9 })).toEqual({ ok: false, error: "slide not found: 9" });
+    });
+
+    it("validates format and path extension", async () => {
+      const bad = (args: unknown) => handleTool("export", args);
+      expect(await bad({ format: "key", path: "/tmp/a.key" })).toEqual({ ok: false, error: "export: format must be pptx, pdf or png" });
+      expect(await bad({ path: "/tmp/a.pdf" })).toEqual({ ok: false, error: "export: format must be pptx, pdf or png" });
+      expect(await bad({ format: "pdf", path: "/tmp/a.pptx" })).toEqual({ ok: false, error: "export: path must end with .pdf" });
+      expect(await bad({ format: "png" })).toEqual({ ok: false, error: "export: path must end with .png" });
+      expect(await bad({ format: "pptx", path: "/tmp/pptx" })).toEqual({ ok: false, error: "export: path must end with .pptx" });
+      expect(writeBytes).not.toHaveBeenCalled();
+    });
+
+    it("is allowed while paused or presenting and leaves the deck alone", async () => {
+      const before = getState().deck;
+      setAi({ paused: true });
+      expect((await handleTool("export", { format: "pptx", path: "/tmp/a.pptx" })).ok).toBe(true);
+      setAi({ paused: false });
+      setPresenting(true);
+      expect((await handleTool("export", { format: "pdf", path: "/tmp/a.pdf" })).ok).toBe(true);
+      expect(getState().deck).toBe(before);
+      expect(getState().dirty).toBe(false);
+    });
+
+    it("maps exporter and write failures to export_failed", async () => {
+      vi.mocked(exportPptx).mockImplementationOnce(() => {
+        throw new Error("zip broke");
+      });
+      expect(await handleTool("export", { format: "pptx", path: "/tmp/a.pptx" })).toEqual({ ok: false, error: "export_failed: zip broke" });
+      vi.mocked(writeBytes).mockRejectedValueOnce("permission denied");
+      expect(await handleTool("export", { format: "png", path: "/tmp/a.png" })).toEqual({ ok: false, error: "export_failed: permission denied" });
     });
   });
 });

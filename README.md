@@ -1,0 +1,34 @@
+# Colabo
+
+A desktop slide editor you build together with an AI agent. The agent edits the deck through MCP, and you watch every change happen live, with the agent's own cursor, next to yours.
+
+Design and plans: [colabooo/plan](https://github.com/colabooo/plan)
+
+## Run (dev)
+
+Requires Node 20+, Rust (stable) and the Tauri 2 prerequisites.
+
+```sh
+npm install
+npm run tauri dev
+```
+
+## Let Claude Code drive it
+
+`.mcp.json` registers the debug build as an MCP server for Claude Code started in this directory:
+
+```sh
+npm run dev &                       # the debug app loads its UI from Vite
+(cd src-tauri && cargo build)       # builds target/debug/colabo
+claude                              # then: "Colabo로 3장짜리 소개 덱 만들어줘"
+```
+
+The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_open`, `deck_save`, `outline`, `slide_get`, `apply`, `render`.
+
+## Checks
+
+```sh
+npm test                 # core, store, bridge, player
+(cd src-tauri && cargo test)
+npm run smoke            # drives `colabo mcp` end to end (needs `npm run dev`)
+```

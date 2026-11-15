@@ -6,7 +6,15 @@ import { newDeck } from "../core/model";
 import * as assets from "../core/assets";
 import { WIDE_PNG } from "../core/fixtures/images";
 import { Canvas } from "./Canvas";
-import { getState, setDeck } from "./store";
+import { getState, setDeck, setMode, setView } from "./store";
+import * as webview from "@tauri-apps/api/webview";
+import * as windowApi from "@tauri-apps/api/window";
+import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
+import * as env from "../env";
+import * as images from "./images";
+
+vi.mock("@tauri-apps/api/webview",{spy:true});
+vi.mock("@tauri-apps/api/window",{spy:true});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT=true;
 let root:ReturnType<typeof createRoot>;
@@ -38,4 +46,91 @@ it("double-clicking an image never opens a text editor",async()=>{
   expect(content.querySelector("img")!.style.left).toBe("-100%");
   act(()=>host.querySelector('[data-el-id="image"]')!.dispatchEvent(new MouseEvent("dblclick",{bubbles:true})));
   expect(getState().editing).toBeNull();expect(host.querySelector("[contenteditable]")).toBeNull();
+});
+
+const nativeDrop = (platform:string, dpr:number, inset=0) => {
+  let handler:Parameters<webview.Webview["onDragDropEvent"]>[0];
+  vi.spyOn(env,"inTauri").mockReturnValue(true);
+  vi.spyOn(navigator,"platform","get").mockReturnValue(platform);
+  vi.spyOn(window,"devicePixelRatio","get").mockReturnValue(dpr);
+  vi.spyOn(window,"innerHeight","get").mockReturnValue(868);
+  const size=vi.fn().mockResolvedValue(new PhysicalSize(1440*dpr,(868+inset)*dpr));
+  vi.spyOn(webview,"getCurrentWebview").mockReturnValue({
+    onDragDropEvent:vi.fn().mockImplementation(fn=>{handler=fn;return Promise.resolve(()=>{});}),size,
+  } as unknown as webview.Webview);
+  vi.spyOn(windowApi,"getCurrentWindow").mockReturnValue({scaleFactor:vi.fn().mockResolvedValue(dpr)} as unknown as windowApi.Window);
+  const insert=vi.spyOn(images,"insertImagePaths").mockResolvedValue();
+  setDeck(newDeck(),null);setMode("single");mount();
+  vi.spyOn(host.querySelector(".canvas")!,"getBoundingClientRect").mockReturnValue(new DOMRect(200,44,1000,824));
+  act(()=>setView({x:40,y:100,zoom:0.5}));
+  const drop=async(x:number,y:number)=>act(async()=>{
+    handler({event:"tauri://drag-drop",id:1,payload:{type:"drop",paths:["/tmp/image.png"],position:new PhysicalPosition(x,y)}});
+  });
+  return {drop,insert,size};
+};
+
+it.each([
+  ["MacIntel",1,32,865,717],
+  ["MacIntel",2,32,865,717],
+  ["MacIntel",2,0,865,685],
+  ["MacIntel",2,24,865,709],
+  ["Win32",1,0,865,685],
+  ["Win32",1.25,0,1081.25,856.25],
+  ["Win32",2,0,1730,1370],
+  ["Linux x86_64",2,0,865,685],
+])("places native %s drops at DPR %s and top inset %s using the canvas zoom/pan",async(platform,dpr,inset,x,y)=>{
+  const {drop,insert}=nativeDrop(platform,dpr,inset);
+  await drop(x,y);
+  expect(insert).toHaveBeenCalledExactlyOnceWith(["/tmp/image.png"],{x:1250,y:1082});
+});
+
+it("rejects native drops outside the canvas after converting their units and inset",async()=>{
+  const {drop,insert}=nativeDrop("MacIntel",2,32);
+  await drop(199,400);await drop(1201,400);await drop(865,75);await drop(865,901);
+  expect(insert).not.toHaveBeenCalled();
+});
+
+it("does not import a native drop in grid mode",async()=>{
+  const {drop,insert}=nativeDrop("MacIntel",2,32);
+  act(()=>setMode("grid"));await drop(865,717);
+  expect(insert).not.toHaveBeenCalled();
+});
+
+it("cancels a native drop if its document changes while reading native geometry",async()=>{
+  const {drop,insert,size}=nativeDrop("MacIntel",2,32);
+  let resolve!:(size:PhysicalSize)=>void;
+  size.mockReturnValue(new Promise<PhysicalSize>(done=>{resolve=done;}));
+  await drop(865,717);
+  act(()=>setDeck(newDeck(),null));
+  await act(async()=>resolve(new PhysicalSize(2880,1800)));
+  expect(insert).not.toHaveBeenCalled();
+});
+
+it("uses the view at drop time if zoom/pan changes while reading native geometry",async()=>{
+  const {drop,insert,size}=nativeDrop("MacIntel",2,32);
+  let resolve!:(size:PhysicalSize)=>void;
+  size.mockReturnValue(new Promise<PhysicalSize>(done=>{resolve=done;}));
+  await drop(865,717);
+  act(()=>setView({x:0,y:0,zoom:2}));
+  await act(async()=>resolve(new PhysicalSize(2880,1800)));
+  expect(insert).toHaveBeenCalledExactlyOnceWith(["/tmp/image.png"],{x:1250,y:1082});
+});
+
+it("reports native geometry failures without importing at an unverified point",async()=>{
+  const {drop,insert,size}=nativeDrop("MacIntel",2,32);
+  const error=new Error("native geometry unavailable"), report=vi.spyOn(images,"imageError");
+  size.mockRejectedValue(error);await drop(865,717);
+  expect(report).toHaveBeenCalledExactlyOnceWith(error);
+  expect(insert).not.toHaveBeenCalled();
+});
+
+it("keeps DOM file drops in CSS client coordinates",async()=>{
+  const {insert}=nativeDrop("MacIntel",2,32);
+  const files=[new File([WIDE_PNG],"image.png",{type:"image/png"})];
+  const insertFiles=vi.spyOn(images,"insertImageFiles").mockResolvedValue();
+  const event=new MouseEvent("drop",{bubbles:true,clientX:865,clientY:685});
+  Object.defineProperty(event,"dataTransfer",{value:{files}});
+  await act(async()=>{host.querySelector(".canvas")!.dispatchEvent(event);});
+  expect(insertFiles).toHaveBeenCalledExactlyOnceWith(files,{x:1250,y:1082});
+  expect(insert).not.toHaveBeenCalled();
 });

@@ -1,4 +1,5 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { inTauri } from "../env";
 import { imageError, insertImageFiles, insertImagePaths } from "./images";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
@@ -309,15 +310,28 @@ export function Canvas() {
     };
   }, []);
 
-  // Tauri delivers native file paths instead of DOM File objects; positions are physical pixels.
+  // Wry sends physical client pixels on Windows, logical coordinates on macOS/GTK.
   useEffect(() => {
     if (!inTauri()) return;
     const off = getCurrentWebview().onDragDropEvent(({payload}) => {
       if (payload.type !== "drop") return;
-      const r = wrap.current!.getBoundingClientRect(), ratio = window.devicePixelRatio || 1;
-      const x = payload.position.x / ratio, y = payload.position.y / ratio;
-      if (x < r.left || x > r.right || y < r.top || y > r.bottom || getState().mode !== "single") return;
-      void insertImagePaths(payload.paths, toSlide(getState().view, x-r.left, y-r.top)).catch(imageError);
+      const s = getState();
+      if (s.mode !== "single") return;
+      const r = wrap.current!.getBoundingClientRect(), height = window.innerHeight;
+      const ratio = /Win/.test(navigator.platform) ? window.devicePixelRatio || 1 : 1;
+      const x = payload.position.x / ratio;
+      let y = payload.position.y / ratio;
+      void (async () => {
+        if (/Mac/.test(navigator.platform)) {
+          const [size, scale] = await Promise.all([getCurrentWebview().size(), getCurrentWindow().scaleFactor()]);
+          // A full-size WKWebView includes the titlebar inset above the DOM viewport.
+          y -= Math.max(0, size.height / scale - height);
+        }
+        const now = getState();
+        if (now.documentGeneration !== s.documentGeneration || now.deck !== s.deck || now.slide !== s.slide || now.scope !== s.scope || now.mode !== "single") return;
+        if (x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+        await insertImagePaths(payload.paths, toSlide(s.view, x-r.left, y-r.top));
+      })().catch(imageError);
     });
     return () => void off.then(f => f());
   }, []);

@@ -4,8 +4,8 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 
 const bin = process.argv[2] ?? fileURLToPath(new URL(`../src-tauri/target/debug/colabo${process.platform === "win32" ? ".exe" : ""}`, import.meta.url));
 if (!isAbsolute(bin) || process.argv.length > 3) {
@@ -14,6 +14,7 @@ if (!isAbsolute(bin) || process.argv.length > 3) {
 }
 const child = spawn(bin, ["mcp"], { stdio: ["pipe", "pipe", "inherit"] });
 const waiting = new Map();
+const temporary = new Set();
 createInterface({ input: child.stdout }).on("line", (line) => {
   let msg;
   try {
@@ -43,20 +44,22 @@ child.on("exit", (code) => step("mcp server stays up", false, `exited with ${cod
 function done(code) {
   child.removeAllListeners("exit");
   child.kill();
+  for (const path of temporary) rmSync(path, { force: true });
   process.exit(code);
 }
 function step(name, pass, detail = "") {
   console.log(`${pass ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
   if (!pass) done(1);
 }
-setTimeout(() => step("overall timeout (60 s)", false), 60_000).unref();
+setTimeout(() => step("overall timeout (180 s)", false), 180_000).unref();
 
 const init = await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } });
 step("initialize", init.result?.serverInfo?.name === "colabo");
 send({ method: "notifications/initialized" });
 
 const list = await request("tools/list");
-step("tools/list has 9 tools", list.result?.tools?.length === 9, list.result?.tools?.map((t) => t.name).join(", "));
+const expectedNames = ["deck_new", "deck_open", "deck_save", "outline", "slide_get", "apply", "lint", "render", "export", "pointer", "screenshot"];
+step("tools/list has exactly eleven tools", JSON.stringify(list.result?.tools?.map(t => t.name).sort()) === JSON.stringify(expectedNames.sort()), list.result?.tools?.map(t => t.name).join(", "));
 
 const fresh = await call("deck_new");
 if (fresh.isError && text(fresh).startsWith("unsaved_changes")) {
@@ -84,6 +87,7 @@ const out = await call("outline");
 step("outline contains title", !out.isError && text(out).includes("Smoke test"));
 
 const imagePath = join(tmpdir(), `colabo-smoke-image-${process.pid}.png`);
+temporary.add(imagePath);
 writeFileSync(imagePath, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==", "base64"));
 const addedImage = await call("apply", { label:"Smoke image", ops:[{op:"add",slide:0,element:{type:"image",name:"photo",path:imagePath,x:940,y:300,w:160,h:160,fit:"contain"}}] });
 rmSync(imagePath,{force:true});
@@ -94,6 +98,53 @@ step("image paths must be absolute", wrongImage.isError && text(wrongImage)==="o
 const shot = await call("render");
 const image = shot.content?.find((c) => c.type === "image");
 step("render returns an image", !shot.isError && image?.mimeType === "image/png" && image.data.length > 1000, `${image?.data.length ?? 0} base64 chars`);
+
+// Separate known-layout interaction fixture. app.css defines a 44px header, 200px
+// slide list and 240px Inspector; Canvas fits 1280×720 with a 40px margin.
+// No native window/title-bar offsets or platform toolbar coordinates are used.
+async function viewportShot() {
+  const result = await call("screenshot");
+  const image = result.content?.find(c => c.type === "image");
+  const dimensions = /^Viewport (\d+)×(\d+) CSS px; origin top-left; native title bar excluded$/.exec(text(result));
+  const png = Buffer.from(image?.data ?? "", "base64");
+  step("screenshot returns viewport PNG", !result.isError && image?.mimeType === "image/png" && dimensions
+    && png.length > 24 && png.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
+  const width = Number(dimensions[1]), height = Number(dimensions[2]);
+  step("screenshot dimensions match CSS viewport", png.readUInt32BE(16) === width && png.readUInt32BE(20) === height, `${width}×${height}`);
+  step("known-layout viewport is supported", width >= 1000 && height >= 650 && width <= 4096 && height <= 2160, `${width}×${height}`);
+  return { width, height };
+}
+const viewport = await viewportShot();
+const pointerMove = await call("pointer", { action: "move", x: viewport.width / 2, y: viewport.height / 2 });
+step("virtual move completes", !pointerMove.isError, text(pointerMove));
+const movedViewport = await viewportShot();
+step("safe screenshot follows virtual move", JSON.stringify(movedViewport) === JSON.stringify(viewport));
+const beforeInvalid = text(await call("slide_get", { slide: 0 }));
+for (const coordinates of [{ x: -1, y: 0 }, { x: viewport.width, y: 0 }, { x: 0, y: viewport.height }]) {
+  const invalid = await call("pointer", { action: "click", ...coordinates });
+  step("pointer rejects out-of-viewport coordinates", invalid.isError && text(invalid).startsWith("invalid_request:"), text(invalid));
+}
+step("invalid coordinates never mutate the deck", text(await call("slide_get", { slide: 0 })) === beforeInvalid);
+const fixture = await call("apply", { label: "Pointer interaction fixture", ops: [
+  { op: "add", slide: 0, element: { type: "text", name: "pointer-fixture", x: 560, y: 420, w: 280, h: 100, paragraphs: [{ runs: [{ text: "Pointer before", size: 24 }] }] } },
+] });
+step("create known-layout text fixture", !fixture.isError, text(fixture).split("\n")[0]);
+const canvasWidth = viewport.width - 200 - 240, canvasHeight = viewport.height - 44;
+const zoom = Math.min((canvasWidth - 80) / 1280, (canvasHeight - 80) / 720);
+const point = (x, y) => ({ x: 200 + (canvasWidth - 1280 * zoom) / 2 + x * zoom, y: 44 + (canvasHeight - 720 * zoom) / 2 + y * zoom });
+const activation = await call("pointer", { action: "click", clicks: 2, ...point(600, 445) });
+step("activate known-layout virtual text target", !activation.isError, text(activation));
+const typed = await call("pointer", { action: "type", text: "Pointer 한글🙂" });
+step("virtual type commits", !typed.isError, text(typed));
+const afterType = JSON.parse(text(await call("slide_get", { slide: 0 }))).elements.find(e => e.name === "pointer-fixture");
+step("virtual typing uses the expected fixture", afterType?.paragraphs?.[0]?.runs?.map(r => r.text).join("") === "Pointer 한글🙂");
+const dragged = await call("pointer", { action: "drag", from: point(600, 445), to: point(640, 475) });
+step("known-layout drag completes", !dragged.isError, text(dragged));
+const afterDrag = JSON.parse(text(await call("slide_get", { slide: 0 }))).elements.find(e => e.name === "pointer-fixture");
+step("drag committed before subsequent read", afterDrag?.x === 600 && afterDrag?.y === 450, JSON.stringify({ x: afterDrag?.x, y: afterDrag?.y }));
+await viewportShot();
+const removedFixture = await call("apply", { label: "Remove pointer fixture", ops: [{ op: "delete", target: "pointer-fixture" }] });
+step("remove interaction fixture", !removedFixture.isError);
 
 const anim = await call("apply", { label: "Smoke motion", ops: [{ op: "setAnimations", slide: 0, animations: [{ target: "title", kind: "entrance", effect: "fade" }] }] });
 step("apply setAnimations", !anim.isError, text(anim).split("\n")[0]);
@@ -121,6 +172,7 @@ step("outline shows 2 slides and the morph", (after.match(/^Slide \d+ /gm) ?? []
 const magic = { pptx: [0x50, 0x4b], pdf: [0x25, 0x50, 0x44, 0x46], png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] };
 for (const [format, sig] of Object.entries(magic)) {
   const path = join(tmpdir(), `colabo-smoke-${process.pid}-${Date.now()}.${format}`);
+  temporary.add(path);
   const r = await call("export", { format, path, ...(format === "pdf" && { steps: true }) });
   const head = existsSync(path) ? [...readFileSync(path).subarray(0, sig.length)] : [];
   if (format === "pptx" && existsSync(path)) {

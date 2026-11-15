@@ -84,6 +84,13 @@ function checkProtocol(command, args, deadline = 5000) {
       assert.ok(Array.isArray(list?.tools) && list.tools.every(tool => typeof tool?.name === "string"
         && tool.inputSchema?.type === "object"), "malformed tools/list result");
       assert.deepEqual(list.tools.map(tool => tool.name).sort(), [...expectedNames].sort(), "tool names must match the final eleven-tool surface");
+      const pointer = list.tools.find(tool => tool.name === "pointer").inputSchema;
+      assert.deepEqual(pointer.oneOf?.map(variant => variant.properties?.action?.enum?.[0]), ["move", "click", "drag", "type"], "pointer action schemas");
+      assert.ok(pointer.oneOf.every(variant => variant.type === "object" && variant.additionalProperties === false
+        && variant.required?.includes("action")), "pointer variants must be strict objects");
+      const screenshot = list.tools.find(tool => tool.name === "screenshot").inputSchema;
+      assert.deepEqual(screenshot.properties, {}, "screenshot takes no arguments");
+      assert.equal(screenshot.additionalProperties, false, "screenshot schema must be strict");
       closing = true;
       exitTimer = setTimeout(() => fail(new Error(`exit deadline (${deadline} ms)`)), deadline);
       child.stdin.end();
@@ -108,7 +115,11 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (mode === "no-response" || (mode === "no-list-response" && request.method === "tools/list")) return;
   const result = request.method === "initialize"
     ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "colabo", version: "0" } }
-    : { tools: (mode === "missing-tool" ? names.slice(1) : names).map(name => ({ name, inputSchema: { type: "object" } })) };
+    : { tools: (mode === "missing-tool" ? names.slice(1) : names).map(name => ({ name, inputSchema: {
+      type: "object",
+      ...(name === "pointer" && mode !== "bad-pointer-schema" && { oneOf: ["move", "click", "drag", "type"].map(action => ({ type: "object", properties: { action: { enum: [action] } }, required: ["action"], additionalProperties: false })) }),
+      ...(name === "screenshot" && { properties: {}, additionalProperties: mode === "bad-screenshot-schema" }),
+    } })) };
   const message = { jsonrpc: "2.0", id: request.id, result };
   if (mode === "unexpected-id") message.id = 999;
   if (mode === "malformed") message.jsonrpc = "1.0";
@@ -141,6 +152,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       ["malformed-tools", /tools\/list result/],
       ["rpc-error", /JSON-RPC error/],
       ["missing-tool", /tool names/],
+      ["bad-pointer-schema", /pointer action schemas/],
+      ["bad-screenshot-schema", /screenshot schema must be strict/],
       ["nonzero-exit", /exit code 1/],
       ["no-exit", /exit deadline/],
     ]) {
@@ -162,7 +175,7 @@ try {
     assert.ok(bin && isAbsolute(bin) && process.argv.length === 3,
       `Usage: node ${fileURLToPath(import.meta.url)} <absolute-executable> | --self-test`);
     await checkProtocol(bin, ["mcp"]);
-    console.log("PASS initialize, eleven tool names, JSON-RPC-only stdout, and clean exit");
+    console.log("PASS initialize, eleven tool names, pointer/screenshot schemas, JSON-RPC-only stdout, and clean exit");
   }
 } catch (error) {
   console.error(`FAIL ${error.message}`);

@@ -13,7 +13,8 @@ import { getState, markSaved, setDeck } from "../editor/store";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { hiddenAt, stepCount } from "../motion/timeline";
-import { captureSlide } from "./capture";
+import { pointer } from "./pointer";
+import { captureSlide, captureViewport } from "./capture";
 import { busyError, PAUSED, PRESENTING, play } from "./player";
 
 export type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
@@ -190,6 +191,23 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
         return err(`render_failed: ${e instanceof Error ? e.message : e}`);
       }
     }
+    case "pointer": {
+      try {
+        await pointer(args);
+        return ok("Pointer action completed.");
+      } catch (e) {
+        return err(e instanceof Error ? e.message : String(e));
+      }
+    }
+    case "screenshot": {
+      if (typeof args !== "object" || Array.isArray(args) || Object.keys(args).length) return err("invalid_request: screenshot takes no arguments");
+      try {
+        const { image, width, height } = await captureViewport();
+        return { ok: true, image, text: `Viewport ${width}×${height} CSS px; origin top-left; native title bar excluded` };
+      } catch (e) {
+        return err(e instanceof Error ? e.message : String(e));
+      }
+    }
     case "export":
       return exportTool(args);
     default:
@@ -197,7 +215,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
   }
 }
 
-// One call at a time, so no tool reads or replaces the deck while an apply is still playing.
+// One call at a time: reads wait for visible apply/pointer work and its commit.
 let tail: Promise<unknown> = Promise.resolve();
 export function enqueue(tool: string, args: unknown): Promise<ToolResult> {
   const run = tail

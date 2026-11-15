@@ -36,8 +36,23 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
     })
 }
 
+fn pointer_tool() -> Value {
+    let coordinate = json!({ "type": "number", "minimum": 0 });
+    let point = json!({ "type": "object", "properties": { "x": coordinate, "y": coordinate }, "required": ["x", "y"], "additionalProperties": false });
+    let mut pointer = tool("pointer", "Operate the editor with a virtual pointer in viewport CSS pixels, origin top-left, excluding the native title bar. Actions own a separate virtual target and caret; they never move the OS pointer or take physical focus. Native dialogs are unsupported. Prefer apply for document changes. Returns after the visible action and commit complete; user pause, presenting and physical edits take priority.", json!({}), &[]);
+    pointer["inputSchema"]["oneOf"] = json!([
+        { "type": "object", "properties": { "action": { "type": "string", "enum": ["move"] }, "x": coordinate, "y": coordinate }, "required": ["action", "x", "y"], "additionalProperties": false },
+        { "type": "object", "properties": { "action": { "type": "string", "enum": ["click"] }, "x": coordinate, "y": coordinate, "clicks": { "type": "integer", "enum": [1, 2] } }, "required": ["action", "x", "y"], "additionalProperties": false },
+        { "type": "object", "properties": { "action": { "type": "string", "enum": ["drag"] }, "from": point, "to": point }, "required": ["action", "from", "to"], "additionalProperties": false },
+        { "type": "object", "properties": { "action": { "type": "string", "enum": ["type"] }, "text": { "type": "string", "maxLength": 8 * 1024 * 1024 - 64 } }, "required": ["action", "text"], "additionalProperties": false },
+    ]);
+    pointer
+}
+
 fn tools() -> Value {
     let slide_ref = json!({ "type": ["string", "integer"], "description": "Slide id or 0-based index" });
+    let mut screenshot = tool("screenshot", "PNG of the visible webview viewport, including editor panels and virtual cursor, in viewport CSS pixels with origin top-left; native title bar excluded. Read-only, including while paused or presenting. Inspect actual coordinates before pointer actions; prefer apply for document changes. Native dialogs are unsupported.", json!({}), &[]);
+    screenshot["inputSchema"]["additionalProperties"] = json!(false);
     json!([
         tool("deck_new", "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user).", json!({}), &[]),
         tool("deck_open", "Open a .colabo file.", json!({ "path": { "type": "string", "description": "Absolute path ending in .colabo" } }), &["path"]),
@@ -53,6 +68,8 @@ fn tools() -> Value {
             "slide": slide_ref,
             "step": { "type": "integer", "minimum": 0, "description": "step = number of clicks (0 = state on entering the slide); omit to see every element." },
         }), &[]),
+        pointer_tool(),
+        screenshot,
         tool("export", "Write the deck as .pptx (editable, with animations, transitions and morph), .pdf (optionally one page per click step) or .png (one slide). Use when the user asks for a file; the path must be absolute and its extension must match the format. An existing file is never replaced unless you pass overwrite: true (ask the user first).", json!({
             "format": { "type": "string", "enum": ["pptx", "pdf", "png"] },
             "path": { "type": "string", "description": "Absolute file path ending in .pptx, .pdf or .png" },
@@ -236,10 +253,13 @@ mod tests {
     }
 
     #[test]
-    fn tools_list_has_nine_tools() {
+    fn tools_list_has_eleven_tools() {
         let r = dispatch(&json!({"jsonrpc":"2.0","id":"a","method":"tools/list"}), no_call).unwrap();
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 9);
+        assert_eq!(tools.len(), 11);
+        let mut names: Vec<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+        names.sort_unstable();
+        assert_eq!(names, vec!["apply", "deck_new", "deck_open", "deck_save", "export", "lint", "outline", "pointer", "render", "screenshot", "slide_get"]);
         assert!(tools.iter().any(|t| t["name"] == "lint"));
         let find = |n: &str| tools.iter().find(|t| t["name"] == n).unwrap();
         let ops = find("apply")["inputSchema"]["properties"]["ops"]["description"].as_str().unwrap();
@@ -261,6 +281,48 @@ mod tests {
             assert!(t["description"].is_string());
             assert_eq!(t["inputSchema"]["type"], "object");
         }
+    }
+
+    #[test]
+    fn pointer_and_screenshot_schemas_are_strict() {
+        let all = tools();
+        let find = |name: &str| all.as_array().unwrap().iter().find(|t| t["name"] == name).unwrap();
+        let pointer = &find("pointer")["inputSchema"];
+        let variants = pointer["oneOf"].as_array().unwrap();
+        assert_eq!(variants.len(), 4);
+        for (variant, (action, required)) in variants.iter().zip([
+            ("move", json!(["action", "x", "y"])),
+            ("click", json!(["action", "x", "y"])),
+            ("drag", json!(["action", "from", "to"])),
+            ("type", json!(["action", "text"])),
+        ]) {
+            assert_eq!(variant["type"], "object");
+            assert_eq!(variant["additionalProperties"], false);
+            assert_eq!(variant["required"], required);
+            assert_eq!(variant["properties"]["action"]["enum"], json!([action]));
+        }
+        for variant in &variants[..2] {
+            for axis in ["x", "y"] {
+                assert_eq!(variant["properties"][axis]["type"], "number");
+                assert_eq!(variant["properties"][axis]["minimum"], 0);
+            }
+        }
+        assert_eq!(variants[1]["properties"]["clicks"]["enum"], json!([1, 2]));
+        for end in ["from", "to"] {
+            let point = &variants[2]["properties"][end];
+            assert_eq!(point["required"], json!(["x", "y"]));
+            assert_eq!(point["additionalProperties"], false);
+            for axis in ["x", "y"] {
+                assert_eq!(point["properties"][axis]["type"], "number");
+                assert_eq!(point["properties"][axis]["minimum"], 0);
+            }
+        }
+        assert_eq!(variants[3]["properties"]["text"]["type"], "string");
+        assert_eq!(variants[3]["properties"]["text"]["maxLength"], 8 * 1024 * 1024 - 64);
+        let screenshot = &find("screenshot")["inputSchema"];
+        assert_eq!(screenshot["properties"], json!({}));
+        assert_eq!(screenshot["additionalProperties"], false);
+        assert_eq!(screenshot["required"], json!([]));
     }
 
     #[test]

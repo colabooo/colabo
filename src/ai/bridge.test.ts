@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
 import { commit, getState, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide } from "../editor/store";
@@ -8,13 +9,15 @@ import { flushRecovery } from "../editor/recovery-lifecycle";
 import { enqueue, handleTool } from "./bridge";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
-import { captureSlide } from "./capture";
+import { pointer } from "./pointer";
+import { captureSlide, captureViewport } from "./capture";
 
 vi.mock("../editor/recovery-lifecycle", () => ({ flushRecovery: vi.fn(async () => {}) }));
 vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn(), writeBytes: vi.fn(), pathExists: vi.fn(async () => false) }));
 vi.mock("../export/pptx/package", () => ({ exportPptx: vi.fn(() => new Uint8Array([80, 75])) }));
 vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array([37])), exportPng: vi.fn(async () => new Uint8Array([137])) }));
-vi.mock("./capture", () => ({ captureSlide: vi.fn() }));
+vi.mock("./capture", () => ({ captureSlide: vi.fn(), captureViewport: vi.fn() }));
+vi.mock("./pointer", { spy: true });
 vi.mock("../lint/measure", () => ({ measureOverflow: vi.fn(async () => []) }));
 vi.mock("../lint/rules", async (orig) => {
   const real = await orig<typeof import("../lint/rules")>();
@@ -553,4 +556,52 @@ it("does not report a completed save until its recovery state is synchronized", 
   await Promise.resolve(); await Promise.resolve();
   expect(flushRecovery).toHaveBeenCalledOnce(); expect(done).toBe(false);
   finish(); await saving; expect(done).toBe(true);
+});
+
+
+describe("viewport tools", () => {
+  it.each([{}, { action: "unknown" }, { action: "move", x: -1, y: 0 }, { action: "click", x: 1, y: 1, clicks: 3 }, { action: "type", text: "x", extra: true }, { action: "drag", from: { x: 1, y: 1 }, to: { x: 2, y: 2, extra: true } }])("forwards strict controller validation %#", async args => {
+    const before = getState().deck;
+    const result = await handleTool("pointer", args);
+    expect(result).toEqual({ ok: false, error: expect.stringContaining("invalid_request:") });
+    expect(getState().deck).toBe(before);
+  });
+  it("keeps the real pause guard and does not mutate the deck", async () => {
+    setAi({ paused: true });
+    const before = getState().deck;
+    expect(await handleTool("pointer", { action: "type", text: "blocked" })).toEqual({ ok: false, error: expect.stringMatching(/^paused_by_user:/) });
+    expect(getState().deck).toBe(before);
+  });
+  it("awaits the controller and forwards its errors", async () => {
+    vi.mocked(pointer).mockRejectedValueOnce(Error("user_editing: busy"));
+    expect(await handleTool("pointer", { action: "move", x: 1, y: 2 })).toEqual({ ok: false, error: "user_editing: busy" });
+    expect(pointer).toHaveBeenLastCalledWith({ action: "move", x: 1, y: 2 });
+  });
+  it("captures while paused or presenting without mutating document state", async () => {
+    setAi({ paused: true }); setPresenting(true);
+    vi.mocked(captureViewport).mockResolvedValueOnce({ image: "base64-png", width: 1440, height: 900 });
+    const before = getState();
+    expect(await handleTool("screenshot", {})).toEqual({ ok: true, image: "base64-png", text: "Viewport 1440×900 CSS px; origin top-left; native title bar excluded" });
+    expect(getState()).toBe(before);
+  });
+  it.each([{ extra: true }, [], "bad"])("rejects screenshot arguments %#", async args => {
+    expect(await handleTool("screenshot", args)).toEqual({ ok: false, error: "invalid_request: screenshot takes no arguments" });
+    expect(captureViewport).not.toHaveBeenCalled();
+  });
+  it("forwards capture failures in the existing result shape", async () => {
+    vi.mocked(captureViewport).mockRejectedValueOnce(Error("capture failed"));
+    expect(await handleTool("screenshot", {})).toEqual({ ok: false, error: "capture failed" });
+  });
+  it("finishes visible pointer work before a queued screenshot", async () => {
+    let finish!: () => void;
+    vi.mocked(pointer).mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+    vi.mocked(captureViewport).mockResolvedValueOnce({ image: "after", width: 800, height: 600 });
+    let done = false;
+    const moving = enqueue("pointer", { action: "move", x: 1, y: 2 }).then(result => { done = true; return result; });
+    const shot = enqueue("screenshot", {});
+    await vi.waitFor(() => expect(pointer).toHaveBeenCalledOnce());
+    expect(done).toBe(false); expect(captureViewport).not.toHaveBeenCalled();
+    finish(); expect(await moving).toEqual({ ok: true, text: "Pointer action completed." });
+    expect(await shot).toMatchObject({ ok: true, image: "after" });
+  });
 });

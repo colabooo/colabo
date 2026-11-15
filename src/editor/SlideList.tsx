@@ -1,5 +1,6 @@
 import { Icon } from "./Icon";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SLIDE_W } from "../core/model";
 import { SlideView } from "../render/SlideView";
 import { Layers } from "./Layers";
 import { commit, getState, setSlide, useStore } from "./store";
@@ -13,6 +14,20 @@ function Slides() {
   const deck = useStore((s) => s.deck);
   const current = useStore((s) => s.slide);
   const list = useRef<HTMLDivElement>(null);
+  // Thumbnails take the preview slot's width (whatever the panel and scrollbar leave), so they never overflow.
+  const [scale, setScale] = useState(0.12);
+  useLayoutEffect(() => {
+    const el = list.current!;
+    // Re-query each time: the first thumbnail is replaced when its slide is deleted or moved.
+    const measure = () => {
+      const w = el.querySelector<HTMLElement>(".thumb-preview")?.clientWidth;
+      if (w) setScale(w / SLIDE_W);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   useEffect(() => { list.current?.querySelector(".current")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [current]);
   return (
     <div className="slides" ref={list}>
@@ -26,7 +41,7 @@ function Slides() {
             list.current?.querySelectorAll<HTMLButtonElement>(".thumb")[next]?.focus();
           }}>
           <span className="thumb-number">{i + 1}</span>
-          <span className="thumb-preview" aria-hidden="true"><SlideView slide={s} theme={deck.theme} scale={0.12} /></span>
+          <span className="thumb-preview" aria-hidden="true"><SlideView slide={s} theme={deck.theme} scale={scale} /></span>
         </button>
       ))}
       <button className="add-slide" onClick={addSlide}><Icon name="plus" />Add slide</button>

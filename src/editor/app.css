@@ -129,6 +129,8 @@ button:disabled { color: #a1a1aa; cursor: default; background: #ffffff; }
 .slides {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   padding: 6px 8px 10px;
   display: flex;
   flex-direction: column;
@@ -136,7 +138,7 @@ button:disabled { color: #a1a1aa; cursor: default; background: #ffffff; }
 }
 .thumb { display: flex; align-items: flex-start; gap: 8px; padding: 6px 4px; border: 0; width: 100%; flex: none; text-align: left; background: transparent; }
 .thumb-number { width: 10px; flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.thumb-preview { display: block; flex: none; outline: 1px solid var(--border); border-radius: 2px; overflow: hidden; pointer-events: none; }
+.thumb-preview { display: block; flex: 1; min-width: 0; aspect-ratio: 16 / 9; outline: 1px solid var(--border); border-radius: 2px; overflow: hidden; pointer-events: none; }
 .thumb.current { background: #eaf4fe; }
 .thumb.current .thumb-preview { outline: 2px solid var(--action); }
 .thumb.current .thumb-number { color: var(--action); font-weight: 600; }

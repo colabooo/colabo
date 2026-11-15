@@ -525,7 +525,7 @@ export function Canvas() {
     const { id } = pick(leaf, false);
     const el = byId(slide, id);
     if (el?.type !== "group") {
-      if (el?.type === "text" || el?.paragraphs?.length) setEditing(id);
+      if (el?.type === "text" || el?.type === "shape") setEditing(id);
       return;
     }
     const chain = chainOf(slide, leaf).map((x) => x.id);

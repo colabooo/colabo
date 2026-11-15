@@ -1,4 +1,4 @@
-import { imageSourceRect } from "../../core/image";
+import { imageContentBox, imageSourceRect } from "../../core/image";
 import { getAsset } from "../../core/assets";
 // Slide part: ECMA-376 Part 1, 19.3.1.38 (p:sld), shapes 19.3.1.43 (p:sp) and 19.3.1.19 (p:cxnSp),
 // text body 21.1.2. Mirrors src/render/SlideView.tsx: 24px default runs, line-height 1.2, "text" colour,
@@ -105,11 +105,13 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
     const asset = getAsset(e.assetId);
     if (!asset) throw new Error(`no image asset '${e.assetId}'`);
     const c = imageSourceRect(e, asset);
+    const box = imageContentBox(e, asset);
+    const picture = { ...e, x: e.x + box.x, y: e.y + box.y, w: box.w, h: box.h };
     const rect = Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round(v * 100000)]));
     return [el("p:pic", {}, [
       el("p:nvPicPr", {}, [el("p:cNvPr", {id:nextId(false), name}),el("p:cNvPicPr", {}, [el("a:picLocks", {noChangeAspect:1})]),el("p:nvPr")]),
       el("p:blipFill", {}, [el("a:blip", {"r:embed":images.get(e.assetId)}, [op !== 1 && el("a:alphaModFix", {amt:Math.round(op*100000)})]),el("a:srcRect", rect),el("a:stretch", {}, [el("a:fillRect")])]),
-      el("p:spPr", {}, [xfrm(e),geom("rect")]),
+      el("p:spPr", {}, [xfrm(picture),geom("rect")]),
     ])];
   }
   const ps = e.paragraphs ?? [];

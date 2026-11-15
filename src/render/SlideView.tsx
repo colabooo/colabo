@@ -1,7 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { SLIDE_H, SLIDE_W, resolveColor, type Element, type Paragraph, type Run, type Slide, type Theme } from "../core/model";
 import { assetUrl, getAsset } from "../core/assets";
-import { imageSourceRect } from "../core/image";
+import { imageContentBox, imageSourceRect } from "../core/image";
 import { fromDom, toDom } from "../editor/richtext";
 
 type Props = {
@@ -163,9 +163,10 @@ function ElementView({ el, theme, editingId, hidden, onTextCommit, origin = { x:
     );
   if (el.type === "image") {
     const asset = getAsset(el.assetId)!;
+    const box = imageContentBox(el, asset);
     const c = imageSourceRect(el, asset), sw = 1-c.l-c.r, sh = 1-c.t-c.b;
     return <div data-el-id={el.id} style={outer}>
-      <div data-anim-for={el.id} style={{position:"absolute",inset:0,overflow:"hidden"}}>
+      <div data-anim-for={el.id} style={{position:"absolute",left:box.x,top:box.y,width:box.w,height:box.h,overflow:"hidden"}}>
         <img src={assetUrl(el.assetId)} alt={el.name} draggable={false} style={{position:"absolute",width:`${100/sw}%`,height:`${100/sh}%`,left:`${-c.l*100/sw}%`,top:`${-c.t*100/sh}%`,objectFit:el.fit}} />
       </div>
     </div>;

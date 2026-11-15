@@ -216,6 +216,18 @@ async function imageDeck(): Promise<Deck> {
       ...(col===3 && {crop:{l:0.15,t:0.1,r:0.05,b:0.15},rotation:10,opacity:0.6}),
     }];
   }));
+  const contained: Element[] = [];
+  for (const [i, assetId] of [ids[0], ids[0], ids[1], ids[1]].entries()) {
+    const x = i % 2 ? 700 : 60, y = i < 2 ? 100 : 420;
+    const w = i < 2 ? 320 : 160, h = i < 2 ? 160 : 240;
+    const crop = i < 2 ? {l:0.5,t:0,r:0,b:0} : {l:0,t:0.5,r:0,b:0};
+    contained.push(
+      text(x,y-40,480,30,`${i<2?"Left half removed":"Top half removed"}${i%2?", rotated / translucent":""}`),
+      {...at(x,y,w,h),type:"shape",geometry:"rect",fill:"surface"},
+      {...at(x,y,w,h),type:"image",assetId,fit:"contain",crop,...(i%2 && {rotation:15,opacity:0.6})},
+    );
+  }
+  deck.slides.push({...deck.slides[0],id:"cropped-contain",elements:contained});
   return DeckSchema.parse(deck);
 }
 

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { unzipSync, strFromU8 } from "fflate";
-import { imageSourceRect } from "../../core/image";
+import { imageContentBox, imageSourceRect } from "../../core/image";
 import { putAsset } from "../../core/assets";
 import { WIDE_PNG, TALL_PNG, WIDE_JPEG, WIDE_GIF } from "../../core/fixtures/images";
 import { newDeck, type ImageEl } from "../../core/model";
@@ -41,4 +41,17 @@ it("preserves JPEG and GIF bytes with their own media types", async () => {
   expect(files["ppt/media/image2.gif"]).toEqual(WIDE_GIF);
   expect(types).toContain('Extension="jpeg" ContentType="image/jpeg"');
   expect(types).toContain('Extension="gif" ContentType="image/gif"');
+});
+it("keeps cropped contain pixels clipped while centering the smaller picture", async () => {
+  const crop={l:0.5,t:0,r:0,b:0};
+  expect(imageSourceRect({w:320,h:160,fit:"contain",crop},{width:160,height:80})).toEqual(crop);
+  expect(imageContentBox({w:320,h:160,fit:"contain",crop},{width:160,height:80})).toEqual({x:80,y:0,w:160,h:160});
+  expect(imageContentBox({w:160,h:320,fit:"contain",crop:{l:0,t:0.5,r:0,b:0}},{width:80,height:160})).toEqual({x:0,y:80,w:160,h:160});
+  const assetId=await putAsset(WIDE_PNG);
+  const image:ImageEl={id:"cropped",name:"cropped",type:"image",assetId,fit:"contain",crop,x:10,y:20,w:320,h:160,rotation:15,opacity:0.4};
+  const deck=newDeck(); deck.slides[0].elements=[image];
+  const files=unzipSync(exportPptx(deck)),xml=strFromU8(files["ppt/slides/slide1.xml"]);
+  expect(xml).toContain('<a:srcRect l="50000" t="0" r="0" b="0"/>');
+  expect(xml).toContain('<a:xfrm rot="900000"><a:off x="857250" y="190500"/><a:ext cx="1524000" cy="1524000"/>');
+  expect(xml).toContain('<a:alphaModFix amt="40000"/>');
 });

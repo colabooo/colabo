@@ -4,6 +4,11 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   clearScreen: false,
-  server: { port: 1420, strictPort: true },
+  server: {
+    port: 1420,
+    strictPort: true,
+    // Generated HTML must not reload the editor and discard its in-memory deck.
+    watch: { ignored: ["**/.superpowers/export-check/**", "**/graphify-out/**", "**/src-tauri/target/**", "**/src-tauri/gen/**"] },
+  },
   test: { include: ["src/**/*.test.ts"] },
 });

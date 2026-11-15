@@ -6,7 +6,7 @@ Design and plans: [colabooo/plan](https://github.com/colabooo/plan)
 
 ## Run (dev)
 
-Requires Node 20+, Rust (stable) and the Tauri 2 prerequisites.
+Requires Node 22.12+ (current LTS recommended), Rust stable 1.90+ and the Tauri 2 prerequisites.
 
 ```sh
 npm install
@@ -61,7 +61,7 @@ Run the executable from your installed app. On macOS:
 /Applications/Colabo.app/Contents/MacOS/colabo install --agent codex
 ```
 
-On Windows, use `colabo.exe` in the installation folder. The current-user installer normally installs beneath `%LOCALAPPDATA%`; use its actual location.
+If you installed into `~/Applications`, use that path instead. On Windows, use `colabo.exe` in the installation folder, normally `%LOCALAPPDATA%\Colabo`. The current-user installer downloads WebView2 when it is missing, which requires internet access. macOS packages require macOS 12 or later.
 
 The installer copies `colabo-deck`, `colabo-design` and `colabo-motion`. Claude skills default to `~/.claude/skills`; Codex skills default to `~/.agents/skills`. It registers the same bundled executable as the `colabo` MCP server using the selected agent's CLI. If that CLI is missing, it prints the command to run after installing it.
 
@@ -71,6 +71,21 @@ The installer copies `colabo-deck`, `colabo-design` and `colabo-motion`. Claude 
 - `--no-mcp` installs or removes only the skills.
 
 Before replacing an edited `SKILL.md`, installation keeps `SKILL.md.bak`, then `.bak.1`, `.bak.2`, and so on. Uninstallation removes all three Colabo skill folders, including edits and backups; copy anything you want to keep first. Other agent registrations remain intact.
+
+## Build and verify installers
+
+```sh
+# macOS: ad-hoc app and disk image
+APPLE_SIGNING_IDENTITY=- npm run tauri -- build --bundles app,dmg
+# Windows: unsigned current-user NSIS installer
+npm run tauri -- build --bundles nsis --no-sign
+```
+
+Packages are written under `src-tauri/target/release/bundle`. Ad-hoc/unsigned artifacts are for testing; they do not provide trusted Developer ID or Authenticode signing.
+
+GitHub Actions **Native checks** runs tests, the protocol checker and bundled app smoke on native Apple Silicon, Intel Mac and Windows x64 runners. **Native packages** defaults to `artifact-only` dispatch, then checks actual package installation, installed-app smoke, same-version reinstall and saved-document preservation after uninstall. These checks refuse to run on a local or pre-existing installation. A real upgrade between different versions requires a previous release as its baseline.
+
+Signed mode requires an existing `v<app-version>` tag and repository signing secrets. macOS requires `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (Developer ID Application), `APPLE_ID`, app-specific `APPLE_PASSWORD`, and `APPLE_TEAM_ID`. Windows requires a usable PFX in `WINDOWS_CERTIFICATE`, `WINDOWS_CERTIFICATE_PASSWORD`, and an RFC3161 `WINDOWS_TIMESTAMP_URL`; a hardware/cloud signer needs its own authorized integration. Credentials belong in repository secrets. Signed jobs fail if credentials or OS signature/notarization checks fail. Only after all platform checks pass do they create one draft release; they never publish or overwrite an existing release.
 
 ## Unsaved document recovery
 
@@ -83,6 +98,8 @@ Changes are snapshotted after 500 ms. A crash can lose the last 500 ms plus an u
 ```sh
 npm test                 # core, store, bridge, player
 (cd src-tauri && cargo test)
+node --test scripts/release-check.test.mjs scripts/native-check.test.mjs
+node scripts/release-check.mjs  # package, Cargo, Tauri and lockfile versions
 npm run test:mcp         # protocol checker self-tests
 npm run check:mcp        # checks the debug executable without launching the UI
 npm run smoke            # app smoke; the default debug app needs `npm run dev`

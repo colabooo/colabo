@@ -166,10 +166,9 @@ mod tests {
         let root = TempRoot::new();
         let store = RecoveryStore::open(root.0.clone()).unwrap();
         store.write(b"previous valid archive").unwrap();
-        // Exercise a real rename failure without deleting the current archive.
-        let candidate = store.root.join("invalid-candidate");
-        std::fs::create_dir(&candidate).unwrap();
-        assert!(store.replace(&candidate).is_err());
+        // A missing source fails on every platform without deleting the current archive.
+        let candidate = store.root.join("missing-candidate");
+        assert_eq!(store.replace(&candidate).unwrap_err().kind(), io::ErrorKind::NotFound);
         assert_eq!(
             store.read().unwrap(),
             Some(b"previous valid archive".to_vec())

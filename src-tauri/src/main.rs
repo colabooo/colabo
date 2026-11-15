@@ -40,7 +40,13 @@ fn main() {
         .setup(|app| {
             #[cfg(target_os = "macos")]
             macos_quit::install(app.handle())?;
-            app.manage(recovery::RecoveryStore::open(app.path().app_data_dir()?)?);
+            // A setup error aborts through the native event loop, so a store failure exits plainly instead.
+            let store = recovery::RecoveryStore::open(app.path().app_data_dir()?).unwrap_or_else(|e| {
+                let running = e.kind() == std::io::ErrorKind::WouldBlock;
+                eprintln!("colabo: {}", if running { "Colabo is already running".into() } else { e.to_string() });
+                std::process::exit(if running { 0 } else { 1 })
+            });
+            app.manage(store);
             bridge::start(app.handle().clone())
         })
         .invoke_handler(tauri::generate_handler![

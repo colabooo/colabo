@@ -32,8 +32,14 @@ impl RecoveryStore {
             .create(true)
             .truncate(false)
             .open(root.join("store.lock"))?;
-        process_lock.try_lock().map_err(|e| {
-            io::Error::other(format!("recovery is already in use or unavailable: {e}"))
+        process_lock.try_lock().map_err(|e| match e {
+            fs::TryLockError::WouldBlock => io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "recovery is already in use by another Colabo instance",
+            ),
+            fs::TryLockError::Error(e) => {
+                io::Error::other(format!("recovery is already in use or unavailable: {e}"))
+            }
         })?;
         Ok(Self {
             root,
@@ -219,7 +225,8 @@ mod tests {
     #[test]
     fn lock_child() {
         if let Some(root) = std::env::var_os("COLABO_RECOVERY_LOCK_TEST_ROOT") {
-            assert!(RecoveryStore::open(root.into()).is_err());
+            let err = RecoveryStore::open(root.into()).err().unwrap();
+            assert_eq!(err.kind(), io::ErrorKind::WouldBlock);
         }
     }
 

@@ -44,23 +44,37 @@ The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_o
 - **Keynote** attaches transitions one slide earlier and approximates zoom and float.
 - **Plain PDF and PNG** show every element as in the editor, ignoring animations. Use "PDF – one page per click" for build states.
 
-## Install into Claude Code
+## Install into an agent
 
 ```sh
-colabo install       # writes ~/.claude/skills/colabo-deck, colabo-design and colabo-motion, registers the MCP server
-colabo uninstall     # removes the three skill folders entirely (including your edits and .bak files) and the MCP registration
+colabo install                       # Claude Code (default)
+colabo install --agent codex         # Codex
+colabo install --help                # paths and other options
+colabo uninstall --agent codex       # removes Colabo skills and its MCP registration
 ```
 
-From an installed app, call the bundled binary:
+Run the executable from your installed app. On macOS:
 
 ```sh
-/Applications/Colabo.app/Contents/MacOS/colabo install       # macOS
-"C:\Program Files\Colabo\colabo.exe" install                # Windows
+/Applications/Colabo.app/Contents/MacOS/colabo install --agent codex
 ```
 
-`colabo install` registers the MCP server with `claude mcp add --scope user colabo -- <path to colabo> mcp`; if the `claude` CLI is not on PATH it prints that command instead. An edited `SKILL.md` is kept as `SKILL.md.bak` (then `.bak.1`, `.bak.2`, …) before being overwritten. Options: `--claude-dir <path>` (default `$CLAUDE_CONFIG_DIR`, else `~/.claude`; also passed to `claude` as `CLAUDE_CONFIG_DIR`), `--no-mcp` (skills only).
+On Windows, use `colabo.exe` in the installation folder. The current-user installer normally installs beneath `%LOCALAPPDATA%`; use its actual location.
 
-On Windows the release build is a GUI app, so its output may not appear in a console (to be fixed in M6).
+The installer copies `colabo-deck`, `colabo-design` and `colabo-motion`. Claude skills default to `~/.claude/skills`; Codex skills default to `~/.agents/skills`. It registers the same bundled executable as the `colabo` MCP server using the selected agent's CLI. If that CLI is missing, it prints the command to run after installing it.
+
+- `--skills-dir <path>` sets the exact skill root for either agent.
+- `--claude-dir <path>` sets the Claude configuration directory; otherwise `$CLAUDE_CONFIG_DIR` or `~/.claude` is used.
+- `--codex-home <path>` sets `CODEX_HOME` for registration. It does not change the skill root.
+- `--no-mcp` installs or removes only the skills.
+
+Before replacing an edited `SKILL.md`, installation keeps `SKILL.md.bak`, then `.bak.1`, `.bak.2`, and so on. Uninstallation removes all three Colabo skill folders, including edits and backups; copy anything you want to keep first. Other agent registrations remain intact.
+
+## Unsaved document recovery
+
+Colabo keeps one private recovery snapshot in its application data directory at `recovery/draft.zip`. After an unexpected exit, choose whether to recover it before editing starts. Recovery restores images and the original file path while keeping the document marked unsaved; it never overwrites the original file automatically.
+
+Changes are snapshotted after 500 ms. A crash can lose the last 500 ms plus an unfinished encode or write. Saving the latest document or explicitly discarding it clears the snapshot. Canceling close preserves it. A corrupt snapshot is kept until you explicitly discard it; the app displays a warning and pauses automatic recovery while that file is protected.
 
 ## Checks
 

@@ -104,10 +104,10 @@ function userView(v: View) {
   if (getState().ai.follow) setAi({ follow: false });
 }
 
-// Dashed box around the element whose Animate row is hovered; its own subscription keeps hovering from re-rendering Canvas.
+// Dashed box around the element whose Animate or Layers row is hovered; its own subscription keeps hovering from re-rendering Canvas.
 function HoverOutline({ elements, view }: { elements: Element[]; view: View }) {
   const id = useStore((s) => s.hoverTarget);
-  const el = id && elements.find((e) => e.id === id);
+  const el = id && flat(elements).find((e) => e.id === id);
   if (!el) return null;
   return <div className="hover-sel" style={boxStyle(view, el)} />;
 }

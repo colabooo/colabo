@@ -6,7 +6,8 @@ import { inTauri } from "../env";
 import { imageError, insertImageFiles, insertImagePaths } from "./images";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { SLIDE_H, SLIDE_W, type Deck, type Element, type GroupEl, type Paragraph, type Slide } from "../core/model";
-import { anchors, anchorAt, tableSize } from "../core/table";
+import { anchors, anchorAt, insertRow, tableProps, tableSize } from "../core/table";
+import { updateEach } from "./Scrub";
 import { TableEdit } from "./TableEdit";
 import { findElement } from "../core/ops";
 import { chainOf, getAt, normalize, scale, translate, walk } from "../core/tree";
@@ -708,6 +709,10 @@ export function Canvas() {
     const el=active && byId(getState().deck.slides[getState().slide],active.id);
     if(!active || el?.type!=="table") return;
     const cells=anchors(el),i=cells.findIndex((a)=>a.row===active.row && a.col===active.col);
+    // Tab past the last cell adds a row like the Inspector's Add row (one undo step, refused when locked).
+    if(!back && i===cells.length-1 && updateEach([el],(e)=>e.type==="table"?tableProps(insertRow(e,e.rows.length)):null)) {
+      setTableCell({id:el.id,row:el.rows.length,col:0,endRow:el.rows.length,endCol:0});setEditing(el.id);return;
+    }
     const next=cells[(i+(back?-1:1)+cells.length)%cells.length];
     setTableCell({id:el.id,row:next.row,col:next.col,endRow:next.row,endCol:next.col});setEditing(el.id);
   }

@@ -31,6 +31,16 @@ it('edits table cells through real DOM, tabs past covered cells, and escapes in 
  expect(getState().tableCell).toBe(null);expect(getState().selection).toEqual(['table']);
  expect(getState().history.past).toHaveLength(2);
 });
+it('tabs from the last cell into a new bottom row, keeping typed text as its own undo step',()=>{
+ edit(1,2);editor().querySelector('span')!.textContent='last';key('Tab');
+ expect(table().rows).toHaveLength(3);expect(table().cells[1][2].paragraphs).toEqual([{runs:[{text:'last'}]}]);
+ expect(getState().tableCell).toMatchObject({row:2,col:0});expect(getState().editing).toBe('table');
+ expect(getState().history.past).toHaveLength(2);
+ act(()=>undo());expect(table().rows).toHaveLength(2);expect(table().cells[1][2].paragraphs[0].runs[0].text).toBe('last');
+ edit(0,0);key('Tab',true);expect(getState().tableCell).toMatchObject({row:1,col:2});expect(table().rows).toHaveLength(2);
+ act(()=>commit([{op:'update',target:'table',props:{locked:true}}]));
+ edit(1,2);key('Tab');expect(table().rows).toHaveLength(2);expect(getState().tableCell).toMatchObject({row:0,col:0});
+});
 it('preserves pending cell text once when slide or selection changes',()=>{
  edit();editor().querySelector('span')!.textContent='slide';act(()=>setSlide(1));
  expect(table().cells[0][0].paragraphs[0].runs[0].text).toBe('slide');expect(getState().history.past).toHaveLength(1);

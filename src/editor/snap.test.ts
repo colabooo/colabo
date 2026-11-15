@@ -187,14 +187,15 @@ it.each(nativeViewports)("keeps native smoke resize unsnapped at %d×%d", (width
   const { zoom } = fit(SLIDE, width - 440, height - 44);
   expect(snapResize(destination, "se", others, SLIDE, 6 / zoom)).toMatchObject({ dx: 0, dy: 0 });
 });
-it.each(nativeViewports)("targets distinct native smoke grid slots at %d×%d", (width, height) => {
-  const smoke = readFileSync(new URL("../../scripts/mcp-smoke.mjs", import.meta.url), "utf8");
+it.each(nativeViewports.flatMap(([width, height]) => ["LF", "CRLF"].map(ending => [width, height, ending] as const)))
+  ("targets distinct native smoke grid slots at %d×%d with %s source", (width, height, ending) => {
+  const smoke = readFileSync(new URL("../../scripts/mcp-smoke.mjs", import.meta.url), "utf8").replace(/\r?\n/g, ending === "LF" ? "\n" : "\r\n");
   const drag = /const gridReorder = .*from: gridPoint\((\d+), (\d+)\), to: gridPoint\((\d+), (\d+)\)/.exec(smoke);
   expect(drag, "native grid reorder endpoint must be present in smoke").not.toBeNull();
   const [fromX, fromY, toX, toY] = drag!.slice(1).map(Number);
   const canvasWidth = width - 440, canvasHeight = height - 44;
   const view = fit(gridBounds(2), canvasWidth, canvasHeight);
-  const gridCode = /const gridZoom = .*;\nconst gridPoint = .*;/.exec(smoke);
+  const gridCode = /const gridZoom = .*;\r?\nconst gridPoint = .*;/.exec(smoke);
   expect(gridCode).not.toBeNull();
   const gridPoint = new Function("canvasWidth", "canvasHeight", `${gridCode![0]}; return gridPoint;`)(canvasWidth, canvasHeight);
   for (const [x, y, slot] of [[fromX, fromY, 0], [toX, toY, 1]]) {

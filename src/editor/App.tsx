@@ -1,5 +1,6 @@
 import { imageError, insertImageFiles } from "./images";
 import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { inTauri, shortcutKey, typing } from "../env";
@@ -225,9 +226,8 @@ export function App() {
     };
     window.addEventListener("keydown", reload);
     const win = getCurrentWindow();
-    const off = win.onCloseRequested(async (e) => {
-      e.preventDefault();
-      if (closing) return;
+    const close = async () => {
+      if (closing || discarded) return;
       closing = true;
       try {
         (document.activeElement as HTMLElement | null)?.blur();
@@ -236,16 +236,22 @@ export function App() {
         if (!isRecoveryPaused()) await clearRecovery();
         if (!unchanged(before)) { await flushRecovery(); return; }
         discarded = true;
-        await win.destroy();
+        await invoke("finish_close");
       } catch (e) {
         discarded = false;
-        setRecoveryError(String(e instanceof Error ? e.message : e));
+        const message = String(e instanceof Error ? e.message : e);
+        setRecoveryError(message);
+        try { await flushRecovery(); }
+        catch (recoveryError) { setRecoveryError(`${message}; recovery failed: ${String(recoveryError)}`); }
       } finally { closing = false; }
-    });
+    };
+    const off = win.onCloseRequested((e) => { e.preventDefault(); return close(); });
+    const offExit = listen("app-close-requested", () => void close());
     return () => {
       window.removeEventListener("beforeunload", unloading);
       window.removeEventListener("keydown", reload);
       void off.then((f) => f());
+      void offExit.then((f) => f());
     };
   }, []);
 

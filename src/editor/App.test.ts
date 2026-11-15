@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { App } from "./App";
 import { readDeckFile, writeDeckFile } from "./fileio";
@@ -10,10 +11,10 @@ import { commit, getState, setDeck, setEditing } from "./store";
 import { newDeck } from "../core/model";
 import { flushRecovery } from "./recovery-lifecycle";
 
-const native = vi.hoisted(() => ({ close: null as null | ((e: {preventDefault: () => void}) => Promise<void>), destroy: vi.fn() }));
+const native = vi.hoisted(() => ({ close: null as null | ((e: {preventDefault: () => void}) => Promise<void>) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
-vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({onCloseRequested: async (fn: typeof native.close) => {native.close=fn;return () => {};}, destroy: native.destroy}) }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({onCloseRequested: async (fn: typeof native.close) => {native.close=fn;return () => {};}}) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ask: vi.fn(), open: vi.fn(), save: vi.fn()}));
 vi.mock("./fileio", () => ({readDeckFile: vi.fn(), writeDeckFile: vi.fn()}));
 vi.mock("./Canvas", () => ({Canvas: () => null}));
@@ -95,20 +96,20 @@ it("prevents native close synchronously and preserves recovery when canceled", a
   add(); await flushRecovery(); vi.mocked(invoke).mockClear(); vi.mocked(ask).mockResolvedValue(false);
   const preventDefault=vi.fn(); const closing=native.close!({preventDefault});
   expect(preventDefault).toHaveBeenCalledOnce(); await act(async () => closing);
-  expect(native.destroy).not.toHaveBeenCalled(); expect(invoke).not.toHaveBeenCalledWith("recovery_clear");
+  expect(invoke).not.toHaveBeenCalledWith("finish_close"); expect(invoke).not.toHaveBeenCalledWith("recovery_clear");
 });
 
-it("awaits confirmed close/discard storage before destroying the native window", async () => {
+it("awaits confirmed close/discard storage before completing native exit", async () => {
   add(); const clearing=deferred<void>();
   vi.mocked(invoke).mockImplementation(async command => command === "recovery_clear" ? clearing.promise : null);
   const closing=native.close!({preventDefault:vi.fn()});
-  await act(async () => {await Promise.resolve();}); expect(native.destroy).not.toHaveBeenCalled();
-  await act(async () => {clearing.resolve();await closing;}); expect(native.destroy).toHaveBeenCalledOnce();
+  await act(async () => {await Promise.resolve();}); expect(invoke).not.toHaveBeenCalledWith("finish_close");
+  await act(async () => {clearing.resolve();await closing;}); expect(invoke).toHaveBeenCalledWith("finish_close");
 });
 
-it("reload unload flushes dirty data and never treats it as an explicit discard", async () => {
+it("beforeunload requests a dirty snapshot without treating reload as discard", async () => {
   add(); vi.mocked(invoke).mockClear();
-  await act(async () => {window.dispatchEvent(new Event("beforeunload"));await flushRecovery();});
+  await act(async () => {window.dispatchEvent(new Event("beforeunload"));});
   expect(invoke).not.toHaveBeenCalledWith("recovery_clear");
   expect(vi.mocked(invoke).mock.calls.some(([name])=>name==="recovery_write")).toBe(true);
 });
@@ -134,7 +135,7 @@ it("awaits the latest snapshot before a reload shortcut navigates", async () => 
 });
 
 it("does not recreate discarded recovery when destruction emits beforeunload", async () => {
-  add(); native.destroy.mockImplementationOnce(async()=>{window.dispatchEvent(new Event("beforeunload"));});
+  add(); vi.mocked(invoke).mockImplementation(async command => { if (command === "finish_close") window.dispatchEvent(new Event("beforeunload")); return null; });
   await act(async()=>native.close!({preventDefault:vi.fn()}));
   expect(invoke).toHaveBeenCalledWith("recovery_clear");
   expect(vi.mocked(invoke).mock.calls.some(([name])=>name==="recovery_write")).toBe(false);
@@ -159,4 +160,51 @@ it("keeps corrupt recovery and its visible warning through open, save, and close
   expect(invoke).toHaveBeenCalledWith("recovery_clear");
   expect(host.querySelector('[role="alert"]')).toBeNull();
   await clearRecovery();
+});
+
+
+it("routes native app Quit through the same decision without duplicate prompts", async () => {
+  const callback=vi.mocked(listen).mock.calls.find(([name])=>name==="app-close-requested")?.[1];
+  expect(callback).toBeTypeOf("function");
+  add(); await flushRecovery(); vi.mocked(invoke).mockClear();
+  const decision=deferred<boolean>(); vi.mocked(ask).mockReturnValueOnce(decision.promise);
+  await act(async()=>{callback!({event:"app-close-requested",id:1,payload:null});});
+  await act(async()=>{callback!({event:"app-close-requested",id:2,payload:null});await native.close!({preventDefault:vi.fn()});});
+  expect(ask).toHaveBeenCalledOnce(); expect(invoke).not.toHaveBeenCalledWith("finish_close");
+  await act(async()=>decision.resolve(false));
+  expect(invoke).not.toHaveBeenCalledWith("recovery_clear"); expect(getState().dirty).toBe(true);
+  vi.mocked(ask).mockResolvedValue(true);
+  await act(async()=>{callback!({event:"app-close-requested",id:3,payload:null});});
+  expect(invoke).toHaveBeenCalledWith("recovery_clear"); expect(invoke).toHaveBeenCalledWith("finish_close");
+});
+
+it("commits focused text before the app Quit decision", async () => {
+  const callback=vi.mocked(listen).mock.calls.find(([name])=>name==="app-close-requested")?.[1];
+  expect(callback).toBeTypeOf("function");
+  const input=host.appendChild(document.createElement("input")); input.focus();
+  input.addEventListener("blur",()=>{commit([{op:"add",slide:0,element:{type:"text"}}]);});
+  vi.mocked(ask).mockResolvedValue(false);
+  await act(async()=>{callback!({event:"app-close-requested",id:1,payload:null});});
+  expect(getState().dirty).toBe(true); expect(ask).toHaveBeenCalledWith("Discard unsaved changes?",expect.anything());
+  expect(invoke).not.toHaveBeenCalledWith("finish_close");
+});
+
+it("restores a dirty snapshot if the final native close fails after clear", async () => {
+  add(); const deck=getState().deck;
+  vi.mocked(invoke).mockImplementation(async command=>{if(command==="finish_close") throw new Error("close unavailable");return null;});
+  await act(async()=>native.close!({preventDefault:vi.fn()}));
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("close unavailable");
+  const {decodeRecovery}=await import("./recovery");
+  const writes=vi.mocked(invoke).mock.calls.filter(([name])=>name==="recovery_write");
+  expect(writes).toHaveLength(1);
+  expect((await decodeRecovery(new Uint8Array((writes[0][1] as {data:number[]}).data))).deck).toEqual(deck);
+});
+
+
+it("ignores late duplicate exit events after approval while native termination finishes", async () => {
+  add(); const callback=vi.mocked(listen).mock.calls.find(([name])=>name==="app-close-requested")![1];
+  await act(async()=>native.close!({preventDefault:vi.fn()}));
+  await act(async()=>{callback({event:"app-close-requested",id:2,payload:null});});
+  expect(ask).toHaveBeenCalledOnce();
+  expect(vi.mocked(invoke).mock.calls.filter(([name])=>name==="finish_close")).toHaveLength(1);
 });

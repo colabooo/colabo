@@ -155,3 +155,12 @@ it("preserves corrupt recovery until explicit discard, and reports why recovery 
   await clearRecovery(); await flushRecovery();
   expect(calls("recovery_write")).toHaveLength(1);
 });
+
+
+it("clears a transient recovery warning after a later snapshot succeeds", async () => {
+  vi.mocked(invoke).mockRejectedValueOnce(new Error("permission denied"));
+  add(); await vi.advanceTimersByTimeAsync(500);
+  expect(error).toHaveBeenLastCalledWith(expect.stringContaining("permission denied"));
+  add(); await vi.advanceTimersByTimeAsync(500);
+  expect(error).toHaveBeenLastCalledWith(null);
+});

@@ -9,8 +9,11 @@ mod files;
 mod install;
 mod mcp;
 mod recovery;
+mod lifecycle;
 #[cfg(target_os = "macos")]
 mod menu;
+#[cfg(target_os = "macos")]
+mod macos_quit;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -33,7 +36,10 @@ fn main() {
     let builder = builder.menu(menu::build).on_menu_event(menu::on_event);
     builder
         .plugin(tauri_plugin_dialog::init())
+        .manage(lifecycle::CloseState::default())
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            macos_quit::install(app.handle())?;
             app.manage(recovery::RecoveryStore::open(app.path().app_data_dir()?)?);
             bridge::start(app.handle().clone())
         })
@@ -44,10 +50,12 @@ fn main() {
             recovery::recovery_read,
             recovery::recovery_write,
             recovery::recovery_clear,
+            lifecycle::finish_close,
             bridge::ai_ready,
             bridge::ai_not_ready,
             bridge::ai_respond
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running colabo");
+        .build(tauri::generate_context!())
+        .expect("error while building colabo")
+        .run(lifecycle::on_event);
 }

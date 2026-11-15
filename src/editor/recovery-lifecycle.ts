@@ -71,16 +71,19 @@ export function flushRecovery(): Promise<void> {
   return task.promise;
 }
 
-export function startRecovery(onError: (message: string) => void): () => void {
+export function startRecovery(onError: (message: string | null) => void): () => void {
   if (!inTauri()) return () => {};
   if (paused) onError(paused);
   let previous = getState();
+  const persist = () => void flushRecovery().then(() => {
+    if (!paused && completed === revision) onError(null);
+  }, e => onError(message(e)));
   const schedule = () => {
     ++revision; pending = true; cancelTimer();
     if (paused) return;
     // A crash can lose the last 500 ms of edits, plus an in-flight encode/write.
-    if (getState().dirty) timer = setTimeout(() => void flushRecovery().catch(e => onError(message(e))), 500);
-    else void flushRecovery().catch(e => onError(message(e)));
+    if (getState().dirty) timer = setTimeout(persist, 500);
+    else persist();
   };
   const off = subscribe(() => {
     const next = getState();

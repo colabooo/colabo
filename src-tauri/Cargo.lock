@@ -360,6 +360,7 @@ name = "colabo"
 version = "0.1.0"
 dependencies = [
  "dirs 6.0.0",
+ "objc2",
  "serde",
  "serde_json",
  "tauri",

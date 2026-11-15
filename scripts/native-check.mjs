@@ -20,9 +20,10 @@ export function ownedPids(processes, executables, platform) {
 }
 export function run(command, args, options = {}) {
   const { onOutput, ...spawnOptions } = options;
+  const started = Date.now();
   const result = spawnSync(command, args, { encoding: "utf8", timeout: 210_000, maxBuffer: 4 * 1024 * 1024, ...spawnOptions });
   if (onOutput) onOutput(result.stdout ?? "");
-  assert.ok(!result.error && result.status === 0, `command failed: ${basename(command)} (exit ${result.status ?? "timeout/spawn"})`);
+  assert.ok(!result.error && result.status === 0, `command failed: ${basename(command)} (exit ${result.status ?? "none"}, code ${result.error?.code ?? "none"}, signal ${result.signal ?? "none"}, elapsed ${Date.now() - started} ms)`);
   return result.stdout;
 }
 async function call(binary, cwd, name, args = {}) {
@@ -65,6 +66,12 @@ async function main() {
   const log = join(process.env.RUNNER_TEMP, "colabo-native-check.log");
   const lines = [];
   const record = message => { lines.push(message); writeFileSync(log, lines.join("\n") + "\n"); console.log(message); };
+  const recordChecks = output => {
+    for (const line of output.split("\n")) {
+      const safe = /^(PASS|FAIL) [^—\r\n]+/.exec(line)?.[0].trim();
+      if (safe) record(safe);
+    }
+  };
   let binary = inputBinary;
   const installedBinary = windows ? join(installation, "colabo.exe") : join(installation, "Contents/MacOS/colabo");
   const executables = [inputBinary, installedBinary];
@@ -117,16 +124,13 @@ async function main() {
     assert.match(help, /Usage: colabo install/);
     run(process.execPath, [join(scripts, "mcp-protocol.mjs"), binary], { cwd: work });
     record("PASS installed/native CLI and eleven-tool protocol from outside source checkout");
-    run(process.execPath, [join(scripts, "mcp-smoke.mjs"), binary], { cwd: work, onOutput: output => {
-      for (const line of output.split("\n")) {
-        const safe = /^(PASS|FAIL) [^—\r\n]+/.exec(line)?.[0].trim();
-        if (safe) record(safe);
-      }
-    } });
-    record("PASS native GUI smoke: basic virtual move/click/type/drag, screenshots and exports (no Vite)");
+    run(process.execPath, [join(scripts, "mcp-protocol.mjs"), "--launch", binary], { cwd: work, onOutput: recordChecks });
+    record("PASS cold-start MCP tools/call, stdin EOF and stdout/stderr closure");
     assert.ok(existsSync(join(sessionDirectory, "session.json")), "MCP did not launch the app");
     const session = JSON.parse(readFileSync(join(sessionDirectory, "session.json"), "utf8"));
-    assert.ok(ownedPids(processes(), [binary], process.platform).includes(session.pid), "MCP launched a different executable");
+    assert.ok(ownedPids(processes(), [binary], process.platform).includes(session.pid), "launched GUI must remain alive after MCP pipe EOF");
+    run(process.execPath, [join(scripts, "mcp-smoke.mjs"), binary], { cwd: work, onOutput: recordChecks });
+    record("PASS native GUI smoke: basic virtual move/click/type/drag, screenshots and exports (no Vite)");
     const deck = join(work, "preserved.colabo");
     await call(binary, work, "deck_save", { path: deck });
     const hash = () => createHash("sha256").update(readFileSync(deck)).digest("hex");

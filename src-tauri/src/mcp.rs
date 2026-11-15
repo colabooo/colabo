@@ -216,6 +216,9 @@ fn unreachable(reason: &str) -> Value {
 
 /// Starts this same binary without arguments (the app), detached from our stdio and process group.
 fn launch() -> std::io::Result<()> {
+    // Null stdio alone still lets Windows inherit the original MCP pipe handles.
+    #[cfg(windows)]
+    crate::console::prevent_stdio_inheritance()?;
     let mut cmd = Command::new(std::env::current_exe()?);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(unix)]

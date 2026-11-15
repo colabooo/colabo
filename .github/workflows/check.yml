@@ -48,6 +48,7 @@ jobs:
         run: |
           npm ci
           node --test scripts/release-check.test.mjs scripts/native-check.test.mjs
+          npm run test:mcp
           node scripts/release-check.mjs
           npm test
           npm run build

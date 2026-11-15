@@ -1,7 +1,7 @@
-// Transport-only check: initialize/list never invoke the app or launch its GUI.
+// Transport-only by default; --launch also checks cold-start tools/call and pipe EOF.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const expectedNames = ["deck_new", "deck_open", "deck_save", "outline", "slide_get", "apply", "lint", "render", "export", "pointer", "screenshot"];
 
-function checkProtocol(command, args, deadline = 5000) {
+function checkProtocol(command, args, deadline = 5000, launch = false) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"] });
     const waiting = new Map();
@@ -28,6 +28,9 @@ function checkProtocol(command, args, deadline = 5000) {
       }
       waiting.clear();
       child.kill();
+      child.stdin.destroy();
+      child.stdout.destroy();
+      child.stderr.destroy();
       reject(new Error(`${error.message}${stderr ? `; stderr: ${stderr.trim()}` : ""}`));
     };
     child.on("error", fail);
@@ -66,7 +69,8 @@ function checkProtocol(command, args, deadline = 5000) {
     const request = (method, params) => new Promise((resolve, reject) => {
       if (settled) return reject(new Error("child already failed"));
       const id = nextId++;
-      const timer = setTimeout(() => fail(new Error(`${method} deadline (${deadline} ms)`)), deadline);
+      const requestDeadline = method === "tools/call" ? 45_000 : deadline;
+      const timer = setTimeout(() => fail(new Error(`${method} deadline (${requestDeadline} ms)`)), requestDeadline);
       waiting.set(id, { resolve, reject, timer });
       send({ id, method, ...(params && { params }) });
     });
@@ -91,6 +95,11 @@ function checkProtocol(command, args, deadline = 5000) {
       const screenshot = list.tools.find(tool => tool.name === "screenshot").inputSchema;
       assert.deepEqual(screenshot.properties, {}, "screenshot takes no arguments");
       assert.equal(screenshot.additionalProperties, false, "screenshot schema must be strict");
+      if (launch) {
+        const result = await request("tools/call", { name: "outline", arguments: {} });
+        if (settled) return;
+        assert.ok(!result?.isError && result?.content?.some(item => item.type === "text"), "launched app tool call failed");
+      }
       closing = true;
       exitTimer = setTimeout(() => fail(new Error(`exit deadline (${deadline} ms)`)), deadline);
       child.stdin.end();
@@ -103,6 +112,8 @@ async function selfTest() {
   const fixture = join(dir, "fake child.mjs");
   writeFileSync(fixture, `
 import { createInterface } from "node:readline";
+import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
 const mode = process.argv[2];
 const names = JSON.parse(process.argv[3]);
 const reply = (message) => console.log(JSON.stringify(message));
@@ -113,8 +124,14 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   const request = JSON.parse(line);
   if (request.id === undefined) return;
   if (mode === "no-response" || (mode === "no-list-response" && request.method === "tools/list")) return;
+  if (mode === "leaked-pipes" && request.method === "tools/call") {
+    const descendant = spawn(process.execPath, ["-e", "setTimeout(() => {}, 8000)"], { detached: true, stdio: ["ignore", "inherit", "inherit"] });
+    writeFileSync(process.argv[4], String(descendant.pid));
+    descendant.unref();
+  }
   const result = request.method === "initialize"
     ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "colabo", version: "0" } }
+    : request.method === "tools/call" ? { content: [{ type: "text", text: "fixture" }], isError: mode === "tool-error" }
     : { tools: (mode === "missing-tool" ? names.slice(1) : names).map(name => ({ name, inputSchema: {
       type: "object",
       ...(name === "pointer" && mode !== "bad-pointer-schema" && { oneOf: ["move", "click", "drag", "type"].map(action => ({ type: "object", properties: { action: { enum: [action] } }, required: ["action"], additionalProperties: false })) }),
@@ -134,9 +151,22 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 });
 `);
   try {
-    const run = (mode) => checkProtocol(process.execPath, [fixture, mode, JSON.stringify(expectedNames)], 1000);
+    const pidFile = join(dir, "descendant.pid");
+    const run = (mode, launch = false) => checkProtocol(process.execPath, [fixture, mode, JSON.stringify(expectedNames), pidFile], 1000, launch);
     await run("valid");
     console.log("PASS valid replies and clean EOF exit");
+    await run("valid", true);
+    console.log("PASS tools/call and clean EOF exit");
+    await assert.rejects(run("tool-error", true), /launched app tool call failed/);
+    console.log("PASS rejects launched tool error");
+    try {
+      await assert.rejects(run("leaked-pipes", true), /exit deadline/);
+      console.log("PASS rejects descendant-held pipes after successful tools/call and exit zero");
+    } finally {
+      if (existsSync(pidFile)) {
+        try { process.kill(Number(readFileSync(pidFile, "utf8"))); } catch (error) { if (error.code !== "ESRCH") throw error; }
+      }
+    }
     for (const [mode, error] of [
       ["extra-stdout", /non-JSON stdout/],
       ["unexpected-id", /unexpected or duplicate response id/],
@@ -171,10 +201,12 @@ try {
   if (process.argv[2] === "--self-test") {
     await selfTest();
   } else {
-    const bin = process.argv[2];
-    assert.ok(bin && isAbsolute(bin) && process.argv.length === 3,
-      `Usage: node ${fileURLToPath(import.meta.url)} <absolute-executable> | --self-test`);
-    await checkProtocol(bin, ["mcp"]);
+    const launch = process.argv[2] === "--launch";
+    const bin = process.argv[launch ? 3 : 2];
+    assert.ok(bin && isAbsolute(bin) && process.argv.length === (launch ? 4 : 3),
+      `Usage: node ${fileURLToPath(import.meta.url)} [--launch] <absolute-executable> | --self-test`);
+    await checkProtocol(bin, ["mcp"], 5000, launch);
+    if (launch) console.log("PASS app tools/call, stdin EOF, server exit and stdout/stderr closure");
     console.log("PASS initialize, eleven tool names, pointer/screenshot schemas, JSON-RPC-only stdout, and clean exit");
   }
 } catch (error) {

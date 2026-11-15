@@ -39,7 +39,9 @@ export function Layers() {
     const groups = selection.flatMap((id) => chainOf(getState().deck.slides[getState().slide], id).slice(0, -1).map((g) => g.id));
     setExpanded((cur) => (groups.every((g) => cur.has(g)) ? cur : new Set([...cur, ...groups])));
   }, [selection]);
-  useEffect(() => list.current?.querySelector(".layer.selected")?.scrollIntoView({ block: "nearest" }), [selection, expanded]);
+  useEffect(() => {
+    list.current?.querySelector(".layer.selected")?.scrollIntoView({ block: "nearest" });
+  }, [selection, expanded]);
 
   useEffect(() => {
     if (!error) return;

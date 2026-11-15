@@ -62,6 +62,14 @@ describe("layers interactions", () => {
     expect(getState().selection).toEqual(["a"]);
   });
 
+  it("discards asynchronous scrollIntoView results instead of registering them as effect cleanup", () => {
+    vi.mocked(HTMLElement.prototype.scrollIntoView).mockImplementation(() => Promise.resolve());
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    act(() => select(["d"]));
+    expect(() => act(() => root.render(createElement("div")))).not.toThrow();
+    expect(errors).not.toHaveBeenCalled();
+  });
+
   it("blocks AI edits during rename, commits once, and supports undo", () => {
     const input = startRename("a");
     expect(busyError([{ op: "update", target: "a", props: { name: "other" } }])).not.toBeNull();

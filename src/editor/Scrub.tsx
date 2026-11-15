@@ -46,25 +46,35 @@ export function shown(vs: (number | string | undefined | typeof MIXED)[]): { val
  * step), `cancel` only drops the overlay. The deck is not touched during the drag. */
 export function startScrub(els: readonly Element[], set: SetNum) {
   const start = live(els);
+  const ids = start.map((el) => el.id);
   let total = 0;
-  let props: Record<string, Props> | null = null; // the latest preview
+  let props: Record<string, Props> | null = null; // the overlay we last set
+  let dead = false;
   const stop = () => {
-    if (!props) return;
+    if (props && getState().preview === props) setPreview(null);
+    if (getState().dragging === ids) setDragging([]);
     props = null;
-    setPreview(null);
-    setDragging([]);
+    dead = true;
+  };
+  // The slide or deck changed under us (the overlay was cleared or replaced): give up, commit nothing.
+  const alive = () => {
+    if (props && getState().preview !== props) stop();
+    return !dead;
   };
   return {
-    move(dx: number, shift: boolean) {
+    /** False once the scrub has ended or was aborted; the caller drops its listeners. */
+    move(dx: number, shift: boolean): boolean {
+      if (!alive()) return false;
       total += dx * (shift ? 10 : 1);
       const d = Math.round(total);
-      if (!props && d === 0) return;
-      if (!props) setDragging(start.map((el) => el.id));
+      if (!props && d === 0) return true;
+      if (!props) setDragging(ids);
       props = Object.fromEntries(start.map((el) => [el.id, set(el, (cur) => cur + d)]));
       setPreview(props);
+      return true;
     },
     end() {
-      const p = props;
+      const p = alive() ? props : null;
       stop();
       if (!p) return;
       // Targets deleted meanwhile (by the user; the AI is refused on dragged ids) are left out.
@@ -84,7 +94,7 @@ function Scrub({ label, els, set }: { label: string; els: readonly Element[]; se
     const g = startScrub(els, set);
     let lastX = e.clientX;
     const move = (ev: PointerEvent) => {
-      g.move(ev.clientX - lastX, ev.shiftKey);
+      if (!g.move(ev.clientX - lastX, ev.shiftKey)) return cancel();
       lastX = ev.clientX;
     };
     const stop = () => {

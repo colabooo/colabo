@@ -126,7 +126,9 @@ export function setDeck(deck: Deck, filePath: string | null) {
   saved = deck;
   set({ deck, filePath, history: H.emptyHistory(), dirty: false, slide: 0, selection: [], editing: null, dragging: [], preview: null, previewing: false });
 }
-export const setSlide = (slide: number) => set({ slide, selection: [], editing: null, preview: null, previewing: false });
+// A live Inspector scrub (preview set) is abandoned with its dragging ids.
+export const setSlide = (slide: number) =>
+  set({ slide, selection: [], editing: null, preview: null, previewing: false, ...(state.preview && { dragging: [] }) });
 export const setPreview = (preview: State["preview"]) => set({ preview });
 export const select = (selection: string[]) => set({ selection });
 export const setEditing = (editing: string | null) => set({ editing });

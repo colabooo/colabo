@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { newDeck, type Element } from "../core/model";
 import { startScrub, type SetNum } from "./Scrub";
-import { commit, getState, redo, setDeck, undo } from "./store";
+import { commit, getState, redo, setDeck, setSlide, undo } from "./store";
 
 const setX: SetNum = (el, f) => ({ x: Math.round(f(el.x)) });
 const el = (id: string) => getState().deck.slides[0].elements.find((e) => e.id === id);
@@ -112,4 +112,23 @@ describe("scrub", () => {
     expect(getState().history.past).toHaveLength(1);
     expect(getState().preview).toBeNull();
   });
+
+  for (const [what, change] of [
+    ["setSlide", () => (commit([{ op: "addSlide" }]), setSlide(1))],
+    ["setDeck", () => setDeck(getState().deck, null)],
+  ] as const)
+    it(`aborts when ${what} clears the preview mid-scrub`, () => {
+      const g = startScrub([a], setX);
+      g.move(5, false);
+      change();
+      const deck = getState().deck;
+      const steps = getState().history.past.length;
+      expect(getState().dragging).toEqual([]);
+      expect(g.move(5, false)).toBe(false);
+      expect(getState().preview).toBeNull();
+      g.end();
+      expect(getState().deck).toBe(deck);
+      expect(getState().history.past).toHaveLength(steps);
+      expect(getState().dragging).toEqual([]);
+    });
 });

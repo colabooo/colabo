@@ -202,6 +202,7 @@ export function Layers() {
                   onClick={(e) => {
                     e.stopPropagation();
                     toggle(el.id, !open);
+                    e.currentTarget.parentElement?.focus();
                   }}
                 >
                   {open ? "▾" : "▸"}

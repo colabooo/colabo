@@ -176,6 +176,19 @@ describe("layers interactions", () => {
     window.removeEventListener("keydown", bubble);
   });
 
+  it("returns disclosure pointer focus to the tree row so navigation and F2 remain available", () => {
+    const disclosure = row("g").querySelector("button")!;
+    act(() => {
+      disclosure.focus(); // Native pointer clicks focus the disclosure before its click handler runs.
+      disclosure.click();
+    });
+    expect(document.activeElement).toBe(row("g"));
+    key(document.activeElement as HTMLElement, "ArrowRight");
+    expect(document.activeElement).toBe(row("c"));
+    key(document.activeElement as HTMLElement, "F2");
+    expect(host.querySelector(".layer input")?.getAttribute("aria-label")).toBe("Rename c");
+  });
+
   it("ignores a stale keyboard reorder before React has rendered a replacement deck", () => {
     const old = row("a");
     act(() => {

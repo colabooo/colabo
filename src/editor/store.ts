@@ -22,6 +22,8 @@ export type State = {
   selection: string[];
   editing: string | null;
   dragging: string[];
+  // Inspector scrub in progress: props shown over these elements; nothing is committed until release.
+  preview: Record<string, Record<string, unknown>> | null;
   ai: AiState;
   filePath: string | null;
   dirty: boolean;
@@ -40,6 +42,7 @@ let state: State = {
   selection: [],
   editing: null,
   dragging: [],
+  preview: null,
   ai: { paused: false, speed: "watch", follow: true, cursor: null, selection: [] },
   filePath: null,
   dirty: false,
@@ -109,27 +112,6 @@ export function dropCommit(after: Deck): boolean {
   return true;
 }
 
-/** Cancel a gesture that began with `pushHistory(prev)`: commit `restore` (the gesture's start values) without
- * history and drop the gesture's own snapshot. Snapshots taken by other commits during the gesture get
- * `restore` too, so undo cannot bring the cancelled values back. With nothing committed in between, the deck
- * is `prev` itself. */
-export function cancelGesture(prev: Deck, restore: unknown[]) {
-  const past = state.history.past;
-  const i = past.lastIndexOf(prev);
-  if (i === past.length - 1) {
-    set({ ...withDeck(prev), history: { past: past.slice(0, -1), future: state.history.future }, dirty: prev !== saved });
-    return;
-  }
-  const r = applyOps(state.deck, restore);
-  if (!r.ok) return console.error(r.message);
-  const fix = (d: Deck) => {
-    const x = applyOps(d, restore);
-    return x.ok ? x.deck : d;
-  };
-  const kept = i < 0 ? past : [...past.slice(0, i), ...past.slice(i + 1).map(fix)];
-  set({ ...withDeck(r.deck), history: { past: kept, future: state.history.future }, dirty: true });
-}
-
 export function undo() {
   const r = H.undo(state.history, state.deck);
   if (r) set({ ...withDeck(r.deck), history: r.h, dirty: true });
@@ -142,9 +124,10 @@ export function redo() {
 
 export function setDeck(deck: Deck, filePath: string | null) {
   saved = deck;
-  set({ deck, filePath, history: H.emptyHistory(), dirty: false, slide: 0, selection: [], editing: null, dragging: [], previewing: false });
+  set({ deck, filePath, history: H.emptyHistory(), dirty: false, slide: 0, selection: [], editing: null, dragging: [], preview: null, previewing: false });
 }
-export const setSlide = (slide: number) => set({ slide, selection: [], editing: null, previewing: false });
+export const setSlide = (slide: number) => set({ slide, selection: [], editing: null, preview: null, previewing: false });
+export const setPreview = (preview: State["preview"]) => set({ preview });
 export const select = (selection: string[]) => set({ selection });
 export const setEditing = (editing: string | null) => set({ editing });
 export const setDragging = (dragging: string[]) => set({ dragging });

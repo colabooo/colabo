@@ -1,8 +1,8 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
-import type { Deck, Element } from "../core/model";
+import type { Element } from "../core/model";
 import { Field } from "./Field";
 import { MIXED, evalExpr, mixed } from "./mixed";
-import { cancelGesture, commit, getState, pushHistory, setDragging } from "./store";
+import { commit, getState, setDragging, setPreview } from "./store";
 
 export type Props = Record<string, unknown>;
 /** Builds an element's new props from `f`, which maps a current number to the new one (and throws on a bad entry). */
@@ -41,42 +41,39 @@ export function shown(vs: (number | string | undefined | typeof MIXED)[]): { val
   return m === MIXED ? { value: "", placeholder: "Mixed" } : { value: m === undefined ? "" : typeof m === "number" ? fmt(m) : m };
 }
 
-/** One scrub gesture over `els`: every preview is the captured start value plus the distance so far
- * (1 per px, 10 with Shift). The first change records one undo step; `cancel` puts the start props back. */
+/** One scrub gesture over `els`: each move previews the captured start value plus the distance so far
+ * (1 per px, 10 with Shift) in the store's `preview` overlay; `end` commits the result once (one undo
+ * step), `cancel` only drops the overlay. The deck is not touched during the drag. */
 export function startScrub(els: readonly Element[], set: SetNum) {
   const start = live(els);
-  const ids = start.map((el) => el.id);
-  const prev: Deck = getState().deck;
   let total = 0;
-  let started = false;
-  const ops = (d: number) => start.map((el) => ({ op: "update", target: el.id, props: set(el, (cur) => cur + d) }));
-  // Exactly the start values of whatever keys the scrub writes (null: the key was absent).
-  const restore = start.map((el) => {
-    const keys = Object.keys(set(el, (cur) => cur));
-    return { op: "update", target: el.id, props: Object.fromEntries(keys.map((k) => [k, (el as Record<string, unknown>)[k] ?? null])) };
-  });
-  const end = () => {
-    if (started) setDragging([]);
-    started = false;
+  let props: Record<string, Props> | null = null; // the latest preview
+  const stop = () => {
+    if (!props) return;
+    props = null;
+    setPreview(null);
+    setDragging([]);
   };
   return {
     move(dx: number, shift: boolean) {
       total += dx * (shift ? 10 : 1);
       const d = Math.round(total);
-      if (!started && d === 0) return;
-      if (!started) {
-        pushHistory(prev);
-        setDragging(ids);
-        started = true;
-      }
-      const r = commit(ops(d), { history: false });
+      if (!props && d === 0) return;
+      if (!props) setDragging(start.map((el) => el.id));
+      props = Object.fromEntries(start.map((el) => [el.id, set(el, (cur) => cur + d)]));
+      setPreview(props);
+    },
+    end() {
+      const p = props;
+      stop();
+      if (!p) return;
+      // Targets deleted meanwhile (by the user; the AI is refused on dragged ids) are left out.
+      const ops = live(start).map((el) => ({ op: "update", target: el.id, props: p[el.id] }));
+      if (!ops.length) return;
+      const r = commit(ops);
       if (!r.ok) console.error(r.message);
     },
-    cancel() {
-      if (started) cancelGesture(prev, restore);
-      end();
-    },
-    end,
+    cancel: stop,
   };
 }
 
@@ -93,20 +90,20 @@ function Scrub({ label, els, set }: { label: string; els: readonly Element[]; se
     const stop = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("keydown", key, true);
     };
     const up = () => (stop(), g.end());
+    const cancel = () => (stop(), g.cancel());
     const key = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape") return;
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      stop();
-      g.cancel();
+      cancel();
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
+    window.addEventListener("pointercancel", cancel);
     window.addEventListener("keydown", key, true);
   }
   return (

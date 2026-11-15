@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, dropCommit, getState, markSaved, pushHistory, redo, select, setDeck, setPreviewing, setSlide, subscribe, undo } from "./store";
+import { commit, dropCommit, getState, markSaved, pushHistory, redo, select, setDeck, setPreview, setPreviewing, setSlide, subscribe, undo } from "./store";
 
 const addRect = () => commit([{ op: "add", slide: 0, element: { type: "shape" } }]);
 
@@ -151,5 +151,17 @@ describe("store", () => {
     addRect();
     expect(dropCommit(getState().deck)).toBe(true);
     expect(getState().dirty).toBe(false);
+  });
+});
+
+describe("scrub preview overlay", () => {
+  it("clears on setDeck and setSlide", () => {
+    setPreview({ e1: { x: 5 } });
+    setDeck(newDeck(), null);
+    expect(getState().preview).toBeNull();
+    commit([{ op: "addSlide" }]);
+    setPreview({ e1: { x: 5 } });
+    setSlide(1);
+    expect(getState().preview).toBeNull();
   });
 });

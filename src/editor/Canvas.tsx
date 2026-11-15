@@ -255,14 +255,17 @@ export function Canvas() {
     };
   }, []);
 
+  // The Inspector's scrub preview first, then this canvas's own gesture preview.
+  const scrub = useStore((s) => s.preview);
+  const base = scrub ? { ...slide, elements: slide.elements.map((e) => (scrub[e.id] ? ({ ...e, ...scrub[e.id] } as Element) : e)) } : slide;
   const shown = preview
     ? {
-        ...slide,
+        ...base,
         elements: preview.dup
-          ? [...slide.elements, ...slide.elements.filter((e) => preview.boxes[e.id]).map((e) => ({ ...e, ...preview.boxes[e.id], id: "dup-" + e.id }))]
-          : slide.elements.map((e) => (preview.boxes[e.id] ? { ...e, ...preview.boxes[e.id] } : e)),
+          ? [...base.elements, ...base.elements.filter((e) => preview.boxes[e.id]).map((e) => ({ ...e, ...preview.boxes[e.id], id: "dup-" + e.id }))]
+          : base.elements.map((e) => (preview.boxes[e.id] ? { ...e, ...preview.boxes[e.id] } : e)),
       }
-    : slide;
+    : base;
 
   const pt = (e: { clientX: number; clientY: number }): Pt => {
     const r = wrap.current!.getBoundingClientRect();

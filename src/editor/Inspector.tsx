@@ -38,7 +38,8 @@ function DesignPanel() {
   const deck = useStore((s) => s.deck);
   const slide = deck.slides[useStore((s) => s.slide)];
   const selection = useStore((s) => s.selection);
-  const els = slide.elements.filter((e) => selection.includes(e.id));
+  const scrub = useStore((s) => s.preview);
+  const els = slide.elements.filter((e) => selection.includes(e.id)).map((e) => (scrub?.[e.id] ? ({ ...e, ...scrub[e.id] } as Element) : e));
   return els.length ? (
     <ElementPanel els={els} theme={deck.theme} />
   ) : (

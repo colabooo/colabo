@@ -7,7 +7,7 @@ import { merge, newTable } from "../core/table";
 import { Canvas } from "./Canvas";
 import { Toolbar } from "./Toolbar";
 import { Inspector } from "./Inspector";
-import { getState, select, setDeck, setEditing, setSlide, setTableCell, setView, undo } from "./store";
+import { commit, getState, select, setDeck, setEditing, setSlide, setTableCell, setView, undo } from "./store";
 import { startTableResize } from "./TableEdit";
 (globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
 let root:ReturnType<typeof createRoot>;
@@ -82,4 +82,28 @@ it('chooses a range by Shift-click without toggling the table selection',()=>{
  act(()=>cell.dispatchEvent(new PointerEvent('pointerdown',{button:0,shiftKey:true,bubbles:true})));
  expect(getState().tableCell).toMatchObject({row:0,col:0,endRow:1,endCol:2});
  expect(getState().selection).toEqual(['table']);
+});
+
+it('does not write discarded cell text into an opened revision with the same ids',()=>{
+ edit();editor().querySelector('span')!.textContent='discarded cell draft';
+ const replacement=structuredClone(getState().deck);
+ (replacement.slides[0].elements[0] as TableEl).cells[0][0].paragraphs=[{runs:[{text:'opened cell revision'}]}];
+ act(()=>setDeck(replacement,'/tmp/reopened.colabo'));
+ expect(getState().deck).toBe(replacement);expect(table().cells[0][0].paragraphs[0].runs[0].text).toBe('opened cell revision');
+ expect(getState().dirty).toBe(false);expect(getState().history.past).toHaveLength(0);
+});
+it('cannot end or overwrite a newer cell editor when a document is replaced',()=>{
+ edit();editor().querySelector('span')!.textContent='discarded cell draft';
+ const replacement=structuredClone(getState().deck);
+ (replacement.slides[0].elements[0] as TableEl).cells[0][0].paragraphs=[{runs:[{text:'new cell edit'}]}];
+ act(()=>{setDeck(replacement,'/tmp/reopened.colabo');select(['table']);setTableCell({id:'table',row:0,col:0,endRow:0,endCol:0});setEditing('table');});
+ expect(getState().editing).toBe('table');expect(editor().textContent).toBe('new cell edit');
+ expect(table().cells[0][0].paragraphs[0].runs[0].text).toBe('new cell edit');expect(getState().history.past).toHaveLength(0);
+ editor().querySelector('span')!.textContent='new owned cell';act(()=>editor().blur());
+ expect(table().cells[0][0].paragraphs[0].runs[0].text).toBe('new owned cell');
+});
+it('keeps pending cell text across unrelated ops before a slide boundary',()=>{
+ edit();editor().querySelector('span')!.textContent='keep cell pending';
+ act(()=>commit([{op:'add',slide:0,element:{type:'shape'}}]));act(()=>setSlide(1));
+ expect(table().cells[0][0].paragraphs[0].runs[0].text).toBe('keep cell pending');expect(getState().history.past).toHaveLength(2);
 });

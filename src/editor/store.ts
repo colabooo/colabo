@@ -20,6 +20,7 @@ export type AiState = {
 export type TableCell = {id:string;row:number;col:number;endRow:number;endCol:number};
 export type State = {
   deck: Deck;
+  documentGeneration: number; // changes only when a document is opened/replaced, not on edits
   history: H.History;
   slide: number;
   selection: string[];
@@ -43,6 +44,7 @@ export type State = {
 
 let state: State = {
   deck: newDeck(),
+  documentGeneration: 0,
   history: H.emptyHistory(),
   slide: 0,
   selection: [],
@@ -140,7 +142,7 @@ export function redo() {
 
 export function setDeck(deck: Deck, filePath: string | null) {
   saved = deck;
-  set({ deck, filePath, history: H.emptyHistory(), dirty: false, slide: 0, selection: [], scope: null, editing: null, tableCell: null, dragging: [], preview: null, previewing: false });
+  set({ deck, documentGeneration: state.documentGeneration + 1, filePath, history: H.emptyHistory(), dirty: false, slide: 0, selection: [], scope: null, editing: null, tableCell: null, dragging: [], preview: null, previewing: false });
 }
 // A live Inspector scrub (preview set) is abandoned with its dragging ids.
 export const setSlide = (slide: number) =>

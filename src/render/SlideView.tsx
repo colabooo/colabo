@@ -13,6 +13,7 @@ type Props = {
   cellEditing?: { id: string; row: number; col: number } | null;
   onCellCommit?: (id: string, row: number, col: number, ps: Paragraph[]) => void;
   onCellTab?: (back: boolean) => void;
+  canCommit?: () => boolean;
   hidden?: Set<string>;
   onTextCommit?: (id: string, paragraphs: Paragraph[]) => void;
 };
@@ -45,7 +46,7 @@ export function Paragraphs({ ps, theme, defaultSize = 24 }: { ps: Paragraph[]; t
 }
 
 // Runs stay spans (not plaintext-only) so Cmd+B/I/U can style a range; richtext.ts maps DOM <-> paragraphs.
-export function Editable({ id, ps, theme, onCommit, defaultSize = 24, onTab }: { id: string; ps: Paragraph[]; theme: Theme; onCommit?: Props["onTextCommit"]; defaultSize?: number; onTab?: (back: boolean) => void }) {
+export function Editable({ id, ps, theme, onCommit, defaultSize = 24, onTab, canCommit }: { id: string; ps: Paragraph[]; theme: Theme; onCommit?: Props["onTextCommit"]; defaultSize?: number; onTab?: (back: boolean) => void; canCommit?: () => boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(onCommit);
   latest.current = onCommit;
@@ -59,6 +60,8 @@ export function Editable({ id, ps, theme, onCommit, defaultSize = 24, onTab }: {
     finish.current = () => {
       if (done) return;
       done = true;
+      // Capture document ownership at mount: a replacement render must not authorize an old editor.
+      if (canCommit && !canCommit()) return;
       const next = fromDom(el);
       latest.current?.(id, JSON.stringify(next) === initial ? ps : next);
     };
@@ -135,14 +138,14 @@ function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme
   );
 }
 
-type ViewProps = Pick<Props, "theme" | "editingId" | "hidden" | "onTextCommit" | "cellEditing" | "onCellCommit" | "onCellTab"> & { el: Element; origin?: { x: number; y: number } };
+type ViewProps = Pick<Props, "theme" | "editingId" | "hidden" | "onTextCommit" | "cellEditing" | "onCellCommit" | "onCellTab" | "canCommit"> & { el: Element; origin?: { x: number; y: number } };
 
 // Outer node: box, rotation, opacity, visibility. Inner node (data-anim-for): layout and content,
 // so playback can animate transform/opacity/clip-path without clobbering the element's own.
 // A group is a container at its box; its children (slide coordinates) are placed relative to it, so
 // animating the group's inner node carries them. Only children take pointer events, so a press always
 // lands on a leaf and the canvas picks the group from there.
-function ElementView({ el, theme, editingId, hidden, onTextCommit, cellEditing, onCellCommit, onCellTab, origin = { x: 0, y: 0 } }: ViewProps) {
+function ElementView({ el, theme, editingId, hidden, onTextCommit, cellEditing, onCellCommit, onCellTab, canCommit, origin = { x: 0, y: 0 } }: ViewProps) {
   const ps = el.paragraphs ?? [];
   const isText = el.type === "text";
   const outer: CSSProperties = {
@@ -161,7 +164,7 @@ function ElementView({ el, theme, editingId, hidden, onTextCommit, cellEditing, 
       <div data-el-id={el.id} style={outer}>
         <div data-anim-for={el.id} style={{ position: "absolute", inset: 0 }}>
           {el.children.map((c) => (
-            <ElementView key={c.id} el={c} theme={theme} editingId={editingId} hidden={hidden} onTextCommit={onTextCommit} cellEditing={cellEditing} onCellCommit={onCellCommit} onCellTab={onCellTab} origin={el} />
+            <ElementView key={c.id} el={c} theme={theme} editingId={editingId} hidden={hidden} onTextCommit={onTextCommit} cellEditing={cellEditing} onCellCommit={onCellCommit} onCellTab={onCellTab} canCommit={canCommit} origin={el} />
           ))}
         </div>
       </div>
@@ -184,7 +187,7 @@ function ElementView({ el, theme, editingId, hidden, onTextCommit, cellEditing, 
           const edit = cellEditing?.id===el.id && cellEditing.row===row && cellEditing.col===col;
           return <div key={key} data-cell-row={row} data-cell-col={col} style={{gridRow:`${row+1} / span ${cell.rowSpan??1}`,gridColumn:`${col+1} / span ${cell.colSpan??1}`,minWidth:0,minHeight:0,padding:8,boxSizing:"border-box",outline:`${stroke.width}px solid ${resolveColor(theme,stroke.color)}`,outlineOffset:-stroke.width/2,background:cell.fill?resolveColor(theme,cell.fill):undefined,display:"flex",flexDirection:"column",justifyContent:justify[cell.verticalAlign??"top"]}}>
             <div data-text-for={key} style={{position:"relative",overflowWrap:"anywhere",fontSize:18}}>
-              {edit ? <Editable key={key} id={key} ps={cell.paragraphs} theme={theme} defaultSize={18} onCommit={(_,ps)=>onCellCommit?.(el.id,row,col,ps)} onTab={onCellTab}/> : <Paragraphs ps={cell.paragraphs} theme={theme} defaultSize={18}/>}
+              {edit ? <Editable key={key} id={key} ps={cell.paragraphs} theme={theme} defaultSize={18} onCommit={(_,ps)=>onCellCommit?.(el.id,row,col,ps)} onTab={onCellTab} canCommit={canCommit}/> : <Paragraphs ps={cell.paragraphs} theme={theme} defaultSize={18}/>}
             </div>
           </div>;
         })}
@@ -208,14 +211,14 @@ function ElementView({ el, theme, editingId, hidden, onTextCommit, cellEditing, 
       <div data-anim-for={el.id} style={inner}>
         {el.type === "shape" && <Geometry el={el} theme={theme} />}
         <div data-text-for={ps.length ? el.id : undefined} style={{ position: "relative" }}>
-          {el.id === editingId ? <Editable id={el.id} ps={ps} theme={theme} onCommit={onTextCommit} /> : <Paragraphs ps={ps} theme={theme} />}
+          {el.id === editingId ? <Editable id={el.id} ps={ps} theme={theme} onCommit={onTextCommit} canCommit={canCommit} /> : <Paragraphs ps={ps} theme={theme} />}
         </div>
       </div>
     </div>
   );
 }
 
-export function SlideView({ slide, theme, scale = 1, editingId, hidden, onTextCommit, cellEditing, onCellCommit, onCellTab }: Props) {
+export function SlideView({ slide, theme, scale = 1, editingId, hidden, onTextCommit, cellEditing, onCellCommit, onCellTab, canCommit }: Props) {
   return (
     <div style={{ width: SLIDE_W * scale, height: SLIDE_H * scale, overflow: "hidden" }}>
       <div
@@ -230,7 +233,7 @@ export function SlideView({ slide, theme, scale = 1, editingId, hidden, onTextCo
         }}
       >
         {slide.elements.map((el) => (
-          <ElementView key={el.id} el={el} theme={theme} editingId={editingId} hidden={hidden} onTextCommit={onTextCommit} cellEditing={cellEditing} onCellCommit={onCellCommit} onCellTab={onCellTab} />
+          <ElementView key={el.id} el={el} theme={theme} editingId={editingId} hidden={hidden} onTextCommit={onTextCommit} cellEditing={cellEditing} onCellCommit={onCellCommit} onCellTab={onCellTab} canCommit={canCommit} />
         ))}
       </div>
     </div>

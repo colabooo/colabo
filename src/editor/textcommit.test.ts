@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { newDeck, newSlide, type Deck } from "../core/model";
 import { Canvas } from "./Canvas";
-import { getState, setDeck, setEditing, setSlide } from "./store";
+import { commit, getState, select, setDeck, setEditing, setSlide } from "./store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -52,4 +52,35 @@ describe("text editor commit", () => {
     expect(getState().deck).toBe(other);
     expect(getState().history.past.length).toBe(0);
   });
+});
+
+
+it("does not write discarded text into an opened revision with the same ids", () => {
+  type("discarded draft");
+  const replacement=structuredClone(getState().deck);
+  replacement.slides[0].elements[0].paragraphs=[{runs:[{text:"opened revision"}]}];
+  act(()=>setDeck(replacement,"/tmp/reopened.colabo"));
+  expect(getState().deck).toBe(replacement);
+  expect(text()).toEqual([{runs:[{text:"opened revision"}]}]);
+  expect(getState().dirty).toBe(false);
+  expect(getState().history.past).toHaveLength(0);
+});
+it("old cleanup cannot end a replacement document's newer editor", () => {
+  type("discarded draft");
+  const replacement=structuredClone(getState().deck);
+  replacement.slides[0].elements[0].paragraphs=[{runs:[{text:"new edit"}]}];
+  act(()=>{setDeck(replacement,"/tmp/reopened.colabo");setEditing("t");});
+  expect(getState().editing).toBe("t");
+  expect(editor().textContent).toBe("new edit");
+  expect(text()).toEqual([{runs:[{text:"new edit"}]}]);
+  expect(getState().history.past).toHaveLength(0);
+  type("new owned draft");act(()=>editor().blur());
+  expect(text()).toEqual([{runs:[{text:"new owned draft"}]}]);
+});
+it("keeps document ownership across unrelated ops and flushes the selected edit", () => {
+  type("keep pending");
+  act(()=>commit([{op:"add",slide:0,element:{type:"shape"}}]));
+  act(()=>{select([]);setEditing(null);});
+  expect(text()).toEqual([{runs:[{text:"keep pending"}]}]);
+  expect(getState().history.past).toHaveLength(2);
 });

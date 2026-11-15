@@ -120,6 +120,7 @@ function HoverOutline({ elements, view }: { elements: Element[]; view: View }) {
 
 export function Canvas() {
   const deck = useStore((s) => s.deck);
+  const documentGeneration = useStore((s) => s.documentGeneration);
   const slideIndex = useStore((s) => s.slide);
   const selection = useStore((s) => s.selection);
   const editing = useStore((s) => s.editing);
@@ -143,6 +144,7 @@ export function Canvas() {
   const [rubber, setRubber] = useState<Shown | null>(null); // marquee or the shape being drawn
   const [guides, setGuides] = useState<Guide[]>([]);
   const fresh = useRef<{ id: string; deck: Deck } | null>(null); // text just made with T, until its first edit ends
+  useEffect(() => { fresh.current = null; }, [documentGeneration]);
   const tool = useStore((s) => s.tool);
   const stage = useRef<HTMLDivElement>(null);
   // Bumped after an animation preview so the slide remounts without its playback styles.
@@ -615,7 +617,7 @@ export function Canvas() {
       <div className="plane" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
         {single ? (
           <div ref={stage} className="stage">
-            <SlideView key={epoch} slide={shown} theme={deck.theme} editingId={editing} onTextCommit={onTextCommit} cellEditing={editing && tableCell?.id===editing ? tableCell : null} onCellCommit={onCellCommit} onCellTab={onCellTab} />
+            <SlideView key={`${documentGeneration}:${epoch}`} canCommit={() => getState().documentGeneration === documentGeneration} slide={shown} theme={deck.theme} editingId={editing} onTextCommit={onTextCommit} cellEditing={editing && tableCell?.id===editing ? tableCell : null} onCellCommit={onCellCommit} onCellTab={onCellTab} />
             {tableCell && <TableEdit slide={shown} view={view} />}
           </div>
         ) : (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { measure, snapMove, snapResize } from "./snap";
+import { measure, snapMove, snapResize, trueGuides } from "./snap";
 
 const SLIDE = { x: 0, y: 0, w: 1280, h: 720 };
 const T = 6;
@@ -61,6 +61,16 @@ describe("snapMove", () => {
     expect(left.guides.filter((g) => g.gap === 50).map((g) => [g.from, g.to])).toEqual([[50, 100], [200, 250]]);
   });
 
+  it("repeats a gap only outward from the row's end pairs", () => {
+    const a = { x: 100, y: 300, w: 100, h: 100 };
+    const b = { x: 250, y: 300, w: 100, h: 100 }; // gap 50
+    const c = { x: 430, y: 300, w: 100, h: 100 }; // gap 80
+    // x 400 repeats a-b's 50 after b but lands on c: not a candidate
+    const r = snapMove({ x: 402, y: 320, w: 40, h: 40 }, [a, b, c], { x: -999, y: -999, w: 9999, h: 9999 }, T);
+    expect(r.dx).toBe(0);
+    expect(r.guides.filter((g) => g.gap !== undefined)).toEqual([]);
+  });
+
   it("spaces a column vertically", () => {
     const a = { x: 300, y: 0, w: 100, h: 100 };
     const b = { x: 300, y: 300, w: 100, h: 100 };
@@ -102,7 +112,7 @@ describe("measure", () => {
   it("measures the gap to a box on the right and below", () => {
     const a = { x: 100, y: 100, w: 100, h: 100 };
     expect(measure(a, { x: 260, y: 120, w: 50, h: 50 })).toEqual([
-      { axis: "x", at: 150, from: 200, to: 260, gap: 60 },
+      { axis: "x", at: 145, from: 200, to: 260, gap: 60 }, // middle of the y overlap 120..170
       { axis: "y", at: 150, from: 100, to: 120, gap: 20 },
       { axis: "y", at: 150, from: 170, to: 200, gap: 30 },
     ]);
@@ -126,5 +136,18 @@ describe("measure", () => {
       { axis: "x", at: 350, from: 150, to: 300, gap: 150 },
       { axis: "y", at: 350, from: 150, to: 300, gap: 150 },
     ]);
+  });
+});
+
+describe("trueGuides", () => {
+  it("keeps alignment guides on an edge or centre of the final box and all gap markers", () => {
+    const box = { x: 100, y: 50, w: 200, h: 100 };
+    const g = [
+      { axis: "x" as const, at: 300, from: 0, to: 1 },
+      { axis: "x" as const, at: 305, from: 0, to: 1 }, // drifted off by keep-ratio
+      { axis: "y" as const, at: 100, from: 0, to: 1 },
+      { axis: "x" as const, at: 999, from: 0, to: 1, gap: 5 },
+    ];
+    expect(trueGuides(g, box)).toEqual([g[0], g[2], g[3]]);
   });
 });

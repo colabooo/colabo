@@ -28,7 +28,7 @@ function align(lines: number[], targets: Box[], a: Axis): Cand[] {
 }
 
 // Equal spacing with two neighbours in the same row (column): between them, or repeating their gap on either side.
-// ponytail: only adjacent pairs, and a third box inside a repeated gap is not checked; enough for rows of a slide.
+// Repeats go outward only from the end pairs, so a repeated gap never lands on a third box of the row.
 function spacing(m: Box, others: Box[], a: Axis): Cand[] {
   const c = other(a);
   const row = others.filter((o) => lo(o, c) < hi(m, c) && hi(o, c) > lo(m, c)).sort((p, q) => lo(p, a) - lo(q, a));
@@ -39,8 +39,8 @@ function spacing(m: Box, others: Box[], a: Axis): Cand[] {
     if (gap < 0) continue;
     const s = (gap - len(m, a)) / 2;
     if (s >= 0) out.push({ d: hi(A, a) + s - lo(m, a), guides: (n) => [seg(hi(A, a), lo(n, a), s)(n), seg(hi(n, a), lo(B, a), s)(n)] });
-    out.push({ d: hi(B, a) + gap - lo(m, a), guides: (n) => [seg(hi(A, a), lo(B, a), gap)(n), seg(hi(B, a), lo(n, a), gap)(n)] });
-    out.push({ d: lo(A, a) - gap - hi(m, a), guides: (n) => [seg(hi(n, a), lo(A, a), gap)(n), seg(hi(A, a), lo(B, a), gap)(n)] });
+    if (i + 2 === row.length) out.push({ d: hi(B, a) + gap - lo(m, a), guides: (n) => [seg(hi(A, a), lo(B, a), gap)(n), seg(hi(B, a), lo(n, a), gap)(n)] });
+    if (i === 0) out.push({ d: lo(A, a) - gap - hi(m, a), guides: (n) => [seg(hi(n, a), lo(A, a), gap)(n), seg(hi(A, a), lo(B, a), gap)(n)] });
   }
   return out;
 }
@@ -73,11 +73,18 @@ export function snapResize(box: Box, handle: Handle, others: Box[], slide: Box, 
   return { dx, dy, guides: [...(cx?.guides(m) ?? []), ...(cy?.guides(m) ?? [])] };
 }
 
+/** The guides still true for the final `box`: gap markers, and alignment lines on one of its edges or centres
+ * (a keep-ratio resize or a Shift square can pull a snapped edge back off its line). */
+export const trueGuides = (guides: Guide[], box: Box) =>
+  guides.filter((g) => g.gap !== undefined || [lo(box, g.axis), mid(box, g.axis), hi(box, g.axis)].some((v) => Math.abs(v - g.at) < 1e-6));
+
 /** Distance lines from `a` (the selection) to `b` (hovered element or the slide): the gap when they are apart on
- * an axis, otherwise the offsets between matching sides (inner margins when one holds the other). */
+ * an axis, otherwise the offsets between matching sides (inner margins when one holds the other). Lines sit at the
+ * middle of the boxes' overlap on the other axis, or at a's centre when they do not overlap there. */
 export function measure(a: Box, b: Box): Guide[] {
   return (["x", "y"] as const).flatMap((ax) => {
-    const at = mid(a, other(ax));
+    const c = other(ax), o0 = Math.max(lo(a, c), lo(b, c)), o1 = Math.min(hi(a, c), hi(b, c));
+    const at = o0 < o1 ? (o0 + o1) / 2 : mid(a, c);
     const line = (p: number, q: number): Guide[] => (p === q ? [] : [{ axis: ax, at, from: Math.min(p, q), to: Math.max(p, q), gap: Math.abs(q - p) }]);
     if (lo(b, ax) >= hi(a, ax)) return line(hi(a, ax), lo(b, ax));
     if (hi(b, ax) <= lo(a, ax)) return line(hi(b, ax), lo(a, ax));

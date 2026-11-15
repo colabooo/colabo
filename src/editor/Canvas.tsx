@@ -16,7 +16,7 @@ import {
 import { GridView } from "./GridView";
 import { Guides } from "./Guides";
 import { Measure } from "./Measure";
-import { snapMove, snapResize, type Guide, type Snap } from "./snap";
+import { snapMove, snapResize, trueGuides, type Guide, type Snap } from "./snap";
 import { bounds, ensureVisible, fit, gridBounds, gridRect, toScreen, toSlide, zoomAt, type Rect, type View } from "./viewport";
 
 type Shown = Box & { rotation?: number };
@@ -347,7 +347,8 @@ export function Canvas() {
     return s ? { p: { x: p.x + s.dx, y: p.y + s.dy }, guides: s.guides } : { p, guides: [] };
   }
 
-  // Proposed boxes adjusted by snapping. Rotated single elements and lines resize unsnapped.
+  // Proposed boxes adjusted by snapping. A rotated single element (not a line) resizes unsnapped: its AABB edges do not
+  // map back onto its handles.
   // ponytail: a Shift (keep ratio) resize re-derives the other side, so the snapped edge can drift off by the ratio.
   function snapped(g: Gesture, at: Pt, e: PointerEvent): { boxes: Record<string, Shown>; guides: Guide[] } {
     const boxes = propose(g, at, e);
@@ -358,10 +359,16 @@ export function Canvas() {
       return { boxes: Object.fromEntries(Object.entries(boxes).map(([id, b]) => [id, { ...b, x: b.x + s.dx, y: b.y + s.dy }])), guides: s.guides };
     }
     const el = list.length === 1 && slide.elements.find((x) => x.id === g.ids[0]);
-    if (g.kind !== "resize" || (el && (el.rotation || isLine(el)))) return { boxes, guides: [] };
-    const s = snapOf(g, e, unionBox(list), g.handle);
+    if (g.kind !== "resize" || (el && el.rotation && !isLine(el))) return { boxes, guides: [] };
+    const b = list[0];
+    const r = ((b.rotation ?? 0) * Math.PI) / 180, k = g.handle === "nw" ? -1 : 1;
+    const s =
+      el && isLine(el) // the dragged end point snaps like drawPoint's corner
+        ? snapOf(g, e, { x: b.x + b.w / 2 + (k * b.w * Math.cos(r)) / 2, y: b.y + b.h / 2 + (k * b.w * Math.sin(r)) / 2, w: 0, h: 0 }, "se")
+        : snapOf(g, e, unionBox(list), g.handle);
     if (!s || (!s.dx && !s.dy)) return { boxes, guides: s?.guides ?? [] };
-    return { boxes: propose(g, { x: at.x + s.dx, y: at.y + s.dy }, e), guides: s.guides };
+    const next = propose(g, { x: at.x + s.dx, y: at.y + s.dy }, e);
+    return { boxes: next, guides: trueGuides(s.guides, unionBox(Object.values(next).map((n) => aabb(n, n.rotation ?? 0)))) };
   }
 
   // Boxes the pointer asks for, before any adjustment.
@@ -398,7 +405,7 @@ export function Canvas() {
       const d = g.kind === "draw" ? drawPoint(g, e) : { p: pt(e), guides: [] };
       const r = dragRect(g, d.p, e.shiftKey);
       setRubber(r);
-      setGuides(d.guides);
+      setGuides(trueGuides(d.guides, aabb(r, r.rotation ?? 0)));
       if (g.kind === "marquee") {
         const hits = slide.elements.filter((el) => intersects(r, el, el.rotation ?? 0)).map((el) => el.id);
         select([...g.base, ...hits.filter((id) => !g.base.includes(id))]);

@@ -113,13 +113,18 @@ async function selfTest() {
   writeFileSync(fixture, `
 import { createInterface } from "node:readline";
 import { spawn } from "node:child_process";
-import { closeSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 const mode = process.argv[2];
 const names = JSON.parse(process.argv[3]);
 const reply = (message) => console.log(JSON.stringify(message));
 if (mode === "early-exit") process.exit(0);
-// Close fd 1 before Node creates a stdout stream; end() alone can retain the Windows handle.
-if (mode === "missing-stdout") closeSync(1);
+// Windows libuv never closes fds 0-2 and stdio streams own duplicate handles, so a live Node child
+// cannot close inherited stdout. Node startup made our std handles non-inheritable: exit while a bounded
+// descendant holds only stderr past the 1 s self-test deadline, so stdout EOF is the sole prompt signal.
+if (mode === "missing-stdout") {
+  spawn(process.execPath, ["-e", "setTimeout(() => {}, 2000)"], { stdio: ["ignore", "ignore", "inherit"] });
+  process.exit(0);
+}
 if (mode === "extra-stdout") console.log("unexpected log");
 createInterface({ input: process.stdin }).on("line", (line) => {
   const request = JSON.parse(line);
@@ -143,7 +148,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (mode === "malformed") message.jsonrpc = "1.0";
   if (mode === "malformed-result" || (mode === "malformed-tools" && request.method === "tools/list")) message.result = {};
   if (mode === "rpc-error") { delete message.result; message.error = { code: -1, message: "failed" }; }
-  if (mode !== "missing-stdout") reply(message);
+  reply(message);
   if (mode === "duplicate" || (mode === "duplicate-list" && request.method === "tools/list")) reply(message);
   if (mode === "late-stdout" && request.method === "tools/list") console.log("unexpected final log");
 }).on("close", () => {
@@ -189,7 +194,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       ["no-exit", /exit deadline/],
     ]) {
       const started = Date.now();
-      await assert.rejects(run(mode), error, mode);
+      await assert.rejects(run(mode), (actual) => { assert.match(actual.message, error, `${mode}: ${actual.message}`); return true; });
       assert.ok(Date.now() - started < 3500, `${mode} must fail within its deadline`);
       console.log(`PASS rejects ${mode}`);
     }

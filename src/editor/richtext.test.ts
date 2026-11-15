@@ -65,4 +65,25 @@ describe("rich text DOM round trip", () => {
     expect(fromDom(html("hi<div>there</div>"))).toEqual([{ runs: [{ text: "hi" }] }, { runs: [{ text: "there" }] }]);
     expect(fromDom(html(""))).toEqual([{ runs: [{ text: "" }] }]);
   });
+
+  it("keeps childless blocks as empty paragraphs, without extras around nested blocks", () => {
+    expect(fromDom(html('<div>a</div><div data-align="center"></div><div><div>b</div><div></div></div>'))).toEqual([
+      { runs: [{ text: "a" }] },
+      { align: "center", runs: [{ text: "" }] },
+      { runs: [{ text: "b" }] },
+      { runs: [{ text: "" }] },
+    ]);
+  });
+
+  it("recovers each of color/size/font from the nearest data-* ancestor", () => {
+    expect(fromDom(html('<div><span data-color="accent1" data-font="Inter"><span data-size="40">x</span></span></div>'))).toEqual([
+      { runs: [{ text: "x", color: "accent1", font: "Inter", size: 40 }] },
+    ]);
+  });
+
+  it("falls back to inline styles when no data-* gives the property", () => {
+    expect(
+      fromDom(html('<div><span data-color="accent1"><span style="color: rgb(255, 0, 0); font-size: 40px; font-family: &quot;Inter&quot;, sans-serif">x</span></span><span style="color: #00ff00">y</span></div>')),
+    ).toEqual([{ runs: [{ text: "x", color: "accent1", size: 40, font: "Inter" }, { text: "y", color: "#00ff00" }] }]);
+  });
 });

@@ -51,13 +51,32 @@ function flag(node: Node, root: Node, tags: string[], css: (s: CSSStyleDeclarati
   return false;
 }
 
+const hex2 = (n: number) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, "0");
+// Inline colours read back as rgb(); the model only takes tokens or hex.
+function toHex(c: string): string | undefined {
+  if (/^#[0-9a-f]{3,8}$/i.test(c)) return c;
+  const m = c.match(/^rgba?\(([^)]+)\)$/);
+  if (!m) return undefined;
+  const [r, g, b, a] = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+  if ([r, g, b].some(Number.isNaN)) return undefined;
+  return `#${hex2(r)}${hex2(g)}${hex2(b)}${a !== undefined && a < 1 ? hex2(a * 255) : ""}`;
+}
+
+const fromStyle = {
+  color: (st: CSSStyleDeclaration) => (st.color ? toHex(st.color) : undefined),
+  size: (st: CSSStyleDeclaration) => (st.fontSize.endsWith("px") ? parseFloat(st.fontSize) || undefined : undefined),
+  font: (st: CSSStyleDeclaration) => st.fontFamily.split(",")[0]?.trim().replace(/^["']|["']$/g, "") || undefined,
+};
+
 function styleOf(node: Node, root: Node): Style {
   const s: Style = {};
-  const data = (node.parentElement as HTMLElement | null)?.closest<HTMLElement>("[data-color],[data-size],[data-font]");
-  if (data && data !== root && root.contains(data)) {
-    if (data.dataset.color) s.color = data.dataset.color;
-    if (data.dataset.size) s.size = Number(data.dataset.size);
-    if (data.dataset.font) s.font = data.dataset.font;
+  const chain: HTMLElement[] = [];
+  for (let n = node.parentElement; n && n !== root; n = n.parentElement) chain.push(n);
+  // Per property: nearest data-* first (keeps tokens), else nearest inline style, never computed style.
+  for (const k of ["color", "size", "font"] as const) {
+    const d = chain.find((n) => n.dataset[k] !== undefined)?.dataset[k];
+    const v = d !== undefined ? (k === "size" ? Number(d) : d) : chain.map((n) => fromStyle[k](n.style)).find((x) => x !== undefined);
+    if (v !== undefined && v !== "" && !Number.isNaN(v)) (s as Record<string, unknown>)[k] = v;
   }
   const weight = (st: CSSStyleDeclaration) => {
     const w = st.fontWeight;
@@ -105,13 +124,17 @@ export function fromDom(root: HTMLElement): Paragraph[] {
       return;
     }
     const block = BLOCKS.has(node.tagName);
+    const before = out.length;
     if (block) {
       cur = null;
       const a = node.dataset.align ?? node.style.textAlign;
       if (ALIGNS.includes(a)) align = a as Align;
     }
     node.childNodes.forEach((c) => walk(c, align));
-    if (block) cur = null;
+    if (!block) return;
+    // A block that held nothing (not even a <br>) is still an empty paragraph.
+    if (out.length === before) add("", {}, align);
+    cur = null;
   };
   root.childNodes.forEach((c) => walk(c, undefined));
   if (!out.length) out.push({ runs: [] });

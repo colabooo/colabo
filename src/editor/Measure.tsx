@@ -2,6 +2,7 @@ import { useEffect, useState, type RefObject } from "react";
 import { SLIDE_H, SLIDE_W, type Element } from "../core/model";
 import { aabb, unionBox } from "./geometry";
 import { Guides } from "./Guides";
+import { pickAt } from "./scope";
 import { measure } from "./snap";
 import { getState, useStore } from "./store";
 import { toSlide, type View } from "./viewport";
@@ -24,7 +25,9 @@ export function Measure({ wrap, elements, view }: { wrap: RefObject<HTMLDivEleme
     const move = (e: PointerEvent) => {
       setAlt(e.altKey);
       const id = (e.target as HTMLElement).closest("[data-el-id]")?.getAttribute("data-el-id");
-      if (id) return setHover(id);
+      // The element a click there would pick, so a selected group is measured against others, not its own child.
+      const s = getState();
+      if (id) return setHover(pickAt(s.deck.slides[s.slide], s.scope, id, false).id);
       const r = el.getBoundingClientRect();
       const p = toSlide(getState().view, e.clientX - r.left, e.clientY - r.top);
       setHover(p.x >= 0 && p.y >= 0 && p.x <= SLIDE_W && p.y <= SLIDE_H ? "" : null);

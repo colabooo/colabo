@@ -111,4 +111,19 @@ describe("zOrderOps", () => {
     const g2 = child.deck.slides[0].elements[0];
     expect(g2.type === "group" && g2.children.map((c) => c.name)).toEqual(["title", "box", "box-2"]);
   });
+
+  it("names a copied group's children before the next copied root (g(a) with sibling a-2)", () => {
+    const r = applyOps(newDeck(), [
+      { op: "add", slide: 0, element: { type: "shape", name: "a" } },
+      { op: "add", slide: 0, element: { type: "shape", name: "a-2" } },
+      { op: "group", slide: 0, targets: ["a"], name: "g" },
+    ]);
+    if (!r.ok) throw new Error(r.message);
+    const s0 = r.deck.slides[0];
+    const copied = applyOps(r.deck, copyOps(s0, s0.elements, 16, 16));
+    if (!copied.ok) throw new Error(copied.message);
+    const names = (els: { name: string; type: string; children?: unknown }[]): unknown[] =>
+      els.map((e) => (e.type === "group" ? { [e.name]: names(e.children as never) } : e.name));
+    expect(names(copied.deck.slides[0].elements)).toEqual([{ g: ["a"] }, "a-2", { "g-2": ["a-3"] }, "a-4"]);
+  });
 });

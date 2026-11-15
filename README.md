@@ -33,6 +33,7 @@ The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_o
 - **Morph.** PowerPoint also morphs colour and background; the app switches them instantly. The app may stretch text mid-morph; PowerPoint does not. PowerPoint before 2019 and LibreOffice show a fade instead; Keynote shows Magic Move.
 - **Labels on ellipses, triangles and lines** export as a separate text box named `<name> text`.
 - **Element opacity** is applied to each colour (fill, stroke, text) rather than to the element as a whole.
+- **Group opacity** is applied to each child, so overlapping children inside a translucent group look darker where they overlap.
 - **Strokes** are exported inset: the shape is shrunk by half the stroke width so the outline stays inside the app's bounds, so PowerPoint shows a slightly smaller size and position.
 - **withPrevious delays** show as absolute times in PowerPoint's Animation Pane; playback is identical.
 - **Grow** (115%) shows as a Custom size in PowerPoint.

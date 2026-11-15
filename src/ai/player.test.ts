@@ -262,4 +262,17 @@ describe("groups", () => {
     expect(await run([{ op: "update", target: "B", props: { x: 5 } }])).toMatchObject({ ok: false, message: expect.stringMatching(/^user_editing: .*'g'/) });
     setDragging([]);
   });
+
+  it("refuses an add into a group that is busy, or whose child is busy", async () => {
+    commit([{ op: "group", targets: ["A", "B"], name: "g" }]);
+    const g = getState().deck.slides[0].elements[0];
+    if (g.type !== "group") throw new Error("not a group");
+    const add = [{ op: "add", slide: 0, parent: "g", element: { type: "shape", name: "C" } }];
+    setDragging([g.id]);
+    expect(await run(add)).toMatchObject({ ok: false, message: expect.stringMatching(/^user_editing: .*'g'/) });
+    setDragging([g.children[1].id]);
+    expect(await run(add)).toMatchObject({ ok: false, message: expect.stringMatching(/^user_editing: .*'B'/) });
+    setDragging([]);
+    expect((await run(add)).ok).toBe(true);
+  });
 });

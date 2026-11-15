@@ -143,7 +143,8 @@ export function App() {
         const els = selected.filter((el) => !chainOf(slide, el.id).some((x) => x.locked));
         if (els.length) commit(els.map((el) => ({ op: "update", target: el.id, props: { x: el.x + dx, y: el.y + dy } })));
       } else if (e.key === "Enter") {
-        // Enter a group selecting its children (Figma), or edit a text.
+        // Enter a group selecting all its children (Figma's Enter; a key press has no pointer to pick one child
+        // as double-click does), or edit a text.
         const el = selected.length === 1 ? selected[0] : null;
         if (el?.type === "group") {
           setScope(el.id);

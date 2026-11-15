@@ -16,14 +16,15 @@ export function busyError(ops: unknown[]): { index: number; message: string } | 
   const { deck, editing, dragging } = getState();
   const busy = (id: string) => id === editing || dragging.includes(id);
   for (const [index, op] of ops.entries()) {
-    const { op: kind, target, targets, slide } = (op ?? {}) as { op?: unknown; target?: unknown; targets?: unknown; slide?: unknown };
+    const { op: kind, target, targets, parent, slide } = (op ?? {}) as { op?: unknown; target?: unknown; targets?: unknown; parent?: unknown; slide?: unknown };
     if (kind === "deleteSlide") {
       const s = typeof slide === "number" ? deck.slides[slide] : deck.slides.find((x) => x.id === slide);
       const el = s && walk(s.elements).find((n) => busy(n.el.id))?.el;
       if (el) return { index, message: editingMsg(el.name) };
       continue;
     }
-    for (const t of Array.isArray(targets) ? targets : [target]) {
+    // add's parent counts too: adding into a group changes its children and box.
+    for (const t of [...(Array.isArray(targets) ? targets : [target]), parent]) {
       if (typeof t !== "string") continue;
       const hit = findElement(deck, t, slide as SlideRef | undefined);
       if (typeof hit === "string") continue; // applyOps reports it

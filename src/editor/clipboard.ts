@@ -15,12 +15,16 @@ let written: string | null = null; // what copy() put on the system clipboard, t
 export function copyOps(slide: Slide, els: Element[], dx: number, dy: number) {
   const all = walk(slide.elements);
   const names = all.map((n) => ({ name: n.el.name }));
-  return els.map((src) => {
-    const { id: _id, ...el } = translate(src, dx, dy);
-    const name = uniqueName({ elements: names }, el.name, el.type);
+  // Every name in a copied subtree is reserved before the next root is planned, so core keeps them as given.
+  const rename = (e: Element): Element => {
+    const name = uniqueName({ elements: names }, e.name, e.type);
     names.push({ name });
+    return e.type === "group" ? { ...e, name, children: e.children.map(rename) } : { ...e, name };
+  };
+  return els.map((src) => {
+    const { id: _id, ...el } = rename(translate(src, dx, dy));
     const parent = all.find((n) => n.el.id === src.id)?.parent;
-    return { op: "add" as const, slide: slide.id, ...(parent && { parent: parent.id }), element: { ...el, name } };
+    return { op: "add" as const, slide: slide.id, ...(parent && { parent: parent.id }), element: el };
   });
 }
 

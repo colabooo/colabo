@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Poi
 import { SLIDE_H, SLIDE_W, type Deck, type Element, type GroupEl, type Paragraph, type Slide } from "../core/model";
 import { findElement } from "../core/ops";
 import { chainOf, getAt, normalize, scale, translate, walk } from "../core/tree";
+import { pickAt, scopeAt } from "./scope";
 import { SlideView } from "../render/SlideView";
 import { AiCursor } from "../ai/AiCursor";
 import { typing } from "../env";
@@ -312,24 +313,18 @@ export function Canvas() {
     };
   }
 
-  // What a press on leaf `leaf` picks: the element directly under the entered group (leaving it when the
-  // press is outside), or with Cmd/Ctrl the leaf itself, entering its parent.
-  function pick(leaf: string, deep: boolean): { id: string; scope: string | null } {
-    const chain = chainOf(slide, leaf).map((el) => el.id);
-    if (deep) return { id: leaf, scope: chain.at(-2) ?? null };
-    const at = getState().scope ? chain.indexOf(getState().scope!) : -1;
-    return at < 0 ? { id: chain[0], scope: null } : { id: chain[at + 1], scope: chain[at] };
-  }
+  const pick = (leaf: string, deep: boolean) => pickAt(slide, getState().scope, leaf, deep);
 
   function onPointerDown(e: PointerEvent) {
     if (e.button !== 0) return;
     if (getState().tool !== "V") return begin(e, "draw", []);
     const leaf = (e.target as HTMLElement).closest("[data-el-id]")?.getAttribute("data-el-id");
     if (!leaf) {
-      if (!e.shiftKey) {
-        select([]);
-        setScope(null);
-      }
+      // Empty space inside the entered group keeps it (a marquee there selects its children); outside leaves it.
+      const scope = scopeAt(slide, getState().scope, pt(e));
+      const left = scope !== getState().scope;
+      if (left) setScope(scope);
+      if (!e.shiftKey || left) select([]);
       return begin(e, "marquee", []);
     }
     const { id, scope } = pick(leaf, e.metaKey || e.ctrlKey);

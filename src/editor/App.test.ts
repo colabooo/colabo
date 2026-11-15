@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
+import { Canvas } from "./Canvas";
 import { App } from "./App";
 import { readDeckFile, writeDeckFile } from "./fileio";
 import { commit, getState, setDeck, setEditing } from "./store";
@@ -17,7 +18,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) })
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({onCloseRequested: async (fn: typeof native.close) => {native.close=fn;return () => {};}}) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ask: vi.fn(), open: vi.fn(), save: vi.fn()}));
 vi.mock("./fileio", () => ({readDeckFile: vi.fn(), writeDeckFile: vi.fn()}));
-vi.mock("./Canvas", () => ({Canvas: () => null}));
+vi.mock("./Canvas", () => ({Canvas: vi.fn(() => null)}));
 vi.mock("./Inspector", () => ({Inspector: () => null}));
 vi.mock("./SlideList", () => ({SlideList: () => null}));
 vi.mock("./Toolbar", () => ({Toolbar: () => null}));
@@ -29,7 +30,7 @@ let root: ReturnType<typeof createRoot>, host: HTMLDivElement;
 const add = () => act(() => {expect(commit([{op:"add",slide:0,element:{type:"text"}}]).ok).toBe(true);});
 const key = (key: string) => act(async () => {window.dispatchEvent(new KeyboardEvent("keydown", {key,code:`Key${key.toUpperCase()}`,ctrlKey:true,bubbles:true}));});
 beforeEach(async () => {
-  vi.clearAllMocks(); Object.assign(window, {__TAURI_INTERNALS__:{}});
+  vi.clearAllMocks(); vi.mocked(Canvas).mockReturnValue(createElement("div")); Object.assign(window, {__TAURI_INTERNALS__:{}});
   vi.mocked(invoke).mockResolvedValue(null); vi.mocked(ask).mockResolvedValue(true);
   vi.mocked(readDeckFile).mockResolvedValue(newDeck()); vi.mocked(writeDeckFile).mockResolvedValue();
   setDeck(newDeck(),null); setEditing(null);
@@ -123,7 +124,7 @@ it("keeps a newer revision dirty and recoverable when its earlier save completes
   const {decodeRecovery}=await import("./recovery");
   const writes=vi.mocked(invoke).mock.calls.filter(([name])=>name==="recovery_write");
   expect(writes.length).toBeGreaterThan(0);
-  const {data}=writes.at(-1)![1] as {data:number[]};
+  const data = writes.at(-1)![1] as Uint8Array;
   expect(await decodeRecovery(new Uint8Array(data))).toEqual({deck,filePath:"/saved.colabo"});
 });
 
@@ -197,7 +198,7 @@ it("restores a dirty snapshot if the final native close fails after clear", asyn
   const {decodeRecovery}=await import("./recovery");
   const writes=vi.mocked(invoke).mock.calls.filter(([name])=>name==="recovery_write");
   expect(writes).toHaveLength(1);
-  expect((await decodeRecovery(new Uint8Array((writes[0][1] as {data:number[]}).data))).deck).toEqual(deck);
+  expect((await decodeRecovery(writes[0][1] as Uint8Array)).deck).toEqual(deck);
 });
 
 
@@ -207,4 +208,24 @@ it("ignores late duplicate exit events after approval while native termination f
   await act(async()=>{callback({event:"app-close-requested",id:2,payload:null});});
   expect(ask).toHaveBeenCalledOnce();
   expect(vi.mocked(invoke).mock.calls.filter(([name])=>name==="finish_close")).toHaveLength(1);
+});
+
+it("keeps save and recovery available after a render error and recovers on undo", async () => {
+  add();
+  vi.mocked(Canvas).mockImplementation(() => {
+    if (getState().deck.slides[0].elements.length) throw new Error("missing image asset");
+    return createElement("div");
+  });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  let failure: unknown;
+  try { await act(async () => root.render(createElement(App))); } catch (e) { failure = e; }
+  expect(failure).toBeUndefined();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not display");
+  expect(host.textContent).toContain("Save");
+  await flushRecovery();
+  expect(vi.mocked(invoke).mock.calls.some(([name]) => name === "recovery_write")).toBe(true);
+  const undo = Array.from(host.querySelectorAll("button")).find(button => button.textContent === "Undo last edit")!;
+  await act(async () => undo.click());
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(getState().deck.slides[0].elements).toHaveLength(0);
 });

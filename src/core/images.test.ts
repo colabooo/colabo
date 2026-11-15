@@ -1,12 +1,12 @@
 import { beforeEach, expect, it } from "vitest";
-import { strToU8, unzipSync, zipSync } from "fflate";
+import { strToU8, Unzip, unzipSync, zipSync } from "fflate";
 import { clearAssets, getAsset, putAsset } from "./assets";
 import { WIDE_PNG } from "./fixtures/images";
 import { decodeDeck, encodeDeck } from "./file";
 import { newDeck } from "./model";
 import { applyOps } from "./ops";
 
-beforeEach(clearAssets);
+beforeEach(() => clearAssets());
 it("requires assets on add/update, sizes by ratio and validates crop", async () => {
   expect(applyOps(newDeck(), [{ op: "add", slide: 0, element: { type: "image", assetId: "gone" } }])).toMatchObject({ok:false, message:"no image asset 'gone'"});
   const assetId = await putAsset(WIDE_PNG);
@@ -37,4 +37,14 @@ it("missing nested assets fail even when already registered; failed decode never
   const original = getAsset(assetId);
   await expect(decodeDeck(zipSync({"deck.json":json,[`assets/${assetId}.png`]:WIDE_PNG.slice(0,30)}))).rejects.toThrow();
   expect(getAsset(assetId)).toBe(original);
+});
+
+it("stores compressed image formats without deflating them again", async () => {
+  const assetId = await putAsset(WIDE_PNG);
+  const r = applyOps(newDeck(), [{op:"add",slide:0,element:{type:"image",assetId}}]);
+  if (!r.ok) throw Error(r.message);
+  const methods = new Map<string, number>();
+  new Unzip(file => { methods.set(file.name, file.compression); }).push(encodeDeck(r.deck), true);
+  expect(methods.get(`assets/${assetId}.png`)).toBe(0);
+  expect(methods.get("deck.json")).toBe(8);
 });

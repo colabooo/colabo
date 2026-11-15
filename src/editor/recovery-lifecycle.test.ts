@@ -17,7 +17,7 @@ const deferred = <T>() => {
 };
 const add = () => expect(commit([{op:"add",slide:0,element:{type:"text"}}]).ok).toBe(true);
 const calls = (command: string) => vi.mocked(invoke).mock.calls.filter(([name]) => name === command);
-const latest = async () => codec.decodeRecovery(new Uint8Array((calls("recovery_write").at(-1)![1] as {data:number[]}).data));
+const latest = async () => codec.decodeRecovery(calls("recovery_write").at(-1)![1] as Uint8Array);
 let stop: (() => void) | undefined;
 const error = vi.fn();
 beforeEach(async () => {

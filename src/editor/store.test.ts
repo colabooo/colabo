@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
 import { commit, dropCommit, getState, markSaved, pushHistory, redo, restoreDeck, select, setDeck, setPreview, setPreviewing, setScope, setSlide, subscribe, undo } from "./store";
 
@@ -207,4 +207,25 @@ it("restores a draft atomically dirty, without a clean notification or saved bas
   expect(dirty).toEqual([true]);
   expect(getState()).toMatchObject({deck, filePath:"/original.colabo", dirty:true, documentGeneration:generation+1, selection:[], history:{past:[],future:[]}});
   addRect(); undo(); expect(getState().dirty).toBe(true);
+});
+
+it("releases old document images while preserving the new deck and clipboard", async () => {
+  const { putAsset, getAsset, assetUrl } = await import("../core/assets");
+  const { WIDE_PNG, TALL_PNG, WIDE_GIF } = await import("../core/fixtures/images");
+  const { copy, pasteOps } = await import("./clipboard");
+  const old = await putAsset(WIDE_PNG), copied = await putAsset(TALL_PNG);
+  expect(commit([{op:"add",slide:0,element:{type:"image",assetId:old}},{op:"add",slide:0,element:{type:"image",assetId:copied}}]).ok).toBe(true);
+  const slide = getState().deck.slides[0]; copy(slide, [slide.elements[1].id]);
+  const oldUrl = assetUrl(old), revoke = vi.spyOn(URL, "revokeObjectURL");
+  const nextId = await putAsset(WIDE_GIF);
+  const next = newDeck(); next.slides[0].elements = [{id:"next",name:"next",x:0,y:0,w:100,h:100,type:"image",assetId:nextId,fit:"cover"}];
+  setDeck(next, "/next.colabo");
+  expect(getAsset(old)).toBeUndefined(); expect(revoke).toHaveBeenCalledWith(oldUrl);
+  expect(getAsset(nextId)).toBeDefined(); expect(getAsset(copied)).toBeDefined();
+  expect(commit(pasteOps(next.slides[0])).ok).toBe(true);
+  undo(); redo(); expect(getAsset(copied)).toBeDefined();
+  copy(getState().deck.slides[0], [next.slides[0].elements[0].id]);
+  restoreDeck(newDeck(), null);
+  expect(getAsset(copied)).toBeUndefined();
+  revoke.mockRestore();
 });

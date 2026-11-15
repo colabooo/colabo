@@ -145,7 +145,9 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       if (!path) return err("no file path: pass path");
       if (!isDeckPath(path)) return err("deck_save: path must end with .colabo");
       if (!isAbsolute(path)) return err("deck_save: path must be absolute");
-      const { deck, documentGeneration } = getState();
+      const { deck, documentGeneration, filePath } = getState();
+      if (path !== filePath && args.overwrite !== true && await pathExists(path)) return err(`deck_save: ${path} exists; pass overwrite: true to replace it`);
+      if (getState().documentGeneration !== documentGeneration) return err("interrupted: the document changed while saving; retry");
       await writeDeckFile(path, deck);
       if (getState().documentGeneration === documentGeneration) {
         markSaved(path, deck);

@@ -62,7 +62,7 @@ export function flushRecovery(): Promise<void> {
       if (active !== task || generation !== revision) continue;
       await store(async () => {
         if (active !== task || generation !== revision) return;
-        if (bytes) await invoke("recovery_write", { data: Array.from(bytes) });
+        if (bytes) await invoke("recovery_write", bytes);
         else await invoke("recovery_clear");
         completed = generation;
       });

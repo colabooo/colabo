@@ -4,6 +4,9 @@ import { applyOps, type ApplyResult } from "../core/ops";
 import * as H from "../core/history";
 import { anchorAt } from "../core/table";
 import { walk } from "../core/tree";
+import { clearAssets } from "../core/assets";
+import { referencedAssets } from "../core/file";
+import { clipboardAssets } from "./clipboard";
 import type { View } from "./viewport";
 
 export type Tool = "V" | "T" | "R" | "O" | "L"; // select, text, rectangle, ellipse, line
@@ -141,6 +144,7 @@ export function redo() {
 }
 
 function replaceDeck(deck: Deck, filePath: string | null, dirty: boolean) {
+  clearAssets(new Set([...referencedAssets(deck), ...clipboardAssets()]));
   saved = dirty ? null : deck;
   set({ deck, documentGeneration: state.documentGeneration + 1, filePath, history: H.emptyHistory(), dirty, slide: 0, selection: [], scope: null, editing: null, tableCell: null, dragging: [], preview: null, previewing: false });
 }

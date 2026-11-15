@@ -7,6 +7,7 @@ import { translate, walk } from "../core/tree";
 export const OFFSET = 16;
 type Clip = { slide: string; elements: Element[]; cut?: boolean };
 let clip: Clip | null = null;
+export const clipboardAssets = () => walk(clip?.elements ?? []).flatMap(({ el }) => el.type === "image" ? [el.assetId] : []);
 let written: string | null = null; // what copy() put on the system clipboard, to recognise our own payload
 
 /** Add ops for copies of `els` on `slide`, moved by (dx, dy) and named uniquely there; a copy of a group's

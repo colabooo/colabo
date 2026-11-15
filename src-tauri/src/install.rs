@@ -241,10 +241,10 @@ fn mcp_unregister(agent: Agent, cli: Option<AgentCli>, log: &mut dyn FnMut(Strin
 fn execute(install: bool, opts: &Opts, skills: &Path, cli: Option<AgentCli>, exe: &Path, log: &mut dyn FnMut(String)) -> io::Result<()> {
     if install { install_skills(skills, log)? } else { uninstall_skills(skills, log)? }
     if opts.mcp {
-        if cli.is_none() {
-            if let Some(dir) = opts.claude_dir.as_ref().or(opts.codex_home.as_ref()) {
-                log(format!("For the manual command, set {} to {}", opts.agent.config_env(), quote(dir)));
-            }
+        if cli.is_none()
+            && let Some(dir) = opts.claude_dir.as_ref().or(opts.codex_home.as_ref())
+        {
+            log(format!("For the manual command, set {} to {}", opts.agent.config_env(), quote(dir)));
         }
         if install { mcp_register(opts.agent, cli, exe, log)? } else { mcp_unregister(opts.agent, cli, log)? }
     }

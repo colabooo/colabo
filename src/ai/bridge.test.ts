@@ -29,6 +29,7 @@ const addText = (name = "Title") =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(pathExists).mockResolvedValue(false);
   vi.mocked(measureOverflow).mockResolvedValue([]);
   setDeck(newDeck(), null); // also clears dirty (no separate setter exists)
   setEditing(null);
@@ -531,6 +532,7 @@ it("a completed save never marks a replacement document saved", async () => {
   vi.mocked(writeDeckFile).mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
   addText();
   const saving = handleTool("deck_save", { path: "/old.colabo" });
+  await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
   setDeck(newDeck(), null); addText("replacement");
   const replacement = getState().deck;
   finish(); await saving;
@@ -553,8 +555,8 @@ it("does not report a completed save until its recovery state is synchronized", 
   vi.mocked(flushRecovery).mockReturnValueOnce(new Promise<void>(resolve => {finish=resolve;}));
   addText(); let done=false;
   const saving=handleTool("deck_save",{path:"/saved.colabo"}).then(()=>{done=true;});
-  await Promise.resolve(); await Promise.resolve();
-  expect(flushRecovery).toHaveBeenCalledOnce(); expect(done).toBe(false);
+  await vi.waitFor(() => expect(flushRecovery).toHaveBeenCalledOnce());
+  expect(done).toBe(false);
   finish(); await saving; expect(done).toBe(true);
 });
 
@@ -604,4 +606,26 @@ describe("viewport tools", () => {
     finish(); expect(await moving).toEqual({ ok: true, text: "Pointer action completed." });
     expect(await shot).toMatchObject({ ok: true, image: "after" });
   });
+});
+
+it("requires explicit overwrite for another existing deck but allows saving the current path", async () => {
+  vi.mocked(pathExists).mockResolvedValue(true);
+  addText();
+  expect(await handleTool("deck_save", {path:"/other.colabo"})).toEqual({ok:false,error:expect.stringContaining("overwrite: true")});
+  expect(writeDeckFile).not.toHaveBeenCalled();
+  expect(getState().dirty).toBe(true);
+  expect((await handleTool("deck_save", {path:"/other.colabo",overwrite:"true"})).ok).toBe(false);
+  expect((await handleTool("deck_save", {path:"/other.colabo",overwrite:true})).ok).toBe(true);
+  expect((await handleTool("deck_save", {})).ok).toBe(true);
+  expect((await handleTool("deck_save", {path:"/other.colabo"})).ok).toBe(true);
+});
+
+it("does not save the old document if it changes during the overwrite check", async () => {
+  let finish!: (exists: boolean) => void;
+  vi.mocked(pathExists).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const saving = handleTool("deck_save", {path:"/pending.colabo"});
+  setDeck(newDeck(), null);
+  finish(false);
+  expect(await saving).toEqual({ok:false,error:expect.stringContaining("interrupted")});
+  expect(writeDeckFile).not.toHaveBeenCalled();
 });

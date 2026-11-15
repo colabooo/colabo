@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Mutex,
 };
-use tauri::ipc::Response;
+use tauri::ipc::{InvokeBody, Request, Response};
 
 pub struct RecoveryStore {
     root: PathBuf,
@@ -121,8 +121,11 @@ pub fn recovery_read(store: tauri::State<'_, RecoveryStore>) -> Result<Response,
 }
 
 #[tauri::command]
-pub fn recovery_write(data: Vec<u8>, store: tauri::State<'_, RecoveryStore>) -> Result<(), String> {
-    store.write(&data).map_err(|e| e.to_string())
+pub fn recovery_write(request: Request<'_>, store: tauri::State<'_, RecoveryStore>) -> Result<(), String> {
+    let InvokeBody::Raw(data) = request.body() else {
+        return Err("expected raw recovery bytes".into());
+    };
+    store.write(data).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

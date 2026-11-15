@@ -1,14 +1,14 @@
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from "fflate";
 import { getAsset, imageExt, inspectImage, putAssets } from "./assets";
 import { walk } from "./tree";
 import { DeckSchema, type Deck } from "./model";
 
 export function encodeDeck(deck: Deck): Uint8Array {
-  const files: Record<string, Uint8Array> = { "deck.json": strToU8(JSON.stringify(deck)) };
+  const files: Zippable = { "deck.json": strToU8(JSON.stringify(deck)) };
   for (const id of referencedAssets(deck)) {
     const a = getAsset(id);
     if (!a) throw new Error(`invalid deck: missing asset ${id}`);
-    files[`assets/${id}.${imageExt(a.mime)}`] = a.bytes;
+    files[`assets/${id}.${imageExt(a.mime)}`] = [a.bytes, { level: 0 }];
   }
   return zipSync(files);
 }

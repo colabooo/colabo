@@ -94,7 +94,11 @@ export function assetUrl(id: string): string {
   if (!urls.has(id)) urls.set(id, URL.createObjectURL(new Blob([new Uint8Array(asset.bytes)], { type: asset.mime })));
   return urls.get(id)!;
 }
-export function clearAssets() {
-  for (const url of urls.values()) URL.revokeObjectURL(url);
-  urls.clear(); assets.clear();
+export function clearAssets(keep: ReadonlySet<string> = new Set()) {
+  for (const id of assets.keys()) {
+    if (keep.has(id)) continue;
+    const url = urls.get(id);
+    if (url) URL.revokeObjectURL(url);
+    urls.delete(id); assets.delete(id);
+  }
 }

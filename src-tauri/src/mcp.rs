@@ -56,7 +56,7 @@ fn tools() -> Value {
     json!([
         tool("deck_new", "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user).", json!({}), &[]),
         tool("deck_open", "Open a .colabo file.", json!({ "path": { "type": "string", "description": "Absolute path ending in .colabo" } }), &["path"]),
-        tool("deck_save", "Save the deck to a .colabo file. path is required the first time.", json!({ "path": { "type": "string", "description": "Absolute path ending in .colabo" } }), &[]),
+        tool("deck_save", "Save the deck to a .colabo file. path is required the first time. Replacing another existing file requires overwrite: true.", json!({ "path": { "type": "string", "description": "Absolute path ending in .colabo" }, "overwrite": { "type": "boolean", "description": "Allow replacing an existing file other than the current deck" } }), &[]),
         tool("outline", "Compact text listing of every slide and element (ids, names, boxes, text). Cheap; call it before editing.", json!({}), &[]),
         tool("slide_get", "Full JSON of one slide. slide = slide id or 0-based index.", json!({ "slide": slide_ref }), &["slide"]),
         tool("apply", "Apply a batch of edit ops to the deck, animated with your cursor.", json!({
@@ -271,6 +271,8 @@ mod tests {
         assert_eq!(ops.matches("- setAnimations").count(), 1);
         assert!(ops.contains("add image") && ops.contains("matching extension and magic bytes") && ops.contains("SVG is rejected"));
         assert_eq!(find("render")["inputSchema"]["properties"]["step"]["type"], "integer");
+        assert_eq!(find("deck_save")["inputSchema"]["properties"]["overwrite"]["type"], "boolean");
+        assert!(find("deck_save")["description"].as_str().unwrap().contains("overwrite: true"));
         let export = &find("export")["inputSchema"];
         assert_eq!(export["properties"]["format"]["enum"], json!(["pptx", "pdf", "png"]));
         assert_eq!(export["properties"]["steps"]["type"], "boolean");

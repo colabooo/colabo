@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { inTauri, shortcutKey, typing } from "../env";
 import { clearRecovery, flushRecovery, isRecoveryPaused, startRecovery } from "./recovery-lifecycle";
+import { RenderBoundary } from "./RenderBoundary";
 import { Canvas } from "./Canvas";
 import { readDeckFile, writeDeckFile } from "./fileio";
 import { Inspector } from "./Inspector";
@@ -121,6 +122,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const presenting = useStore((s) => s.presenting);
+  const deck = useStore((s) => s.deck);
   const run = (f: () => Promise<void>) => {
     setError(null);
     f().catch((e) => {
@@ -265,13 +267,15 @@ export function App() {
   return (
     <div className="app">
       <TopBar error={error} recoveryError={recoveryError} onDiscardRecovery={discardStoredRecovery} onSave={() => run(saveDeck)} run={run} />
-      <SlideList />
-      <div className="center">
-        <Canvas />
-        <Toolbar />
-      </div>
-      <Inspector />
-      {presenting && <Presenter />}
+      <RenderBoundary resetKey={deck} onUndo={undo}>
+        <SlideList />
+        <div className="center">
+          <Canvas />
+          <Toolbar />
+        </div>
+        <Inspector />
+        {presenting && <Presenter />}
+      </RenderBoundary>
     </div>
   );
 }

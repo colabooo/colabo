@@ -711,3 +711,11 @@ describe("groups", () => {
     expect(DeckSchema.parse(d)).toBeTruthy();
   });
 });
+
+it.each([
+  {type:"text",paragraphs:[{runs:[{text:"bad",size:-1}]}]},
+  {type:"shape",stroke:{color:"#000",width:-1}},
+  {type:"shape",radius:-1},
+])("rejects negative visual dimensions: %j", element => {
+  expect(applyOps(newDeck(), [{op:"add",slide:0,element}]).ok).toBe(false);
+});

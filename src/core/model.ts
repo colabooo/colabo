@@ -15,7 +15,7 @@ export const RunSchema = z.strictObject({
   italic: z.boolean().optional(),
   underline: z.boolean().optional(),
   color: Color.optional(),
-  size: z.number().optional(),
+  size: z.number().nonnegative().optional(),
   font: Font.optional(),
 });
 export type Run = z.infer<typeof RunSchema>;
@@ -51,8 +51,8 @@ export const ShapeElSchema = z.strictObject({
   type: z.literal("shape"),
   geometry: z.enum(["rect", "roundRect", "ellipse", "triangle", "line"]),
   fill: Color.optional(),
-  stroke: z.strictObject({ color: Color, width: z.number() }).optional(),
-  radius: z.number().optional(),
+  stroke: z.strictObject({ color: Color, width: z.number().nonnegative() }).optional(),
+  radius: z.number().nonnegative().optional(),
   shadow: z.strictObject({ color: Color, blur: z.number().nonnegative(), x: z.number(), y: z.number() }).optional(),
   paragraphs: z.array(ParagraphSchema).optional(),
 });

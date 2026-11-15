@@ -2,7 +2,7 @@ import { beforeEach, expect, it } from "vitest";
 import { clearAssets, getAsset, putAsset, putAssets, inspectImage } from "./assets";
 import { WIDE_PNG, TALL_PNG, WIDE_JPEG, WIDE_GIF } from "./fixtures/images";
 
-beforeEach(clearAssets);
+beforeEach(() => clearAssets());
 it("deduplicates by SHA256 and copies the caller's bytes", async () => {
   const input = WIDE_PNG.slice();
   const id = await putAsset(input);

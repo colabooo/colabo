@@ -7,7 +7,7 @@ import { newDeck } from "../core/model";
 import { applyOps } from "../core/ops";
 import { decodeRecovery, encodeRecovery } from "./recovery";
 
-beforeEach(clearAssets);
+beforeEach(() => clearAssets());
 const envelope = (metadata: unknown = { version: 1, filePath: null }, document = encodeDeck(newDeck())) => zipSync({
   "recovery.json": strToU8(JSON.stringify(metadata)),
   "document.colabo": document,

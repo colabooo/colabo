@@ -194,7 +194,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       ["no-exit", /exit deadline/],
     ]) {
       const started = Date.now();
-      await assert.rejects(run(mode), (actual) => { assert.match(actual.message, error, `${mode}: ${actual.message}`); return true; });
+      await assert.rejects(run(mode), (actual) => { assert.match(actual.message, error, `${mode}: ${actual.message}`); return true; }, mode);
       assert.ok(Date.now() - started < 3500, `${mode} must fail within its deadline`);
       console.log(`PASS rejects ${mode}`);
     }

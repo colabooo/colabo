@@ -19,7 +19,7 @@ const SECTIONS = [Position, Layer, Image, Table, Fill, Stroke, Effects, Text];
 function ElementPanel({ els, theme }: { els: Element[]; theme: Theme }) {
   return (
     <>
-      <h3>{els.length === 1 ? els[0].name : `${els.length} selected`}</h3>
+      <h3 className="selection-title" title={els.length === 1 ? els[0].name : undefined}>{els.length === 1 ? els[0].name : `${els.length} selected`}</h3>
       {SECTIONS.map((S, i) => (
         <S key={i} els={els} theme={theme} />
       ))}
@@ -51,6 +51,7 @@ function DesignPanel() {
   ) : (
     <Fragment key={slide.id}>
       <h3>Slide</h3>
+      <p className="inspector-hint">Select an object to edit its appearance, or choose a tool below the canvas to add one.</p>
       <ColorField
         label="Background"
         name="Background"
@@ -72,14 +73,22 @@ export function Inspector() {
   };
   return (
     <div className="inspector">
-      <div className="tabs" role="tablist">
+      <div className="tabs" role="tablist" aria-label="Inspector">
         {(["design", "animate"] as const).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => pick(t)}>
+          <button key={t} id={`inspector-tab-${t}`} role="tab" aria-selected={tab === t} aria-controls={`inspector-panel-${t}`} tabIndex={tab === t ? 0 : -1} className={tab === t ? "active" : ""} onClick={() => pick(t)}
+            onKeyDown={(e) => {
+              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+              e.preventDefault(); e.stopPropagation();
+              const next = e.key === "Home" ? "design" : e.key === "End" ? "animate" : t === "design" ? "animate" : "design";
+              pick(next); document.getElementById(`inspector-tab-${next}`)?.focus();
+            }}>
             {t === "design" ? "Design" : "Animate"}
           </button>
         ))}
       </div>
-      {tab === "design" ? <DesignPanel /> : <AnimatePanel />}
+      <div className="inspector-panel" id={`inspector-panel-${tab}`} role="tabpanel" aria-labelledby={`inspector-tab-${tab}`}>
+        {tab === "design" ? <DesignPanel /> : <AnimatePanel />}
+      </div>
     </div>
   );
 }

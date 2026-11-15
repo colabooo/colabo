@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Icon } from "./Icon";
+import { useEffect, useRef, useState } from "react";
 import { SlideView } from "../render/SlideView";
 import { Layers } from "./Layers";
 import { commit, getState, setSlide, useStore } from "./store";
@@ -11,15 +12,24 @@ function addSlide() {
 function Slides() {
   const deck = useStore((s) => s.deck);
   const current = useStore((s) => s.slide);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => { list.current?.querySelector(".current")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [current]);
   return (
-    <div className="slides">
+    <div className="slides" ref={list}>
       {deck.slides.map((s, i) => (
-        <div data-virtual-click key={s.id} className={`thumb${i === current ? " current" : ""}`} onClick={() => setSlide(i)}>
-          <span>{i + 1}</span>
-          <SlideView slide={s} theme={deck.theme} scale={0.14} />
-        </div>
+        <button key={s.id} className={`thumb${i === current ? " current" : ""}`} aria-label={`Slide ${i + 1}`} aria-current={i === current ? "page" : undefined} tabIndex={i === current ? 0 : -1} onClick={() => setSlide(i)}
+          onKeyDown={(e) => {
+            if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+            e.preventDefault(); e.stopPropagation();
+            const next = e.key === "Home" ? 0 : e.key === "End" ? deck.slides.length - 1 : Math.max(0, Math.min(deck.slides.length - 1, i + (e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1)));
+            setSlide(next);
+            list.current?.querySelectorAll<HTMLButtonElement>(".thumb")[next]?.focus();
+          }}>
+          <span className="thumb-number">{i + 1}</span>
+          <span className="thumb-preview" aria-hidden="true"><SlideView slide={s} theme={deck.theme} scale={0.12} /></span>
+        </button>
       ))}
-      <button className="add-slide" onClick={addSlide} title="Add slide">+</button>
+      <button className="add-slide" onClick={addSlide}><Icon name="plus" />Add slide</button>
     </div>
   );
 }

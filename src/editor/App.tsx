@@ -266,7 +266,7 @@ export function App() {
 
   return (
     <div className="app">
-      <TopBar error={error} recoveryError={recoveryError} onDiscardRecovery={discardStoredRecovery} onSave={() => run(saveDeck)} run={run} />
+      <TopBar error={error} recoveryError={recoveryError} onDiscardRecovery={discardStoredRecovery} onOpen={() => run(openDeck)} onSave={() => run(saveDeck)} run={run} />
       <RenderBoundary resetKey={deck} onUndo={undo}>
         <SlideList />
         <div className="center">

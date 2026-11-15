@@ -53,6 +53,10 @@ export function Field({ label, value, apply, swatch, placeholder, step, aria }: 
         aria-label={aria}
         onKeyDown={(e) => {
           const i = e.currentTarget;
+          if (e.key === "Escape") {
+            e.preventDefault(); e.stopPropagation();
+            i.value = value; i.blur(); return;
+          }
           if (e.key === "Enter") i.blur();
           if (!step || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
           e.preventDefault();

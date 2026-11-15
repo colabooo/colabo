@@ -200,7 +200,7 @@ it("uses the real scrub adapter and commits once", async () => {
 });
 it("blocks actual native-dialog buttons before invoking their callbacks", async () => {
   const save = vi.fn(), discard = vi.fn();
-  mount(createElement(TopBar, { error: null, recoveryError: "test", onSave: save, onDiscardRecovery: discard, run: vi.fn() }));
+  mount(createElement(TopBar, { error: null, recoveryError: "test", onSave: save, onOpen: vi.fn(), onDiscardRecovery: discard, run: vi.fn() }));
   for (const name of ["Save", "Discard stored recovery"]) {
     hit = [...host.querySelectorAll("button")].find(n => n.textContent === name)!;
     await expect(click()).rejects.toThrow("unsupported_target");

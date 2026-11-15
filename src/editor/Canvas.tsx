@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { ownPhysicalGesture, registerVirtualTarget, virtualRef, type Point, type VirtualGesture, type VirtualText } from "../ai/pointer";
 import { replaceTextRange } from "./richtext";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -29,7 +30,7 @@ import { GridView } from "./GridView";
 import { Guides } from "./Guides";
 import { Measure } from "./Measure";
 import { snapMove, snapResize, trueGuides, type Guide, type Snap } from "./snap";
-import { bounds, ensureVisible, fit, gridBounds, gridRect, toScreen, toSlide, zoomAt, type Rect, type View } from "./viewport";
+import { MIN_ZOOM, MAX_ZOOM, bounds, ensureVisible, fit, gridBounds, gridRect, toScreen, toSlide, zoomAt, type Rect, type View } from "./viewport";
 
 type CanvasInput = Pick<PointerEvent, "clientX" | "clientY" | "button" | "target" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey" | "type"> & { pointerId?: number };
 const virtualInput = (at: Point, target: HTMLElement): CanvasInput => ({ clientX: at.x, clientY: at.y, target, button: 0, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, type: "virtual" });
@@ -213,6 +214,11 @@ export function Canvas() {
     (user ? userView : setView)(fit(r, w, h));
   };
 
+  const zoomBy = (factor: number) => {
+    const { w, h } = size();
+    userView(zoomAt(getState().view, factor, w / 2, h / 2));
+  };
+
   // Fit on start (first observed size), on mode change, and on slide change in single mode; never on plain resizes.
   useLayoutEffect(() => {
     const ro = new ResizeObserver(() => {
@@ -282,15 +288,17 @@ export function Canvas() {
 
   // Space (held) for hand panning; Cmd+= / Cmd+- zoom at the centre; Shift+0 / 1 / 2 = 100% / fit / fit selection.
   useEffect(() => {
+    let spaceHeld = false;
     function onKey(e: KeyboardEvent) {
       const s = getState();
-      if (s.presenting || typing(e.target) || s.editing) return;
+      if (e.defaultPrevented || s.presenting || typing(e.target) || s.editing) return;
+      if (e.code === "Space" && e.target instanceof HTMLElement && e.target.closest("button, a[href]")) return;
       const mod = e.metaKey || e.ctrlKey;
       const { w, h } = size();
       const v = s.view;
-      if (e.code === "Space" && !mod) setSpace(true);
-      else if (mod && (e.key === "=" || e.key === "+")) userView(zoomAt(v, 2, w / 2, h / 2));
-      else if (mod && e.key === "-") userView(zoomAt(v, 0.5, w / 2, h / 2));
+      if (e.code === "Space" && !mod) { spaceHeld = true; setSpace(true); }
+      else if (mod && (e.key === "=" || e.key === "+")) zoomBy(2);
+      else if (mod && e.key === "-") zoomBy(0.5);
       else if (mod || !e.shiftKey) return;
       else if (e.code === "Digit0") userView(zoomAt(v, 1 / v.zoom, w / 2, h / 2));
       else if (e.code === "Digit1") fitTo(whole());
@@ -303,11 +311,11 @@ export function Canvas() {
     }
     // Without preventDefault on keyup a focused button would be clicked by the Space used to pan.
     const up = (e: KeyboardEvent) => {
-      if (e.code !== "Space") return;
-      setSpace(false);
-      if (!typing(e.target)) e.preventDefault();
+      if (e.code !== "Space" || !spaceHeld) return;
+      spaceHeld = false; setSpace(false);
+      e.preventDefault();
     };
-    const blur = () => setSpace(false);
+    const blur = () => { spaceHeld = false; setSpace(false); };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", blur);
@@ -728,6 +736,7 @@ export function Canvas() {
   const frame: Shown | null = one ?? (selected.length > 1 && unlocked.length ? unionBox(unlocked) : null);
   const transformable = one ? !lockedIn(shown, one.id) && editing !== one.id : unlocked.length > 0;
   return (
+    <>
     <div
       ref={wrap}
       className={`canvas${space ? " grab" : ""}${panning ? " panning" : ""}${smooth ? " smooth" : ""}${single && tool !== "V" ? " draw" : ""}`}
@@ -811,5 +820,13 @@ export function Canvas() {
         <AiCursor view={view} grid={!single} />
       </div>
     </div>
+    <div className="canvas-info">{single ? `Slide ${slideIndex + 1} of ${deck.slides.length}` : `${deck.slides.length} slides`}</div>
+    <div className="zoom-controls" role="group" aria-label="Canvas zoom">
+      <button aria-label="Zoom out" title="Zoom out (Ctrl/Cmd+−)" disabled={view.zoom <= MIN_ZOOM} onClick={() => zoomBy(0.5)}><Icon name="minus" /></button>
+      <button className="zoom-level" aria-label="Actual size" title="Actual size (Shift+0)" onClick={() => zoomBy(1 / view.zoom)}>{Math.round(view.zoom * 100)}%</button>
+      <button aria-label="Zoom in" title="Zoom in (Ctrl/Cmd++)" disabled={view.zoom >= MAX_ZOOM} onClick={() => zoomBy(2)}><Icon name="plus" /></button>
+      <button aria-label="Fit to screen" title="Fit to screen (Shift+1)" onClick={() => fitTo(whole())}><Icon name="fit" /></button>
+    </div>
+    </>
   );
 }

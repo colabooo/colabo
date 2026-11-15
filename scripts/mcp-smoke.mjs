@@ -164,15 +164,15 @@ step("resize changes only expected fixture dimensions", same((await slideJSON())
 
 // Interior points from the fixed 240px Inspector/two-column fields; model checks
 // fail explicitly if a platform's font metrics or layout no longer fit this fixture.
-await pointerStep("activate Inspector X field", { action: "click", x: viewport.width - 165, y: 155 });
+await pointerStep("activate Inspector X field", { action: "click", x: viewport.width - 165, y: 190 });
 await pointerStep("type Inspector X expression", { action: "type", text: "610" });
 expectedFixture.x = 610;
 step("Inspector field commits only fixture X", same((await slideJSON()).elements, expectedElements));
-await pointerStep("reactivate Inspector X field", { action: "click", x: viewport.width - 165, y: 155 });
+await pointerStep("reactivate Inspector X field", { action: "click", x: viewport.width - 165, y: 190 });
 const invalidNumber = await call("pointer", { action: "type", text: "1/0" });
 step("Inspector rejects invalid numeric expression", invalidNumber.isError && text(invalidNumber).startsWith("invalid_value:"), text(invalidNumber));
 step("invalid Inspector expression leaves elements unchanged", same((await slideJSON()).elements, expectedElements));
-await pointerStep("scrub Inspector X by twenty CSS pixels", { action: "drag", from: { x: viewport.width - 223, y: 155 }, to: { x: viewport.width - 203, y: 155 } });
+await pointerStep("scrub Inspector X by twenty CSS pixels", { action: "drag", from: { x: viewport.width - 223, y: 190 }, to: { x: viewport.width - 203, y: 190 } });
 expectedFixture.x = 630;
 step("Inspector scrub commits only fixture X delta", same((await slideJSON()).elements, expectedElements));
 await viewportShot();
@@ -191,7 +191,7 @@ step("table typing changes only the expected cell", same((await slideJSON()).ele
 
 await pointerStep("open Layers tab", { action: "click", x: 92, y: 69 });
 // CSS row height24px; the newly added table and text are the first two rows.
-await pointerStep("reorder first two Layers rows", { action: "drag", from: { x: 60, y: 101 }, to: { x: 60, y: 125 } });
+await pointerStep("reorder first two Layers rows", { action: "drag", from: { x: 60, y: 111 }, to: { x: 60, y: 135 } });
 const reorderedElements = [...expectedTableElements.slice(0, -2), expectedTableElements.at(-1), expectedTableElements.at(-2)];
 step("Layers reorder changes only the expected element order", same((await slideJSON()).elements, reorderedElements));
 await viewportShot();

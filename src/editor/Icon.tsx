@@ -1,0 +1,22 @@
+const paths = {
+  select: "m5 3 12 9-6 1-3 6Z",
+  text: "M4 5V3h12v2M10 3v14M7 17h6",
+  rectangle: "M3 4h14v12H3Z",
+  ellipse: "M17 10a7 6 0 1 1-14 0 7 6 0 1 1 14 0",
+  line: "m4 16 12-12",
+  image: "M3 3h14v14H3ZM3 13l4-4 4 4 3-3 3 3M13 6h.01",
+  table: "M3 3h14v14H3ZM3 8h14M3 12h14M8 3v14M12 3v14",
+  single: "M3 4h14v12H3Z",
+  grid: "M3 3h5v5H3ZM12 3h5v5h-5ZM3 12h5v5H3ZM12 12h5v5h-5Z",
+  plus: "M10 4v12M4 10h12",
+  minus: "M4 10h12",
+  fit: "M7 3H3v4M13 3h4v4M3 13v4h4M17 13v4h-4",
+  play: "m6 3 10 7-10 7Z",
+  pause: "M7 4v12M13 4v12",
+  folder: "M2 6V4h6l2 2h8v10H2Z",
+  chevron: "m6 8 4 4 4-4",
+} as const;
+export type IconName = keyof typeof paths;
+export function Icon({ name }: { name: IconName }) {
+  return <svg className="icon" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={paths[name]} /></svg>;
+}

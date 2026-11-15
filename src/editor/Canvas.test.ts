@@ -134,3 +134,33 @@ it("keeps DOM file drops in CSS client coordinates",async()=>{
   expect(insertFiles).toHaveBeenCalledExactlyOnceWith(files,{x:1250,y:1082});
   expect(insert).not.toHaveBeenCalled();
 });
+
+it("zooms around the canvas center and fits the slide without changing the deck", () => {
+  setDeck(newDeck(), null); setMode("single"); mount();
+  const canvas = host.querySelector(".canvas")!;
+  vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(1000);
+  vi.spyOn(canvas, "clientHeight", "get").mockReturnValue(700);
+  act(() => setView({x:100,y:100,zoom:0.5}));
+  const deck = getState().deck;
+  const button = (label: string) => host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+  expect(button("Zoom in")).not.toBeNull(); act(() => button("Zoom in").click());
+  expect(getState().view).toEqual({x:-300,y:-150,zoom:1});
+  expect(host.querySelector(".zoom-level")?.textContent).toBe("100%");
+  act(() => button("Fit to screen").click());
+  expect(getState().view.zoom).toBeCloseTo(920 / 1280);
+  expect(getState().deck).toBe(deck); expect(getState().dirty).toBe(false);
+});
+
+it("keeps Space available to focused buttons while preserving canvas panning", () => {
+  setDeck(newDeck(), null); setMode("single"); mount();
+  const button = host.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!;
+  button.focus();
+  for (const type of ["keydown", "keyup"]) {
+    const event = new KeyboardEvent(type, {key:" ",code:"Space",bubbles:true,cancelable:true});
+    act(() => button.dispatchEvent(event)); expect(event.defaultPrevented).toBe(false);
+  }
+  const down = new KeyboardEvent("keydown", {key:" ",code:"Space",bubbles:true,cancelable:true});
+  act(() => document.body.dispatchEvent(down)); expect(down.defaultPrevented).toBe(true);
+  expect(host.querySelector('.canvas')?.classList.contains('grab')).toBe(true);
+  act(() => window.dispatchEvent(new KeyboardEvent("keyup", {key:" ",code:"Space"})));
+});

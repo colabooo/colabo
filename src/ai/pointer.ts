@@ -29,6 +29,22 @@ export function registerVirtualTarget(node: HTMLElement, target: VirtualTarget) 
 // React callback refs keep actions current without creating synthetic captured pointers.
 export const virtualRef = (target: VirtualTarget) => (node: HTMLElement | null) => node ? registerVirtualTarget(node, target) : undefined;
 
+const physicalGestures = new Set<symbol>();
+/** Claimed by physical begin handlers, including presses with no selected element IDs. */
+export function ownPhysicalGesture(cancel: () => void) {
+  const token = Symbol(), owner = getState();
+  let off = () => {};
+  const release = () => { physicalGestures.delete(token); off(); window.removeEventListener("blur", abort); };
+  const abort = () => { release(); cancel(); };
+  physicalGestures.add(token);
+  window.addEventListener("blur", abort);
+  off = subscribe(() => {
+    const s = getState();
+    if (s.documentGeneration !== owner.documentGeneration || s.mode !== owner.mode || s.slide !== owner.slide) abort();
+  });
+  return release;
+}
+
 const MAX_REQUEST = 8 * 1024 * 1024; // same byte limit as bridge.rs
 const coordinate = z.number().finite().nonnegative();
 const point = z.object({ x: coordinate, y: coordinate }).strict();
@@ -99,7 +115,7 @@ export async function pointer(input: unknown): Promise<void> {
   if (points.some(p => p.x >= innerWidth || p.y >= innerHeight) || new TextEncoder().encode(JSON.stringify(request)).length > MAX_REQUEST)
     fail("invalid_request: coordinates must be inside the viewport and request must fit the bridge byte limit");
   listen(); available();
-  if (active || getState().dragging.length) fail("user_editing: another gesture is in progress");
+  if (active || physicalGestures.size || getState().dragging.length) fail("user_editing: another gesture is in progress");
   const owner = getState();
   const work: Active = { cancelled: false };
   active = work;
@@ -160,12 +176,12 @@ export function dragWithPointer(e: import("react").PointerEvent, begin: () => Vi
   const node = e.currentTarget as HTMLElement, id = e.pointerId, from = { x: e.clientX, y: e.clientY };
   const owner = getState();
   let gesture: VirtualGesture | undefined;
-  let off = () => {};
+  let off = () => {}, release = () => {};
   const valid = () => node.isConnected && getState().documentGeneration === owner.documentGeneration && getState().deck === owner.deck && getState().slide === owner.slide && getState().mode === owner.mode;
   const stop = () => {
     window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", cancel); window.removeEventListener("keydown", key, true);
-    off(); node.removeEventListener("lostpointercapture", cancel);
+    off(); release(); node.removeEventListener("lostpointercapture", cancel);
     if (node.hasPointerCapture(id)) node.releasePointerCapture(id);
   };
   const move = (ev: PointerEvent) => {
@@ -188,8 +204,10 @@ export function dragWithPointer(e: import("react").PointerEvent, begin: () => Vi
   };
   const cancel = () => { stop(); gesture?.cancel(); };
   const key = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.preventDefault(); cancel(); } };
+  release = ownPhysicalGesture(cancel);
   off = subscribe(() => { if (!valid()) cancel(); });
   node.addEventListener("lostpointercapture", cancel);
   window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", cancel); window.addEventListener("keydown", key, true);
+  return cancel;
 }

@@ -44,8 +44,10 @@ export function AnimatePanel() {
   const selection = useStore((s) => s.selection);
   const previewing = useStore((s) => s.previewing);
   const list = useRef<HTMLOListElement>(null);
+  const cancelPhysical = useRef<(() => void) | undefined>(undefined);
   useEffect(
     () => () => {
+      cancelPhysical.current?.();
       setHoverTarget(null);
       setPreviewing(false);
     },
@@ -133,7 +135,7 @@ export function AnimatePanel() {
                     className="handle-drag"
                     title="Drag to reorder (Alt+Up/Down)"
                     ref={virtualRef({ begin: () => startReorder(id) })}
-                    onPointerDown={(e) => dragWithPointer(e, () => startReorder(id))}
+                    onPointerDown={(e) => { if (e.button === 0) { cancelPhysical.current?.(); cancelPhysical.current = dragWithPointer(e, () => startReorder(id)); } }}
                   >
                     {i + 1}
                   </span>

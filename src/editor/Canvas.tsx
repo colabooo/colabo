@@ -1,4 +1,4 @@
-import { registerVirtualTarget, virtualRef, type Point, type VirtualGesture, type VirtualText } from "../ai/pointer";
+import { ownPhysicalGesture, registerVirtualTarget, virtualRef, type Point, type VirtualGesture, type VirtualText } from "../ai/pointer";
 import { replaceTextRange } from "./richtext";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -145,6 +145,7 @@ export function Canvas() {
 
   const wrap = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
+  const releasePhysical = useRef(() => {});
   const pan = useRef<{ x: number; y: number; view: View } | null>(null);
   const [space, setSpace] = useState(false);
   const [panning, setPanning] = useState(false);
@@ -166,6 +167,7 @@ export function Canvas() {
   function cancelGesture(g = gesture.current) {
     if (!g || gesture.current !== g) return;
     gesture.current = null;
+    releasePhysical.current();
     setPreview(null); setRubber(null); setGuides([]);
     if (getState().dragging === g.ids) setDragging([]);
   }
@@ -173,7 +175,7 @@ export function Canvas() {
     const off = subscribe(() => { const g = gesture.current; if (g && !owns(g)) cancelGesture(g); });
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") cancelGesture(); };
     window.addEventListener("keydown", key, true);
-    return () => { off(); window.removeEventListener("keydown", key, true); cancelGesture(); };
+    return () => { off(); window.removeEventListener("keydown", key, true); cancelGesture(); pan.current = null; releasePhysical.current(); };
   }, []);
 
   // Bumped after an animation preview so the slide remounts without its playback styles.
@@ -360,6 +362,7 @@ export function Canvas() {
   function begin(e: CanvasInput, kind: Gesture["kind"], ids: string[], handle: Handle = "se") {
     const movable = flat(slide.elements).filter((el) => ids.includes(el.id) && !lockedIn(slide, el.id));
     if (!movable.length && (kind === "move" || kind === "resize" || kind === "rotate")) return;
+    cancelGesture();
     const start = pt(e);
     const one = movable[0];
     const s = getState();
@@ -377,6 +380,7 @@ export function Canvas() {
       moved: false,
       last: null,
     };
+    if (e.type !== "virtual") releasePhysical.current = ownPhysicalGesture(() => cancelGesture());
   }
 
   const pick = (leaf: string, deep: boolean) => pickAt(slide, getState().scope, leaf, deep);
@@ -423,6 +427,9 @@ export function Canvas() {
     if (!(e.button === 1 || (e.button === 0 && space))) return;
     e.preventDefault();
     e.stopPropagation();
+    cancelGesture();
+    releasePhysical.current();
+    releasePhysical.current = ownPhysicalGesture(() => { pan.current = null; setPanning(false); });
     wrap.current!.setPointerCapture(e.pointerId);
     pan.current = { x: e.clientX, y: e.clientY, view: getState().view };
     setPanning(true);
@@ -548,12 +555,14 @@ export function Canvas() {
   function onPointerUp(e: CanvasInput) {
     if (pan.current) {
       pan.current = null;
+      releasePhysical.current();
       return setPanning(false);
     }
     const g = gesture.current;
     if (!g) return;
     if (!owns(g) || e.type === "pointercancel") return cancelGesture(g);
     gesture.current = null;
+    releasePhysical.current();
     if (g.kind === "draw") draw(g, e);
     setRubber(null);
     setGuides([]);
@@ -729,6 +738,7 @@ export function Canvas() {
       onPointerMove={(e) => moveGesture(e, () => wrap.current!.setPointerCapture(e.pointerId))}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onLostPointerCapture={() => { cancelGesture(); pan.current = null; releasePhysical.current(); setPanning(false); }}
     >
       <div className="plane" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
         {single ? (

@@ -18,13 +18,14 @@ export function Layers() {
   const gesture = useRef<Gesture | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const list = useRef<HTMLUListElement>(null);
+  const cancelPhysical = useRef<(() => void) | undefined>(undefined);
 
   function stop() {
     const g = gesture.current;
     gesture.current = null;
     if (g && getState().dragging === g.ids) setDragging([]);
   }
-  useEffect(() => () => { stop(); setHoverTarget(null); }, []);
+  useEffect(() => () => { cancelPhysical.current?.(); stop(); setHoverTarget(null); }, []);
   // A new deck snapshot invalidates pending events, even when its element ids are reused.
   useEffect(() => {
     stop();
@@ -194,7 +195,7 @@ export function Layers() {
               onClick={(e) => onClick(e, r)}
               onMouseEnter={() => setHoverTarget(el.id)}
               onMouseLeave={() => setHoverTarget(null)}
-              onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("button,input")) dragWithPointer(e, () => startReorder(r)); }}
+              onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest("button,input")) { cancelPhysical.current?.(); cancelPhysical.current = dragWithPointer(e, () => startReorder(r)); } }}
             >
               {el.type === "group" ? (
                 <button

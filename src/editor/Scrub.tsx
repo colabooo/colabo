@@ -1,5 +1,5 @@
-import { virtualRef } from "../ai/pointer";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import { ownPhysicalGesture, virtualRef } from "../ai/pointer";
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import type { Element } from "../core/model";
 import { chainOf, walk } from "../core/tree";
 import { Field } from "./Field";
@@ -110,9 +110,13 @@ export function startScrub(els: readonly Element[], set: SetNum) {
 }
 
 function Scrub({ label, els, set }: { label: string; els: readonly Element[]; set: SetNum }) {
+  const cancelPhysical = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => cancelPhysical.current?.(), []);
   function onPointerDown(e: ReactPointerEvent) {
     if (e.button !== 0) return;
     e.preventDefault();
+    cancelPhysical.current?.();
+    let release = () => {};
     const g = startScrub(els, set);
     let lastX = e.clientX;
     const move = (ev: PointerEvent) => {
@@ -120,6 +124,8 @@ function Scrub({ label, els, set }: { label: string; els: readonly Element[]; se
       lastX = ev.clientX;
     };
     const stop = () => {
+      release();
+      cancelPhysical.current = undefined;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
@@ -133,6 +139,8 @@ function Scrub({ label, els, set }: { label: string; els: readonly Element[]; se
       ev.stopImmediatePropagation();
       cancel();
     };
+    release = ownPhysicalGesture(cancel);
+    cancelPhysical.current = cancel;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);

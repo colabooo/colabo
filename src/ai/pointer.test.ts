@@ -22,6 +22,36 @@ afterEach(() => { act(() => root?.unmount()); host.remove(); vi.restoreAllMocks(
 const mount = (el: ReturnType<typeof createElement>) => act(() => (root = createRoot(host)).render(el));
 const click = () => act(() => pointer({ action: "click", x: 10, y: 10 }));
 
+it.each(["draw", "marquee"])("protects an existing physical %s before the first virtual request and until release", async kind => {
+  canvas(); HTMLElement.prototype.setPointerCapture = vi.fn();
+  act(() => setTool(kind === "draw" ? "R" : "V"));
+  hit = host.querySelector(".canvas")!;
+  act(() => hit.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 7, button: 0, clientX: 200, clientY: 150 })));
+  await act(async () => { await expect(pointer({ action: "click", x: 400, y: 300 })).rejects.toThrow("user_editing"); });
+  act(() => hit.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 7, clientX: 300, clientY: 250 })));
+  const preview = host.querySelector(kind === "draw" ? ".overlay .sel" : ".marquee");
+  expect(preview).not.toBeNull(); expect(getState().dragging).toEqual([]);
+  const deck = getState().deck;
+  await act(async () => { await expect(pointer({ action: "click", x: 400, y: 300 })).rejects.toThrow("user_editing"); });
+  expect(getState().deck).toBe(deck); expect(preview!.isConnected).toBe(true);
+  act(() => hit.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 7, clientX: 300, clientY: 250 })));
+  expect(getState().history.past).toHaveLength(kind === "draw" ? 1 : 0);
+  await act(() => pointer({ action: "move", x: 400, y: 300 }));
+});
+it("protects pending physical grid presses and lets their original reorder finish", async () => {
+  const deck = newDeck(); deck.slides.push(newSlide()); const ids = deck.slides.map(s => s.id);
+  setDeck(deck, null); canvas(); HTMLElement.prototype.setPointerCapture = vi.fn();
+  act(() => setMode("grid")); act(() => setView({ x: 0, y: 0, zoom: 0.2 }));
+  hit = host.querySelector(".grid-slide")!;
+  act(() => hit.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 7, button: 0, clientX: 110, clientY: 60 })));
+  await act(async () => { await expect(pointer({ action: "click", x: 400, y: 300 })).rejects.toThrow("user_editing"); });
+  act(() => hit.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 7, clientX: 100 + (gridRect(1).x + 100) * 0.2, clientY: 60 })));
+  await act(async () => { await expect(pointer({ action: "move", x: 400, y: 300 })).rejects.toThrow("user_editing"); });
+  act(() => hit.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 7 })));
+  expect(getState().deck.slides.map(s => s.id)).toEqual([...ids].reverse()); expect(getState().history.past).toHaveLength(1);
+  await act(() => pointer({ action: "move", x: 400, y: 300 }));
+});
+
 it.each([
   {}, { action: "move", x: NaN, y: 0 }, { action: "move", x: Infinity, y: 0 },
   { action: "move", x: -1, y: 0 }, { action: "move", x: 0, y: innerHeight },
@@ -264,4 +294,49 @@ it("rejects the actual image replacement dialog button", async () => {
   mount(createElement(ImageInspector, { els: [{ id: "image", name: "image", type: "image", assetId: "asset", fit: "cover", crop: { l: 0, t: 0, r: 0, b: 0 }, x: 0, y: 0, w: 100, h: 100 }] }));
   hit = host.querySelector("button")!;
   await expect(click()).rejects.toThrow("unsupported_target");
+});
+
+it.each(["draw", "pan", "grid", "scrub", "layer", "animation"])("releases pending physical %s ownership on blur and unmount", async kind => {
+  const setup = () => {
+    if (kind === "layer") {
+      vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+      const deck = newDeck(); deck.slides[0].elements = [{ id: "a", name: "a", type: "shape", geometry: "rect", x: 0, y: 0, w: 10, h: 10 }];
+      setDeck(deck, null); mount(createElement(Layers)); hit = host.querySelector(".layer")!;
+    } else if (kind === "animation") {
+      const result = commit([{ op: "add", slide: 0, element: { type: "shape" } }]); if (!result.ok) throw Error(result.message);
+      commit([{ op: "setAnimations", slide: 0, animations: [{ target: result.created[0], kind: "entrance", effect: "fade" }] }]);
+      mount(createElement(AnimatePanel)); hit = host.querySelector(".handle-drag")!;
+    } else if (kind === "scrub") {
+      const result = commit([{ op: "add", slide: 0, element: { type: "shape" } }]); if (!result.ok) throw Error(result.message);
+      mount(createElement(Num, { label: "X", els: getState().deck.slides[0].elements, get: e => e.x, set: (e, f) => ({ x: f(e.x) }) }));
+      hit = host.querySelector(".scrub")!;
+    } else {
+      canvas();
+      if (kind === "grid") act(() => setMode("grid"));
+      if (kind === "draw") act(() => setTool("R"));
+      hit = host.querySelector(kind === "grid" ? ".grid-slide" : ".canvas")!;
+    }
+    HTMLElement.prototype.setPointerCapture = vi.fn(); HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
+  };
+  setup();
+  const down = () => act(() => hit.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 7, button: kind === "pan" ? 1 : 0, clientX: 200, clientY: 150 })));
+  down();
+  await expect(pointer({ action: "move", x: 400, y: 300 })).rejects.toThrow("user_editing");
+  const deck = getState().deck;
+  act(() => window.dispatchEvent(new Event("blur")));
+  await act(() => pointer({ action: "move", x: 400, y: 300 }));
+  expect(getState().deck).toBe(deck); expect(getState().dragging).toEqual([]);
+  down();
+  await expect(pointer({ action: "move", x: 400, y: 300 })).rejects.toThrow("user_editing");
+  act(() => root.render(createElement("div")));
+  await act(() => pointer({ action: "move", x: 400, y: 300 }));
+  expect(getState().deck).toBe(deck); expect(getState().dragging).toEqual([]);
+});
+it.each(["pointercancel", "lostpointercapture"])("releases a Canvas press on %s without committing", async event => {
+  canvas(); act(() => setTool("R")); hit = host.querySelector(".canvas")!;
+  act(() => hit.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 7, clientX: 200, clientY: 150 })));
+  await expect(pointer({ action: "move", x: 400, y: 300 })).rejects.toThrow("user_editing");
+  act(() => hit.dispatchEvent(new PointerEvent(event, { bubbles: true, pointerId: 7 })));
+  await act(() => pointer({ action: "move", x: 400, y: 300 }));
+  expect(getState().history.past).toHaveLength(0);
 });

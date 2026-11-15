@@ -1,4 +1,4 @@
-import { virtualRef, type Point } from "../ai/pointer";
+import { ownPhysicalGesture, virtualRef, type Point } from "../ai/pointer";
 import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
 import { SlideView } from "../render/SlideView";
 import { shortcutKey, typing } from "../env";
@@ -27,14 +27,17 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
   const dragRef = useRef(drag);
   const setDrag = (next: typeof drag) => { dragRef.current = next; setDragState(next); };
   const press = useRef<{ id: string; x: number; y: number; moved: boolean; generation: number; ids: string[] } | null>(null);
+  const releasePhysical = useRef(() => {});
+  const cancelPress = () => { press.current = null; releasePhysical.current(); setDrag(null); };
   const ids = deck.slides.map((s) => s.id);
   const owns = (p: NonNullable<typeof press.current>) => {
     const s = getState(), current = s.deck.slides.map((slide) => slide.id);
     return s.documentGeneration === p.generation && current.length === p.ids.length && current.every((id, i) => id === p.ids[i]);
   };
-  useEffect(() => subscribe(() => {
-    if (press.current && !owns(press.current)) { press.current = null; setDrag(null); }
-  }), []);
+  useEffect(() => {
+    const off = subscribe(() => { if (press.current && !owns(press.current)) cancelPress(); });
+    return () => { off(); cancelPress(); };
+  }, []);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -82,12 +85,14 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
     if (e.button !== 0) return;
     if (e.shiftKey) return setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
     if (!picked.includes(id)) pick(id);
+    releasePhysical.current();
     press.current = { id, x: e.clientX, y: e.clientY, moved: false, generation: documentGeneration, ids };
+    releasePhysical.current = ownPhysicalGesture(cancelPress);
   }
 
   function moveSlide(at: Point, node: HTMLElement, capture?: () => void) {
     const p = press.current;
-    if (p && !owns(p)) { press.current = null; setDrag(null); return; }
+    if (p && !owns(p)) return cancelPress();
     if (!p || (!p.moved && Math.hypot(at.x - p.x, at.y - p.y) < 4)) return;
     if (!p.moved) {
       p.moved = true;
@@ -103,6 +108,7 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
     const drag = dragRef.current;
     const p = press.current;
     press.current = null;
+    releasePhysical.current();
     if (p && !owns(p)) return setDrag(null);
     if (p?.moved && drag && drag.to !== ids.indexOf(p.id)) {
       const r = commit([{ op: "moveSlide", slide: p.id, index: drag.to }]);
@@ -139,7 +145,8 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
         })}
         onPointerMove={(e) => moveSlide({ x: e.clientX, y: e.clientY }, e.currentTarget, () => e.currentTarget.setPointerCapture(e.pointerId))}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => { press.current = null; setDrag(null); }}
+        onPointerCancel={cancelPress}
+        onLostPointerCapture={cancelPress}
         onDoubleClick={() => enter(id)}
       >
         <Slide slide={s} theme={deck.theme} />

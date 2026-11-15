@@ -13,7 +13,7 @@ npm install
 npm run tauri dev
 ```
 
-## Let Claude Code drive it
+## Let an agent drive it
 
 `.mcp.json` registers the debug build as an MCP server for Claude Code started in this directory:
 
@@ -23,7 +23,9 @@ npm run dev &                       # the debug app loads its UI from Vite
 claude                              # then: "Colabo로 3장짜리 소개 덱 만들어줘"
 ```
 
-The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_open`, `deck_save`, `outline`, `slide_get`, `apply`, `render`, `lint`, `export`. `apply` also sets animations and transitions (`setAnimations`, `setTransition`) and copies slides for a morph (`duplicateSlide`); `render` with `step` shows a slide after that many clicks. `export` writes `.pptx`, `.pdf` (optionally one page per click) or `.png`; the same formats are in the app's Export menu. See [Known differences in exported files](#known-differences-in-exported-files).
+The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_open`, `deck_save`, `outline`, `slide_get`, `apply`, `render`, `lint`, `export`, `pointer`, `screenshot`. `apply` also sets animations and transitions (`setAnimations`, `setTransition`) and copies slides for a morph (`duplicateSlide`); `render` with `step` shows a slide after that many clicks. `export` writes `.pptx`, `.pdf` (optionally one page per click) or `.png`; the same formats are in the app's Export menu. See [Known differences in exported files](#known-differences-in-exported-files).
+
+For an installed app, register Claude Code or Codex using [Install into an agent](#install-into-an-agent). Prefer `apply` for document edits. For a visible control, use `screenshot`, inspect its position, call `pointer`, then capture and verify the result. Coordinates are CSS pixels from the top-left of the webview; the native title bar is excluded. The virtual cursor does not move the system mouse. User input interrupts a virtual gesture, and Pause blocks agent edits. Native file dialogs and other unsupported controls require their dedicated tools or user interaction.
 
 ## Known differences in exported files
 
@@ -81,8 +83,12 @@ Changes are snapshotted after 500 ms. A crash can lose the last 500 ms plus an u
 ```sh
 npm test                 # core, store, bridge, player
 (cd src-tauri && cargo test)
-npm run smoke            # drives `colabo mcp` end to end (needs `npm run dev`)
+npm run test:mcp         # protocol checker self-tests
+npm run check:mcp        # checks the debug executable without launching the UI
+npm run smoke            # app smoke; the default debug app needs `npm run dev`
 npm run check:pptx       # exports golden decks, validates every XML part, round-trips them through LibreOffice
 ```
+
+For a bundled build, run `npm run tauri -- build --no-bundle`, then pass its absolute executable path to `npm run check:mcp -- <path>` and `npm run smoke -- <path>`. Smoke edits a disposable deck and refuses to replace unsaved work; start with a fresh app window in single view. A plain `cargo build --release` does not enable the bundled frontend.
 
 `npm run check:pptx` needs `xmllint`, `soffice` (LibreOffice), `pdfinfo` and `pdftoppm` (poppler) on PATH. If Google Chrome is installed it also screenshots the app's own render of each slide for side-by-side review. Output goes to `.superpowers/export-check/`.

@@ -10,32 +10,88 @@ const SKILLS: [(&str, &str); 3] = [
     ("colabo-motion", include_str!("../../skills/colabo-motion/SKILL.md")),
 ];
 
-const USAGE: &str = "Usage: colabo install|uninstall [--claude-dir <path>] [--no-mcp]
-  install    copy the Colabo skills into <claude-dir>/skills and register the MCP server with Claude Code
-  uninstall  remove the Colabo skills and the MCP server registration
-  --claude-dir <path>  Claude config dir (default $CLAUDE_CONFIG_DIR, else ~/.claude)
+const USAGE: &str = "Usage: colabo install|uninstall [--agent claude|codex] [--skills-dir <path>] [--claude-dir <path>] [--codex-home <path>] [--no-mcp]
+  install    copy the Colabo skills and register the MCP server with the selected agent
+  uninstall  delete the Colabo skill directories, including edits and backups, and remove the MCP registration
+  --agent <name>       claude (default) or codex
+  --skills-dir <path>  exact skill root (default Claude: <claude-dir>/skills; Codex: ~/.agents/skills)
+  --claude-dir <path>  Claude config dir (default $CLAUDE_CONFIG_DIR, else ~/.claude); Claude only
+  --codex-home <path>  Codex config dir, passed as CODEX_HOME; Codex only, does not change the skill root
   --no-mcp             skip registering/removing the MCP server";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Agent {
+    Claude,
+    Codex,
+}
+
+impl Agent {
+    fn name(self) -> &'static str {
+        match self { Self::Claude => "claude", Self::Codex => "codex" }
+    }
+
+    fn config_env(self) -> &'static str {
+        match self { Self::Claude => "CLAUDE_CONFIG_DIR", Self::Codex => "CODEX_HOME" }
+    }
+
+    fn remove_args(self) -> Vec<&'static OsStr> {
+        match self {
+            Self::Claude => vec!["mcp", "remove", "--scope", "user", "colabo"],
+            Self::Codex => vec!["mcp", "remove", "colabo"],
+        }.into_iter().map(OsStr::new).collect()
+    }
+
+    fn add_args(self) -> Vec<&'static OsStr> {
+        match self {
+            Self::Claude => vec!["mcp", "add", "--scope", "user", "colabo", "--"],
+            Self::Codex => vec!["mcp", "add", "colabo", "--"],
+        }.into_iter().map(OsStr::new).collect()
+    }
+}
 
 #[derive(Debug, PartialEq)]
 struct Opts {
+    agent: Agent,
     claude_dir: Option<PathBuf>,
+    skills_dir: Option<PathBuf>,
+    codex_home: Option<PathBuf>,
     mcp: bool,
     help: bool,
 }
 
 fn parse(args: &[String]) -> Result<Opts, String> {
-    let mut opts = Opts { claude_dir: None, mcp: true, help: false };
+    let mut opts = Opts { agent: Agent::Claude, claude_dir: None, skills_dir: None, codex_home: None, mcp: true, help: false };
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--claude-dir" => match it.next() {
-                Some(p) if !p.starts_with("--") => opts.claude_dir = Some(p.into()),
-                _ => return Err("--claude-dir needs a path".into()),
-            },
+            "--agent" => {
+                opts.agent = match it.next().map(String::as_str) {
+                    Some("claude") => Agent::Claude,
+                    Some("codex") => Agent::Codex,
+                    _ => return Err("--agent needs claude or codex".into()),
+                };
+            }
+            "--claude-dir" | "--skills-dir" | "--codex-home" => {
+                let path = match it.next() {
+                    Some(p) if !p.is_empty() && !p.starts_with('-') => PathBuf::from(p),
+                    _ => return Err(format!("{a} needs a path")),
+                };
+                match a.as_str() {
+                    "--claude-dir" => opts.claude_dir = Some(path),
+                    "--skills-dir" => opts.skills_dir = Some(path),
+                    _ => opts.codex_home = Some(path),
+                }
+            }
             "--no-mcp" => opts.mcp = false,
             "-h" | "--help" => opts.help = true,
             other => return Err(format!("unknown option: {other}")),
         }
+    }
+    if opts.agent == Agent::Codex && opts.claude_dir.is_some() {
+        return Err("--claude-dir requires --agent claude".into());
+    }
+    if opts.agent == Agent::Claude && opts.codex_home.is_some() {
+        return Err("--codex-home requires --agent codex".into());
     }
     Ok(opts)
 }
@@ -44,7 +100,14 @@ fn parse(args: &[String]) -> Result<Opts, String> {
 fn resolve_dir(explicit: Option<PathBuf>, env: Option<OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
     explicit
         .or_else(|| env.filter(|v| !v.is_empty()).map(PathBuf::from))
-        .or_else(|| home.map(|h| h.join(".claude")))
+        .or_else(|| home.filter(|h| !h.as_os_str().is_empty()).map(|h| h.join(".claude")))
+}
+
+fn resolve_skills(opts: &Opts, claude_env: Option<OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
+    opts.skills_dir.clone().or_else(|| match opts.agent {
+        Agent::Claude => resolve_dir(opts.claude_dir.clone(), claude_env, home).map(|dir| dir.join("skills")),
+        Agent::Codex => home.filter(|h| !h.as_os_str().is_empty()).map(|dir| dir.join(".agents/skills")),
+    })
 }
 
 fn free_backup(path: &Path) -> PathBuf {
@@ -60,7 +123,7 @@ fn free_backup(path: &Path) -> PathBuf {
 
 fn install_skills(dir: &Path, log: &mut dyn FnMut(String)) -> io::Result<()> {
     for (name, content) in SKILLS {
-        let path = dir.join("skills").join(name).join("SKILL.md");
+        let path = dir.join(name).join("SKILL.md");
         match fs::read(&path) {
             Ok(old) if old == content.as_bytes() => {
                 log(format!("unchanged {}", path.display()));
@@ -82,7 +145,7 @@ fn install_skills(dir: &Path, log: &mut dyn FnMut(String)) -> io::Result<()> {
 
 fn uninstall_skills(dir: &Path, log: &mut dyn FnMut(String)) -> io::Result<()> {
     for (name, _) in SKILLS {
-        let path = dir.join("skills").join(name);
+        let path = dir.join(name);
         if !path.exists() {
             log(format!("not installed {}", path.display()));
             continue;
@@ -101,37 +164,38 @@ fn uninstall_skills(dir: &Path, log: &mut dyn FnMut(String)) -> io::Result<()> {
     Ok(())
 }
 
-fn find_claude() -> Option<PathBuf> {
-    let names: &[&str] = if cfg!(windows) { &["claude.exe", "claude.cmd"] } else { &["claude"] };
-    std::env::split_paths(&std::env::var_os("PATH")?)
-        .flat_map(|dir| names.iter().map(move |n| dir.join(n)))
+fn find_agent(agent: Agent, path: Option<&OsStr>) -> Option<PathBuf> {
+    let path = path.filter(|p| !p.is_empty())?;
+    let name = agent.name();
+    let names = if cfg!(windows) { vec![format!("{name}.exe"), format!("{name}.cmd")] } else { vec![name.to_string()] };
+    std::env::split_paths(path)
+        .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
         .find(|p| p.is_file())
 }
 
-struct Claude {
+struct AgentCli {
+    agent: Agent,
     bin: PathBuf,
-    /// Set when --claude-dir was given, so `claude` uses the same config dir.
     config_dir: Option<PathBuf>,
 }
 
-impl Claude {
-    /// Ok(Err(stderr)) when `claude` ran but failed.
+impl AgentCli {
     fn run(&self, args: &[&OsStr]) -> io::Result<Result<(), String>> {
         let mut cmd = Command::new(&self.bin);
         cmd.args(args);
         if let Some(d) = &self.config_dir {
-            cmd.env("CLAUDE_CONFIG_DIR", d);
+            cmd.env(self.agent.config_env(), d);
         }
         let out = cmd.output()?;
         Ok(if out.status.success() {
             Ok(())
         } else {
-            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+            Err(format!("{}: {}", out.status, String::from_utf8_lossy(&out.stderr).trim()))
         })
     }
 
     fn remove(&self) -> io::Result<Result<(), String>> {
-        self.run(&["mcp", "remove", "--scope", "user", "colabo"].map(OsStr::new))
+        self.run(&self.agent.remove_args())
     }
 }
 
@@ -140,36 +204,50 @@ fn quote(exe: &Path) -> String {
     if cfg!(windows) { format!("\"{s}\"") } else { format!("'{}'", s.replace('\'', r"'\''")) }
 }
 
-fn mcp_register(claude: Option<Claude>, exe: &Path, log: &mut dyn FnMut(String)) -> io::Result<()> {
-    let Some(claude) = claude else {
+fn mcp_register(agent: Agent, cli: Option<AgentCli>, exe: &Path, log: &mut dyn FnMut(String)) -> io::Result<()> {
+    let Some(cli) = cli else {
+        let mut command: Vec<String> = agent.add_args().iter().map(|s| s.to_string_lossy().into_owned()).collect();
+        command.extend([quote(exe), "mcp".into()]);
         log(format!(
-            "Claude Code CLI not found. Register manually:\n  claude mcp add --scope user colabo -- {} mcp",
-            quote(exe)
+            "{} CLI not found: skills installed; MCP registration skipped. Register manually:\n  {} {}",
+            agent.name(), agent.name(), command.join(" ")
         ));
         return Ok(());
     };
-    if claude.remove()?.is_ok() {
-        log("removed previous MCP registration".into());
+    match cli.remove()? {
+        Ok(()) => log("removed previous MCP registration".into()),
+        Err(e) if agent == Agent::Codex => return Err(io::Error::other(format!("`codex mcp remove` failed: {e}"))),
+        // shortcut: Claude absence may fail removal; preserve first installs until its CLI exposes a typed absent result.
+        Err(e) => log(format!("previous MCP registration removal skipped: {e}")),
     }
-    let args: Vec<&OsStr> = ["mcp", "add", "--scope", "user", "colabo", "--"]
-        .map(OsStr::new)
-        .into_iter()
-        .chain([exe.as_os_str(), OsStr::new("mcp")])
-        .collect();
-    claude.run(&args)?.map_err(|e| io::Error::other(format!("`claude mcp add` failed: {e}")))?;
+    let mut args = agent.add_args();
+    args.extend([exe.as_os_str(), OsStr::new("mcp")]);
+    cli.run(&args)?.map_err(|e| io::Error::other(format!("`{} mcp add` failed: {e}", agent.name())))?;
     log(format!("registered MCP server colabo -> {} mcp", exe.display()));
     Ok(())
 }
 
-fn mcp_unregister(claude: Option<Claude>, log: &mut dyn FnMut(String)) -> io::Result<()> {
-    let Some(claude) = claude else {
-        log("Claude Code CLI not found. Remove manually:\n  claude mcp remove --scope user colabo".into());
+fn mcp_unregister(agent: Agent, cli: Option<AgentCli>, log: &mut dyn FnMut(String)) -> io::Result<()> {
+    let Some(cli) = cli else {
+        let args: Vec<String> = agent.remove_args().iter().map(|s| s.to_string_lossy().into_owned()).collect();
+        log(format!("{} CLI not found: skills removed; MCP removal skipped. Remove manually:\n  {} {}", agent.name(), agent.name(), args.join(" ")));
         return Ok(());
     };
-    log(match claude.remove()? {
-        Ok(()) => "removed MCP registration".into(),
-        Err(_) => "MCP server not registered at user scope".into(),
-    });
+    cli.remove()?.map_err(|e| io::Error::other(format!("`{} mcp remove` failed: {e}", agent.name())))?;
+    log("removed MCP registration".into());
+    Ok(())
+}
+
+fn execute(install: bool, opts: &Opts, skills: &Path, cli: Option<AgentCli>, exe: &Path, log: &mut dyn FnMut(String)) -> io::Result<()> {
+    if install { install_skills(skills, log)? } else { uninstall_skills(skills, log)? }
+    if opts.mcp {
+        if cli.is_none() {
+            if let Some(dir) = opts.claude_dir.as_ref().or(opts.codex_home.as_ref()) {
+                log(format!("For the manual command, set {} to {}", opts.agent.config_env(), quote(dir)));
+            }
+        }
+        if install { mcp_register(opts.agent, cli, exe, log)? } else { mcp_unregister(opts.agent, cli, log)? }
+    }
     Ok(())
 }
 
@@ -188,14 +266,16 @@ pub fn run(install: bool, args: &[String]) -> i32 {
     }
     let log = &mut |line: String| println!("{line}");
     let result = (|| {
-        let explicit = opts.claude_dir.clone();
-        let dir = resolve_dir(opts.claude_dir, std::env::var_os("CLAUDE_CONFIG_DIR"), dirs::home_dir())
+        let dir = resolve_skills(&opts, std::env::var_os("CLAUDE_CONFIG_DIR"), dirs::home_dir())
             .ok_or_else(|| io::Error::other("home directory not found"))?;
-        if install { install_skills(&dir, log)? } else { uninstall_skills(&dir, log)? }
-        if opts.mcp {
-            let claude = find_claude().map(|bin| Claude { bin, config_dir: explicit });
-            if install { mcp_register(claude, &std::env::current_exe()?, log)? } else { mcp_unregister(claude, log)? }
-        }
+        let cli = if opts.mcp {
+            find_agent(opts.agent, std::env::var_os("PATH").as_deref()).map(|bin| AgentCli {
+                agent: opts.agent,
+                bin,
+                config_dir: opts.claude_dir.clone().or(opts.codex_home.clone()),
+            })
+        } else { None };
+        execute(install, &opts, &dir, cli, &std::env::current_exe()?, log)?;
         io::Result::Ok(())
     })();
     match result {
@@ -218,7 +298,7 @@ mod tests {
     }
 
     fn skill(dir: &Path, name: &str) -> PathBuf {
-        dir.join("skills").join(name).join("SKILL.md")
+        dir.join(name).join("SKILL.md")
     }
 
     fn install(dir: &Path) -> Vec<String> {
@@ -290,12 +370,12 @@ mod tests {
     fn uninstall_removes_skill_dirs_only() {
         let d = temp_dir("uninstall");
         install(&d);
-        fs::create_dir_all(d.join("skills/other")).unwrap();
+        fs::create_dir_all(d.join("other")).unwrap();
         uninstall(&d);
-        assert!(!d.join("skills/colabo-deck").exists());
-        assert!(!d.join("skills/colabo-design").exists());
-        assert!(!d.join("skills/colabo-motion").exists());
-        assert!(d.join("skills/other").exists());
+        assert!(!d.join("colabo-deck").exists());
+        assert!(!d.join("colabo-design").exists());
+        assert!(!d.join("colabo-motion").exists());
+        assert!(d.join("other").exists());
         assert!(uninstall(&d).iter().all(|l| l.starts_with("not installed ")));
         fs::remove_dir_all(d).unwrap();
     }
@@ -305,7 +385,7 @@ mod tests {
         let args = |s: &[&str]| s.iter().map(|a| a.to_string()).collect::<Vec<_>>();
         assert_eq!(
             parse(&args(&["--claude-dir", "/x", "--no-mcp"])).unwrap(),
-            Opts { claude_dir: Some("/x".into()), mcp: false, help: false }
+            Opts { agent: Agent::Claude, claude_dir: Some("/x".into()), skills_dir: None, codex_home: None, mcp: false, help: false }
         );
         assert!(parse(&args(&["--help"])).unwrap().help);
         assert!(parse(&args(&["--bogus"])).is_err());
@@ -328,5 +408,159 @@ mod tests {
     #[test]
     fn manual_hint_single_quotes_exe() {
         assert_eq!(quote(Path::new("/A B/it's/colabo")), r"'/A B/it'\''s/colabo'");
+    }
+
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn parses_agent_and_exact_skill_root() {
+        assert_eq!(parse(&args(&[])).unwrap().agent, Agent::Claude);
+        let opts = parse(&args(&["--agent", "codex", "--skills-dir", "/skills", "--codex-home", "/cfg"])).unwrap();
+        assert_eq!(opts.agent, Agent::Codex);
+        assert_eq!(opts.skills_dir, Some("/skills".into()));
+        assert_eq!(opts.codex_home, Some("/cfg".into()));
+        for values in [
+            vec!["--agent", "other"], vec!["--agent"], vec!["--skills-dir"],
+            vec!["--codex-home", "--no-mcp"], vec!["--agent", ""],
+            vec!["--skills-dir", ""], vec!["--claude-dir", ""],
+            vec!["--agent", "codex", "--codex-home", ""],
+            vec!["--agent", "codex", "--claude-dir", "/x"],
+            vec!["--codex-home", "/x"],
+        ] {
+            assert!(parse(&args(&values)).is_err(), "{values:?}");
+        }
+    }
+
+    #[test]
+    fn resolves_agent_skill_roots_without_using_codex_home() {
+        let home = Some(PathBuf::from("/home/u"));
+        let opts = parse(&args(&[])).unwrap();
+        assert_eq!(resolve_skills(&opts, Some("/cfg".into()), home.clone()), Some("/cfg/skills".into()));
+        assert_eq!(resolve_skills(&opts, Some(OsString::new()), home.clone()), Some("/home/u/.claude/skills".into()));
+        let opts = parse(&args(&["--agent", "codex", "--codex-home", "/config"])).unwrap();
+        assert_eq!(resolve_skills(&opts, Some("/ignored".into()), home), Some("/home/u/.agents/skills".into()));
+        assert_eq!(resolve_skills(&opts, None, None), None);
+        assert_eq!(resolve_skills(&opts, None, Some(PathBuf::new())), None);
+        let claude = parse(&args(&[])).unwrap();
+        assert_eq!(resolve_skills(&claude, None, Some(PathBuf::new())), None);
+        let separate = parse(&args(&["--claude-dir", "/cfg", "--skills-dir", "/exact"])).unwrap();
+        assert_eq!(resolve_skills(&separate, None, None), Some("/exact".into()));
+        let opts = parse(&args(&["--agent", "codex", "--skills-dir", "/exact"])).unwrap();
+        assert_eq!(resolve_skills(&opts, None, None), Some("/exact".into()));
+    }
+
+    #[test]
+    fn missing_cli_explains_skills_installed_and_quotes_manual_command() {
+        let mut lines = Vec::new();
+        mcp_register(Agent::Codex, None, Path::new("/A B/it's/colabo"), &mut |l| lines.push(l)).unwrap();
+        let hint = lines.join("\n");
+        assert!(hint.contains("skills installed; MCP registration skipped"), "{hint}");
+        assert!(hint.contains(&format!("codex mcp add colabo -- {} mcp", quote(Path::new("/A B/it's/colabo")))), "{hint}");
+    }
+
+    #[test]
+    fn finds_agent_launchers_in_injected_path() {
+        let dir = temp_dir("path");
+        let name = if cfg!(windows) { "codex.cmd" } else { "codex" };
+        fs::write(dir.join(name), "").unwrap();
+        let path = std::env::join_paths([&dir]).unwrap();
+        assert_eq!(find_agent(Agent::Codex, Some(&path)), Some(dir.join(name)));
+        assert_eq!(find_agent(Agent::Claude, Some(&path)), None);
+        assert_eq!(find_agent(Agent::Codex, Some(OsStr::new(""))), None);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    fn stub(dir: &Path, agent: Agent, fail: Option<&str>) -> AgentCli {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = dir.join("agent stub");
+        fs::write(&bin, format!(r#"#!/bin/sh
+printf '%s\n' "$@" >> "$(dirname "$0")/argv"
+printf '%s\n' "$CODEX_HOME" "$CLAUDE_CONFIG_DIR" >> "$(dirname "$0")/env"
+if [ "$2" = "{}" ]; then
+  echo 'registration refused' >&2
+  exit 7
+fi
+"#, fail.unwrap_or(""))).unwrap();
+        fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
+        AgentCli { agent, bin, config_dir: Some(dir.join("config home's")) }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn codex_registration_preserves_arguments_and_config_home() {
+        let dir = temp_dir("codex");
+        let exe = dir.join("A B/it's/colabo");
+        mcp_register(Agent::Codex, Some(stub(&dir, Agent::Codex, None)), &exe, &mut |_| {}).unwrap();
+        let argv = fs::read_to_string(dir.join("argv")).unwrap();
+        assert_eq!(argv.lines().collect::<Vec<_>>(), vec!["mcp", "remove", "colabo", "mcp", "add", "colabo", "--", exe.to_str().unwrap(), "mcp"]);
+        let env = fs::read_to_string(dir.join("env")).unwrap();
+        assert_eq!(env.lines().next(), Some(dir.join("config home's").to_str().unwrap()));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn claude_registration_keeps_existing_arguments() {
+        let dir = temp_dir("claude");
+        let exe = dir.join("colabo");
+        mcp_register(Agent::Claude, Some(stub(&dir, Agent::Claude, None)), &exe, &mut |_| {}).unwrap();
+        let argv = fs::read_to_string(dir.join("argv")).unwrap();
+        assert_eq!(argv.lines().collect::<Vec<_>>(), vec!["mcp", "remove", "--scope", "user", "colabo", "mcp", "add", "--scope", "user", "colabo", "--", exe.to_str().unwrap(), "mcp"]);
+        let env = fs::read_to_string(dir.join("env")).unwrap();
+        assert_eq!(env.lines().nth(1), Some(dir.join("config home's").to_str().unwrap()));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn executed_registration_failure_surfaces_stderr() {
+        let dir = temp_dir("failure");
+        let err = mcp_register(Agent::Codex, Some(stub(&dir, Agent::Codex, Some("add"))), &dir.join("colabo"), &mut |_| {}).unwrap_err();
+        assert!(err.to_string().contains("registration refused"), "{err}");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn no_mcp_never_invokes_cli_and_uses_exact_skill_root() {
+        let dir = temp_dir("no-mcp");
+        let opts = parse(&args(&["--agent", "codex", "--no-mcp"])).unwrap();
+        execute(true, &opts, &dir, Some(stub(&dir, Agent::Codex, None)), &dir.join("colabo"), &mut |_| {}).unwrap();
+        assert!(!dir.join("argv").exists());
+        assert!(dir.join("colabo-deck/SKILL.md").exists());
+        assert!(!dir.join("skills").exists());
+        execute(false, &opts, &dir, Some(stub(&dir, Agent::Codex, None)), &dir.join("colabo"), &mut |_| {}).unwrap();
+        assert!(!dir.join("colabo-deck").exists());
+        assert!(!dir.join("argv").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn claude_pre_remove_failure_is_reported_and_registration_still_adds() {
+        let dir = temp_dir("remove-failure");
+        let cli = stub(&dir, Agent::Claude, Some("remove"));
+        let mut log = Vec::new();
+        mcp_register(Agent::Claude, Some(cli), &dir.join("colabo"), &mut |l| log.push(l)).unwrap();
+        assert!(log.iter().any(|l| l.contains("registration refused")), "{log:?}");
+        assert!(fs::read_to_string(dir.join("argv")).unwrap().contains("add"));
+        let cli = AgentCli { agent: Agent::Codex, bin: dir.join("agent stub"), config_dir: None };
+        let err = mcp_unregister(Agent::Codex, Some(cli), &mut |_| {}).unwrap_err();
+        assert!(err.to_string().contains("registration refused"), "{err}");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn codex_pre_remove_failure_surfaces_stderr_without_adding() {
+        let dir = temp_dir("codex-remove-failure");
+        let cli = stub(&dir, Agent::Codex, Some("remove"));
+        let err = mcp_register(Agent::Codex, Some(cli), &dir.join("colabo"), &mut |_| {}).unwrap_err();
+        assert!(err.to_string().contains("registration refused"), "{err}");
+        assert!(!fs::read_to_string(dir.join("argv")).unwrap().contains("add"));
+        fs::remove_dir_all(dir).unwrap();
     }
 }

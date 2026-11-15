@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { imageMime, inspectImage, getAsset, putAsset, type ImageMime } from "../core/assets";
+import { jpegOrientation } from "../core/jpeg";
 import { SLIDE_W, SLIDE_H } from "../core/model";
 import { chainOf, walk } from "../core/tree";
 import { inTauri } from "../env";
@@ -22,14 +23,17 @@ export async function readImagePath(path: string): Promise<Uint8Array> {
   return bytes;
 }
 
-/** Browser decode is the trust boundary for pixel data; only WebP needs conversion for PowerPoint. */
+/** Decode in display orientation; bake nontrivial EXIF into PNG so app and PowerPoint share pixels. */
 export async function importImage(bytes: Uint8Array): Promise<string> {
   const mime = imageMime(bytes);
   const meta = mime !== "image/webp" ? inspectImage(bytes) : null;
-  const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], {type:mime}), {imageOrientation:"none"});
+  const orientation = mime === "image/jpeg" ? jpegOrientation(bytes) : 1;
+  const expected = meta && (orientation >= 5 ? { width: meta.height, height: meta.width } : meta);
+  // WHATWG ImageBitmap uses from-image; the historical none value did not disable EXIF orientation.
+  const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], {type:mime}), {imageOrientation:"from-image"});
   try {
-    if (!bitmap.width || !bitmap.height || (meta && (meta.width !== bitmap.width || meta.height !== bitmap.height))) throw new Error("invalid image: dimensions do not match decoded pixels");
-    if (mime === "image/webp") {
+    if (!bitmap.width || !bitmap.height || (expected && (expected.width !== bitmap.width || expected.height !== bitmap.height))) throw new Error("invalid image: dimensions do not match decoded pixels");
+    if (mime === "image/webp" || orientation !== 1) {
       const canvas=document.createElement("canvas"); canvas.width=bitmap.width; canvas.height=bitmap.height;
       const ctx=canvas.getContext("2d"); if (!ctx) throw new Error("image conversion unavailable");
       ctx.drawImage(bitmap,0,0);

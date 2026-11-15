@@ -1,7 +1,11 @@
-import { beforeEach, expect, it, vi } from "vitest";
-import { WIDE_PNG } from "../core/fixtures/images";
+import { orientedJpeg } from "../core/fixtures/jpeg";
+import { encodeDeck, decodeDeck } from "../core/file";
+import { exportPptx } from "../export/pptx/package";
+import { unzipSync } from "fflate";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { WIDE_PNG, TALL_PNG, WIDE_JPEG } from "../core/fixtures/images";
 import { newDeck } from "../core/model";
-import { clearAssets, getAsset } from "../core/assets";
+import { clearAssets, getAsset, putAsset } from "../core/assets";
 import { commit, getState, redo, setDeck, setDragging, setScope, setSlide, undo } from "./store";
 import { insertImages, importImage, readImagePath } from "./images";
 import { invoke } from "@tauri-apps/api/core";
@@ -10,6 +14,7 @@ beforeEach(() => {
   clearAssets(); setDeck(newDeck(),null); vi.clearAllMocks();
   vi.stubGlobal("createImageBitmap",vi.fn(async()=>({width:160,height:80,close:vi.fn()})));
 });
+afterEach(() => vi.unstubAllGlobals());
 it("checks extension and absolute path before reading; checks magic before decoding", async () => {
   await expect(readImagePath("x.png")).rejects.toThrow("image path must be absolute");
   await expect(readImagePath("/tmp/x.txt")).rejects.toThrow("not an image: /tmp/x.txt");
@@ -69,4 +74,50 @@ it("inserts within an entered group using slide coordinates", async () => {
   if (g.type!=="group") throw Error("missing group");
   expect(g.children[1]).toMatchObject({type:"image",x:150,y:160,w:160,h:80});
   expect(g).toMatchObject({x:100,y:100,w:210,h:140});
+});
+
+function pngCanvas(bytes: Uint8Array) {
+  const canvas = { width: 0, height: 0, getContext: () => ({ drawImage }), toBlob: (done: (blob: Blob) => void) => done(new Blob([new Uint8Array(bytes)], { type: "image/png" })) };
+  const drawImage = vi.fn();
+  vi.stubGlobal("document", { createElement: vi.fn(() => canvas) });
+  return { canvas, drawImage };
+}
+it("normalizes every nontrivial JPEG rotation/mirror through the platform decoder and PNG encoder", async () => {
+  for (let orientation = 2; orientation <= 8; orientation++) {
+    const swaps = orientation >= 5, png = swaps ? TALL_PNG : WIDE_PNG;
+    const { canvas, drawImage } = pngCanvas(png);
+    const bitmap = { width: swaps ? 80 : 160, height: swaps ? 160 : 80, close: vi.fn() } as unknown as ImageBitmap;
+    vi.mocked(createImageBitmap).mockResolvedValueOnce(bitmap);
+    const bytes = orientedJpeg(orientation), original = bytes.slice();
+    const id = await importImage(bytes);
+    expect(createImageBitmap).toHaveBeenLastCalledWith(expect.any(Blob), { imageOrientation: "from-image" });
+    expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0);
+    expect([canvas.width, canvas.height]).toEqual([bitmap.width, bitmap.height]);
+    expect(getAsset(id)).toMatchObject({ mime: "image/png", width: bitmap.width, height: bitmap.height });
+    expect(bytes).toEqual(original); expect(bitmap.close).toHaveBeenCalledOnce();
+  }
+});
+it("keeps ordinary JPEG bytes and identity and preserves normalized bytes through archive and PPTX", async () => {
+  const ordinary = await putAsset(WIDE_JPEG), old = getAsset(ordinary);
+  expect(await importImage(WIDE_JPEG)).toBe(ordinary);
+  expect(getAsset(ordinary)).toBe(old); expect(old!.mime).toBe("image/jpeg"); expect(old!.bytes).toEqual(WIDE_JPEG);
+  pngCanvas(TALL_PNG);
+  vi.mocked(createImageBitmap).mockResolvedValueOnce({ width: 80, height: 160, close: vi.fn() } as unknown as ImageBitmap);
+  await insertImages(async () => [orientedJpeg(6)]);
+  const deck = getState().deck, el = deck.slides[0].elements[0];
+  expect(el).toMatchObject({ type: "image", w: 80, h: 160 });
+  expect(await decodeDeck(encodeDeck(deck))).toEqual(deck);
+  const files = unzipSync(exportPptx(deck));
+  expect(files["ppt/media/image1.png"]).toEqual(TALL_PNG);
+  expect(getAsset(ordinary)).toBe(old);
+});
+it("rejects genuine decoded-size mismatches and malformed orientation metadata before registration", async () => {
+  const { drawImage } = pngCanvas(WIDE_PNG);
+  vi.mocked(createImageBitmap).mockResolvedValueOnce({ width: 80, height: 80, close: vi.fn() } as unknown as ImageBitmap);
+  await expect(importImage(orientedJpeg(6))).rejects.toThrow(/dimensions do not match/);
+  expect(drawImage).not.toHaveBeenCalled();
+  const broken = orientedJpeg(6); new DataView(broken.buffer).setUint32(16, 0xfffffff0, true);
+  vi.mocked(createImageBitmap).mockClear();
+  await expect(importImage(broken)).rejects.toThrow(/invalid image:.*EXIF/);
+  expect(createImageBitmap).not.toHaveBeenCalled();
 });

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { newDeck, type Deck, type Slide } from "../core/model";
 import { outline } from "../core/outline";
+import { walk } from "../core/tree";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { fontWarning } from "../export/fonts";
 import { exportPptx } from "../export/pptx/package";
@@ -41,7 +42,7 @@ async function lintLines(deck: Deck, slides: Slide[]): Promise<string[]> {
   }
   const lines = lintDeck(deck, { slides: slides.map((s) => s.id), overflow: (id) => overflow.get(id) ?? [] }).map((w) => {
     const i = deck.slides.findIndex((s) => s.id === w.slide);
-    const el = w.element && deck.slides[i].elements.find((e) => e.id === w.element);
+    const el = w.element && walk(deck.slides[i].elements).find((n) => n.el.id === w.element)?.el;
     return `- [${w.rule}] slide ${i + 1} [${w.slide}]${el ? ` "${el.name}" [${el.id}]` : ""}: ${w.message}`;
   });
   if (unmeasured !== undefined) lines.push(`- [text-overflow] not checked: ${unmeasured}`);

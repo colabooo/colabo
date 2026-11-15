@@ -84,4 +84,35 @@ describe("outline", () => {
       ].join("\n"),
     );
   });
+
+  it("indents group children two spaces per level", () => {
+    const base = newDeck();
+    const box = (id: string, x: number) => ({ id, name: id, type: "shape" as const, geometry: "rect" as const, x, y: 0, w: 10, h: 10 });
+    const deck: Deck = {
+      ...base,
+      slides: [
+        {
+          ...base.slides[0],
+          id: "s_1",
+          elements: [
+            {
+              id: "e_g", name: "cards", type: "group", x: 0, y: 0, w: 30, h: 10,
+              children: [box("a", 0), { id: "e_h", name: "inner", type: "group", x: 20, y: 0, w: 10, h: 10, children: [box("b", 20)] }],
+            },
+            box("c", 50),
+          ],
+        },
+      ],
+    };
+    expect(outline(deck)).toBe(
+      [
+        "Slide 1 [s_1] bg=bg",
+        '  group "cards" [e_g] (0,0 30×10)',
+        '    shape:rect "a" [a] (0,0 10×10)',
+        '    group "inner" [e_h] (20,0 10×10)',
+        '      shape:rect "b" [b] (20,0 10×10)',
+        '  shape:rect "c" [c] (50,0 10×10)',
+      ].join("\n"),
+    );
+  });
 });

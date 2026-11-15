@@ -1,4 +1,5 @@
-import type { Slide, Theme } from "../core/model";
+import type { Element, Slide, Theme } from "../core/model";
+import { leaves } from "../core/tree";
 import { paragraphsToText } from "../core/text";
 import { withOffscreenSlide, withTimeout } from "../render/offscreen";
 
@@ -7,10 +8,11 @@ import { withOffscreenSlide, withTimeout } from "../render/offscreen";
 // Its bounding rect height is that content height (fractional, unlike offsetHeight); rotation is
 // dropped first because it changes the rect but not the layout.
 export const measureOverflow = (slide: Slide, theme: Theme) => {
-  const upright = { ...slide, elements: slide.elements.map((el) => ({ ...el, rotation: 0 })) };
+  const level = (el: Element): Element => (el.type === "group" ? { ...el, children: el.children.map(level) } : { ...el, rotation: 0 });
+  const upright = { ...slide, elements: slide.elements.map(level) };
   return withTimeout(
     withOffscreenSlide(upright, theme, async (root) =>
-      slide.elements
+      leaves(slide)
         .filter((el) => {
           if (!paragraphsToText(el.paragraphs ?? []).trim()) return false;
           const node = root.querySelector(`[data-text-for="${el.id}"]`);

@@ -222,7 +222,7 @@ describe("fix round 1", () => {
     const d = withEls();
     const bId = d.slides[0].elements[1].id;
     const d2 = ok(d, [{ op: "update", target: "a", props: { name: bId } }]).deck;
-    expect(findElement(d2, bId)).toEqual({ slideIndex: 0, elementIndex: 1 });
+    expect(findElement(d2, bId)).toEqual({ slideIndex: 0, path: [1] });
   });
 
   it("setTheme merges fonts", () => {
@@ -567,5 +567,147 @@ describe("shape shadow", () => {
     fail([{ op: "add", slide: 0, element: { type: "shape", shadow: { color: "text", blur: -1, x: 0, y: 0 } } }]);
     fail([{ op: "add", slide: 0, element: { type: "shape", shadow: { color: "text", blur: 1 } } }]);
     fail([{ op: "add", slide: 0, element: { type: "text", shadow: { color: "text", blur: 1, x: 0, y: 0 } } }]);
+  });
+});
+
+describe("groups", () => {
+  const rect = (name: string, x: number, y: number, w = 100, h = 100) => ({ type: "shape", name, x, y, w, h });
+  // back → front: a, b, c, d
+  const four = () =>
+    ok(newDeck(), [
+      { op: "add", slide: 0, element: rect("a", 0, 0) },
+      { op: "add", slide: 0, element: rect("b", 200, 0) },
+      { op: "add", slide: 0, element: { type: "text", name: "c", x: 400, y: 100, w: 100, h: 50, paragraphs: [{ runs: [{ text: "hi", size: 30 }] }] } },
+      { op: "add", slide: 0, element: rect("d", 600, 0) },
+    ]).deck;
+  const names = (els: { name: string; type: string; children?: unknown[] }[]): unknown[] =>
+    els.map((e) => (e.type === "group" ? { [e.name]: names(e.children as never) } : e.name));
+
+  it("group puts the targets in a new group at the topmost target's place, keeping their order", () => {
+    const r = ok(four(), [{ op: "group", targets: ["c", "a"], name: "pair" }]);
+    const els = r.deck.slides[0].elements;
+    expect(names(els)).toEqual(["b", { pair: ["a", "c"] }, "d"]);
+    expect(r.created).toEqual([els[1].id]);
+    expect(els[1]).toMatchObject({ type: "group", x: 0, y: 0, w: 500, h: 150 });
+  });
+
+  it("group defaults the name and drops the targets' animations", () => {
+    const d = ok(four(), [{ op: "setAnimations", slide: 0, animations: [{ target: "a", kind: "entrance", effect: "fade" }, { target: "d", kind: "entrance", effect: "fade" }] }]).deck;
+    const r = ok(d, [{ op: "group", targets: ["a", "b"] }]);
+    expect(r.deck.slides[0].elements[0].name).toBe("group-1");
+    expect(r.deck.slides[0].animations.map((a) => a.target)).toEqual([r.deck.slides[0].elements[2].id]);
+  });
+
+  it("group refuses targets with different parents", () => {
+    const d = ok(four(), [{ op: "group", targets: ["a", "b"], name: "g" }]).deck;
+    const r = applyOps(d, [{ op: "group", targets: ["a", "d"] }]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/same parent/);
+  });
+
+  it("nests groups, and moving a group moves every descendant", () => {
+    const d = ok(four(), [
+      { op: "group", targets: ["a", "b"], name: "inner" },
+      { op: "group", targets: ["inner", "c"], name: "outer" },
+      { op: "update", target: "outer", props: { x: 10, y: 20 } },
+    ]).deck;
+    const s = d.slides[0];
+    expect(names(s.elements)).toEqual([{ outer: [{ inner: ["a", "b"] }, "c"] }, "d"]);
+    const get = (n: string) => {
+      const all = (els: typeof s.elements): typeof s.elements => els.flatMap((e) => [e, ...(e.type === "group" ? all(e.children) : [])]);
+      return all(s.elements).find((e) => e.name === n)!;
+    };
+    expect(get("outer")).toMatchObject({ x: 10, y: 20, w: 500, h: 150 });
+    expect(get("inner")).toMatchObject({ x: 10, y: 20, w: 300, h: 100 });
+    expect(get("b")).toMatchObject({ x: 210, y: 20 });
+    expect(get("c")).toMatchObject({ x: 410, y: 120 });
+  });
+
+  it("resizing a group scales descendants and keeps font sizes", () => {
+    const d = ok(four(), [{ op: "group", targets: ["b", "c"], name: "g" }, { op: "update", target: "g", props: { w: 600, h: 300 } }]).deck;
+    const g = d.slides[0].elements[1];
+    if (g.type !== "group") throw new Error("not a group");
+    expect(g).toMatchObject({ x: 200, y: 0, w: 600, h: 300 });
+    expect(g.children[0]).toMatchObject({ x: 200, y: 0, w: 200, h: 200 });
+    expect(g.children[1]).toMatchObject({ x: 600, y: 200, w: 200, h: 100, paragraphs: [{ runs: [{ size: 30 }] }] });
+  });
+
+  it("moving a child updates the group box; children cannot be set by update", () => {
+    const d = ok(four(), [{ op: "group", targets: ["a", "b"], name: "g" }, { op: "update", target: "b", props: { x: 900 } }]).deck;
+    expect(d.slides[0].elements[0]).toMatchObject({ x: 0, w: 1000 });
+    const r = applyOps(d, [{ op: "update", target: "g", props: { children: [] } }]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/children/);
+  });
+
+  it("rejects rotating a group", () => {
+    const d = ok(four(), [{ op: "group", targets: ["a", "b"], name: "g" }]).deck;
+    const r = applyOps(d, [{ op: "update", target: "g", props: { rotation: 15 } }]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/groups cannot be rotated; rotate the children or ungroup/);
+  });
+
+  it("names are unique across the whole slide tree", () => {
+    const d = ok(four(), [{ op: "group", targets: ["a", "b"], name: "g" }]).deck;
+    for (const op of [
+      { op: "add", slide: 0, element: { type: "text", name: "a" } },
+      { op: "update", target: "d", props: { name: "b" } },
+      { op: "group", targets: ["c"], name: "a" },
+    ]) {
+      const r = applyOps(d, [op]);
+      expect(r.ok, JSON.stringify(op)).toBe(false);
+      if (!r.ok) expect(r.message).toMatch(/already exists/);
+    }
+  });
+
+  it("ungroup puts the children back at the group's place and drops its animations", () => {
+    const d = ok(four(), [
+      { op: "group", targets: ["b", "c"], name: "g" },
+      { op: "setAnimations", slide: 0, animations: [{ target: "g", kind: "entrance", effect: "fade" }] },
+      { op: "ungroup", target: "g" },
+    ]).deck;
+    expect(names(d.slides[0].elements)).toEqual(["a", "b", "c", "d"]);
+    expect(d.slides[0].animations).toEqual([]);
+    expect(applyOps(d, [{ op: "ungroup", target: "a" }])).toMatchObject({ ok: false, message: expect.stringMatching(/not a group/) });
+  });
+
+  it("delete and reorder work inside groups; deleting the last child removes the group", () => {
+    let d = ok(four(), [{ op: "group", targets: ["a", "b", "c"], name: "g" }, { op: "reorder", target: "a", index: 2 }]).deck;
+    expect(names(d.slides[0].elements)).toEqual([{ g: ["b", "c", "a"] }, "d"]);
+    d = ok(d, [{ op: "delete", target: "b" }]).deck;
+    expect(names(d.slides[0].elements)).toEqual([{ g: ["c", "a"] }, "d"]);
+    expect(d.slides[0].elements[0]).toMatchObject({ x: 0, w: 500 });
+    d = ok(d, [{ op: "setAnimations", slide: 0, animations: [{ target: "g", kind: "entrance", effect: "fade" }] }, { op: "delete", target: "c" }, { op: "delete", target: "a" }]).deck;
+    expect(names(d.slides[0].elements)).toEqual(["d"]);
+    expect(d.slides[0].animations).toEqual([]);
+  });
+
+  it("add with parent inserts into a group; a whole group can be added with fresh ids and unique names", () => {
+    const d = ok(four(), [{ op: "group", targets: ["a", "b"], name: "g" }]).deck;
+    const r = ok(d, [{ op: "add", slide: 0, parent: "g", index: 0, element: rect("z", -50, 0) }]);
+    expect(names(r.deck.slides[0].elements)).toEqual([{ g: ["z", "a", "b"] }, "c", "d"]);
+    expect(r.deck.slides[0].elements[0]).toMatchObject({ x: -50 });
+    const g = d.slides[0].elements[0];
+    const copy = ok(d, [{ op: "add", slide: 0, element: { ...g, name: "g-2" } }]);
+    const added = copy.deck.slides[0].elements.at(-1)!;
+    expect(names([added])).toEqual([{ "g-2": ["a-2", "b-2"] }]);
+    if (added.type !== "group" || g.type !== "group") throw new Error("not a group");
+    expect(added.children.map((c) => c.id)).not.toContain(g.children[0].id);
+    expect(copy.created).toEqual([added.id]);
+    expect(applyOps(d, [{ op: "add", slide: 0, parent: "c", element: rect("y", 0, 0) }])).toMatchObject({ ok: false, message: expect.stringMatching(/not a group/) });
+  });
+
+  it("animation targets must be top-level", () => {
+    const d = ok(four(), [{ op: "group", targets: ["a", "b"], name: "g" }]).deck;
+    const r = applyOps(d, [{ op: "setAnimations", slide: 0, animations: [{ target: "c", kind: "entrance", effect: "fade" }, { target: "a", kind: "entrance", effect: "fade" }] }]);
+    expect(r).toMatchObject({ ok: false, message: "animations[1]: 'a' is inside group 'g'; animate the group" });
+  });
+
+  it("findElement returns a path; duplicateSlide gives descendants fresh ids", () => {
+    const d = ok(four(), [{ op: "group", targets: ["a", "b"], name: "g" }, { op: "duplicateSlide", slide: 0 }]).deck;
+    expect(findElement(d, "b", 0)).toEqual({ slideIndex: 0, path: [0, 1] });
+    const ids = (s: Deck["slides"][number]) => JSON.stringify(s.elements).match(/e_[0-9a-z]{6}/g)!;
+    expect(ids(d.slides[1]).some((id) => ids(d.slides[0]).includes(id))).toBe(false);
+    expect(DeckSchema.parse(d)).toBeTruthy();
   });
 });

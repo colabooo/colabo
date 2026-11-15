@@ -1,5 +1,6 @@
 import { HexColor, resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
 import { paragraphsToText } from "../core/text";
+import { leaves } from "../core/tree";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 
@@ -46,13 +47,13 @@ function overlaps(el: Element, below: Element[], seen: (a: string, b: string) =>
 }
 
 // The raw colour value behind the element: its own solid fill, the topmost solid shape under its centre, or the slide background.
-function backdrop(theme: Theme, slide: Slide, i: number): string {
-  const el = slide.elements[i];
+function backdrop(theme: Theme, slide: Slide, els: Element[], i: number): string {
+  const el = els[i];
   const own = solidFill(theme, el);
   if (own) return own;
   const cx = el.x + el.w / 2, cy = el.y + el.h / 2;
   for (let j = i - 1; j >= 0; j--) {
-    const s = slide.elements[j];
+    const s = els[j];
     const fill = solidFill(theme, s);
     if (fill && cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h) return fill;
   }
@@ -60,9 +61,9 @@ function backdrop(theme: Theme, slide: Slide, i: number): string {
 }
 
 // One warning per element: the run that misses its target by the widest margin.
-function contrast(theme: Theme, slide: Slide, i: number): string | undefined {
-  const el = slide.elements[i];
-  const bgRaw = backdrop(theme, slide, i);
+function contrast(theme: Theme, slide: Slide, els: Element[], i: number): string | undefined {
+  const el = els[i];
+  const bgRaw = backdrop(theme, slide, els, i);
   const bg = hexOf(theme, bgRaw);
   const unchecked = (c: string) => `colour "${c}" on ${q(el)} is not a theme token or #hex; use a theme token or #hex so contrast can be checked`;
   if (!bg) return unchecked(bgRaw);
@@ -114,13 +115,18 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     const push = (rule: RuleId, message: string | undefined, element?: string) =>
       message && out.push({ slide: slide.id, ...(element && { element }), rule, message });
     const overflowed = new Set(opts.overflow?.(slide.id) ?? []);
-    const seen = together(slide);
+    // Rules look at leaves (group children too, against everything incl. siblings); a group's own box is not linted.
+    // Animations run on top-level elements, so a child is shown when its top-level ancestor is.
+    const els = leaves(slide);
+    const top = new Map(slide.elements.flatMap((t) => leaves({ elements: [t] }).map((l) => [l.id, t.id] as const)));
+    const shown = together(slide);
+    const seen = (a: string, b: string) => shown(top.get(a) ?? a, top.get(b) ?? b);
 
-    slide.elements.forEach((el, i) => {
-      const below = slide.elements.slice(0, i);
+    els.forEach((el, i) => {
+      const below = els.slice(0, i);
       push("off-canvas", offCanvas(el), el.id);
       for (const m of overlaps(el, below, seen)) push("text-overlap", m, el.id);
-      if (hasText(el)) push("contrast", contrast(theme, slide, i), el.id);
+      if (hasText(el)) push("contrast", contrast(theme, slide, els, i), el.id);
       for (const m of nearAlign(el, below)) push("near-align", m, el.id);
       if (el.type === "shape" && el.geometry !== "line" && el.fill && isPurple(hexOf(theme, el.fill)))
         push("ai-palette", `${q(el)} fill ${resolveColor(theme, el.fill)}: ${PURPLE}`, el.id);
@@ -132,13 +138,13 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     // Deck-level rules ride on the first linted slide, so linting any slide surfaces them.
     if (first) {
       first = false;
-      const fonts = [...new Set(deck.slides.flatMap((s) => s.elements.flatMap((e) =>
+      const fonts = [...new Set(deck.slides.flatMap((s) => leaves(s).flatMap((e) =>
         paras(e).flatMap((p) => p.runs.filter((r) => r.text.trim()).map((r) => (r.font ?? theme.fonts.body).trim().toLowerCase())))))];
       if (fonts.length >= 3) push("font-count", `${fonts.length} fonts in use (${fonts.join(", ")}); stick to 1–2 font families`);
       for (const [name, hex] of Object.entries(theme.colors))
         if (name.startsWith("accent") && isPurple(hex)) push("ai-palette", `theme ${name} ${hex}: ${PURPLE}`);
     }
-    const words = slide.elements.flatMap((e) => paragraphsToText(paras(e)).split(/\s+/).filter(Boolean)).length;
+    const words = els.flatMap((e) => paragraphsToText(paras(e)).split(/\s+/).filter(Boolean)).length;
     if (words > 40) push("text-density", `${words} words; aim for ≤ 30 per slide, move detail to notes`);
   }
   return out;

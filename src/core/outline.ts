@@ -7,13 +7,14 @@ function text(ps: Paragraph[]): string {
   return t.length > MAX ? t.slice(0, MAX) + "…" : t;
 }
 
-function line(e: Element): string {
+function lines(e: Element, pad = "  "): string[] {
   const r = Math.round;
   const box = `"${e.name}" [${e.id}] (${r(e.x)},${r(e.y)} ${r(e.w)}×${r(e.h)})`;
-  if (e.type === "text") return `  text ${box}: ${text(e.paragraphs) || '""'}`;
+  if (e.type === "group") return [`${pad}group ${box}`, ...e.children.flatMap((c) => lines(c, pad + "  "))];
+  if (e.type === "text") return [`${pad}text ${box}: ${text(e.paragraphs) || '""'}`];
   const t = text(e.paragraphs ?? []);
   const sh = e.shadow && ` shadow=${e.shadow.color} ${e.shadow.x},${e.shadow.y} blur ${e.shadow.blur}`;
-  return `  shape:${e.geometry} ${box}${e.fill ? ` fill=${e.fill}` : ""}${sh || ""}${t ? `: ${t}` : ""}`;
+  return [`${pad}shape:${e.geometry} ${box}${e.fill ? ` fill=${e.fill}` : ""}${sh || ""}${t ? `: ${t}` : ""}`];
 }
 
 function anim(s: Slide, a: Animation, i: number): string {
@@ -29,7 +30,7 @@ export function outline(deck: Deck): string {
       ...(s.transition.effect === "none"
         ? []
         : [`  transition: ${s.transition.effect} ${s.transition.duration}ms${s.transition.from ? ` from ${s.transition.from}` : ""}`]),
-      ...(s.elements.length ? s.elements.map(line) : ["  (empty)"]),
+      ...(s.elements.length ? s.elements.flatMap((e) => lines(e)) : ["  (empty)"]),
       ...s.animations.map((a, j) => anim(s, a, j)),
     ])
     .join("\n");

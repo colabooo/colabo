@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph } from "../core/model";
+import { SLIDE_H, SLIDE_W, type Deck, type Element, type GroupEl, type Paragraph, type Slide } from "../core/model";
 import { findElement } from "../core/ops";
+import { chainOf, getAt, normalize, scale, translate, walk } from "../core/tree";
 import { SlideView } from "../render/SlideView";
 import { AiCursor } from "../ai/AiCursor";
 import { typing } from "../env";
@@ -12,7 +13,7 @@ import {
 } from "./geometry";
 import { copyOps } from "./clipboard";
 import {
-  commit, dropCommit, getState, select, setAi, setDragging, setEditing, setPreviewing, setTool, setView, useStore, type Tool,
+  commit, dropCommit, getState, select, setAi, setDragging, setEditing, setPreviewing, setScope, setTool, setView, useStore, type Tool,
 } from "./store";
 import { GridView } from "./GridView";
 import { Guides } from "./Guides";
@@ -36,6 +37,25 @@ type Gesture = {
 };
 
 const boxOf = ({ x, y, w, h, rotation }: Element): Shown => ({ x, y, w, h, rotation });
+const flat = (els: Element[]) => walk(els).map((n) => n.el);
+const byId = (slide: Slide, id: string) => walk(slide.elements).find((n) => n.el.id === id)?.el;
+// The elements the user works among: the entered group's children, or the slide's top level.
+const scopeList = (slide: Slide, scope: string | null) => (scope && (byId(slide, scope) as GroupEl | undefined)?.children) || slide.elements;
+// Locked elements, and everything inside a locked group, can be selected but not moved or transformed.
+const lockedIn = (slide: Slide, id: string) => chainOf(slide, id).some((e) => e.locked);
+
+/** `elements` with `patch` props shown on them: a patched group box carries its descendants (moved or
+ * scaled), and group boxes follow patched children. */
+function patched(elements: Element[], patch: Record<string, Record<string, unknown>>): Element[] {
+  const map = (e: Element): Element => {
+    const p = patch[e.id];
+    const el = e.type === "group" ? { ...e, children: e.children.map(map) } : e;
+    if (!p) return el;
+    const next = { ...el, ...p } as Element;
+    return el.type === "group" ? ({ ...next, children: (scale(el, el, next) as GroupEl).children } as Element) : next;
+  };
+  return normalize(elements.map(map));
+}
 const isLine = (el: Element) => el.type === "shape" && el.geometry === "line";
 const RESIZE_CURSORS = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
 // Resize cursor for a handle on a box rotated by `rot`: the handle's direction snapped to 45°.
@@ -233,7 +253,7 @@ export function Canvas() {
       else if (e.code === "Digit0") userView(zoomAt(v, 1 / v.zoom, w / 2, h / 2));
       else if (e.code === "Digit1") fitTo(whole());
       else if (e.code === "Digit2" && s.mode === "single") {
-        const els = s.deck.slides[s.slide].elements.filter((el) => s.selection.includes(el.id));
+        const els = flat(s.deck.slides[s.slide].elements).filter((el) => s.selection.includes(el.id));
         if (!els.length) return;
         fitTo(bounds(els.map(boxOf)));
       } else return;
@@ -258,14 +278,13 @@ export function Canvas() {
 
   // The Inspector's scrub preview first, then this canvas's own gesture preview.
   const scrub = useStore((s) => s.preview);
-  const base = scrub ? { ...slide, elements: slide.elements.map((e) => (scrub[e.id] ? ({ ...e, ...scrub[e.id] } as Element) : e)) } : slide;
+  const base = scrub ? { ...slide, elements: patched(slide.elements, scrub) } : slide;
+  const dups = (boxes: Record<string, Shown>) =>
+    flat(base.elements)
+      .filter((e) => boxes[e.id])
+      .map((e) => ({ ...translate(e, boxes[e.id].x - e.x, boxes[e.id].y - e.y), id: "dup-" + e.id }));
   const shown = preview
-    ? {
-        ...base,
-        elements: preview.dup
-          ? [...base.elements, ...base.elements.filter((e) => preview.boxes[e.id]).map((e) => ({ ...e, ...preview.boxes[e.id], id: "dup-" + e.id }))]
-          : base.elements.map((e) => (preview.boxes[e.id] ? { ...e, ...preview.boxes[e.id] } : e)),
-      }
+    ? { ...base, elements: preview.dup ? [...base.elements, ...dups(preview.boxes)] : patched(base.elements, preview.boxes) }
     : base;
 
   const pt = (e: { clientX: number; clientY: number }): Pt => {
@@ -274,8 +293,7 @@ export function Canvas() {
   };
 
   function begin(e: PointerEvent, kind: Gesture["kind"], ids: string[], handle: Handle = "se") {
-    // Locked elements can be selected but not moved or transformed.
-    const movable = slide.elements.filter((el) => ids.includes(el.id) && !el.locked);
+    const movable = flat(slide.elements).filter((el) => ids.includes(el.id) && !lockedIn(slide, el.id));
     if (!movable.length && (kind === "move" || kind === "resize" || kind === "rotate")) return;
     const start = pt(e);
     const one = movable[0];
@@ -294,13 +312,30 @@ export function Canvas() {
     };
   }
 
+  // What a press on leaf `leaf` picks: the element directly under the entered group (leaving it when the
+  // press is outside), or with Cmd/Ctrl the leaf itself, entering its parent.
+  function pick(leaf: string, deep: boolean): { id: string; scope: string | null } {
+    const chain = chainOf(slide, leaf).map((el) => el.id);
+    if (deep) return { id: leaf, scope: chain.at(-2) ?? null };
+    const at = getState().scope ? chain.indexOf(getState().scope!) : -1;
+    return at < 0 ? { id: chain[0], scope: null } : { id: chain[at + 1], scope: chain[at] };
+  }
+
   function onPointerDown(e: PointerEvent) {
     if (e.button !== 0) return;
     if (getState().tool !== "V") return begin(e, "draw", []);
-    const id = (e.target as HTMLElement).closest("[data-el-id]")?.getAttribute("data-el-id");
-    if (!id) {
-      if (!e.shiftKey) select([]);
+    const leaf = (e.target as HTMLElement).closest("[data-el-id]")?.getAttribute("data-el-id");
+    if (!leaf) {
+      if (!e.shiftKey) {
+        select([]);
+        setScope(null);
+      }
       return begin(e, "marquee", []);
+    }
+    const { id, scope } = pick(leaf, e.metaKey || e.ctrlKey);
+    if (scope !== getState().scope) {
+      setScope(scope);
+      select([]);
     }
     const sel = getState().selection;
     if (e.shiftKey) {
@@ -339,7 +374,7 @@ export function Canvas() {
   function snapOf(g: Gesture, e: PointerEvent, box: Box, handle?: Handle): Snap | null {
     if (e.metaKey || e.ctrlKey) return null;
     // Alt+drag duplicates leave the originals in place, so they are targets too.
-    const others = slide.elements.filter((el) => g.alt || !g.ids.includes(el.id)).map((el) => aabb(el, el.rotation ?? 0));
+    const others = scopeList(slide, getState().scope).filter((el) => g.alt || !g.ids.includes(el.id)).map((el) => aabb(el, el.rotation ?? 0));
     const t = SNAP_PX / getState().view.zoom;
     return handle ? snapResize(box, handle, others, SLIDE, t) : snapMove(box, others, SLIDE, t);
   }
@@ -362,7 +397,7 @@ export function Canvas() {
       if (!s) return { boxes, guides: [] };
       return { boxes: Object.fromEntries(Object.entries(boxes).map(([id, b]) => [id, { ...b, x: b.x + s.dx, y: b.y + s.dy }])), guides: s.guides };
     }
-    const el = list.length === 1 && slide.elements.find((x) => x.id === g.ids[0]);
+    const el = list.length === 1 && byId(slide, g.ids[0]);
     if (g.kind !== "resize" || (el && el.rotation && !isLine(el))) return { boxes, guides: [] };
     const b = list[0];
     const r = ((b.rotation ?? 0) * Math.PI) / 180, k = g.handle === "nw" ? -1 : 1;
@@ -384,7 +419,7 @@ export function Canvas() {
     const opts = { keepRatio: e.shiftKey, fromCenter: e.altKey };
     if (entries.length === 1) {
       const [id, b] = entries[0];
-      const el = slide.elements.find((x) => x.id === id)!;
+      const el = byId(slide, id)!;
       return { [id]: { ...b, ...resizeBox(b, b.rotation ?? 0, g.handle, dx, dy, { ...opts, line: isLine(el) }) } };
     }
     const from = unionBox(entries.map(([, b]) => b));
@@ -411,7 +446,7 @@ export function Canvas() {
       setRubber(r);
       setGuides(trueGuides(d.guides, aabb(r, r.rotation ?? 0)));
       if (g.kind === "marquee") {
-        const hits = slide.elements.filter((el) => intersects(r, el, el.rotation ?? 0)).map((el) => el.id);
+        const hits = scopeList(slide, getState().scope).filter((el) => intersects(r, el, el.rotation ?? 0)).map((el) => el.id);
         select([...g.base, ...hits.filter((id) => !g.base.includes(id))]);
       }
       return;
@@ -452,7 +487,7 @@ export function Canvas() {
     if (!g?.moved) return;
     const last = g.last;
     if (last) {
-      const els = slide.elements.filter((el) => last[el.id]);
+      const els = flat(slide.elements).filter((el) => last[el.id]);
       let r;
       if (g.alt) {
         const dx = Math.round(last[els[0].id].x - els[0].x), dy = Math.round(last[els[0].id].y - els[0].y);
@@ -472,9 +507,16 @@ export function Canvas() {
     setDragging([]);
   }
 
+  // On a group: enter it and select the child under the pointer. Otherwise edit the element's text.
   function onDoubleClick(e: MouseEvent) {
-    const id = (e.target as HTMLElement).closest("[data-el-id]")?.getAttribute("data-el-id");
-    if (id) setEditing(id);
+    const leaf = (e.target as HTMLElement).closest("[data-el-id]")?.getAttribute("data-el-id");
+    if (!leaf) return;
+    const { id } = pick(leaf, false);
+    const el = byId(slide, id);
+    if (el?.type !== "group") return setEditing(id);
+    const chain = chainOf(slide, leaf).map((x) => x.id);
+    setScope(id);
+    select([chain[chain.indexOf(id) + 1]]);
   }
 
   // Also called on unmount (slide switch, AI follow, deck replace), when the element may be on another slide or gone.
@@ -488,21 +530,22 @@ export function Canvas() {
       return end();
     }
     const at = findElement(getState().deck, id);
-    const el = typeof at === "string" ? null : getState().deck.slides[at.slideIndex].elements[at.elementIndex];
+    const el = typeof at === "string" ? null : getAt(getState().deck.slides[at.slideIndex], at.path);
     if (el?.id === id && JSON.stringify(paragraphs) !== JSON.stringify(el.paragraphs ?? []))
       commit([{ op: "update", target: id, props: { paragraphs } }]);
     end();
   }
 
-  const selected = shown.elements.filter((el) => selection.includes(el.id));
+  const shownAll = flat(shown.elements);
+  const selected = shownAll.filter((el) => selection.includes(el.id));
   const single = mode === "single";
   const one = selected.length === 1 ? selected[0] : null;
   // Several: the union of the unlocked members, the same box the resize gesture scales.
   // ponytail: unrotated boxes, so rotated members can poke out and a non-uniform scale skews them;
   // unionBox over rotated AABBs fixes the enclosure if that matters.
-  const unlocked = selected.filter((el) => !el.locked);
+  const unlocked = selected.filter((el) => !lockedIn(shown, el.id));
   const frame: Shown | null = one ?? (selected.length > 1 && unlocked.length ? unionBox(unlocked) : null);
-  const transformable = one ? !one.locked && editing !== one.id : unlocked.length > 0;
+  const transformable = one ? !lockedIn(shown, one.id) && editing !== one.id : unlocked.length > 0;
   return (
     <div
       ref={wrap}
@@ -526,7 +569,7 @@ export function Canvas() {
       <div className="overlay">
         {single && (
           <>
-            {shown.elements
+            {shownAll
               .filter((el) => aiSelection.includes(el.id))
               .map((el) => (
                 <div key={"ai" + el.id} className="ai-sel" style={boxStyle(view, el)} />
@@ -538,7 +581,7 @@ export function Canvas() {
             {frame && transformable && (
               // One element: its own rotated box. Several: their union, unrotated, with no rotation zones.
               <div className={one ? "frame" : "sel"} style={boxStyle(view, frame)}>
-                {one && !isLine(one) &&
+                {one && !isLine(one) && one.type !== "group" &&
                   ROTATE_CORNERS.map((h) => {
                     const d = handleDir(h);
                     return (
@@ -571,7 +614,7 @@ export function Canvas() {
             )}
             {rubber && <div className={tool === "V" ? "marquee" : "sel"} style={boxStyle(view, rubber)} />}
             <Guides guides={guides} view={view} />
-            {!preview && !rubber && <Measure wrap={wrap} elements={shown.elements} view={view} />}
+            {!preview && !rubber && <Measure wrap={wrap} elements={shownAll} view={view} />}
           </>
         )}
         <AiCursor view={view} grid={!single} />

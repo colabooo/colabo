@@ -58,8 +58,23 @@ export const ShapeElSchema = z.strictObject({
 });
 export type ShapeEl = z.infer<typeof ShapeElSchema>;
 
-export const ElementSchema = z.discriminatedUnion("type", [TextElSchema, ShapeElSchema]);
-export type Element = z.infer<typeof ElementSchema>;
+type Base = { id: string; name: string; x: number; y: number; w: number; h: number; rotation?: number; opacity?: number; locked?: boolean };
+/** Children use slide coordinates; x·y·w·h are the union of the children's unrotated boxes (core keeps it so). */
+// paragraphs?: undefined lets `el.paragraphs ?? []` read any element.
+export type GroupEl = Base & { type: "group"; children: Element[]; paragraphs?: undefined };
+export type Element = TextEl | ShapeEl | GroupEl;
+
+// ponytail: groups never rotate; a rotated group needs children stored relative to the group to stay consistent.
+export const GroupElSchema = z
+  .strictObject({
+    ...base,
+    type: z.literal("group"),
+    children: z.lazy((): z.ZodType<Element[]> => z.array(ElementSchema).min(1, "a group needs at least one child")),
+  })
+  .superRefine((g, ctx) => {
+    if (g.rotation) ctx.addIssue({ code: "custom", path: ["rotation"], message: "groups cannot be rotated; rotate the children or ungroup" });
+  });
+export const ElementSchema: z.ZodType<Element> = z.discriminatedUnion("type", [TextElSchema, ShapeElSchema, GroupElSchema]);
 
 export const FromSchema = z.enum(["left", "right", "top", "bottom"]);
 export type From = z.infer<typeof FromSchema>;

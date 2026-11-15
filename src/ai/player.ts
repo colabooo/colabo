@@ -1,4 +1,5 @@
 import { applyOps, findElement, type ApplyResult, type Op, type SlideRef } from "../core/ops";
+import { chainOf, getAt, walk } from "../core/tree";
 import { commit, getState, pushHistory, setAi, setSlide } from "../editor/store";
 
 export const STEP_MS = { watch: 250, fast: 80, instant: 0 };
@@ -10,22 +11,27 @@ const editingMsg = (name: string) =>
   `user_editing: the user is editing '${name}' right now; work on something else or retry shortly`;
 
 // The first op touching an element the user is editing or dragging (checked against the current deck).
+// An element is touched with its ancestors (their boxes follow it) and descendants (a group carries them).
 export function busyError(ops: unknown[]): { index: number; message: string } | null {
   const { deck, editing, dragging } = getState();
   const busy = (id: string) => id === editing || dragging.includes(id);
   for (const [index, op] of ops.entries()) {
-    const { op: kind, target, slide } = (op ?? {}) as { op?: unknown; target?: unknown; slide?: unknown };
+    const { op: kind, target, targets, slide } = (op ?? {}) as { op?: unknown; target?: unknown; targets?: unknown; slide?: unknown };
     if (kind === "deleteSlide") {
       const s = typeof slide === "number" ? deck.slides[slide] : deck.slides.find((x) => x.id === slide);
-      const el = s?.elements.find((e) => busy(e.id));
+      const el = s && walk(s.elements).find((n) => busy(n.el.id))?.el;
       if (el) return { index, message: editingMsg(el.name) };
       continue;
     }
-    if (typeof target !== "string") continue;
-    const hit = findElement(deck, target, slide as SlideRef | undefined);
-    if (typeof hit === "string") continue; // applyOps reports it
-    const el = deck.slides[hit.slideIndex].elements[hit.elementIndex];
-    if (busy(el.id)) return { index, message: editingMsg(el.name) };
+    for (const t of Array.isArray(targets) ? targets : [target]) {
+      if (typeof t !== "string") continue;
+      const hit = findElement(deck, t, slide as SlideRef | undefined);
+      if (typeof hit === "string") continue; // applyOps reports it
+      const s = deck.slides[hit.slideIndex];
+      const el = getAt(s, hit.path);
+      const near = [...chainOf(s, el.id), ...walk([el]).map((n) => n.el)].find((e) => busy(e.id));
+      if (near) return { index, message: editingMsg(near.name) };
+    }
   }
   return null;
 }
@@ -40,7 +46,7 @@ const slideAt = (ref: SlideRef) => {
 function locate(target: string, slide?: SlideRef) {
   const { deck } = getState();
   const hit = findElement(deck, target, slide);
-  return typeof hit === "string" ? null : { slide: hit.slideIndex, el: deck.slides[hit.slideIndex].elements[hit.elementIndex] };
+  return typeof hit === "string" ? null : { slide: hit.slideIndex, el: getAt(deck.slides[hit.slideIndex], hit.path) };
 }
 
 function slideOf(op: Op): number {
@@ -56,7 +62,10 @@ function slideOf(op: Op): number {
     case "update":
     case "delete":
     case "reorder":
+    case "ungroup":
       return locate(op.target, op.slide)?.slide ?? -1;
+    case "group":
+      return locate(op.targets[0], op.slide)?.slide ?? -1;
     case "addSlide":
       return op.index ?? getState().deck.slides.length;
     case "setTheme":
@@ -99,15 +108,15 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
 
   if (ms === 0) {
     // Resolve before commit so renamed targets are still found.
-    const touched = (ops as Op[]).flatMap((op) => ("target" in op ? [locate(op.target, op.slide)?.el.id] : []));
+    const touched = (ops as Op[]).flatMap((op) => targetsOf(op).map((t) => locate(t, slideRef(op))?.el.id));
     const r = commit(ops);
     if (r.ok) {
-      const ids = new Set(r.deck.slides.flatMap((s) => s.elements.map((e) => e.id)));
+      const ids = new Set(r.deck.slides.flatMap((s) => walk(s.elements).map((n) => n.el.id)));
       setAi({ selection: [...new Set([...touched, ...r.created])].filter((id): id is string => !!id && ids.has(id)) });
       // Follow where the last op landed, as the animated path would have ended up.
       const last = ops.at(-1) as Op | undefined;
-      const el = last?.op === "add" ? r.created.at(-1) : last && "target" in last ? touched.at(-1) : undefined;
-      const withEl = r.deck.slides.findIndex((s) => s.elements.some((e) => e.id === el));
+      const el = last?.op === "add" || last?.op === "group" ? r.created.at(-1) : last && targetsOf(last).length ? touched.at(-1) : undefined;
+      const withEl = r.deck.slides.findIndex((s) => walk(s.elements).some((n) => n.el.id === el));
       if (last) follow(landedOn(last) ?? (el ? withEl : last.op === "updateSlide" ? slideAt(last.slide) : -1));
     }
     return r;
@@ -119,7 +128,10 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
   for (const [i, op] of (ops as Op[]).entries()) {
     follow(slideOf(op));
     // Resolve names to ids up front: an update may rename the element.
-    let id = "target" in op ? locate(op.target, op.slide)?.el.id : undefined;
+    // A group op glides over each target, then lands on the new group.
+    const ids = targetsOf(op).map((t) => locate(t, slideRef(op))?.el.id);
+    for (const t of ids.slice(0, -1)) if (t) await point(t, label, ms / 2);
+    let id = ids.at(-1);
     if (id) await point(id, label, ms);
     const s = getState();
     const stop = s.history !== history ? INTERRUPTED : s.presenting ? PRESENTING : s.ai.paused ? PAUSED : busyError([op])?.message;
@@ -134,11 +146,14 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
     created.push(...r.created);
     const landed = landedOn(op);
     if (landed !== undefined) follow(landed);
-    if (op.op === "add") id = r.created[0];
+    if (op.op === "add" || op.op === "group") id = r.created[0];
     if (id) await point(id, label, ms);
   }
   return { ok: true, deck: getState().deck, created };
 }
+
+const targetsOf = (op: Op): string[] => (op.op === "group" ? op.targets : "target" in op ? [op.target] : []);
+const slideRef = (op: Op) => ("slide" in op ? op.slide : undefined);
 
 // Slide index an op that moves or inserts a slide ends on (read after the commit).
 function landedOn(op: Op): number | undefined {

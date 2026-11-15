@@ -93,4 +93,22 @@ describe("zOrderOps", () => {
     expect(run(["b", "d"], "back")).toBe("bdac");
   });
   it("no ops when nothing changes", () => expect(zOrderOps(els, ["a"], "back")).toEqual([]));
+
+  it("copies a group with its subtree; a copied child goes back into its group", () => {
+    const r = applyOps(deck(), [{ op: "group", slide: 0, targets: ["title", "box"], name: "g" }]);
+    if (!r.ok) throw new Error(r.message);
+    const s0 = r.deck.slides[0];
+    const g = s0.elements[0];
+    if (g.type !== "group") throw new Error("not a group");
+    const dup = applyOps(r.deck, copyOps(s0, [g], 16, 16));
+    if (!dup.ok) throw new Error(dup.message);
+    const copyG = dup.deck.slides[0].elements[1];
+    if (copyG.type !== "group") throw new Error("not a group");
+    expect(copyG).toMatchObject({ name: "g-2", x: g.x + 16, y: g.y + 16 });
+    expect(copyG.children.map((c) => [c.name, c.x])).toEqual([["title-2", 26], ["box-2", 66]]);
+    const child = applyOps(r.deck, copyOps(s0, [g.children[1]], 16, 16));
+    if (!child.ok) throw new Error(child.message);
+    const g2 = child.deck.slides[0].elements[0];
+    expect(g2.type === "group" && g2.children.map((c) => c.name)).toEqual(["title", "box", "box-2"]);
+  });
 });

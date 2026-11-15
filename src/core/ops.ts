@@ -4,6 +4,7 @@ import {
   Color,
   DEFAULT_FROM,
   Font,
+  GroupElSchema,
   HexColor,
   ShapeElSchema,
   SlideSchema,
@@ -14,7 +15,10 @@ import {
   type Deck,
   type Element,
   type From,
+  type GroupEl,
 } from "./model";
+import { uniqueName } from "./names";
+import { chainOf, findPath, getAt, normalize, scale, siblingsOf, walk, type Path } from "./tree";
 
 const SlideRef = z.union([z.string(), z.number().int()]);
 export type SlideRef = z.infer<typeof SlideRef>;
@@ -36,9 +40,12 @@ const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("add"),
     slide: SlideRef,
-    element: z.looseObject({ type: z.enum(["text", "shape"]) }),
+    element: z.looseObject({ type: z.enum(["text", "shape", "group"]) }),
+    parent: z.string().optional(), // a group to add into; index is then within its children
     index: z.number().int().optional(),
   }),
+  z.strictObject({ op: z.literal("group"), targets: z.array(z.string()).min(1), slide: SlideRef.optional(), name: z.string().min(1).optional() }),
+  z.strictObject({ op: z.literal("ungroup"), target: z.string(), slide: SlideRef.optional() }),
   z.strictObject({ op: z.literal("update"), target: z.string(), slide: SlideRef.optional(), props: z.record(z.string(), z.unknown()) }),
   z.strictObject({ op: z.literal("delete"), target: z.string(), slide: SlideRef.optional() }),
   z.strictObject({ op: z.literal("reorder"), target: z.string(), slide: SlideRef.optional(), index: z.number().int() }),
@@ -85,14 +92,11 @@ const slideIndex = (deck: Deck, ref: SlideRef) => {
   return typeof i === "string" ? fail(i) : i;
 };
 
-export function findElement(
-  deck: Deck,
-  target: string,
-  slide?: SlideRef,
-): { slideIndex: number; elementIndex: number } | string {
+/** Where an element is, by id (any slide) or name (pass `slide` when the name is on several); nested elements too. */
+export function findElement(deck: Deck, target: string, slide?: SlideRef): { slideIndex: number; path: Path } | string {
   for (const [si, s] of deck.slides.entries()) {
-    const ei = s.elements.findIndex((e) => e.id === target);
-    if (ei >= 0) return { slideIndex: si, elementIndex: ei };
+    const n = walk(s.elements).find((n) => n.el.id === target);
+    if (n) return { slideIndex: si, path: n.path };
   }
   let slides = deck.slides.map((_, i) => i);
   if (slide !== undefined) {
@@ -101,8 +105,8 @@ export function findElement(
     slides = [si];
   }
   const hits = slides.flatMap((si) => {
-    const ei = deck.slides[si].elements.findIndex((e) => e.name === target);
-    return ei >= 0 ? [{ slideIndex: si, elementIndex: ei }] : [];
+    const n = walk(deck.slides[si].elements).find((n) => n.el.name === target);
+    return n ? [{ slideIndex: si, path: n.path }] : [];
   });
   if (hits.length > 1) return `element name '${target}' is ambiguous (on ${hits.length} slides); pass 'slide'`;
   return hits[0] ?? `no element '${target}'`;
@@ -152,8 +156,12 @@ function opError(raw: unknown, error: z.ZodError): string {
   return `invalid op: ${where || "op"}: ${issue.message}`;
 }
 
+const SCHEMAS = { text: TextElSchema, shape: ShapeElSchema, group: GroupElSchema } as const;
+const schemaFor = (type: unknown, label: string) =>
+  Object.hasOwn(SCHEMAS, String(type)) ? SCHEMAS[type as keyof typeof SCHEMAS] : fail(`${label}: type must be text, shape or group`);
+
 function validateElement(el: Record<string, unknown>, label: string): Element {
-  const schema = el.type === "text" ? TextElSchema : ShapeElSchema;
+  const schema = schemaFor(el.type, label);
   const known = Object.keys(schema.shape);
   for (const key of Object.keys(el)) if (!known.includes(key)) fail(unknownKey(label, key, known));
   const r = schema.safeParse(el);
@@ -196,27 +204,45 @@ function locate(deck: Deck, target: string, slide?: SlideRef) {
   return typeof r === "string" ? fail(r) : r;
 }
 
+const taken = (name: string) => fail(`element name '${name}' already exists on this slide`);
+const namesOn = (slide: { elements: Element[] }) => new Set(walk(slide.elements).map((n) => n.el.name));
+
+/** A new element from `given` (a group with its children) with fresh ids and defaults, its names added to `names`.
+ * A given top-level name already taken fails; descendants get a unique name instead (copies of a group). */
+function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): Element {
+  if (typeof given !== "object" || given === null || Array.isArray(given)) return fail("group children must be element objects");
+  const { id: _ignored, ...g } = given as Record<string, unknown>;
+  const type = g.type;
+  const label = `new ${String(type)} element`;
+  schemaFor(type, label);
+  let name = g.name;
+  if (name === undefined) {
+    let n = 1;
+    while (names.has(`${type}-${n}`)) n++;
+    name = `${type}-${n}`;
+  } else if (typeof name === "string" && names.has(name))
+    name = top ? taken(name) : uniqueName({ elements: [...names].map((name) => ({ name })) }, name, String(type));
+  if (typeof name === "string") names.add(name);
+  const defaults =
+    type === "text" ? { paragraphs: [{ runs: [{ text: "" }] }] } : type === "shape" ? { geometry: "rect", fill: "accent1" } : {};
+  if (type === "group" && !Array.isArray(g.children)) fail(`${label}: children must be an array of elements`);
+  const children = type === "group" && { children: (g.children as unknown[]).map((c) => build(deck, c, names, false)) };
+  const el = validateElement({ x: 64, y: 64, w: 400, h: 100, ...defaults, ...g, ...children, id: newId("e"), name }, label);
+  checkElementColors(deck, el, Object.keys(el));
+  return el;
+}
+
 function apply(deck: Deck, op: Op, created: string[]) {
   switch (op.op) {
     case "add": {
-      const elements = deck.slides[slideIndex(deck, op.slide)].elements;
-      const { id: _ignored, ...given } = op.element;
-      const type = given.type;
-      let name = given.name;
-      if (name === undefined) {
-        let n = 1;
-        while (elements.some((e) => e.name === `${type}-${n}`)) n++;
-        name = `${type}-${n}`;
-      } else if (elements.some((e) => e.name === name)) fail(`element name '${name}' already exists on this slide`);
-      const defaults =
-        type === "text"
-          ? { paragraphs: [{ runs: [{ text: "" }] }] }
-          : { geometry: "rect", fill: "accent1" };
-      const el = validateElement(
-        { x: 64, y: 64, w: 400, h: 100, ...defaults, ...given, id: newId("e"), name },
-        `new ${type} element`,
-      );
-      checkElementColors(deck, el, Object.keys(el));
+      const slide = deck.slides[slideIndex(deck, op.slide)];
+      let elements = slide.elements;
+      if (op.parent !== undefined) {
+        const p = findPath(slide, op.parent) ?? fail(`no element '${op.parent}' on slide ${deck.slides.indexOf(slide)} [${slide.id}]`);
+        const parent = getAt(slide, p);
+        elements = parent.type === "group" ? parent.children : fail(`parent '${op.parent}' is not a group`);
+      }
+      const el = build(deck, op.element, namesOn(slide), true);
       const index = op.index ?? elements.length;
       checkIndex(index, elements.length);
       elements.splice(index, 0, el);
@@ -224,37 +250,84 @@ function apply(deck: Deck, op: Op, created: string[]) {
       break;
     }
     case "update": {
-      const { slideIndex: si, elementIndex: ei } = locate(deck, op.target, op.slide);
-      const elements = deck.slides[si].elements;
+      const { slideIndex: si, path } = locate(deck, op.target, op.slide);
+      const slide = deck.slides[si];
+      const elements = siblingsOf(slide, path);
+      const ei = path.at(-1)!;
       const el = elements[ei];
       for (const k of ["id", "type"]) if (k in op.props) fail(`element '${op.target}': '${k}' cannot be changed`);
+      if ("children" in op.props)
+        fail(`element '${op.target}': 'children' cannot be changed by update; use add with parent, delete, group or ungroup`);
       const name = op.props.name;
-      if (name !== undefined && elements.some((e, i) => i !== ei && e.name === name))
-        fail(`element name '${String(name)}' already exists on this slide`);
+      if (name !== undefined && walk(slide.elements).some((n) => n.el !== el && n.el.name === name)) taken(String(name));
       const merged: Record<string, unknown> = { ...el };
-      const known = Object.keys((el.type === "text" ? TextElSchema : ShapeElSchema).shape);
+      const known = Object.keys(schemaFor(el.type, `element '${op.target}'`).shape);
       for (const [k, v] of Object.entries(op.props)) {
         // Deleting a key that can't exist would otherwise pass silently.
         if (v === null && !known.includes(k)) fail(unknownKey(`element '${op.target}'`, k, known));
         if (v === null) delete merged[k];
         else merged[k] = v;
       }
-      elements[ei] = validateElement(merged, `element '${op.target}'`);
+      const next = validateElement(merged, `element '${op.target}'`);
+      // A group's new box carries its descendants: moved, or scaled (text sizes stay).
+      elements[ei] = next.type === "group" ? { ...next, children: (scale(el, el, next) as GroupEl).children } : next;
       checkElementColors(deck, elements[ei], Object.keys(op.props));
       break;
     }
     case "delete": {
-      const { slideIndex: si, elementIndex: ei } = locate(deck, op.target, op.slide);
+      const { slideIndex: si, path } = locate(deck, op.target, op.slide);
       const slide = deck.slides[si];
-      const [gone] = slide.elements.splice(ei, 1);
-      slide.animations = slide.animations.filter((a) => a.target !== gone.id);
+      siblingsOf(slide, path).splice(path.at(-1)!, 1);
+      // A group left empty goes too, with its animations.
+      slide.elements = normalize(slide.elements);
+      const top = new Set(slide.elements.map((e) => e.id));
+      slide.animations = slide.animations.filter((a) => top.has(a.target));
       break;
     }
     case "reorder": {
-      const { slideIndex: si, elementIndex: ei } = locate(deck, op.target, op.slide);
-      const elements = deck.slides[si].elements;
+      const { slideIndex: si, path } = locate(deck, op.target, op.slide);
+      const elements = siblingsOf(deck.slides[si], path);
       checkIndex(op.index, elements.length - 1);
-      elements.splice(op.index, 0, ...elements.splice(ei, 1));
+      elements.splice(op.index, 0, ...elements.splice(path.at(-1)!, 1));
+      break;
+    }
+    case "group": {
+      const hits = op.targets.map((t) => locate(deck, t, op.slide));
+      const si = hits[0].slideIndex;
+      if (hits.some((h) => h.slideIndex !== si)) fail("group: targets must be on the same slide");
+      const parentKey = (p: Path) => p.slice(0, -1).join(".");
+      if (hits.some((h) => parentKey(h.path) !== parentKey(hits[0].path)))
+        fail("group: targets must have the same parent (all top-level, or all in the same group)");
+      const slide = deck.slides[si];
+      const elements = siblingsOf(slide, hits[0].path);
+      const idx = [...new Set(hits.map((h) => h.path.at(-1)!))].sort((a, b) => a - b);
+      if (idx.length !== hits.length) fail("group: a target is listed twice");
+      const names = namesOn(slide);
+      let name = op.name;
+      if (name === undefined) {
+        let n = 1;
+        while (names.has(`group-${n}`)) n++;
+        name = `group-${n}`;
+      } else if (names.has(name)) taken(name);
+      const children = idx.map((i) => elements[i]);
+      for (const i of [...idx].reverse()) elements.splice(i, 1);
+      // Box filled in by normalize after the op.
+      const g: GroupEl = { id: newId("e"), name, type: "group", x: 0, y: 0, w: 0, h: 0, children };
+      elements.splice(idx.at(-1)! - (idx.length - 1), 0, g);
+      // Animations only run on top-level elements (as in PowerPoint), so the members' go.
+      const gone = new Set(children.map((c) => c.id));
+      slide.animations = slide.animations.filter((a) => !gone.has(a.target));
+      created.push(g.id);
+      break;
+    }
+    case "ungroup": {
+      const { slideIndex: si, path } = locate(deck, op.target, op.slide);
+      const slide = deck.slides[si];
+      const elements = siblingsOf(slide, path);
+      const g = elements[path.at(-1)!];
+      if (g.type !== "group") fail(`element '${op.target}' is not a group`);
+      elements.splice(path.at(-1)!, 1, ...(g as GroupEl).children);
+      slide.animations = slide.animations.filter((a) => a.target !== g.id);
       break;
     }
     case "addSlide": {
@@ -270,7 +343,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
     case "duplicateSlide": {
       const si = slideIndex(deck, op.slide);
       const copy = structuredClone(deck.slides[si]);
-      const ids = new Map(copy.elements.map((e) => [e.id, (e.id = newId("e"))]));
+      const ids = new Map(walk(copy.elements).map(({ el }) => [el.id, (el.id = newId("e"))]));
       for (const a of copy.animations) {
         a.id = newId("a");
         a.target = ids.get(a.target)!;
@@ -308,6 +381,8 @@ function apply(deck: Deck, op: Op, created: string[]) {
         const label = `animations[${i}]`;
         const el = slide.elements.find((e) => e.id === a.target) ?? slide.elements.find((e) => e.name === a.target);
         if (!el) {
+          const chain = chainOf(slide, a.target);
+          if (chain.length > 1) return fail(`${label}: '${a.target}' is inside group '${chain[0].name}'; animate the group`);
           const hit = findElement(deck, a.target);
           const elsewhere = typeof hit === "string" ? "" : ` (it is on slide ${hit.slideIndex})`;
           return fail(`${label}: no element '${a.target}' on slide ${si} [${slide.id}]${elsewhere}`);
@@ -358,6 +433,7 @@ export function applyOps(deck: Deck, ops: unknown[]): ApplyResult {
     if (!parsed.success) return { ok: false, index, message: opError(raw, parsed.error) };
     try {
       apply(next, parsed.data, created);
+      for (const s of next.slides) s.elements = normalize(s.elements);
     } catch (e) {
       if (e instanceof OpError) return { ok: false, index, message: e.message };
       throw e;

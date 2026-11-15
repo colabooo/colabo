@@ -1,5 +1,6 @@
 import type { Element, Slide } from "../core/model";
 
+/** Pairs top-level elements only (a group morphs as one), like animation targets. */
 export function morphPairs(prev: Slide, next: Slide): { pairs: [Element, Element][]; leaving: Element[]; entering: Element[] } {
   const byName = new Map(prev.elements.map((e) => [e.name, e]));
   const pairs: [Element, Element][] = [];

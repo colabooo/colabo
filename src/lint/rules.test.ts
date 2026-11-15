@@ -197,4 +197,11 @@ describe("lintDeck", () => {
     expect(lintDeck(d, { slides: ["s2"] }).map((w) => w.element)).toEqual(["b", "c"]);
     expect(lintDeck(d).map((w) => w.element)).toEqual(["a", "b", "c"]);
   });
+
+  it("groups: rules run on leaves, siblings in a group overlap, the group box itself is not linted", () => {
+    const g: Element = { id: "g", name: "g", type: "group", x: 0, y: 0, w: 2000, h: 100, children: [text("a", 0, 0, 100, 50), text("b", 50, 0, 100, 50), shape("wide", 0, 0, 2000, 100)] };
+    const w = lintDeck(deck([g]));
+    expect(w.filter((x) => x.rule === "text-overlap").map((x) => x.element)).toEqual(["b"]);
+    expect(w.filter((x) => x.rule === "off-canvas").map((x) => x.element)).toEqual(["wide"]);
+  });
 });

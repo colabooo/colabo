@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, dropCommit, getState, markSaved, pushHistory, redo, select, setDeck, setPreview, setPreviewing, setSlide, subscribe, undo } from "./store";
+import { commit, dropCommit, getState, markSaved, pushHistory, redo, select, setDeck, setPreview, setPreviewing, setScope, setSlide, subscribe, undo } from "./store";
 
 const addRect = () => commit([{ op: "add", slide: 0, element: { type: "shape" } }]);
 
@@ -163,5 +163,21 @@ describe("scrub preview overlay", () => {
     setPreview({ e1: { x: 5 } });
     setSlide(1);
     expect(getState().preview).toBeNull();
+  });
+
+  it("keeps the entered group while it exists and leaves it when ungrouped", () => {
+    commit([
+      { op: "add", slide: 0, element: { type: "shape", name: "a" } },
+      { op: "add", slide: 0, element: { type: "shape", name: "b" } },
+      { op: "group", slide: 0, targets: ["a", "b"], name: "g" },
+    ]);
+    const g = getState().deck.slides[0].elements[0];
+    if (g.type !== "group") throw new Error("not a group");
+    setScope(g.id);
+    select([g.children[0].id]);
+    commit([{ op: "update", target: "a", props: { x: 0 } }]);
+    expect(getState()).toMatchObject({ scope: g.id, selection: [g.children[0].id] });
+    commit([{ op: "ungroup", target: "g" }]);
+    expect(getState()).toMatchObject({ scope: null, selection: [g.children[0].id] });
   });
 });

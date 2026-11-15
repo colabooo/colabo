@@ -56,6 +56,9 @@ function recognition(expect, content) {
     if (got !== wantT) problems.push(`${where}: transition ${want.transition.effect} read as '${got}', want '${wantT}'`);
     const shapes = [...body.matchAll(/<draw:[\w-]+ [^>]*draw:name="([^"]*)"[^>]*>/g)].map((m) => [attr(m[0], "draw:id"), m[1]]);
     const ids = Object.fromEntries(shapes);
+    // Groups (p:grpSp) come back as draw:g with their names.
+    const groups = [...body.matchAll(/<draw:g [^>]*draw:name="([^"]*)"/g)].map((m) => m[1]);
+    if (groups.join() !== want.groups.join()) problems.push(`${where}: groups [${groups}] want [${want.groups}]`);
     const bang = shapes.map(([, n]) => n).filter((n) => n.startsWith("!!")).sort();
     if (bang.join() !== [...want.morphNames].sort().join()) problems.push(`${where}: morph names [${bang}] want [${want.morphNames}]`);
     // Animations, in document order: one effect par per exported shape.

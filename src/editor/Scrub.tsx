@@ -1,5 +1,6 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { Element } from "../core/model";
+import { walk } from "../core/tree";
 import { Field } from "./Field";
 import { MIXED, evalExpr, mixed } from "./mixed";
 import { commit, getState, setDragging, setPreview } from "./store";
@@ -12,7 +13,7 @@ class BadEntry extends Error {}
 
 /** The given elements as they are in the store now (the AI may have changed them since render). */
 export function live(els: readonly Element[]): Element[] {
-  const all = new Map(getState().deck.slides.flatMap((s) => s.elements.map((e) => [e.id, e] as const)));
+  const all = new Map(getState().deck.slides.flatMap((s) => walk(s.elements).map((n) => [n.el.id, n.el] as const)));
   return els.flatMap((e) => all.get(e.id) ?? []);
 }
 

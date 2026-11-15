@@ -128,21 +128,37 @@ function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme
   );
 }
 
+type ViewProps = Pick<Props, "theme" | "editingId" | "hidden" | "onTextCommit"> & { el: Element; origin?: { x: number; y: number } };
+
 // Outer node: box, rotation, opacity, visibility. Inner node (data-anim-for): layout and content,
 // so playback can animate transform/opacity/clip-path without clobbering the element's own.
-function ElementView({ el, theme, editing, hidden, onTextCommit }: { el: Element; theme: Theme; editing: boolean; hidden: boolean; onTextCommit?: Props["onTextCommit"] }) {
+// A group is a container at its box; its children (slide coordinates) are placed relative to it, so
+// animating the group's inner node carries them. Only children take pointer events, so a press always
+// lands on a leaf and the canvas picks the group from there.
+function ElementView({ el, theme, editingId, hidden, onTextCommit, origin = { x: 0, y: 0 } }: ViewProps) {
   const ps = el.paragraphs ?? [];
   const isText = el.type === "text";
   const outer: CSSProperties = {
     position: "absolute",
-    left: el.x,
-    top: el.y,
+    left: el.x - origin.x,
+    top: el.y - origin.y,
     width: el.w,
     height: el.h,
     transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,
     opacity: el.opacity,
-    visibility: hidden ? "hidden" : undefined,
+    visibility: hidden?.has(el.id) ? "hidden" : undefined,
+    pointerEvents: el.type === "group" ? "none" : "auto",
   };
+  if (el.type === "group")
+    return (
+      <div data-el-id={el.id} style={outer}>
+        <div data-anim-for={el.id} style={{ position: "absolute", inset: 0 }}>
+          {el.children.map((c) => (
+            <ElementView key={c.id} el={c} theme={theme} editingId={editingId} hidden={hidden} onTextCommit={onTextCommit} origin={el} />
+          ))}
+        </div>
+      </div>
+    );
   const inner: CSSProperties = {
     position: "absolute",
     inset: 0,
@@ -160,7 +176,7 @@ function ElementView({ el, theme, editing, hidden, onTextCommit }: { el: Element
       <div data-anim-for={el.id} style={inner}>
         {el.type === "shape" && <Geometry el={el} theme={theme} />}
         <div data-text-for={ps.length ? el.id : undefined} style={{ position: "relative" }}>
-          {editing ? <Editable id={el.id} ps={ps} theme={theme} onCommit={onTextCommit} /> : <Paragraphs ps={ps} theme={theme} />}
+          {el.id === editingId ? <Editable id={el.id} ps={ps} theme={theme} onCommit={onTextCommit} /> : <Paragraphs ps={ps} theme={theme} />}
         </div>
       </div>
     </div>
@@ -182,7 +198,7 @@ export function SlideView({ slide, theme, scale = 1, editingId, hidden, onTextCo
         }}
       >
         {slide.elements.map((el) => (
-          <ElementView key={el.id} el={el} theme={theme} editing={el.id === editingId} hidden={!!hidden?.has(el.id)} onTextCommit={onTextCommit} />
+          <ElementView key={el.id} el={el} theme={theme} editingId={editingId} hidden={hidden} onTextCommit={onTextCommit} />
         ))}
       </div>
     </div>

@@ -84,10 +84,18 @@ const sp = (id: number, name: string, spPr: (string | undefined)[], body?: strin
 export const splitsText = (e: Element) =>
   e.type === "shape" && ["ellipse", "triangle", "line"].includes(e.geometry) && (e.paragraphs ?? []).some((p) => p.runs.some((r) => r.text));
 
-/** p:sp / p:cxnSp parts for one element; `nextId` hands out shape ids in z-order and records which
- * shapes (and whether they hold text) the element became, for animation targets. */
-function element(e: Element, nextId: (text: boolean) => number, theme: Theme, name: string): string[] {
-  const op = e.opacity ?? 1;
+/** p:sp / p:cxnSp / p:grpSp parts for one element; `nextId` hands out shape ids in z-order and records which
+ * shapes (and whether they hold text) the element became, for animation targets. `child` emits a group's
+ * children (their own ids and targets) under the group's opacity, which DrawingML groups lack. */
+function element(e: Element, nextId: (text: boolean) => number, theme: Theme, name: string, alpha: number, child: (c: Element, alpha: number) => string[]): string[] {
+  const op = (e.opacity ?? 1) * alpha;
+  if (e.type === "group") {
+    // Children keep slide coordinates: the child space (chOff/chExt) is the group's own box.
+    const off = { x: emu(e.x), y: emu(e.y) }, ext = { cx: emu(e.w), cy: emu(e.h) };
+    const header = el("p:nvGrpSpPr", {}, [el("p:cNvPr", { id: nextId(false), name }), el("p:cNvGrpSpPr"), el("p:nvPr")]);
+    const xf = el("a:xfrm", {}, [el("a:off", off), el("a:ext", ext), el("a:chOff", off), el("a:chExt", ext)]);
+    return [el("p:grpSp", {}, [header, el("p:grpSpPr", {}, [xf]), ...e.children.flatMap((c) => child(c, op))])];
+  }
   if (e.type === "text")
     return [sp(nextId(true), name, [xfrm(e), geom("rect"), el("a:noFill")], txBody(e.paragraphs, theme, op, ANCHOR[e.verticalAlign ?? "top"], "left"), true)];
 
@@ -134,12 +142,13 @@ export const groupHeader = () => [
 export function slideXml(slide: Slide, theme: Theme, morph: ReadonlySet<string> = new Set()): string {
   let id = 1;
   const targets: Targets = new Map();
-  const shapes = slide.elements.flatMap((e) => {
+  const emit = (e: Element, name: string, alpha: number): string[] => {
     const mine: { spid: number; text: boolean }[] = [];
     targets.set(e.id, mine);
     const nextId = (text: boolean) => (mine.push({ spid: ++id, text }), id);
-    return element(e, nextId, theme, morph.has(e.id) ? `!!${e.name}` : e.name);
-  });
+    return element(e, nextId, theme, name, alpha, (c, a) => emit(c, c.name, a));
+  };
+  const shapes = slide.elements.flatMap((e) => emit(e, morph.has(e.id) ? `!!${e.name}` : e.name, 1));
   const transition = transitionXml(slide.transition);
   // Schema order: cSld, clrMapOvr, transition, timing.
   return (

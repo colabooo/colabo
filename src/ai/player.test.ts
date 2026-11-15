@@ -235,3 +235,31 @@ describe("play", () => {
     });
   });
 });
+
+describe("groups", () => {
+  beforeEach(() => {
+    commit([
+      { op: "add", slide: 0, element: { type: "shape", name: "A", x: 0, y: 0, w: 100, h: 100 } },
+      { op: "add", slide: 0, element: { type: "shape", name: "B", x: 200, y: 0, w: 100, h: 100 } },
+    ]);
+  });
+
+  it("a group op glides over the targets and ends on the new group, selected", async () => {
+    const r = await run([{ op: "group", targets: ["A", "B"], name: "g" }]);
+    expect(r.ok).toBe(true);
+    const g = getState().deck.slides[0].elements[0];
+    expect(getState().ai.cursor).toMatchObject({ x: 150, y: 50 });
+    expect(getState().ai.selection).toEqual([g.id]);
+  });
+
+  it("refuses ops on a group whose child the user is dragging, and on a child of a dragged group", async () => {
+    commit([{ op: "group", targets: ["A", "B"], name: "g" }]);
+    const g = getState().deck.slides[0].elements[0];
+    if (g.type !== "group") throw new Error("not a group");
+    setDragging([g.children[0].id]);
+    expect(await run([{ op: "update", target: "g", props: { x: 5 } }])).toMatchObject({ ok: false, message: expect.stringMatching(/^user_editing: .*'A'/) });
+    setDragging([g.id]);
+    expect(await run([{ op: "update", target: "B", props: { x: 5 } }])).toMatchObject({ ok: false, message: expect.stringMatching(/^user_editing: .*'g'/) });
+    setDragging([]);
+  });
+});

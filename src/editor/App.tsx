@@ -11,7 +11,9 @@ import { TopBar } from "./TopBar";
 import { Toolbar } from "./Toolbar";
 import { listen } from "@tauri-apps/api/event";
 import { copy, copyOps, MIME, OFFSET, pasteOps, zOrderOps } from "./clipboard";
-import { commit, getState, markSaved, redo, select, setDeck, setEditing, setTool, undo, useStore, type Tool } from "./store";
+import { commit, getState, markSaved, redo, select, setDeck, setEditing, setScope, setTool, undo, useStore, type Tool } from "./store";
+import { chainOf, walk } from "../core/tree";
+import type { GroupEl, Slide } from "../core/model";
 import "./app.css";
 
 const filters = [{ name: "Colabo", extensions: ["colabo"] }];
@@ -28,6 +30,10 @@ async function saveDeck() {
 // macOS: Cmd+Z / Cmd+Shift+Z / Cmd+A belong to the app menu (src-tauri/src/menu.rs) and never reach keydown.
 const MENU_KEYS = inTauri() && /Mac/.test(navigator.platform);
 
+// The entered group's children, or the slide's top level.
+const scopeList = (slide: Slide, scope: string | null) =>
+  (scope && (walk(slide.elements).find((n) => n.el.id === scope)?.el as GroupEl | undefined)?.children) || slide.elements;
+
 type EditCommand = "undo" | "redo" | "selectAll";
 // From the menu or keydown: a focused text field gets the native command, otherwise the deck does.
 function editCommand(cmd: EditCommand) {
@@ -36,7 +42,7 @@ function editCommand(cmd: EditCommand) {
   if (typing(document.activeElement)) return void document.execCommand(cmd);
   if (cmd === "undo") undo();
   else if (cmd === "redo") redo();
-  else if (s.mode === "single") select(s.deck.slides[s.slide].elements.map((el) => el.id));
+  else if (s.mode === "single") select(scopeList(s.deck.slides[s.slide], s.scope).map((el) => el.id));
 }
 
 // Commit `ops` and select what they made (paste, duplicate).
@@ -101,11 +107,11 @@ export function App() {
       if (getState().presenting || typing(e.target) || getState().editing) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = shortcutKey(e);
-      const { selection, deck, slide: si } = getState();
+      const { selection, deck, slide: si, scope } = getState();
       const slide = deck.slides[si];
-      const selected = slide.elements.filter((el) => selection.includes(el.id)); // z order
+      const selected = walk(slide.elements).map((n) => n.el).filter((el) => selection.includes(el.id)); // z order
       const arrange = (dir: Parameters<typeof zOrderOps>[2]) => {
-        const ops = zOrderOps(slide.elements, selection, dir);
+        const ops = zOrderOps(scopeList(slide, scope), selection, dir);
         if (ops.length) commit(ops);
       };
       const bracket = e.code === "BracketRight" ? "forward" : e.code === "BracketLeft" ? "backward" : null;
@@ -118,6 +124,15 @@ export function App() {
       else if (mod && k === "a") editCommand("selectAll");
       else if (mod && k === "d") make(copyOps(slide, selected, OFFSET, OFFSET));
       else if (mod && bracket) arrange(e.altKey ? (bracket === "forward" ? "front" : "back") : bracket);
+      else if (mod && k === "g" && !e.shiftKey) {
+        if (selection.length) make([{ op: "group", slide: slide.id, targets: selection }]);
+      } else if (mod && k === "g") {
+        const groups = selected.filter((el): el is GroupEl => el.type === "group");
+        if (!groups.length) return;
+        const r = commit(groups.map((g) => ({ op: "ungroup", target: g.id })));
+        if (r.ok) select(groups.flatMap((g) => g.children.map((c) => c.id)));
+        else console.error(r.message);
+      }
       else if (mod) return;
       else if (e.key === "Delete" || e.key === "Backspace") {
         if (selection.length) commit(selection.map((target) => ({ op: "delete", target })));
@@ -125,15 +140,23 @@ export function App() {
         if (!selection.length) return;
         const d = e.shiftKey ? 10 : 1;
         const [dx, dy] = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key]!;
-        const els = selected.filter((el) => !el.locked);
+        const els = selected.filter((el) => !chainOf(slide, el.id).some((x) => x.locked));
         if (els.length) commit(els.map((el) => ({ op: "update", target: el.id, props: { x: el.x + dx, y: el.y + dy } })));
       } else if (e.key === "Enter") {
+        // Enter a group selecting its children (Figma), or edit a text.
         const el = selected.length === 1 ? selected[0] : null;
-        if (!el || !(el.type === "text" || el.paragraphs?.length)) return;
-        setEditing(el.id);
+        if (el?.type === "group") {
+          setScope(el.id);
+          select(el.children.map((c) => c.id));
+        } else if (el && (el.type === "text" || el.paragraphs?.length)) setEditing(el.id);
+        else return;
       } else if (e.key === "Escape") {
+        // One level up: select the entered group and leave it; at slide level clear the selection.
         setTool("V");
-        select([]);
+        if (scope) {
+          select([scope]);
+          setScope(chainOf(slide, scope).at(-2)?.id ?? null);
+        } else select([]);
       } else if (["v", "t", "r", "o", "l"].includes(k) && !e.shiftKey) setTool(k.toUpperCase() as Tool);
       else return;
       e.preventDefault();

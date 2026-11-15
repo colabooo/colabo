@@ -8,6 +8,7 @@ import { DEFAULT_FROM, DeckSchema, EFFECTS_BY_KIND, newDeck, type Animation, typ
 import { SlideView } from "../../render/SlideView";
 import { exportPptx, morphIds } from "./package";
 import { splitsText } from "./slide";
+import { normalize, walk } from "../../core/tree";
 import { writePdf } from "../pdf";
 
 declare const process: { env: Record<string, string | undefined> };
@@ -172,14 +173,36 @@ function motionDeck(): Deck {
         anim(id(5), { kind: "emphasis", effect: "pulse", trigger: "afterPrevious", delay: 250 }),
       ],
     },
+    {
+      // A nested group animated as one: its shapes come in together.
+      ...base,
+      id: "grp",
+      elements: [
+        {
+          ...at(80, 80, 0, 0),
+          name: "cards",
+          type: "group",
+          children: [
+            box(0, "card 1"),
+            { ...at(0, 0, 0, 0), name: "inner", type: "group", children: [box(1, "card 2", "ellipse"), box(2, "card 3")] },
+          ],
+        },
+      ],
+      animations: [anim("e-cards", { kind: "entrance", effect: "fly", from: "left" }), anim("e-cards", { kind: "emphasis", effect: "pulse", trigger: "afterPrevious" })],
+    },
     plain("t-fade", "fade", { effect: "fade", duration: 700 }),
     ...(["top", "right", "bottom", "left"] as From[]).map((from) => plain(`t-push-${from}`, `push from ${from}`, { effect: "push", duration: 400, from })),
     ...(["top", "right", "bottom", "left"] as From[]).map((from) => plain(`t-wipe-${from}`, `wipe from ${from}`, { effect: "wipe", duration: 1200, from })),
     plain("m-1", "morph from", { effect: "none", duration: 0 }, [hero(100, 100, 0), box(6, "leaves")]),
     plain("m-2", "morph to", { effect: "morph", duration: 1000 }, [hero(800, 400, 30), box(4, "enters")]),
   ];
+  // Group boxes as core keeps them (the union of the children), and a stable id for the animation targets.
+  const grp = deck.slides.find((s) => s.id === "grp")!;
+  grp.elements[0].id = "e-cards";
+  grp.elements = normalize(grp.elements);
   return DeckSchema.parse(deck);
 }
+
 
 const defaultFrom = (table: Partial<Record<string, From>>, effect: string, from?: From) => from ?? table[effect];
 
@@ -194,6 +217,7 @@ function expected(deck: Deck) {
     const t = slide.transition;
     return {
       transition: { effect: t.effect, from: defaultFrom(DEFAULT_FROM.transition, t.effect, t.from) },
+      groups: walk(slide.elements).filter((n) => n.el.type === "group").map((n) => n.el.name),
       morphNames: slide.elements.filter((e) => morph[i].has(e.id)).flatMap((e) => [name(e), ...(splitsText(e) ? [`${name(e)} text`] : [])]),
       shapes: slide.animations.flatMap((a) => {
         const e = slide.elements.find((x) => x.id === a.target)!;

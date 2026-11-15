@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { newDeck, type Deck } from "../core/model";
 import { applyOps, type ApplyResult } from "../core/ops";
 import * as H from "../core/history";
+import { walk } from "../core/tree";
 import type { View } from "./viewport";
 
 export type Tool = "V" | "T" | "R" | "O" | "L"; // select, text, rectangle, ellipse, line
@@ -20,6 +21,7 @@ export type State = {
   history: H.History;
   slide: number;
   selection: string[];
+  scope: string | null; // the group the user has entered (double-click / Enter); null = slide level
   editing: string | null;
   dragging: string[];
   // Inspector scrub in progress: props shown over these elements; nothing is committed until release.
@@ -40,6 +42,7 @@ let state: State = {
   history: H.emptyHistory(),
   slide: 0,
   selection: [],
+  scope: null,
   editing: null,
   dragging: [],
   preview: null,
@@ -75,7 +78,7 @@ function set(partial: Partial<State>) {
 
 // Keep slide index and id lists consistent with a new deck; the viewed slide is tracked by id.
 function withDeck(deck: Deck): Partial<State> {
-  const ids = new Set(deck.slides.flatMap((s) => s.elements.map((e) => e.id)));
+  const ids = new Set(deck.slides.flatMap((s) => walk(s.elements).map((n) => n.el.id)));
   const keep = (xs: string[]) => xs.filter((id) => ids.has(id));
   const viewed = state.deck.slides[state.slide]?.id;
   const slide = deck.slides.findIndex((s) => s.id === viewed);
@@ -83,11 +86,14 @@ function withDeck(deck: Deck): Partial<State> {
   // applyOps clones the whole deck, so compare content, not references.
   const played = (s: Deck["slides"][number] | undefined) => s && JSON.stringify([s.elements, s.animations]);
   const same = state.previewing && slide >= 0 && played(deck.slides[slide]) === played(state.deck.slides[state.slide]);
+  const si = slide >= 0 ? slide : Math.min(state.slide, deck.slides.length - 1);
+  const scoped = state.scope && walk(deck.slides[si].elements).some((n) => n.el.id === state.scope && n.el.type === "group");
   return {
     deck,
-    slide: slide >= 0 ? slide : Math.min(state.slide, deck.slides.length - 1),
+    slide: si,
     previewing: same,
     selection: keep(state.selection),
+    scope: scoped ? state.scope : null,
     editing: state.editing && ids.has(state.editing) ? state.editing : null,
     ai: { ...state.ai, selection: keep(state.ai.selection) },
   };
@@ -124,20 +130,21 @@ export function redo() {
 
 export function setDeck(deck: Deck, filePath: string | null) {
   saved = deck;
-  set({ deck, filePath, history: H.emptyHistory(), dirty: false, slide: 0, selection: [], editing: null, dragging: [], preview: null, previewing: false });
+  set({ deck, filePath, history: H.emptyHistory(), dirty: false, slide: 0, selection: [], scope: null, editing: null, dragging: [], preview: null, previewing: false });
 }
 // A live Inspector scrub (preview set) is abandoned with its dragging ids.
 export const setSlide = (slide: number) =>
-  set({ slide, selection: [], editing: null, preview: null, previewing: false, ...(state.preview && { dragging: [] }) });
+  set({ slide, selection: [], scope: null, editing: null, preview: null, previewing: false, ...(state.preview && { dragging: [] }) });
 export const setPreview = (preview: State["preview"]) => set({ preview });
 export const select = (selection: string[]) => set({ selection });
+export const setScope = (scope: string | null) => set({ scope });
 export const setEditing = (editing: string | null) => set({ editing });
 export const setDragging = (dragging: string[]) => set({ dragging });
 export const setPresenting = (presenting: boolean) => set({ presenting, previewing: false });
 export const setPreviewing = (previewing: boolean) => set({ previewing });
 export const setView = (view: View) => set({ view });
 // Grid view edits no elements, so leave no element selection, text edit or preview behind.
-export const setMode = (mode: State["mode"]) => mode !== state.mode && set({ mode, selection: [], editing: null, previewing: false });
+export const setMode = (mode: State["mode"]) => mode !== state.mode && set({ mode, selection: [], scope: null, editing: null, previewing: false });
 export const setTool = (tool: Tool) => set({ tool });
 export const setHoverTarget = (hoverTarget: string | null) => set({ hoverTarget });
 export const setAi = (partial: Partial<AiState>) => set({ ai: { ...state.ai, ...partial } });

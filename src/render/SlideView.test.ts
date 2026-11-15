@@ -43,3 +43,12 @@ describe("SlideView shadow", () => {
     expect(render({ ...line(10, 0), shadow } as Element)).toContain("filter:drop-shadow(2px 4px 8px #2563eb)");
   });
 });
+
+describe("SlideView group", () => {
+  it("places the group at its box and children relative to it; only leaves take pointer events", () => {
+    const child: Element = { id: "c", name: "c", type: "shape", geometry: "rect", x: 150, y: 120, w: 10, h: 10 };
+    const html = render({ id: "g", name: "g", type: "group", x: 100, y: 100, w: 60, h: 30, children: [child] });
+    expect(html).toMatch(/data-el-id="g" style="[^"]*left:100px;top:100px;width:60px;height:30px;pointer-events:none/);
+    expect(html).toMatch(/data-anim-for="g"[\s\S]*data-el-id="c" style="[^"]*left:50px;top:20px;[^"]*pointer-events:auto/);
+  });
+});

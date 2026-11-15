@@ -22,7 +22,7 @@ export function Position({ els }: { els: Element[] }) {
       <h3>Position</h3>
       <div className="grid2">
         {(["x", "y", "w", "h"] as const).map(box)}
-        <Num label="↻" name="Rotation" els={els} get={(el) => el.rotation ?? 0} set={(el, f) => ({ rotation: Math.round(normDeg(f(el.rotation ?? 0)) * 10) / 10 })} />
+        {els.every((el) => el.type !== "group") && <Num label="↻" name="Rotation" els={els} get={(el) => el.rotation ?? 0} set={(el, f) => ({ rotation: Math.round(normDeg(f(el.rotation ?? 0)) * 10) / 10 })} />}
         {round && (
           <Num
             label="◜"

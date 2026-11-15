@@ -1,5 +1,6 @@
 import { Fragment, useState } from "react";
 import type { Element, Theme } from "../core/model";
+import { walk } from "../core/tree";
 import { AnimatePanel } from "./AnimatePanel";
 import { ColorField } from "./ColorField";
 import { Effects } from "./design/Effects";
@@ -39,7 +40,10 @@ function DesignPanel() {
   const slide = deck.slides[useStore((s) => s.slide)];
   const selection = useStore((s) => s.selection);
   const scrub = useStore((s) => s.preview);
-  const els = slide.elements.filter((e) => selection.includes(e.id)).map((e) => (scrub?.[e.id] ? ({ ...e, ...scrub[e.id] } as Element) : e));
+  const els = walk(slide.elements)
+    .map((n) => n.el)
+    .filter((e) => selection.includes(e.id))
+    .map((e) => (scrub?.[e.id] ? ({ ...e, ...scrub[e.id] } as Element) : e));
   return els.length ? (
     <ElementPanel els={els} theme={deck.theme} />
   ) : (

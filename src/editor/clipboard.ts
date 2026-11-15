@@ -2,19 +2,25 @@
 // ponytail: app-internal only; system clipboard text/image paste arrives in Task 8.
 import type { Element, Slide } from "../core/model";
 import { uniqueName } from "../core/names";
+import { translate, walk } from "../core/tree";
 
 export const OFFSET = 16;
 type Clip = { slide: string; elements: Element[]; cut?: boolean };
 let clip: Clip | null = null;
 let written: string | null = null; // what copy() put on the system clipboard, to recognise our own payload
 
-/** Add ops for copies of `els` on `slide`, moved by (dx, dy) and named uniquely there. Animations stay behind. */
+/** Add ops for copies of `els` on `slide`, moved by (dx, dy) and named uniquely there; a copy of a group's
+ * child goes into that group when it is on this slide. Group copies carry their children (core renames
+ * those). Animations stay behind. */
 export function copyOps(slide: Slide, els: Element[], dx: number, dy: number) {
-  const names = slide.elements.map((e) => ({ name: e.name }));
-  return els.map(({ id: _id, ...el }) => {
+  const all = walk(slide.elements);
+  const names = all.map((n) => ({ name: n.el.name }));
+  return els.map((src) => {
+    const { id: _id, ...el } = translate(src, dx, dy);
     const name = uniqueName({ elements: names }, el.name, el.type);
     names.push({ name });
-    return { op: "add" as const, slide: slide.id, element: { ...el, name, x: el.x + dx, y: el.y + dy } };
+    const parent = all.find((n) => n.el.id === src.id)?.parent;
+    return { op: "add" as const, slide: slide.id, ...(parent && { parent: parent.id }), element: { ...el, name } };
   });
 }
 
@@ -23,7 +29,7 @@ export const MIME = "application/x-colabo+json";
 
 /** Remember the slide's elements in `ids` (in z order) and return them serialized for MIME; null when none is there. */
 export function copy(slide: Slide, ids: string[], cut = false): string | null {
-  const elements = slide.elements.filter((e) => ids.includes(e.id));
+  const elements = walk(slide.elements).map((n) => n.el).filter((e) => ids.includes(e.id));
   if (!elements.length) return null;
   clip = { slide: slide.id, elements: structuredClone(elements), cut };
   return (written = JSON.stringify(clip));
@@ -47,7 +53,7 @@ export function pasteOps(slide: Slide, payload?: string) {
   const d = c.slide === slide.id && !c.cut ? OFFSET : 0;
   const ops = copyOps(slide, c.elements, d, d);
   if (c === clip && c.slide === slide.id) {
-    for (const e of c.elements) (e.x += d), (e.y += d);
+    c.elements = c.elements.map((e) => translate(e, d, d));
     c.cut = false;
   }
   return ops;

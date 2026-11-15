@@ -205,4 +205,31 @@ describe("slideXml", () => {
     expect(x).not.toContain("\r");
     expect(x.match(/<a:br>/g)).toHaveLength(1);
   });
+
+  it("writes groups as p:grpSp with child offsets equal to the box, children absolute and numbered in order", () => {
+    const box = (id: string, x: number): Element => ({ id, name: id, type: "shape", geometry: "rect", x, y: 0, w: 10, h: 10, fill: "#ff0000" });
+    const x = slideXml(
+      {
+        ...newSlide(),
+        elements: [
+          { id: "g", name: "cards", type: "group", x: 0, y: 0, w: 30, h: 10, opacity: 0.5, children: [box("a", 0), { id: "h", name: "inner", type: "group", x: 20, y: 0, w: 10, h: 10, children: [box("b", 20)] }] },
+          box("c", 50),
+        ],
+        animations: [{ id: "an", target: "g", kind: "entrance", effect: "fade", trigger: "onClick", delay: 0, duration: 500 }],
+      },
+      theme,
+    );
+    const xfrm = (x: number, w: number) =>
+      `<a:xfrm><a:off x="${x}" y="0"/><a:ext cx="${w}" cy="95250"/><a:chOff x="${x}" y="0"/><a:chExt cx="${w}" cy="95250"/></a:xfrm>`;
+    expect(x).toContain(
+      `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="2" name="cards"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr>${xfrm(0, 285750)}</p:grpSpPr>` +
+        `<p:sp><p:nvSpPr><p:cNvPr id="3" name="a"/>`,
+    );
+    expect(x).toContain(`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="4" name="inner"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr>${xfrm(190500, 95250)}</p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id="5" name="b"/>`);
+    expect(x).toContain('<p:cNvPr id="6" name="c"/>');
+    // The group's opacity reaches its children (a group has none of its own in DrawingML).
+    expect(x).toContain('<a:srgbClr val="FF0000"><a:alpha val="50000"/></a:srgbClr>');
+    expect(x).toContain('<p:spTgt spid="2"/>');
+    expect(x).not.toContain("<p:bldP");
+  });
 });

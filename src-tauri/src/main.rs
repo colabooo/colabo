@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bridge;
+mod console;
 mod files;
 mod install;
 mod mcp;
@@ -12,7 +13,15 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("mcp") => return mcp::run(),
-        Some(cmd @ ("install" | "uninstall")) => std::process::exit(install::run(cmd == "install", &args[2..])),
+        Some(cmd @ ("install" | "uninstall")) => {
+            console::attach_for_cli();
+            std::process::exit(install::run(cmd == "install", &args[2..]));
+        }
+        Some("--help" | "-h") => {
+            console::attach_for_cli();
+            println!("Usage: colabo [--help|-h]\n       colabo install|uninstall [options]\n       colabo mcp\n\nRun install --help or uninstall --help for agent setup options.\nRun without arguments to open the app.");
+            return;
+        }
         _ => {}
     }
     let builder = tauri::Builder::default();

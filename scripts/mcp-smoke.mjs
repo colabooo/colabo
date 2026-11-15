@@ -3,10 +3,15 @@ import { unzipSync, strFromU8 } from "fflate";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 
-const bin = new URL("../src-tauri/target/debug/colabo", import.meta.url).pathname;
+const bin = process.argv[2] ?? fileURLToPath(new URL(`../src-tauri/target/debug/colabo${process.platform === "win32" ? ".exe" : ""}`, import.meta.url));
+if (!isAbsolute(bin) || process.argv.length > 3) {
+  console.error("Usage: node scripts/mcp-smoke.mjs [absolute-executable]");
+  process.exit(1);
+}
 const child = spawn(bin, ["mcp"], { stdio: ["pipe", "pipe", "inherit"] });
 const waiting = new Map();
 createInterface({ input: child.stdout }).on("line", (line) => {

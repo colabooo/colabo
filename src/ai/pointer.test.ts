@@ -340,3 +340,30 @@ it.each(["pointercancel", "lostpointercapture"])("releases a Canvas press on %s 
   await act(() => pointer({ action: "move", x: 400, y: 300 }));
   expect(getState().history.past).toHaveLength(0);
 });
+
+it.each(["canvas", "grid"])("releases a pending %s press ended outside and ignores another pointer ID", async kind => {
+  const deck = newDeck(); deck.slides.push(newSlide()); setDeck(deck, null); canvas();
+  HTMLElement.prototype.setPointerCapture = vi.fn();
+  if (kind === "grid") act(() => setMode("grid")); else act(() => setTool("R"));
+  hit = host.querySelector(kind === "grid" ? ".grid-slide" : ".canvas")!;
+  for (const event of ["pointerup", "pointercancel"]) {
+    act(() => hit.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 7, clientX: 799, clientY: 100 })));
+    await act(async () => { document.body.dispatchEvent(new PointerEvent(event, { bubbles: true, pointerId: 8, clientX: 801, clientY: 100 })); await new Promise(resolve => setTimeout(resolve, 0)); });
+    await expect(pointer({ action: "move", x: 400, y: 300 })).rejects.toThrow("user_editing");
+    await act(async () => { document.body.dispatchEvent(new PointerEvent(event, { bubbles: true, pointerId: 7, clientX: 801, clientY: 100 })); await new Promise(resolve => setTimeout(resolve, 0)); });
+    await act(() => pointer({ action: "move", x: 400, y: 300 }));
+    expect(getState().deck).toBe(deck); expect(getState().history.past).toHaveLength(0);
+    expect(HTMLElement.prototype.setPointerCapture).not.toHaveBeenCalled();
+  }
+});
+it("window release fallback preserves a normal physical scrub completion", async () => {
+  const result = commit([{ op: "add", slide: 0, element: { type: "shape", x: 10 } }]); if (!result.ok) throw Error(result.message);
+  setDeck(getState().deck, null);
+  mount(createElement(Num, { label: "X", els: getState().deck.slides[0].elements, get: e => e.x, set: (e, f) => ({ x: f(e.x) }) }));
+  hit = host.querySelector(".scrub")!;
+  act(() => hit.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 7, button: 0, clientX: 10, clientY: 10 })));
+  act(() => window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 7, clientX: 30, clientY: 10 })));
+  await act(async () => { window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 7 })); });
+  expect(getState().deck.slides[0].elements[0].x).toBe(30); expect(getState().history.past).toHaveLength(1);
+  await act(() => pointer({ action: "move", x: 400, y: 300 }));
+});

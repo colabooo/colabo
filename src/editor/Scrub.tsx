@@ -139,7 +139,7 @@ function Scrub({ label, els, set }: { label: string; els: readonly Element[]; se
       ev.stopImmediatePropagation();
       cancel();
     };
-    release = ownPhysicalGesture(cancel);
+    release = ownPhysicalGesture(e.pointerId, cancel);
     cancelPhysical.current = cancel;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);

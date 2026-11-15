@@ -87,7 +87,7 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
     if (!picked.includes(id)) pick(id);
     releasePhysical.current();
     press.current = { id, x: e.clientX, y: e.clientY, moved: false, generation: documentGeneration, ids };
-    releasePhysical.current = ownPhysicalGesture(cancelPress);
+    releasePhysical.current = ownPhysicalGesture(e.pointerId, cancelPress);
   }
 
   function moveSlide(at: Point, node: HTMLElement, capture?: () => void) {

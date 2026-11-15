@@ -30,7 +30,7 @@ import { Measure } from "./Measure";
 import { snapMove, snapResize, trueGuides, type Guide, type Snap } from "./snap";
 import { bounds, ensureVisible, fit, gridBounds, gridRect, toScreen, toSlide, zoomAt, type Rect, type View } from "./viewport";
 
-type CanvasInput = Pick<PointerEvent, "clientX" | "clientY" | "button" | "target" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey" | "type">;
+type CanvasInput = Pick<PointerEvent, "clientX" | "clientY" | "button" | "target" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey" | "type"> & { pointerId?: number };
 const virtualInput = (at: Point, target: HTMLElement): CanvasInput => ({ clientX: at.x, clientY: at.y, target, button: 0, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, type: "virtual" });
 
 type Shown = Box & { rotation?: number };
@@ -380,7 +380,7 @@ export function Canvas() {
       moved: false,
       last: null,
     };
-    if (e.type !== "virtual") releasePhysical.current = ownPhysicalGesture(() => cancelGesture());
+    if (e.pointerId !== undefined) releasePhysical.current = ownPhysicalGesture(e.pointerId, () => cancelGesture());
   }
 
   const pick = (leaf: string, deep: boolean) => pickAt(slide, getState().scope, leaf, deep);
@@ -429,7 +429,7 @@ export function Canvas() {
     e.stopPropagation();
     cancelGesture();
     releasePhysical.current();
-    releasePhysical.current = ownPhysicalGesture(() => { pan.current = null; setPanning(false); });
+    releasePhysical.current = ownPhysicalGesture(e.pointerId, () => { pan.current = null; setPanning(false); });
     wrap.current!.setPointerCapture(e.pointerId);
     pan.current = { x: e.clientX, y: e.clientY, view: getState().view };
     setPanning(true);

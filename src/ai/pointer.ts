@@ -31,13 +31,22 @@ export const virtualRef = (target: VirtualTarget) => (node: HTMLElement | null) 
 
 const physicalGestures = new Set<symbol>();
 /** Claimed by physical begin handlers, including presses with no selected element IDs. */
-export function ownPhysicalGesture(cancel: () => void) {
+export function ownPhysicalGesture(pointerId: number, cancel: () => void) {
   const token = Symbol(), owner = getState();
   let off = () => {};
-  const release = () => { physicalGestures.delete(token); off(); window.removeEventListener("blur", abort); };
+  const release = () => {
+    physicalGestures.delete(token); off(); window.removeEventListener("blur", abort);
+    window.removeEventListener("pointerup", end, true); window.removeEventListener("pointercancel", end, true);
+  };
   const abort = () => { release(); cancel(); };
+  const end = (event: PointerEvent) => {
+    if (event.pointerId !== pointerId) return;
+    // Let the component finish normally; cancel only a release that never reached its handler.
+    setTimeout(() => { if (physicalGestures.has(token)) abort(); }, 0);
+  };
   physicalGestures.add(token);
   window.addEventListener("blur", abort);
+  window.addEventListener("pointerup", end, true); window.addEventListener("pointercancel", end, true);
   off = subscribe(() => {
     const s = getState();
     if (s.documentGeneration !== owner.documentGeneration || s.mode !== owner.mode || s.slide !== owner.slide) abort();
@@ -204,7 +213,7 @@ export function dragWithPointer(e: import("react").PointerEvent, begin: () => Vi
   };
   const cancel = () => { stop(); gesture?.cancel(); };
   const key = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.preventDefault(); cancel(); } };
-  release = ownPhysicalGesture(cancel);
+  release = ownPhysicalGesture(id, cancel);
   off = subscribe(() => { if (!valid()) cancel(); });
   node.addEventListener("lostpointercapture", cancel);
   window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);

@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { fit } from "./viewport";
 import { measure, snapMove, snapResize, trueGuides } from "./snap";
 
 const SLIDE = { x: 0, y: 0, w: 1280, h: 720 };
@@ -151,3 +153,23 @@ describe("trueGuides", () => {
     expect(trueGuides(g, box)).toEqual([g[0], g[2], g[3]]);
   });
 });
+
+
+it.each([1000, 1280, 1440, 4096].flatMap(width => [650, 2160].map(height => [width, height])))
+  ("keeps the smoke drag destination stable at %d×%d viewport CSS pixels", (width, height) => {
+    // Read the actual smoke endpoint so changing its literal cannot bypass this regression.
+    const smoke = readFileSync(new URL("../../scripts/mcp-smoke.mjs", import.meta.url), "utf8");
+    const drag = /const dragged = .*from: point\((\d+), (\d+)\), to: point\((\d+), (\d+)\)/.exec(smoke)!;
+    expect(drag).not.toBeNull();
+    const [fromX, fromY, toX, toY] = drag.slice(1).map(Number);
+    const destination = { x: 560 + toX - fromX, y: 420 + toY - fromY, w: 280, h: 100 };
+    const others = [
+      { x: 80, y: 64, w: 1120, h: 120 },
+      { x: 80, y: 240, w: 400, h: 240 },
+      { x: 560, y: 240, w: 300, h: 40 },
+      { x: 940, y: 300, w: 160, h: 160 },
+    ];
+    const { zoom } = fit(SLIDE, width - 200 - 240, height - 44);
+    const result = snapMove(destination, others, SLIDE, 6 / zoom);
+    expect({ x: destination.x + result.dx, y: destination.y + result.dy }).toEqual({ x: destination.x, y: destination.y });
+  });

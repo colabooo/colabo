@@ -138,10 +138,11 @@ const typed = await call("pointer", { action: "type", text: "Pointer 한글🙂"
 step("virtual type commits", !typed.isError, text(typed));
 const afterType = JSON.parse(text(await call("slide_get", { slide: 0 }))).elements.find(e => e.name === "pointer-fixture");
 step("virtual typing uses the expected fixture", afterType?.paragraphs?.[0]?.runs?.map(r => r.text).join("") === "Pointer 한글🙂");
-const dragged = await call("pointer", { action: "drag", from: point(600, 445), to: point(640, 475) });
+// Land exactly on the existing rectangle bottom (y480), so snapping stays stable at small zoom.
+const dragged = await call("pointer", { action: "drag", from: point(600, 445), to: point(640, 505) });
 step("known-layout drag completes", !dragged.isError, text(dragged));
 const afterDrag = JSON.parse(text(await call("slide_get", { slide: 0 }))).elements.find(e => e.name === "pointer-fixture");
-step("drag committed before subsequent read", afterDrag?.x === 600 && afterDrag?.y === 450, JSON.stringify({ x: afterDrag?.x, y: afterDrag?.y }));
+step("drag committed before subsequent read", afterDrag?.x === 600 && afterDrag?.y === 480, JSON.stringify({ x: afterDrag?.x, y: afterDrag?.y }));
 await viewportShot();
 const removedFixture = await call("apply", { label: "Remove pointer fixture", ops: [{ op: "delete", target: "pointer-fixture" }] });
 step("remove interaction fixture", !removedFixture.isError);

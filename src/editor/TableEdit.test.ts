@@ -107,3 +107,11 @@ it('keeps pending cell text across unrelated ops before a slide boundary',()=>{
  act(()=>commit([{op:'add',slide:0,element:{type:'shape'}}]));act(()=>setSlide(1));
  expect(table().cells[0][0].paragraphs[0].runs[0].text).toBe('keep cell pending');expect(getState().history.past).toHaveLength(2);
 });
+it('abandons a table boundary pressed before a same-id document replacement',()=>{
+ act(()=>{select(['table']);setTableCell({id:'table',row:0,col:0,endRow:0,endCol:0});});
+ const node=document.querySelector<HTMLElement>('[aria-label="Column 1 boundary"]')!;
+ act(()=>node.dispatchEvent(new PointerEvent('pointerdown',{button:0,clientX:100,bubbles:true})));
+ const next=structuredClone(getState().deck);(next.slides[0].elements[0] as TableEl).columns=[150,100,100];(next.slides[0].elements[0] as TableEl).w=350;
+ act(()=>setDeck(next,null));act(()=>window.dispatchEvent(new PointerEvent('pointermove',{clientX:120,bubbles:true})));act(()=>window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true})));
+ expect(table().columns).toEqual([150,100,100]);expect(getState().history.past).toHaveLength(0);expect(getState().preview).toBeNull();
+});

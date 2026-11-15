@@ -181,3 +181,10 @@ describe("scrub preview overlay", () => {
     expect(getState()).toMatchObject({ scope: null, selection: [g.children[0].id] });
   });
 });
+
+for (const opacity of [0,0.2]) it(`ungroup preserves inherited opacity ${opacity} through undo/redo`,()=>{
+ const d=newDeck();d.slides[0].elements=[{id:'outer',name:'outer',type:'group',x:0,y:0,w:100,h:100,opacity,children:[{id:'inner',name:'inner',type:'group',x:0,y:0,w:100,h:100,opacity:0.5,children:[{id:'child',name:'child',type:'shape',geometry:'rect',x:0,y:0,w:100,h:100}]}]}];
+ setDeck(d,null);commit([{op:'ungroup',target:'outer'}]);expect(getState().deck.slides[0].elements[0].opacity).toBe(opacity*0.5);
+ undo();expect(getState().deck.slides[0].elements[0].opacity).toBe(opacity);redo();expect(getState().deck.slides[0].elements[0].opacity).toBe(opacity*0.5);
+ commit([{op:'ungroup',target:'inner'}]);expect(getState().deck.slides[0].elements[0].opacity).toBe(opacity*0.5);
+});

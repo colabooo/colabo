@@ -359,7 +359,9 @@ function apply(deck: Deck, op: Op, created: string[]) {
       const elements = siblingsOf(slide, path);
       const g = elements[path.at(-1)!];
       if (g.type !== "group") fail(`element '${op.target}' is not a group`);
-      elements.splice(path.at(-1)!, 1, ...(g as GroupEl).children);
+      // shortcut: per-child opacity approximates overlapping group compositing; keep the group for exact overlaps.
+      const children = (g as GroupEl).children.map((child) => g.opacity === undefined ? child : { ...child, opacity: g.opacity * (child.opacity ?? 1) });
+      elements.splice(path.at(-1)!, 1, ...children);
       slide.animations = slide.animations.filter((a) => a.target !== g.id);
       break;
     }

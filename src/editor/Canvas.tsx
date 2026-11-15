@@ -19,7 +19,7 @@ import {
 } from "./geometry";
 import { copyOps } from "./clipboard";
 import {
-  commit, dropCommit, getState, select, setAi, setDragging, setEditing, setPreviewing, setScope, setTableCell, setTool, setView, useStore, type Tool,
+  commit, dropCommit, getState, select, setAi, setDragging, setEditing, setPreviewing, setScope, setTableCell, setTool, setView, subscribe, useStore, type Tool,
 } from "./store";
 import { GridView } from "./GridView";
 import { Guides } from "./Guides";
@@ -29,6 +29,10 @@ import { bounds, ensureVisible, fit, gridBounds, gridRect, toScreen, toSlide, zo
 
 type Shown = Box & { rotation?: number };
 type Gesture = {
+  documentGeneration: number;
+  slide: string;
+  mode: "single" | "grid";
+  tool: Tool;
   kind: "move" | "resize" | "rotate" | "marquee" | "draw";
   handle: Handle; // resize
   ids: string[];
@@ -147,6 +151,24 @@ export function Canvas() {
   useEffect(() => { fresh.current = null; }, [documentGeneration]);
   const tool = useStore((s) => s.tool);
   const stage = useRef<HTMLDivElement>(null);
+
+  function owns(g: Gesture) {
+    const s = getState();
+    return s.documentGeneration === g.documentGeneration && s.deck.slides[s.slide]?.id === g.slide && s.mode === g.mode && s.tool === g.tool;
+  }
+  function cancelGesture(g = gesture.current) {
+    if (!g || gesture.current !== g) return;
+    gesture.current = null;
+    setPreview(null); setRubber(null); setGuides([]);
+    if (getState().dragging === g.ids) setDragging([]);
+  }
+  useEffect(() => {
+    const off = subscribe(() => { const g = gesture.current; if (g && !owns(g)) cancelGesture(g); });
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") cancelGesture(); };
+    window.addEventListener("keydown", key, true);
+    return () => { off(); window.removeEventListener("keydown", key, true); cancelGesture(); };
+  }, []);
+
   // Bumped after an animation preview so the slide remounts without its playback styles.
   const [epoch, setEpoch] = useState(0);
 
@@ -320,7 +342,9 @@ export function Canvas() {
     if (!movable.length && (kind === "move" || kind === "resize" || kind === "rotate")) return;
     const start = pt(e);
     const one = movable[0];
+    const s = getState();
     gesture.current = {
+      documentGeneration: s.documentGeneration, slide: s.deck.slides[s.slide].id, mode: s.mode, tool: s.tool,
       kind,
       handle,
       ids: movable.map((el) => el.id),
@@ -386,7 +410,7 @@ export function Canvas() {
 
   // Marquee / drawing rectangle from the press to `p`; Shift makes a square (drawing) or a 45° line.
   function dragRect(g: Gesture, p: Pt, shift: boolean): Shown {
-    if (g.kind === "draw" && getState().tool === "L") return lineBox(g.start, shift ? snap45(g.start, p) : p);
+    if (g.kind === "draw" && g.tool === "L") return lineBox(g.start, shift ? snap45(g.start, p) : p);
     if (g.kind === "draw" && shift) {
       const s = Math.max(Math.abs(p.x - g.start.x), Math.abs(p.y - g.start.y));
       p = { x: g.start.x + Math.sign(p.x - g.start.x || 1) * s, y: g.start.y + Math.sign(p.y - g.start.y || 1) * s };
@@ -458,6 +482,7 @@ export function Canvas() {
     if (p) return userView({ ...p.view, x: p.view.x + e.clientX - p.x, y: p.view.y + e.clientY - p.y });
     const g = gesture.current;
     if (!g) return;
+    if (!owns(g)) return cancelGesture(g);
     if (!g.moved && Math.hypot(e.clientX - g.client.x, e.clientY - g.client.y) < 2) return;
     if (!g.moved) {
       g.moved = true;
@@ -484,7 +509,8 @@ export function Canvas() {
   }
 
   function draw(g: Gesture, e: PointerEvent) {
-    const tool = getState().tool as Exclude<Tool, "V">;
+    const tool = g.tool;
+    if (tool === "V") return;
     const [w, h] = DEFAULT_SIZE[tool];
     const b = g.moved ? dragRect(g, drawPoint(g, e).p, e.shiftKey) : { ...g.start, w, h };
     // A drag shorter than a pixel still makes something visible.
@@ -505,8 +531,10 @@ export function Canvas() {
       return setPanning(false);
     }
     const g = gesture.current;
+    if (!g) return;
+    if (!owns(g) || e.type === "pointercancel") return cancelGesture(g);
     gesture.current = null;
-    if (g?.kind === "draw" && e.type !== "pointercancel") draw(g, e);
+    if (g.kind === "draw") draw(g, e);
     setRubber(null);
     setGuides([]);
     if (!g?.moved) return;
@@ -529,7 +557,7 @@ export function Canvas() {
       if (!r.ok) console.error(r.message);
     }
     setPreview(null);
-    setDragging([]);
+    if (getState().dragging === g.ids) setDragging([]);
   }
 
   // On a group: enter it and select the child under the pointer. Otherwise edit the element's text.

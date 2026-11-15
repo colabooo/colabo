@@ -165,7 +165,7 @@ export function App() {
         if (el?.type === "group") {
           setScope(el.id);
           select(el.children.map((c) => c.id));
-        } else if (el && (el.type === "text" || el.paragraphs?.length)) setEditing(el.id);
+        } else if (el && (el.type === "text" || el.type === "shape") && !chainOf(slide, el.id).some((x) => x.locked)) setEditing(el.id);
         else return;
       } else if (e.key === "Escape") {
         // One level up: select the entered group and leave it; at slide level clear the selection.

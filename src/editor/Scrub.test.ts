@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { newDeck, type Element } from "../core/model";
-import { startScrub, type SetNum } from "./Scrub";
-import { commit, getState, redo, setDeck, setSlide, undo } from "./store";
+import { startScrub, updateEach, type SetNum } from "./Scrub";
+import { commit, getState, redo, setDeck, setMode, setSlide, undo } from "./store";
 
 const setX: SetNum = (el, f) => ({ x: Math.round(f(el.x)) });
 const el = (id: string) => getState().deck.slides[0].elements.find((e) => e.id === id);
@@ -131,4 +131,40 @@ describe("scrub", () => {
       expect(getState().history.past).toHaveLength(steps);
       expect(getState().dragging).toEqual([]);
     });
+});
+
+for (const change of ["replacement", "slide", "mode"] as const) it(`abandons a pending scrub before first move on ${change}`, () => {
+  const g = startScrub([a], setX);
+  if (change === "replacement") { const d = structuredClone(getState().deck); d.slides[0].elements[0].x = 500; setDeck(d, null); }
+  else if (change === "slide") { commit([{op:"addSlide"}]); setSlide(1); setSlide(0); }
+  else { setMode("grid"); setMode("single"); }
+  const d = getState().deck;
+  expect(g.move(100, false)).toBe(false); g.end(); expect(getState().deck).toBe(d); expect(getState().preview).toBeNull();
+});
+it("keeps unrelated edits and a newer preview when an old gesture ends", () => {
+  const g = startScrub([a], setX); g.move(5, false);
+  commit([{op:"update",target:b.id,props:{y:7}}]); g.end();
+  expect(el(a.id)!.x).toBe(105); expect(el(b.id)!.y).toBe(7); expect(getState().history.past).toHaveLength(2);
+  const old = startScrub([a], setX); old.move(3, false);
+  const newer = startScrub([b], setX); newer.move(8, false); const p = getState().preview, ids = getState().dragging;
+  old.end(); expect(getState().preview).toBe(p); expect(getState().dragging).toBe(ids); newer.cancel();
+});
+it("typed and scrub geometry skip locked ancestors in mixed selections, while core edits remain available", () => {
+  commit([{op:"group",targets:[a.id],name:"g"},{op:"update",target:"g",props:{locked:true}}]);
+  updateEach([a,b], e=>({x:e.x+10}));
+  const child=()=>{const g=getState().deck.slides[0].elements.find(e=>e.name==="g")!; return g.type==="group"?g.children[0]:g;};
+  expect(child().x).toBe(100); expect(el(b.id)!.x).toBe(310);
+  const g=startScrub([a,b],setX); g.move(5,false); expect(getState().preview).toEqual({[b.id]:{x:315}}); g.end();
+  expect(child().x).toBe(100); expect(el(b.id)!.x).toBe(315);
+  commit([{op:"update",target:a.id,props:{x:120}}]); expect(child().x).toBe(120);
+});
+it("rechecks a newly locked ancestor on scrub release", () => {
+  commit([{op:"group",targets:[a.id],name:"g"}]); const g=startScrub([a,b],setX); g.move(5,false);
+  commit([{op:"update",target:"g",props:{locked:true}}]); g.end();
+  const parent=getState().deck.slides[0].elements.find(e=>e.name==="g")!;
+  expect(parent.type==="group" && parent.children[0].x).toBe(100); expect(el(b.id)!.x).toBe(305);
+});
+it("uses the target's actual slide for locks even when another slide has a matching name", () => {
+  commit([{op:"addSlide"},{op:"add",slide:1,element:{type:"shape",name:a.id,locked:true}}]);
+  updateEach([a],e=>({x:e.x+10})); expect(el(a.id)!.x).toBe(110);
 });

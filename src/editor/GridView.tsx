@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
 import { SlideView } from "../render/SlideView";
 import { shortcutKey, typing } from "../env";
-import { commit, getState, setMode, setSlide, useStore } from "./store";
+import { commit, getState, setMode, setSlide, subscribe, useStore } from "./store";
 import { bounds, gridIndexAt, gridRect, toSlide, type Rect } from "./viewport";
 
 // Slides re-render only when they change, not on every pan/zoom frame.
@@ -19,11 +19,19 @@ const enter = (id: string) => {
 // ponytail: no element editing here; editing in place like Figma Slides means running Canvas's gestures per slide.
 export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
   const deck = useStore((s) => s.deck);
+  const documentGeneration = useStore((s) => s.documentGeneration);
   const zoom = useStore((s) => s.view.zoom);
   const [picked, setPicked] = useState<string[]>(() => [getState().deck.slides[getState().slide].id]);
   const [drag, setDrag] = useState<{ id: string; to: number } | null>(null);
-  const press = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
+  const press = useRef<{ id: string; x: number; y: number; moved: boolean; generation: number; ids: string[] } | null>(null);
   const ids = deck.slides.map((s) => s.id);
+  const owns = (p: NonNullable<typeof press.current>) => {
+    const s = getState(), current = s.deck.slides.map((slide) => slide.id);
+    return s.documentGeneration === p.generation && current.length === p.ids.length && current.every((id, i) => id === p.ids[i]);
+  };
+  useEffect(() => subscribe(() => {
+    if (press.current && !owns(press.current)) { press.current = null; setDrag(null); }
+  }), []);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -71,11 +79,12 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
     if (e.button !== 0) return;
     if (e.shiftKey) return setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
     if (!picked.includes(id)) pick(id);
-    press.current = { id, x: e.clientX, y: e.clientY, moved: false };
+    press.current = { id, x: e.clientX, y: e.clientY, moved: false, generation: documentGeneration, ids };
   }
 
   function onPointerMove(e: PointerEvent) {
     const p = press.current;
+    if (p && !owns(p)) { press.current = null; setDrag(null); return; }
     if (!p || (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4)) return;
     if (!p.moved) {
       p.moved = true;
@@ -90,6 +99,7 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
   function onPointerUp() {
     const p = press.current;
     press.current = null;
+    if (p && !owns(p)) return setDrag(null);
     if (p?.moved && drag && drag.to !== ids.indexOf(p.id)) {
       const r = commit([{ op: "moveSlide", slide: p.id, index: drag.to }]);
       if (!r.ok) console.error(r.message);
@@ -98,20 +108,21 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
   }
 
   // While dragging, the slide already sits in the slot it would drop into.
-  const order = drag ? ids.filter((id) => id !== drag.id) : ids;
-  if (drag) order.splice(drag.to, 0, drag.id);
+  const active = drag && press.current && owns(press.current) && ids.includes(drag.id) ? drag : null;
+  const order = active ? ids.filter((id) => id !== active.id) : ids;
+  if (active) order.splice(active.to, 0, active.id);
   return order.map((id, i) => {
     const s = deck.slides.find((x) => x.id === id)!;
     const r = gridRect(i);
     return (
       <div
         key={id}
-        className={`grid-slide${picked.includes(id) ? " picked" : ""}${drag?.id === id ? " dragging" : ""}`}
+        className={`grid-slide${picked.includes(id) ? " picked" : ""}${active?.id === id ? " dragging" : ""}`}
         style={{ left: r.x, top: r.y, outlineWidth: 2 / zoom }}
         onPointerDown={(e) => onPointerDown(e, id)}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        onPointerCancel={() => { press.current = null; setDrag(null); }}
         onDoubleClick={() => enter(id)}
       >
         <Slide slide={s} theme={deck.theme} />

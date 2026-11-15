@@ -102,3 +102,29 @@ it("completed drawing and resize each commit once and undo independently", () =>
   act(() => undo()); expect(getState().deck.slides[0].elements[0]).toMatchObject({w:100,h:100});
   act(() => undo()); expect(getState().deck.slides[0].elements).toEqual([]);
 });
+
+for (const when of ["pending", "previewed"] as const) for (const change of ["self lock", "ancestor lock", "delete"] as const)
+it(`Canvas abandons a ${when} transform after ${change}`, () => {
+  const d = newDeck();
+  d.slides[0].elements = change === "ancestor lock"
+    ? [{id:"g",name:"g",type:"group",x:10,y:20,w:100,h:100,children:[shape()]}]
+    : [shape()];
+  const canvas = setup(Canvas, d);
+  // Ctrl-pick selects the child inside the group, so the captured target is the same shape in every case.
+  pointer(host.querySelector('[data-el-id="a"]')!, "pointerdown");
+  if (when === "previewed") pointer(canvas, "pointermove", 115);
+  act(() => commit(change === "delete" ? [{op:"delete",target:"a"}] : [{op:"update",target:change === "ancestor lock"?"g":"a",props:{locked:true}}]));
+  const after = getState().deck; expect(getState().dragging).toEqual([]);
+  const error = vi.fn((e: ErrorEvent) => e.preventDefault()); window.addEventListener("error", error);
+  pointer(canvas, "pointermove", 215); pointer(canvas, "pointerup", 215);
+  window.removeEventListener("error", error);
+  expect(error).not.toHaveBeenCalled(); expect(getState().deck).toBe(after); expect(getState().history.past).toHaveLength(1);
+  expect(getState().dragging).toEqual([]);
+});
+it("locking an unrelated selected shape does not cancel drawing", () => {
+  const d = newDeck(); d.slides[0].elements = [shape()]; const canvas = setup(Canvas, d);
+  act(() => {select(["a"]);setTool("R");}); pointer(canvas, "pointerdown", 300, 300);
+  act(() => commit([{op:"update",target:"a",props:{locked:true}}]));
+  pointer(canvas, "pointermove", 400, 400); pointer(canvas, "pointerup", 400, 400);
+  expect(getState().deck.slides[0].elements).toHaveLength(2); expect(getState().deck.slides[0].elements[1]).toMatchObject({x:300,y:300,w:100,h:100});
+});

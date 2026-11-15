@@ -153,8 +153,9 @@ export function Canvas() {
   const stage = useRef<HTMLDivElement>(null);
 
   function owns(g: Gesture) {
-    const s = getState();
-    return s.documentGeneration === g.documentGeneration && s.deck.slides[s.slide]?.id === g.slide && s.mode === g.mode && s.tool === g.tool;
+    const s = getState(), current = s.deck.slides[s.slide];
+    return s.documentGeneration === g.documentGeneration && current?.id === g.slide && s.mode === g.mode && s.tool === g.tool
+      && g.ids.every((id) => byId(current, id) && !lockedIn(current, id));
   }
   function cancelGesture(g = gesture.current) {
     if (!g || gesture.current !== g) return;

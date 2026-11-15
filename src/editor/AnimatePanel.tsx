@@ -1,8 +1,9 @@
-import { useEffect, useRef, type DragEvent, type KeyboardEvent } from "react";
+import { dragWithPointer, virtualRef, type VirtualGesture } from "../ai/pointer";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { DEFAULT_FROM, EFFECTS_BY_KIND, type Effect, type From, type Slide, type Transition } from "../core/model";
 import { clampMs, clickLabels, hasFrom, move, toInputs, transitionHasFrom, withRow, withTransition, type AnimInput } from "./animations";
 import { Field, Select } from "./Field";
-import { commit, getState, setHoverTarget, setPreviewing, useStore } from "./store";
+import { commit, getState, setDragging, setHoverTarget, setPreviewing, useStore } from "./store";
 
 const FROMS: From[] = ["left", "right", "top", "bottom"];
 const KINDS = { entrance: "Entrance", emphasis: "Emphasis", exit: "Exit" } as const;
@@ -43,7 +44,6 @@ export function AnimatePanel() {
   const selection = useStore((s) => s.selection);
   const previewing = useStore((s) => s.previewing);
   const list = useRef<HTMLOListElement>(null);
-  const dragged = useRef<string | null>(null);
   useEffect(
     () => () => {
       setHoverTarget(null);
@@ -83,11 +83,23 @@ export function AnimatePanel() {
     if (reorder(id, to)) requestAnimationFrame(() => (list.current?.children[to] as HTMLElement | undefined)?.focus());
   }
 
-  function onDrop(e: DragEvent, overId: string) {
-    e.preventDefault();
-    const to = indexOf(overId);
-    if (dragged.current && to >= 0) reorder(dragged.current, to);
-    dragged.current = null;
+  function startReorder(id: string): VirtualGesture {
+    const owner = getState(), ids = [slide.animations.find(a => a.id === id)!.target];
+    let over = id, dead = false;
+    setDragging(ids);
+    const cancel = () => { dead = true; if (getState().dragging === ids) setDragging([]); };
+    return {
+      move: (at) => {
+        const node = document.elementFromPoint(at.x, at.y)?.closest<HTMLElement>("[data-animation-id]");
+        over = node && list.current?.contains(node) ? node.dataset.animationId! : "";
+      },
+      end: () => {
+        const valid = !dead && getState().deck === owner.deck && getState().documentGeneration === owner.documentGeneration && getState().slide === owner.slide && getState().dragging === ids;
+        cancel();
+        if (valid) reorder(id, indexOf(over));
+      },
+      cancel,
+    };
   }
 
   return (
@@ -113,20 +125,15 @@ export function AnimatePanel() {
                 onKeyDown={(e) => onRowKey(e, id)}
                 onMouseEnter={() => setHoverTarget(a.target)}
                 onMouseLeave={() => setHoverTarget(null)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => onDrop(e, id)}
+                data-animation-id={id}
               >
                 {labels[i] !== null && <div className="click-label">Click {labels[i]}</div>}
                 <div className="anim-title">
                   <span
                     className="handle-drag"
-                    draggable
                     title="Drag to reorder (Alt+Up/Down)"
-                    onDragStart={(e) => {
-                      dragged.current = id;
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData("text/plain", String(i));
-                    }}
+                    ref={virtualRef({ begin: () => startReorder(id) })}
+                    onPointerDown={(e) => dragWithPointer(e, () => startReorder(id))}
                   >
                     {i + 1}
                   </span>

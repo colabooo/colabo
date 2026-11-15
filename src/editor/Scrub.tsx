@@ -1,3 +1,4 @@
+import { virtualRef } from "../ai/pointer";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { Element } from "../core/model";
 import { chainOf, walk } from "../core/tree";
@@ -138,7 +139,11 @@ function Scrub({ label, els, set }: { label: string; els: readonly Element[]; se
     window.addEventListener("keydown", key, true);
   }
   return (
-    <span className="scrub" onPointerDown={onPointerDown} onClick={(e) => e.preventDefault()}>
+    <span ref={virtualRef({ begin: (at) => {
+      const g = startScrub(els, set);
+      let x = at.x;
+      return { move: (p) => { g.move(p.x - x, false); x = p.x; }, end: () => g.end(), cancel: g.cancel };
+    } })} className="scrub" onPointerDown={onPointerDown} onClick={(e) => e.preventDefault()}>
       {label}
     </span>
   );

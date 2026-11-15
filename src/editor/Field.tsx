@@ -1,3 +1,4 @@
+import { registerVirtualTarget } from "../ai/pointer";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -15,12 +16,32 @@ export function Field({ label, value, apply, swatch, placeholder, step, aria }: 
   aria?: string;
 }) {
   const ref = useRef<HTMLInputElement>(null);
+  const action = useRef(apply);
+  action.current = apply;
   const shown = useRef(value); // what the field showed before any typing
   useLayoutEffect(() => {
     const i = ref.current!;
     if (document.activeElement !== i || i.value === shown.current) i.value = value;
     shown.current = value;
   }, [value]);
+  useLayoutEffect(() => registerVirtualTarget(ref.current!, {
+    click: () => {
+      const node = ref.current!;
+      const binding = () => `${node.getAttribute("aria-label") ?? ""}:${node.closest("label")?.textContent ?? ""}`;
+      const identity = binding();
+      return {
+        node, valid: () => ref.current === node && binding() === identity && !node.disabled && !node.readOnly,
+        read: () => node.value,
+        replace: (text, start, end) => {
+          const next = node.value.slice(0, start) + text + node.value.slice(end);
+          if (next === shown.current) return true;
+          if (!action.current(next.trim())) return false;
+          node.value = next;
+          return true;
+        },
+      };
+    },
+  }), [apply, value]);
   return (
     <label className="field">
       {label !== "" && <span>{label}</span>}

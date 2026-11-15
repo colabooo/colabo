@@ -20,7 +20,7 @@ export function TopBar({ error, recoveryError, onDiscardRecovery, onSave, run }:
         {dirty && " •"}
       </span>
       {error && <span className="error">{error}</span>}
-      {recoveryError && <span className="error" role="alert" title={recoveryError}>{recoveryError} <button onClick={onDiscardRecovery}>Discard stored recovery</button></span>}
+      {recoveryError && <span className="error" role="alert" title={recoveryError}>{recoveryError} <button data-native-action onClick={onDiscardRecovery}>Discard stored recovery</button></span>}
       {status && (
         <span className="status" title={status.warning ?? undefined}>
           {status.text}
@@ -30,12 +30,12 @@ export function TopBar({ error, recoveryError, onDiscardRecovery, onSave, run }:
       <div className="spacer" />
       <button
         className={`avatar${follow ? " following" : ""}`}
-        title={follow ? "Following Claude (click to stop)" : "Follow Claude"}
+        title={follow ? "Following Agent (click to stop)" : "Follow Agent"}
         onClick={() => setAi({ follow: !follow })}
       >
-        C
+        A
       </button>
-      <span>{follow ? "Following Claude" : "Claude"}</span>
+      <span>{follow ? "Following Agent" : "Agent"}</span>
       <select value={speed} onChange={(e) => setAi({ speed: e.target.value as Speed })}>
         <option value="watch">Watch</option>
         <option value="fast">Fast</option>
@@ -44,7 +44,7 @@ export function TopBar({ error, recoveryError, onDiscardRecovery, onSave, run }:
       <button onClick={() => setAi({ paused: !paused })}>{paused ? "▶ Resume AI" : "⏸ Pause AI"}</button>
       <button onClick={startPresenting}>▶ Present</button>
       <ExportMenu run={run} setStatus={setStatus} />
-      <button onClick={onSave}>Save</button>
+      <button data-native-action onClick={onSave}>Save</button>
     </div>
   );
 }

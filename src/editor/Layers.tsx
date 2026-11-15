@@ -1,3 +1,4 @@
+import { dragWithPointer, virtualRef, type VirtualGesture } from "../ai/pointer";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { Deck } from "../core/model";
 import { chainOf } from "../core/tree";
@@ -103,11 +104,22 @@ export function Layers() {
     if (!r.ok) setError({ id: from.el.id, message: r.message });
   }
 
-  function onDrop(to: Row) {
+  function startReorder(row: Row): VirtualGesture {
+    begin("drag", row);
     const g = gesture.current;
-    const valid = g?.kind === "drag" && alive(g);
-    stop();
-    if (valid) reorder(g.row, to);
+    let to: Row | undefined;
+    return {
+      move: (at) => {
+        const node = document.elementFromPoint(at.x, at.y)?.closest<HTMLElement>("[data-layer-id]");
+        to = node && list.current?.contains(node) ? rows.find(r => r.el.id === node.dataset.layerId) : undefined;
+      },
+      end: () => {
+        const valid = g && alive(g) && gesture.current === g;
+        if (gesture.current === g) stop();
+        if (valid && to) reorder(g.row, to);
+      },
+      cancel: () => { if (gesture.current === g) stop(); },
+    };
   }
 
   function focus(r: Row, e: Pick<MouseEvent, "shiftKey" | "metaKey" | "ctrlKey">) {
@@ -175,24 +187,14 @@ export function Layers() {
               title="F2 to rename; Alt+Up/Down to reorder"
               className={`layer${selection.includes(el.id) ? " selected" : ""}`}
               style={{ paddingLeft: 4 + r.depth * 14 }}
-              draggable={renaming === null}
+              ref={virtualRef({
+                click: () => onClick({ shiftKey: false, metaKey: false, ctrlKey: false }, r),
+                begin: () => startReorder(r),
+              })}
               onClick={(e) => onClick(e, r)}
               onMouseEnter={() => setHoverTarget(el.id)}
               onMouseLeave={() => setHoverTarget(null)}
-              onDragStart={(e) => {
-                begin("drag", r);
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", el.id);
-              }}
-              onDragEnd={stop}
-              onDragOver={(e) => {
-                const g = gesture.current;
-                if (g?.kind === "drag" && alive(g) && dropIndex(g.row, r) !== null) e.preventDefault();
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                onDrop(r);
-              }}
+              onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("button,input")) dragWithPointer(e, () => startReorder(r)); }}
             >
               {el.type === "group" ? (
                 <button

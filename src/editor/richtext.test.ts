@@ -87,3 +87,16 @@ describe("rich text DOM round trip", () => {
     ).toEqual([{ runs: [{ text: "x", color: "accent1", size: 40, font: "Inter" }, { text: "y", color: "#00ff00" }] }]);
   });
 });
+
+import { replaceTextRange } from "./richtext";
+it("replaces a cross-paragraph logical range while preserving surrounding run styles", () => {
+  const ps: Paragraph[] = [
+    { align: "center", runs: [{ text: "bold", bold: true }, { text: "plain" }] },
+    { align: "right", runs: [{ text: "tail", italic: true }] },
+  ];
+  expect(replaceTextRange(ps, theme, 2, 12, "<>&🙂\n한글")).toEqual([
+    { align: "center", runs: [{ text: "bo<>&🙂", bold: true }] },
+    { align: "center", runs: [{ text: "한글", bold: true }, { text: "il", italic: true }] },
+  ]);
+  expect(replaceTextRange(ps, theme, 0, 14, "")).toEqual([{ align: "center", runs: [{ text: "", bold: true }] }]);
+});

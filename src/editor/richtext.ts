@@ -144,3 +144,35 @@ export function fromDom(root: HTMLElement): Paragraph[] {
   }
   return out;
 }
+
+/** Replace a logical UTF-16 range without using the user's DOM selection or interpreting HTML. */
+export function replaceTextRange(ps: Paragraph[], theme: Theme, start: number, end: number, text: string): Paragraph[] {
+  const source = ps.length ? ps : [{ runs: [{ text: "" }] }];
+  const locate = (offset: number) => {
+    for (let i = 0; i < source.length; i++) {
+      const length = source[i].runs.reduce((n, r) => n + r.text.length, 0);
+      if (offset <= length || i === source.length - 1) return { i, offset: Math.min(offset, length) };
+      offset -= length + 1;
+    }
+    return { i: 0, offset: 0 };
+  };
+  const a = locate(start), b = locate(end);
+  const slice = (runs: Run[], from: number, to = Infinity) => {
+    let offset = 0;
+    return runs.flatMap(r => {
+      const text = r.text.slice(Math.max(0, from - offset), Math.max(0, to - offset));
+      offset += r.text.length;
+      return text ? [{ ...r, text }] : [];
+    });
+  };
+  let offset = 0;
+  const style = source[a.i].runs.find(r => (offset += r.text.length) >= a.offset) ?? source[a.i].runs[0] ?? { text: "" };
+  const lines = text.split("\n");
+  const inserted = lines.map((text, i): Paragraph => ({
+    ...source[a.i],
+    runs: [...(i === 0 ? slice(source[a.i].runs, 0, a.offset) : []), { ...style, text }, ...(i === lines.length - 1 ? slice(source[b.i].runs, b.offset) : [])],
+  }));
+  const node = document.createElement("div");
+  node.append(toDom([...source.slice(0, a.i), ...inserted, ...source.slice(b.i + 1)], theme));
+  return fromDom(node);
+}

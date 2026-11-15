@@ -1,3 +1,4 @@
+import { virtualRef, type Point } from "../ai/pointer";
 import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
 import { SlideView } from "../render/SlideView";
 import { shortcutKey, typing } from "../env";
@@ -22,7 +23,9 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
   const documentGeneration = useStore((s) => s.documentGeneration);
   const zoom = useStore((s) => s.view.zoom);
   const [picked, setPicked] = useState<string[]>(() => [getState().deck.slides[getState().slide].id]);
-  const [drag, setDrag] = useState<{ id: string; to: number } | null>(null);
+  const [drag, setDragState] = useState<{ id: string; to: number } | null>(null);
+  const dragRef = useRef(drag);
+  const setDrag = (next: typeof drag) => { dragRef.current = next; setDragState(next); };
   const press = useRef<{ id: string; x: number; y: number; moved: boolean; generation: number; ids: string[] } | null>(null);
   const ids = deck.slides.map((s) => s.id);
   const owns = (p: NonNullable<typeof press.current>) => {
@@ -82,21 +85,22 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
     press.current = { id, x: e.clientX, y: e.clientY, moved: false, generation: documentGeneration, ids };
   }
 
-  function onPointerMove(e: PointerEvent) {
+  function moveSlide(at: Point, node: HTMLElement, capture?: () => void) {
     const p = press.current;
     if (p && !owns(p)) { press.current = null; setDrag(null); return; }
-    if (!p || (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4)) return;
+    if (!p || (!p.moved && Math.hypot(at.x - p.x, at.y - p.y) < 4)) return;
     if (!p.moved) {
       p.moved = true;
       // Capture only once dragging starts so a plain click still yields dblclick.
-      e.currentTarget.setPointerCapture(e.pointerId);
+      capture?.();
     }
-    const r = e.currentTarget.closest(".canvas")!.getBoundingClientRect();
-    const at = toSlide(getState().view, e.clientX - r.left, e.clientY - r.top);
-    setDrag({ id: p.id, to: gridIndexAt(at.x, at.y, ids.length) });
+    const r = node.closest(".canvas")!.getBoundingClientRect();
+    const point = toSlide(getState().view, at.x - r.left, at.y - r.top);
+    setDrag({ id: p.id, to: gridIndexAt(point.x, point.y, ids.length) });
   }
 
   function onPointerUp() {
+    const drag = dragRef.current;
     const p = press.current;
     press.current = null;
     if (p && !owns(p)) return setDrag(null);
@@ -120,7 +124,20 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
         className={`grid-slide${picked.includes(id) ? " picked" : ""}${active?.id === id ? " dragging" : ""}`}
         style={{ left: r.x, top: r.y, outlineWidth: 2 / zoom }}
         onPointerDown={(e) => onPointerDown(e, id)}
-        onPointerMove={onPointerMove}
+        ref={virtualRef({
+          click: (_, clicks) => clicks === 2 ? enter(id) : pick(id),
+          begin: (at, node) => {
+            pick(id);
+            press.current = { id, x: at.x, y: at.y, moved: false, generation: documentGeneration, ids };
+            const p = press.current;
+            return {
+              move: at => { if (press.current === p) moveSlide(at, node); },
+              end: () => { if (press.current === p) onPointerUp(); },
+              cancel: () => { if (press.current === p) { press.current = null; setDrag(null); } },
+            };
+          },
+        })}
+        onPointerMove={(e) => moveSlide({ x: e.clientX, y: e.clientY }, e.currentTarget, () => e.currentTarget.setPointerCapture(e.pointerId))}
         onPointerUp={onPointerUp}
         onPointerCancel={() => { press.current = null; setDrag(null); }}
         onDoubleClick={() => enter(id)}

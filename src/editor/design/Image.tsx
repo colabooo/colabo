@@ -20,6 +20,6 @@ export function Image({els}:{els:Element[]}) {
         get={e=>((e as ImageEl).crop?.[k]??0)*100}
         set={(e,f)=>{ const c={...ZERO,...(e as ImageEl).crop}; return {crop:{...c,[k]:Math.max(0,Math.min(0.999-c[opposite[k]],f(c[k]*100)/100))}}; }}/>) }
     </div>
-    <button disabled={busy} onClick={()=>void chooseImages(images.map(e=>e.id)).catch(imageError)}>Replace…</button>
+    <button data-native-action disabled={busy} onClick={()=>void chooseImages(images.map(e=>e.id)).catch(imageError)}>Replace…</button>
   </>;
 }

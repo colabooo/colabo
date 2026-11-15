@@ -22,7 +22,7 @@ export function Toolbar() {
           {t}
         </button>
       ))}
-      <button title="Insert image" aria-label="Insert image" disabled={grid || imagesBusy} onClick={() => void chooseImages().catch(imageError)}>▧</button>
+      <button data-native-action title="Insert image" aria-label="Insert image" disabled={grid || imagesBusy} onClick={() => void chooseImages().catch(imageError)}>▧</button>
       <button title="Insert table" aria-label="Insert table" disabled={grid} onClick={() => {
         const {id:_id,name:_name,...t}=newTable(3,3,720,240);
         const r=commit([{op:"add",slide:getState().slide,element:{...t,x:280,y:240}}]);

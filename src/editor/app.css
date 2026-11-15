@@ -120,7 +120,7 @@ button:disabled { color: #a1a1aa; cursor: default; background: #ffffff; }
 .thumb.current > div { outline: 2px solid #0d99ff; }
 .add-slide { margin-left: 14px; width: 179px; }
 .layers { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 4px 4px 10px; }
-.layer { display: flex; align-items: center; gap: 2px; height: 24px; border-radius: 4px; cursor: default; }
+.layer { touch-action: none; user-select: none; display: flex; align-items: center; gap: 2px; height: 24px; border-radius: 4px; cursor: default; }
 .layer:focus-visible { outline: 2px solid #0d99ff; outline-offset: -2px; }
 .layer:hover { background: #f4f4f5; }
 .layer.selected { background: rgba(13, 153, 255, 0.12); }
@@ -246,7 +246,7 @@ label.swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
 .anim:focus-visible { outline: 1px solid #0d99ff; }
 .click-label { color: #71717a; font-size: 11px; }
 .anim-title { display: flex; align-items: center; gap: 6px; }
-.handle-drag { width: 18px; text-align: center; color: #71717a; cursor: grab; flex: none; }
+.handle-drag { touch-action: none; user-select: none; width: 18px; text-align: center; color: #71717a; cursor: grab; flex: none; }
 .anim-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .anim-del { border-color: transparent; padding: 0 6px; }
 .anim-fields .field { flex-direction: column; align-items: stretch; gap: 2px; }

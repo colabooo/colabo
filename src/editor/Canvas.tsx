@@ -1,3 +1,5 @@
+import { registerVirtualTarget, virtualRef, type Point, type VirtualGesture, type VirtualText } from "../ai/pointer";
+import { replaceTextRange } from "./richtext";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { inTauri } from "../env";
@@ -27,6 +29,9 @@ import { Guides } from "./Guides";
 import { Measure } from "./Measure";
 import { snapMove, snapResize, trueGuides, type Guide, type Snap } from "./snap";
 import { bounds, ensureVisible, fit, gridBounds, gridRect, toScreen, toSlide, zoomAt, type Rect, type View } from "./viewport";
+
+type CanvasInput = Pick<PointerEvent, "clientX" | "clientY" | "button" | "target" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey" | "type">;
+const virtualInput = (at: Point, target: HTMLElement): CanvasInput => ({ clientX: at.x, clientY: at.y, target, button: 0, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, type: "virtual" });
 
 type Shown = Box & { rotation?: number };
 type Gesture = {
@@ -218,7 +223,7 @@ export function Canvas() {
 
   // Following: keep the AI cursor (single) or the slide it is on (grid) in view with a short eased pan.
   useEffect(() => {
-    if (!follow || !cursor) return;
+    if (!follow || !cursor || cursor.space === "viewport") return;
     const { deck, slide: si, mode, view } = getState();
     const i = deck.slides.findIndex((s) => s.id === cursor.slide);
     if (i < 0 || (mode === "single" && i !== si)) return;
@@ -352,7 +357,7 @@ export function Canvas() {
     return toSlide(getState().view, e.clientX - r.left, e.clientY - r.top);
   };
 
-  function begin(e: PointerEvent, kind: Gesture["kind"], ids: string[], handle: Handle = "se") {
+  function begin(e: CanvasInput, kind: Gesture["kind"], ids: string[], handle: Handle = "se") {
     const movable = flat(slide.elements).filter((el) => ids.includes(el.id) && !lockedIn(slide, el.id));
     if (!movable.length && (kind === "move" || kind === "resize" || kind === "rotate")) return;
     const start = pt(e);
@@ -376,7 +381,7 @@ export function Canvas() {
 
   const pick = (leaf: string, deep: boolean) => pickAt(slide, getState().scope, leaf, deep);
 
-  function onPointerDown(e: PointerEvent) {
+  function onPointerDown(e: CanvasInput) {
     if (e.button !== 0) return;
     if (getState().tool !== "V") return begin(e, "draw", []);
     const leaf = (e.target as HTMLElement).closest("[data-el-id]")?.getAttribute("data-el-id");
@@ -435,7 +440,7 @@ export function Canvas() {
 
   // Snap `box` (moving whole, or only the edges `handle` drags) to the other elements and the slide.
   // ponytail: Cmd/Ctrl held skips snapping, matching Figma's hold-a-modifier-to-not-snap convention.
-  function snapOf(g: Gesture, e: PointerEvent, box: Box, handle?: Handle): Snap | null {
+  function snapOf(g: Gesture, e: CanvasInput, box: Box, handle?: Handle): Snap | null {
     if (e.metaKey || e.ctrlKey) return null;
     // Alt+drag duplicates leave the originals in place, so they are targets too.
     const others = scopeList(slide, getState().scope).filter((el) => g.alt || !g.ids.includes(el.id)).map((el) => aabb(el, el.rotation ?? 0));
@@ -444,7 +449,7 @@ export function Canvas() {
   }
 
   // Drawing: the dragged corner (or line end) snaps like a resize corner of a zero-size box.
-  function drawPoint(g: Gesture, e: PointerEvent): { p: Pt; guides: Guide[] } {
+  function drawPoint(g: Gesture, e: CanvasInput): { p: Pt; guides: Guide[] } {
     const p = pt(e);
     const s = snapOf(g, e, { ...p, w: 0, h: 0 }, "se");
     return s ? { p: { x: p.x + s.dx, y: p.y + s.dy }, guides: s.guides } : { p, guides: [] };
@@ -453,7 +458,7 @@ export function Canvas() {
   // Proposed boxes adjusted by snapping. A rotated single element (not a line) resizes unsnapped: its AABB edges do not
   // map back onto its handles.
   // ponytail: a Shift (keep ratio) resize re-derives the other side, so the snapped edge can drift off by the ratio.
-  function snapped(g: Gesture, at: Pt, e: PointerEvent): { boxes: Record<string, Shown>; guides: Guide[] } {
+  function snapped(g: Gesture, at: Pt, e: CanvasInput): { boxes: Record<string, Shown>; guides: Guide[] } {
     const boxes = propose(g, at, e);
     const list = Object.values(boxes);
     if (g.kind === "move") {
@@ -475,7 +480,7 @@ export function Canvas() {
   }
 
   // Boxes the pointer asks for, before any adjustment.
-  function propose(g: Gesture, p: Pt, e: PointerEvent): Record<string, Shown> {
+  function propose(g: Gesture, p: Pt, e: CanvasInput): Record<string, Shown> {
     const dx = p.x - g.start.x, dy = p.y - g.start.y;
     const entries = g.ids.map((id) => [id, g.boxes[id]] as const);
     if (g.kind === "move") return Object.fromEntries(entries.map(([id, b]) => [id, { ...b, x: b.x + dx, y: b.y + dy }]));
@@ -492,7 +497,7 @@ export function Canvas() {
     return Object.fromEntries(entries.map(([id, b], i) => [id, { ...b, ...scaled[i] }]));
   }
 
-  function onPointerMove(e: PointerEvent) {
+  function moveGesture(e: CanvasInput, capture?: () => void) {
     const p = pan.current;
     if (p) return userView({ ...p.view, x: p.view.x + e.clientX - p.x, y: p.view.y + e.clientY - p.y });
     const g = gesture.current;
@@ -502,7 +507,7 @@ export function Canvas() {
     if (!g.moved) {
       g.moved = true;
       // Capture only once dragging starts so plain clicks still produce dblclick on the element.
-      wrap.current!.setPointerCapture(e.pointerId);
+      capture?.();
       setDragging(g.ids);
     }
     if (g.kind === "marquee" || g.kind === "draw") {
@@ -523,7 +528,7 @@ export function Canvas() {
     setPreview({ boxes: g.last, dup: g.alt });
   }
 
-  function draw(g: Gesture, e: PointerEvent) {
+  function draw(g: Gesture, e: CanvasInput) {
     const tool = g.tool;
     if (tool === "V") return;
     const [w, h] = DEFAULT_SIZE[tool];
@@ -536,11 +541,11 @@ export function Canvas() {
     select(r.created);
     if (tool === "T") {
       fresh.current = { id: r.created[0], deck: getState().deck };
-      setEditing(r.created[0]);
+      if (e.type !== "virtual") setEditing(r.created[0]);
     }
   }
 
-  function onPointerUp(e: PointerEvent) {
+  function onPointerUp(e: CanvasInput) {
     if (pan.current) {
       pan.current = null;
       return setPanning(false);
@@ -575,8 +580,74 @@ export function Canvas() {
     if (getState().dragging === g.ids) setDragging([]);
   }
 
+  function virtualText(id: string, cell?: { row: number; col: number }): VirtualText {
+    const owner = getState(), node = wrap.current!;
+    const selector = `[data-el-id="${CSS.escape(id)}"]`;
+    let textNode = node.querySelector<HTMLElement>(selector);
+    const element = () => byId(getState().deck.slides[getState().slide], id);
+    const paragraphs = () => {
+      const el = element();
+      return cell && el?.type === "table" ? anchorAt(el, cell.row, cell.col)?.cell.paragraphs ?? [] : el?.paragraphs ?? [];
+    };
+    return {
+      get node() { textNode ??= node.querySelector<HTMLElement>(selector); return textNode ?? node; },
+      valid: () => getState().documentGeneration === owner.documentGeneration && getState().deck.slides[getState().slide].id === owner.deck.slides[owner.slide].id && getState().mode === "single" && !!textNode && node.querySelector(selector) === textNode && !!element() && !lockedIn(getState().deck.slides[getState().slide], id),
+      read: () => paragraphsToText(paragraphs()),
+      replace: (text, start, end) => {
+        const next = replaceTextRange(paragraphs(), getState().deck.theme, start, end, text);
+        return cell ? onCellCommit(id, cell.row, cell.col, next) : onTextCommit(id, next);
+      },
+    };
+  }
+
+  function virtualGesture(at: Point, hit: HTMLElement, kind?: Gesture["kind"], ids: string[] = [], handle?: Handle): VirtualGesture {
+    let last = at;
+    const text = getState().tool === "T";
+    if (kind) begin(virtualInput(at, hit), kind, ids, handle);
+    else onPointerDown(virtualInput(at, hit));
+    setAi({ selection: getState().selection });
+    const g = gesture.current;
+    return {
+      move: (p) => { last = p; if (gesture.current === g) moveGesture(virtualInput(p, hit)); },
+      end: () => {
+        if (gesture.current !== g) return;
+        onPointerUp(virtualInput(last, hit));
+        setAi({ selection: getState().selection });
+        if (text && getState().selection.length === 1) return virtualText(getState().selection[0]);
+      },
+      cancel: () => { if (gesture.current === g) cancelGesture(g); },
+    };
+  }
+  useLayoutEffect(() => registerVirtualTarget(wrap.current!, {
+    begin: (at, hit) => {
+      if (getState().mode !== "single") throw Error("unsupported_target: drag a slide to reorder it");
+      return virtualGesture(at, hit);
+    },
+    click: (at, clicks, hit) => {
+      if (getState().mode !== "single") return;
+      if (clicks === 2) {
+        const leaf = hit.closest<HTMLElement>("[data-el-id]")?.dataset.elId;
+        const el = leaf && byId(slide, pick(leaf, false).id);
+        if (el && !lockedIn(slide, el.id) && ["text", "shape", "table"].includes(el.type)) {
+          select([el.id]); setAi({ selection: [el.id] });
+          const node = hit.closest<HTMLElement>("[data-cell-row]");
+          if (el.type === "table") {
+            if (!node) throw Error("unsupported_target: click a table cell");
+            const row = Number(node.dataset.cellRow), col = Number(node.dataset.cellCol);
+            setTableCell({ id: el.id, row, col, endRow: row, endCol: col });
+            return virtualText(el.id, { row, col });
+          }
+          return virtualText(el.id);
+        }
+        onDoubleClick({ target: hit });
+        return;
+      }
+      return virtualGesture(at, hit).end();
+    },
+  }));
+
   // On a group: enter it and select the child under the pointer. Otherwise edit the element's text.
-  function onDoubleClick(e: MouseEvent) {
+  function onDoubleClick(e: Pick<MouseEvent, "target">) {
     const leaf = (e.target as HTMLElement).closest("[data-el-id]")?.getAttribute("data-el-id");
     if (!leaf) return;
     const { id } = pick(leaf, false);
@@ -603,23 +674,25 @@ export function Canvas() {
     const end = () => getState().editing === id && setEditing(null);
     // A text made with T and left empty is taken back as if it was never made.
     if (f?.id === id && !paragraphsToText(paragraphs).trim()) {
-      if (!dropCommit(f.deck)) commit([{ op: "delete", target: id }]);
-      return end();
+      const ok = dropCommit(f.deck) || commit([{ op: "delete", target: id }]).ok;
+      end();
+      return ok;
     }
     const at = findElement(getState().deck, id);
     const el = typeof at === "string" ? null : getAt(getState().deck.slides[at.slideIndex], at.path);
-    if (el?.id === id && JSON.stringify(paragraphs) !== JSON.stringify(el.paragraphs ?? []))
-      commit([{ op: "update", target: id, props: { paragraphs } }]);
+    const ok = el?.id === id && (JSON.stringify(paragraphs) === JSON.stringify(el.paragraphs ?? []) || commit([{ op: "update", target: id, props: { paragraphs } }]).ok);
     end();
+    return ok;
   }
 
   function onCellCommit(id: string, row: number, col: number, paragraphs: Paragraph[]) {
     const at=findElement(getState().deck,id);
     const el=typeof at === "string" ? null : getAt(getState().deck.slides[at.slideIndex],at.path);
     const a=el?.type === "table" && anchorAt(el,row,col);
-    if (a && a.row===row && a.col===col && JSON.stringify(a.cell.paragraphs)!==JSON.stringify(paragraphs)) commit([{op:"updateCell",target:id,row,col,props:{paragraphs}}]);
+    const ok = !!a && a.row===row && a.col===col && (JSON.stringify(a.cell.paragraphs)===JSON.stringify(paragraphs) || commit([{op:"updateCell",target:id,row,col,props:{paragraphs}}]).ok);
     const cur=getState().tableCell;
     if(getState().editing===id && cur?.row===row && cur.col===col) setEditing(null);
+    return ok;
   }
   function onCellTab(back: boolean) {
     const active=getState().tableCell;
@@ -653,7 +726,7 @@ export function Canvas() {
       onPointerDownCapture={onPanStart}
       onPointerDown={single ? onPointerDown : undefined}
       onDoubleClick={single ? onDoubleClick : undefined}
-      onPointerMove={onPointerMove}
+      onPointerMove={(e) => moveGesture(e, () => wrap.current!.setPointerCapture(e.pointerId))}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
@@ -689,6 +762,7 @@ export function Canvas() {
                       <div
                         key={"r" + h}
                         className="rotate-zone"
+                        ref={virtualRef({ begin: (at, hit) => virtualGesture(at, hit, "rotate", [one.id]) })}
                         style={{ left: d.x < 0 ? -12 : "calc(100% - 4px)", top: d.y < 0 ? -12 : "calc(100% - 4px)" }}
                         onPointerDown={(e) => {
                           e.stopPropagation();
@@ -703,6 +777,7 @@ export function Canvas() {
                     <div
                       key={h}
                       className="handle"
+                      ref={virtualRef({ begin: (at, hit) => virtualGesture(at, hit, "resize", selection, h) })}
                       style={{ left: `${(d.x + 1) * 50}%`, top: `${(d.y + 1) * 50}%`, cursor: handleCursor(h, frame.rotation ?? 0) }}
                       onPointerDown={(e) => {
                         e.stopPropagation();

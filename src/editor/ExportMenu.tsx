@@ -102,7 +102,7 @@ export function ExportMenu({ run, setStatus }: { run: (f: () => Promise<void>) =
       {open && (
         <div className="menu-list" role="menu">
           {ITEMS.map((item) => (
-            <button key={item[0]} role="menuitem" onClick={() => pick(item)}>
+            <button data-native-action key={item[0]} role="menuitem" onClick={() => pick(item)}>
               {item[0]}
             </button>
           ))}

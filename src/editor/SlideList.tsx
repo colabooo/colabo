@@ -14,7 +14,7 @@ function Slides() {
   return (
     <div className="slides">
       {deck.slides.map((s, i) => (
-        <div key={s.id} className={`thumb${i === current ? " current" : ""}`} onClick={() => setSlide(i)}>
+        <div data-virtual-click key={s.id} className={`thumb${i === current ? " current" : ""}`} onClick={() => setSlide(i)}>
           <span>{i + 1}</span>
           <SlideView slide={s} theme={deck.theme} scale={0.14} />
         </div>

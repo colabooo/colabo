@@ -1,6 +1,6 @@
 import { toSvg } from "html-to-image";
 import { resolveColor, SLIDE_H, SLIDE_W, type Slide, type Theme } from "../core/model";
-import { withOffscreenSlide, withTimeout } from "../render/offscreen";
+import { nextFrame, withOffscreenSlide, withTimeout } from "../render/offscreen";
 
 export { nextFrame, withTimeout } from "../render/offscreen";
 
@@ -23,36 +23,85 @@ const capture = (slide: Slide, theme: Theme, { hidden, pixelRatio = 1, format = 
     slide,
     theme,
     async (node) => {
-      // Inline blob images before cloning: WebKit's SVG rasterizer cannot dereference blob URLs.
-      await Promise.all(Array.from(node.querySelectorAll("img")).map(async (img) => {
-        if (!img.src.startsWith("blob:")) return;
-        const blob = await (await fetch(img.src)).blob();
-        img.src = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error);
-          reader.readAsDataURL(blob);
-        });
-        await img.decode();
-      }));
-      const svg = await toSvg(node, { width: SLIDE_W, height: SLIDE_H, cacheBust: true });
-      const img = new Image();
-      img.src = svg;
-      await img.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(SLIDE_W * pixelRatio);
-      canvas.height = Math.round(SLIDE_H * pixelRatio);
-      const ctx = canvas.getContext("2d")!;
-      ctx.scale(pixelRatio, pixelRatio);
-      // JPEG has no alpha: paint white, then the slide background (may be unknown or translucent), so nothing turns black.
-      if (format === "jpeg") {
-        ctx.fillStyle = "#fff";
-        ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
-        ctx.fillStyle = resolveColor(theme, slide.background);
-        ctx.fillRect(0, 0, SLIDE_W, SLIDE_H);
-      }
-      ctx.drawImage(img, 0, 0, SLIDE_W, SLIDE_H);
-      const url = canvas.toDataURL(`image/${format}`, quality);
-      return url.slice(url.indexOf(",") + 1);
+      return rasterize(node, SLIDE_W, SLIDE_H, pixelRatio, format, quality, format === "jpeg" ? resolveColor(theme, slide.background) : undefined);
     },
     hidden,
   );
+
+async function rasterize(node: HTMLElement, width: number, height: number, pixelRatio = 1, format: "png" | "jpeg" = "png", quality = 0.92, background?: string) {
+  // Inline blob images before cloning: WebKit's SVG rasterizer cannot dereference blob URLs.
+  await Promise.all(Array.from(node.querySelectorAll("img")).map(async (img) => {
+    if (!img.src.startsWith("blob:")) return;
+    const blob = await (await fetch(img.src)).blob();
+    img.src = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+    await img.decode();
+  }));
+  const svg = await toSvg(node, { width, height, cacheBust: true, filter: node => !(node instanceof HTMLElement && node.hasAttribute("data-capture-exclude")) });
+  const img = new Image();
+  img.src = svg;
+  await img.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(width * pixelRatio);
+  canvas.height = Math.round(height * pixelRatio);
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(pixelRatio, pixelRatio);
+  // JPEG has no alpha: paint white, then the slide background (may be unknown or translucent), so nothing turns black.
+  if (format === "jpeg" || background !== undefined) {
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = background ?? "#fff";
+    ctx.fillRect(0, 0, width, height);
+  }
+  ctx.drawImage(img, 0, 0, width, height);
+  const url = canvas.toDataURL(`image/${format}`, quality);
+  return url.slice(url.indexOf(",") + 1);
+}
+
+/** Visible webview content, in the same CSS-pixel coordinate system as pointer(). */
+export function captureViewport(): Promise<{ image: string; width: number; height: number }> {
+  const holder = document.createElement("div");
+  holder.dataset.captureExclude = "";
+  holder.style.cssText = "position:fixed;left:-20000px;top:0;transform:translateZ(0);pointer-events:none";
+  document.body.append(holder);
+  return withTimeout(captureApplication(holder), 10_000, "viewport capture timed out while loading fonts or images")
+    .catch(error => { throw Error(`viewport capture failed: ${String(error instanceof Error ? error.message : error)}`); })
+    .finally(() => holder.remove());
+}
+
+async function captureApplication(holder: HTMLElement) {
+  const app = document.querySelector<HTMLElement>(".app");
+  if (!app) throw Error("application root is unavailable");
+  const width = innerWidth, height = innerHeight;
+  if (!width || !height) throw Error("viewport is empty");
+  await document.fonts.ready;
+  await Promise.all(Array.from(app.querySelectorAll("img")).map(img => img.decode()));
+  await nextFrame();
+  if (!holder.isConnected) throw Error("capture was cancelled");
+  // Work on a clone: embedding blob images must not change the live editor or its asset URLs.
+  const clone = app.cloneNode(true) as HTMLElement;
+  clone.style.cssText += `;position:relative;left:0;top:0;width:${width}px;height:${height}px;margin:0`;
+  holder.style.width = `${width}px`; holder.style.height = `${height}px`;
+  holder.append(clone);
+  // html-to-image does not serialize scroll offsets; bake them into the clone's children.
+  const originals = [app, ...app.querySelectorAll<HTMLElement>("*")];
+  const copies = [clone, ...clone.querySelectorAll<HTMLElement>("*")];
+  originals.forEach((node, i) => {
+    const copy = copies[i];
+    if (node instanceof HTMLInputElement && copy instanceof HTMLInputElement) { copy.value = node.value; copy.checked = node.checked; }
+    if (node instanceof HTMLTextAreaElement && copy instanceof HTMLTextAreaElement) copy.value = node.value;
+    if (node instanceof HTMLSelectElement && copy instanceof HTMLSelectElement) copy.value = node.value;
+    // SVG foreignObject otherwise paints dormant overlay scrollbars that the webview hides.
+    copy.style.scrollbarWidth = "none";
+    if (!node.scrollTop && !node.scrollLeft) return;
+    for (const child of copies[i].children) if (child instanceof HTMLElement) {
+      const transform = getComputedStyle(child).transform;
+      child.style.transform = `translate(${-node.scrollLeft}px, ${-node.scrollTop}px)${transform === "none" ? "" : ` ${transform}`}`;
+    }
+  });
+  // The application's transparent panels show the body background in the live webview.
+  return { image: await rasterize(clone, width, height, 1, "png", 0.92, getComputedStyle(document.body).backgroundColor), width, height };
+}

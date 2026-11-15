@@ -14,7 +14,7 @@ export type AiState = {
   follow: boolean;
   // Slide coordinates; `at` is Date.now() of the last move.
   // `slide` is a slide id, so inserting or moving slides keeps the cursor on its slide.
-  cursor: { x: number; y: number; slide: string; label: string; at: number } | null;
+  cursor: { space?: "viewport"; x: number; y: number; slide: string; label: string; at: number } | null;
   selection: string[];
 };
 export type TableCell = {id:string;row:number;col:number;endRow:number;endCol:number};

@@ -1,0 +1,267 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { newDeck } from "../core/model";
+import { Field } from "../editor/Field";
+import { Num } from "../editor/Scrub";
+import { commit, getState, select, setAi, setDeck, setEditing, setPresenting } from "../editor/store";
+import { pointer, registerVirtualTarget } from "./pointer";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
+let hit: HTMLElement;
+beforeEach(() => {
+  setDeck(newDeck(), null); setAi({ paused: false, speed: "instant", cursor: null }); setPresenting(false);
+  host = document.body.appendChild(document.createElement("div"));
+  hit = host;
+  vi.spyOn(document, "elementFromPoint").mockImplementation(() => hit);
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect(0, 0, 100, 100)] as unknown as DOMRectList);
+});
+afterEach(() => { act(() => root?.unmount()); host.remove(); vi.restoreAllMocks(); });
+const mount = (el: ReturnType<typeof createElement>) => act(() => (root = createRoot(host)).render(el));
+const click = () => act(() => pointer({ action: "click", x: 10, y: 10 }));
+
+it.each([
+  {}, { action: "move", x: NaN, y: 0 }, { action: "move", x: Infinity, y: 0 },
+  { action: "move", x: -1, y: 0 }, { action: "move", x: 0, y: innerHeight },
+  { action: "click", x: 1, y: 1, clicks: 3 }, { action: "move", x: 1, y: 1, extra: true },
+  { action: "drag", from: { x: 1, y: 1 } }, { action: "type", text: "x", x: 1 },
+  { action: "type", text: "x".repeat(8 * 1024 * 1024) },
+])("rejects invalid request %# without changing the deck", async input => {
+  const deck = getState().deck;
+  await expect(pointer(input)).rejects.toThrow("invalid_request");
+  expect(getState().deck).toBe(deck);
+});
+it("move changes only the virtual cursor, without hit-testing or physical focus", async () => {
+  const before = getState();
+  await pointer({ action: "move", x: 20, y: 30 });
+  expect(getState().ai.cursor).toMatchObject({ x: 20, y: 30, space: "viewport" });
+  expect(getState().deck).toBe(before.deck); expect(getState().selection).toBe(before.selection);
+  expect(document.elementFromPoint).not.toHaveBeenCalled(); expect(document.activeElement).toBe(document.body);
+});
+it("uses the actual Field apply action and a separate selected range", async () => {
+  const apply = vi.fn(() => true);
+  mount(createElement(Field, { label: "Name", value: "before", apply })); hit = host.querySelector("input")!;
+  hit.setAttribute("value", "before");
+  await click();
+  await act(() => pointer({ action: "type", text: "<>&한글🙂\nnext" }));
+  expect(apply).toHaveBeenLastCalledWith("<>&한글🙂\nnext");
+  expect(document.activeElement).toBe(document.body);
+});
+it("rejects invalid numeric expressions through the real Num component", async () => {
+  const r = commit([{ op: "add", slide: 0, element: { type: "shape", x: 10 } }]); if (!r.ok) throw Error(r.message);
+  select(r.created);
+  mount(createElement(Num, { label: "X", els: getState().deck.slides[0].elements, get: e => e.x, set: (e, f) => ({ x: f(e.x) }) }));
+  hit = host.querySelector("input")!; await click(); const deck = getState().deck;
+  await expect(pointer({ action: "type", text: "1/0" })).rejects.toThrow("invalid_value");
+  expect(getState().deck).toBe(deck);
+});
+it("invalidates a text target on physical focus and on document replacement", async () => {
+  const apply = vi.fn(() => true);
+  mount(createElement(Field, { label: "Name", value: "before", apply })); hit = host.querySelector("input")!;
+  await click(); host.dispatchEvent(new Event("focusin", { bubbles: true }));
+  await expect(pointer({ action: "type", text: "bad" })).rejects.toThrow();
+  await click(); act(() => setDeck(newDeck(), null));
+  await expect(pointer({ action: "type", text: "bad" })).rejects.toThrow("stale_target");
+  expect(apply).not.toHaveBeenCalled();
+});
+it("rejects paused, presenting and physical text editing", async () => {
+  setAi({ paused: true }); await expect(pointer({ action: "move", x: 1, y: 1 })).rejects.toThrow("paused_by_user");
+  setAi({ paused: false }); setPresenting(true); await expect(pointer({ action: "move", x: 1, y: 1 })).rejects.toThrow("presenting");
+  setPresenting(false); setEditing("physical"); await expect(pointer({ action: "move", x: 1, y: 1 })).rejects.toThrow("user_editing");
+});
+it("physical intervention cancels an active adapter before commit", async () => {
+  setAi({ speed: "watch" });
+  const cancel = vi.fn(), end = vi.fn();
+  const off = registerVirtualTarget(host, { begin: () => ({ move: () => host.dispatchEvent(new Event("pointerdown", { bubbles: true })), end, cancel }) });
+  await expect(pointer({ action: "drag", from: { x: 1, y: 1 }, to: { x: 100, y: 100 } })).rejects.toThrow("interrupted");
+  expect(cancel).toHaveBeenCalled(); expect(end).not.toHaveBeenCalled(); off();
+});
+
+it.each(["hidden", "disabled", "readonly", "detached", "rebound"])("rejects %s text targets", async kind => {
+  const apply = vi.fn(() => true);
+  mount(createElement(Field, { label: "Name", value: "before", apply })); hit = host.querySelector("input")!;
+  await click();
+  if (kind === "hidden") hit.hidden = true;
+  if (kind === "disabled") hit.setAttribute("disabled", "");
+  if (kind === "readonly") hit.setAttribute("readonly", "");
+  if (kind === "detached") hit.remove();
+  if (kind === "rebound") act(() => select(["another"]));
+  await expect(pointer({ action: "type", text: "bad" })).rejects.toThrow("stale_target");
+  expect(apply).not.toHaveBeenCalled();
+});
+it("never activates native input pickers", async () => {
+  for (const type of ["color", "file"]) {
+    const input = host.appendChild(document.createElement("input")); input.type = type; hit = input;
+    const clicked = vi.spyOn(input, "click");
+    await expect(click()).rejects.toThrow("unsupported_target"); expect(clicked).not.toHaveBeenCalled();
+  }
+});
+
+import { Canvas } from "../editor/Canvas";
+import { Layers } from "../editor/Layers";
+import { AnimatePanel } from "../editor/AnimatePanel";
+import { TopBar } from "../editor/TopBar";
+import { Toolbar } from "../editor/Toolbar";
+import { setMode, setTool, setView } from "../editor/store";
+import { newTable } from "../core/table";
+
+function canvas() {
+  setMode("single"); setTool("V"); mount(createElement(Canvas));
+  vi.spyOn(host.querySelector(".canvas")!, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 50, 800, 600));
+  act(() => setView({ x: 40, y: 20, zoom: 0.5 }));
+  HTMLElement.prototype.setPointerCapture = vi.fn(() => { throw Error("synthetic pointer capture"); });
+}
+it("creates and types text through Canvas actions without physical focus", async () => {
+  canvas(); act(() => setTool("T")); hit = host.querySelector(".canvas")!;
+  await act(() => pointer({ action: "click", x: 200, y: 150 }));
+  const id = getState().selection[0];
+  expect(getState().editing).toBeNull();
+  await act(() => pointer({ action: "type", text: "<>&한글🙂\nnext" }));
+  await act(() => pointer({ action: "type", text: "!" }));
+  const el = getState().deck.slides[0].elements.find(e => e.id === id)!;
+  expect(el.x).toBe(120); expect(el.y).toBe(160);
+  expect(el.paragraphs).toEqual([{ runs: [{ text: "<>&한글🙂", size: 32 }] }, { runs: [{ text: "next!", size: 32 }] }]);
+  expect(document.activeElement).toBe(document.body); expect(host.querySelector("[contenteditable]")).toBeNull();
+  expect(HTMLElement.prototype.setPointerCapture).not.toHaveBeenCalled();
+});
+it("moves and resizes using Canvas geometry after zoom/pan, one undo per drag", async () => {
+  const deck = newDeck(); deck.slides[0].elements = [{ id: "a", name: "a", type: "shape", geometry: "rect", x: 100, y: 100, w: 200, h: 100 }];
+  setDeck(deck, null); canvas(); hit = host.querySelector('[data-el-id="a"]')!;
+  await act(() => pointer({ action: "drag", from: { x: 200, y: 150 }, to: { x: 225, y: 175 } }));
+  expect(getState().deck.slides[0].elements[0]).toMatchObject({ x: 150, y: 150 });
+  expect(getState().history.past).toHaveLength(1);
+  hit = [...host.querySelectorAll<HTMLElement>(".handle")].find(n => n.style.left === "100%" && n.style.top === "100%")!;
+  await act(() => pointer({ action: "drag", from: { x: 315, y: 195 }, to: { x: 340, y: 220 } }));
+  expect(getState().deck.slides[0].elements[0]).toMatchObject({ w: 250, h: 150 });
+  expect(getState().history.past).toHaveLength(2); expect(HTMLElement.prototype.setPointerCapture).not.toHaveBeenCalled();
+});
+it("table typing preserves styles and uses the cell commit action", async () => {
+  const deck = newDeck(), table = newTable(2, 2, 400, 200);
+  table.id = "table"; table.cells[0][0].paragraphs = [{ align: "right", runs: [{ text: "old", bold: true, color: "accent1" }] }];
+  deck.slides[0].elements = [table]; setDeck(deck, null); canvas();
+  hit = host.querySelector('[data-cell-row="0"][data-cell-col="0"]')!;
+  await act(() => pointer({ action: "click", clicks: 2, x: 200, y: 150 }));
+  await act(() => pointer({ action: "type", text: "한글🙂<>&\ncell" }));
+  const updated = getState().deck.slides[0].elements[0]; if (updated.type !== "table") throw Error("not table");
+  expect(updated.cells[0][0].paragraphs).toEqual([
+    { align: "right", runs: [{ text: "한글🙂<>&", bold: true, color: "accent1" }] },
+    { align: "right", runs: [{ text: "cell", bold: true, color: "accent1" }] },
+  ]);
+  expect(getState().history.past).toHaveLength(1); expect(getState().editing).toBeNull();
+});
+it("physical input midway through a Canvas move cancels preview and preserves user selection", async () => {
+  const deck = newDeck(); deck.slides[0].elements = [{ id: "a", name: "a", type: "shape", geometry: "rect", x: 100, y: 100, w: 200, h: 100 }];
+  setDeck(deck, null); canvas(); hit = host.querySelector('[data-el-id="a"]')!; setAi({ speed: "watch" });
+  const timer = setTimeout(() => { document.dispatchEvent(new Event("pointerdown")); select([]); }, 70);
+  await act(async () => { await expect(pointer({ action: "drag", from: { x: 200, y: 150 }, to: { x: 300, y: 250 } })).rejects.toThrow("interrupted"); });
+  clearTimeout(timer);
+  expect(getState().deck).toBe(deck); expect(getState().selection).toEqual([]); expect(getState().dragging).toEqual([]);
+  expect(host.querySelector(".marquee")).toBeNull(); expect(getState().history.past).toHaveLength(0);
+});
+it("uses the real scrub adapter and commits once", async () => {
+  const r = commit([{ op: "add", slide: 0, element: { type: "shape", x: 10 } }]); if (!r.ok) throw Error(r.message);
+  setDeck(getState().deck, null);
+  mount(createElement(Num, { label: "X", els: getState().deck.slides[0].elements, get: e => e.x, set: (e, f) => ({ x: f(e.x) }) }));
+  hit = host.querySelector(".scrub")!;
+  await act(() => pointer({ action: "drag", from: { x: 10, y: 10 }, to: { x: 35, y: 10 } }));
+  expect(getState().deck.slides[0].elements[0].x).toBe(35); expect(getState().history.past).toHaveLength(1); expect(getState().preview).toBeNull();
+});
+it("blocks actual native-dialog buttons before invoking their callbacks", async () => {
+  const save = vi.fn(), discard = vi.fn();
+  mount(createElement(TopBar, { error: null, recoveryError: "test", onSave: save, onDiscardRecovery: discard, run: vi.fn() }));
+  for (const name of ["Save", "Discard stored recovery"]) {
+    hit = [...host.querySelectorAll("button")].find(n => n.textContent === name)!;
+    await expect(click()).rejects.toThrow("unsupported_target");
+  }
+  hit = [...host.querySelectorAll("button")].find(n => n.textContent?.includes("Export"))!;
+  await click();
+  hit = host.querySelector('[role="menuitem"]')!;
+  await expect(click()).rejects.toThrow("unsupported_target");
+  expect(save).not.toHaveBeenCalled(); expect(discard).not.toHaveBeenCalled();
+  act(() => root.render(createElement(Toolbar))); hit = host.querySelector('[aria-label="Insert image"]')!;
+  await expect(click()).rejects.toThrow("unsupported_target");
+});
+
+import { newSlide } from "../core/model";
+import { gridRect } from "../editor/viewport";
+it("reorders real grid slides and opens a slide without physical pointer capture", async () => {
+  const deck = newDeck(); deck.slides.push(newSlide()); const ids = deck.slides.map(s => s.id);
+  setDeck(deck, null); canvas(); act(() => { setMode("grid"); }); act(() => setView({ x: 0, y: 0, zoom: 0.2 }));
+  hit = host.querySelector(".grid-slide")!;
+  await act(() => pointer({ action: "drag", from: { x: 110, y: 60 }, to: { x: 100 + (gridRect(1).x + 100) * 0.2, y: 60 } }));
+  expect(getState().deck.slides.map(s => s.id)).toEqual([...ids].reverse()); expect(getState().history.past).toHaveLength(1);
+  hit = host.querySelector(".grid-slide")!;
+  await act(() => pointer({ action: "click", clicks: 2, x: 110, y: 60 }));
+  expect(getState().mode).toBe("single"); expect(getState().slide).toBe(0);
+  expect(HTMLElement.prototype.setPointerCapture).not.toHaveBeenCalled();
+});
+it("reorders actual Layers and AnimatePanel through their shared actions", async () => {
+  vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+  const deck = newDeck(); deck.slides[0].elements = ["a", "b"].map(id => ({ id, name: id, type: "shape", geometry: "rect", x: 0, y: 0, w: 100, h: 100 }));
+  setDeck(deck, null); mount(createElement(Layers));
+  const from = host.querySelector<HTMLElement>('[data-layer-id="a"]')!, to = host.querySelector<HTMLElement>('[data-layer-id="b"]')!;
+  vi.mocked(document.elementFromPoint).mockImplementation(x => x === 10 ? from : to);
+  await act(() => pointer({ action: "drag", from: { x: 10, y: 10 }, to: { x: 50, y: 50 } }));
+  expect(getState().deck.slides[0].elements.map(e => e.id)).toEqual(["b", "a"]); expect(getState().history.past).toHaveLength(1);
+  act(() => commit([{ op: "setAnimations", slide: 0, animations: ["a", "b"].map(target => ({ target, kind: "entrance", effect: "fade" })) }]));
+  act(() => root.render(createElement(AnimatePanel)));
+  const handle = host.querySelector<HTMLElement>(".handle-drag")!, row = host.querySelectorAll<HTMLElement>(".anim")[1];
+  vi.mocked(document.elementFromPoint).mockImplementation(x => x === 10 ? handle : row);
+  const history = getState().history.past.length;
+  await act(() => pointer({ action: "drag", from: { x: 10, y: 10 }, to: { x: 50, y: 50 } }));
+  expect(getState().deck.slides[0].animations.map(a => a.target)).toEqual(["b", "a"]); expect(getState().history.past).toHaveLength(history + 1);
+  expect(getState().dragging).toEqual([]);
+});
+it("enforces the bridge limit in UTF-8 bytes", async () => {
+  await expect(pointer({ action: "type", text: "한".repeat(3 * 1024 * 1024) })).rejects.toThrow("invalid_request");
+});
+
+it("does not type through a Field DOM node rebound to another field", async () => {
+  const first = vi.fn(() => true), second = vi.fn(() => true);
+  mount(createElement(Field, { label: "First", aria: "First", value: "same", apply: first })); hit = host.querySelector("input")!;
+  await click();
+  act(() => root.render(createElement(Field, { label: "Second", aria: "Second", value: "same", apply: second })));
+  await expect(pointer({ action: "type", text: "bad" })).rejects.toThrow("stale_target");
+  expect(first).not.toHaveBeenCalled(); expect(second).not.toHaveBeenCalled();
+});
+it("rejects a text element hidden or replaced without transferring its logical caret", async () => {
+  const deck = newDeck(); deck.slides[0].elements = [{ id: "a", name: "a", type: "text", x: 100, y: 100, w: 200, h: 100, paragraphs: [{ runs: [{ text: "before" }] }] }];
+  setDeck(deck, null); canvas(); hit = host.querySelector('[data-el-id="a"]')!;
+  await act(() => pointer({ action: "click", clicks: 2, x: 200, y: 150 }));
+  hit.hidden = true;
+  await expect(pointer({ action: "type", text: "bad" })).rejects.toThrow("stale_target");
+  expect(getState().deck).toBe(deck);
+  hit.hidden = false; const replacement = hit.cloneNode(true); hit.replaceWith(replacement);
+  await expect(pointer({ action: "type", text: "bad" })).rejects.toThrow("stale_target");
+  expect(getState().deck).toBe(deck);
+});
+
+it("rejects empty numeric input but clears rich text through the same selected range", async () => {
+  const r = commit([{ op: "add", slide: 0, element: { type: "shape", x: 10 } }]); if (!r.ok) throw Error(r.message);
+  mount(createElement(Num, { label: "X", els: getState().deck.slides[0].elements, get: e => e.x, set: (e, f) => ({ x: f(e.x) }) }));
+  hit = host.querySelector("input")!; await click();
+  await expect(pointer({ action: "type", text: "" })).rejects.toThrow("invalid_value");
+  act(() => root.unmount());
+  const deck = newDeck(); deck.slides[0].elements = [{ id: "a", name: "a", type: "text", x: 100, y: 100, w: 200, h: 100, paragraphs: [{ runs: [{ text: "before", bold: true }] }] }];
+  setDeck(deck, null); canvas(); hit = host.querySelector('[data-el-id="a"]')!;
+  await act(() => pointer({ action: "click", clicks: 2, x: 200, y: 150 }));
+  await act(() => pointer({ action: "type", text: "" }));
+  expect(getState().deck.slides[0].elements[0].paragraphs).toEqual([{ runs: [{ text: "", bold: true }] }]);
+  expect(getState().history.past).toHaveLength(1);
+});
+it("rotates through the actual Canvas rotation handle", async () => {
+  const deck = newDeck(); deck.slides[0].elements = [{ id: "a", name: "a", type: "shape", geometry: "rect", x: 100, y: 100, w: 200, h: 100 }];
+  setDeck(deck, null); canvas(); act(() => select(["a"])); hit = host.querySelector(".rotate-zone")!;
+  await act(() => pointer({ action: "drag", from: { x: 190, y: 120 }, to: { x: 300, y: 200 } }));
+  expect(getState().deck.slides[0].elements[0].rotation).not.toBe(0);
+  expect(getState().history.past).toHaveLength(1); expect(HTMLElement.prototype.setPointerCapture).not.toHaveBeenCalled();
+});
+
+import { Image as ImageInspector } from "../editor/design/Image";
+it("rejects the actual image replacement dialog button", async () => {
+  mount(createElement(ImageInspector, { els: [{ id: "image", name: "image", type: "image", assetId: "asset", fit: "cover", crop: { l: 0, t: 0, r: 0, b: 0 }, x: 0, y: 0, w: 100, h: 100 }] }));
+  hit = host.querySelector("button")!;
+  await expect(click()).rejects.toThrow("unsupported_target");
+});

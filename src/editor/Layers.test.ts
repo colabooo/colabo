@@ -27,12 +27,20 @@ const startRename = (name: string) => {
   return host.querySelector<HTMLInputElement>(".layer input")!;
 };
 const drag = (el: HTMLElement, type: string) => act(() => {
-  const e = new Event(type, { bubbles: true, cancelable: true });
-  Object.defineProperty(e, "dataTransfer", { value: { setData() {}, effectAllowed: "" } });
-  el.dispatchEvent(e);
+  vi.spyOn(document, "elementFromPoint").mockReturnValue(el);
+  if (type === "dragstart") {
+    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: 10, clientY: 10 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 20, clientY: 20 }));
+  } else if (type === "drop") {
+    window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 30, clientY: 30 }));
+    window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+  } else window.dispatchEvent(new PointerEvent("pointercancel", { pointerId: 1 }));
 });
 beforeEach(() => {
   localStorage.clear();
+  HTMLElement.prototype.setPointerCapture = vi.fn();
+  HTMLElement.prototype.releasePointerCapture = vi.fn();
+  HTMLElement.prototype.hasPointerCapture = vi.fn(() => true);
   vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
   setDeck(deck(), null);
   host = document.body.appendChild(document.createElement("div"));
@@ -137,8 +145,7 @@ describe("layers interactions", () => {
       if (change === "slide") setSlide(1);
       else if (change === "deck") setDeck(deck(), null);
       else commit([{ op: "reorder", target: "d", index: 0 }]);
-      const e = new Event("drop", { bubbles: true, cancelable: true });
-      target.dispatchEvent(e);
+      drag(target, "drop");
     });
     expect(getState().deck.slides[0].elements.map((el) => el.id)).toEqual(change === "change" ? ["d", "a", "g"] : ["a", "g", "d"]);
     expect(getState().dragging).toEqual([]);
@@ -238,4 +245,19 @@ describe("layers interactions", () => {
     expect(tabs()[0].getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(tabs()[0]);
   });
+});
+
+it("abandons a physical press before capture if its document is replaced", () => {
+  const node = row("a");
+  act(() => node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: 10, clientY: 10 })));
+  act(() => setDeck(deck(), null));
+  act(() => window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 30, clientY: 30 })));
+  act(() => window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 })));
+  expect(HTMLElement.prototype.setPointerCapture).not.toHaveBeenCalled(); expect(getState().history.past).toHaveLength(0);
+});
+it("cancels a reorder on lost pointer capture", () => {
+  const node = row("a"); drag(node, "dragstart");
+  act(() => node.dispatchEvent(new PointerEvent("lostpointercapture", { pointerId: 1 })));
+  drag(row("d"), "drop");
+  expect(getState().history.past).toHaveLength(0); expect(getState().dragging).toEqual([]);
 });

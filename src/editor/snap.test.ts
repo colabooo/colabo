@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { fit } from "./viewport";
+import { fit, gridBounds, gridIndexAt, toScreen, toSlide } from "./viewport";
 import { measure, snapMove, snapResize, trueGuides } from "./snap";
 
 const SLIDE = { x: 0, y: 0, w: 1280, h: 720 };
@@ -173,3 +173,37 @@ it.each([1000, 1280, 1440, 4096].flatMap(width => [650, 2160].map(height => [wid
     const result = snapMove(destination, others, SLIDE, 6 / zoom);
     expect({ x: destination.x + result.dx, y: destination.y + result.dy }).toEqual({ x: destination.x, y: destination.y });
   });
+
+
+const nativeViewports = [1000, 1280, 1440, 4096].flatMap(width => [650, 900, 2160].map(height => [width, height]));
+it.each(nativeViewports)("keeps native smoke resize unsnapped at %d×%d", (width, height) => {
+  const smoke = readFileSync(new URL("../../scripts/mcp-smoke.mjs", import.meta.url), "utf8");
+  const drag = /const resized = .*from: point\((\d+), (\d+)\), to: point\((\d+), (\d+)\)/.exec(smoke);
+  expect(drag, "native resize endpoint must be present in smoke").not.toBeNull();
+  const [fromX, fromY, toX, toY] = drag!.slice(1).map(Number);
+  const destination = { x: 600, y: 480, w: 280 + toX - fromX, h: 100 + toY - fromY };
+  expect(destination).toEqual({ x: 600, y: 480, w: 300, h: 120 });
+  const others = [{ x: 80, y: 64, w: 1120, h: 120 }, { x: 80, y: 240, w: 400, h: 240 }, { x: 560, y: 240, w: 300, h: 40 }, { x: 940, y: 300, w: 160, h: 160 }];
+  const { zoom } = fit(SLIDE, width - 440, height - 44);
+  expect(snapResize(destination, "se", others, SLIDE, 6 / zoom)).toMatchObject({ dx: 0, dy: 0 });
+});
+it.each(nativeViewports)("targets distinct native smoke grid slots at %d×%d", (width, height) => {
+  const smoke = readFileSync(new URL("../../scripts/mcp-smoke.mjs", import.meta.url), "utf8");
+  const drag = /const gridReorder = .*from: gridPoint\((\d+), (\d+)\), to: gridPoint\((\d+), (\d+)\)/.exec(smoke);
+  expect(drag, "native grid reorder endpoint must be present in smoke").not.toBeNull();
+  const [fromX, fromY, toX, toY] = drag!.slice(1).map(Number);
+  const canvasWidth = width - 440, canvasHeight = height - 44;
+  const view = fit(gridBounds(2), canvasWidth, canvasHeight);
+  const gridCode = /const gridZoom = .*;\nconst gridPoint = .*;/.exec(smoke);
+  expect(gridCode).not.toBeNull();
+  const gridPoint = new Function("canvasWidth", "canvasHeight", `${gridCode![0]}; return gridPoint;`)(canvasWidth, canvasHeight);
+  for (const [x, y, slot] of [[fromX, fromY, 0], [toX, toY, 1]]) {
+    const screen = toScreen(view, x, y);
+    const actual = gridPoint(x, y);
+    expect(actual.x).toBeCloseTo(200 + screen.x); expect(actual.y).toBeCloseTo(44 + screen.y);
+    expect(screen.x).toBeGreaterThan(0); expect(screen.x).toBeLessThan(canvasWidth);
+    expect(screen.y).toBeGreaterThan(0); expect(screen.y).toBeLessThan(canvasHeight);
+    const plane = toSlide(view, screen.x, screen.y);
+    expect(gridIndexAt(plane.x, plane.y, 2)).toBe(slot);
+  }
+});

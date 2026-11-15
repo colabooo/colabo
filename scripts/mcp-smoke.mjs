@@ -144,8 +144,61 @@ step("known-layout drag completes", !dragged.isError, text(dragged));
 const afterDrag = JSON.parse(text(await call("slide_get", { slide: 0 }))).elements.find(e => e.name === "pointer-fixture");
 step("drag committed before subsequent read", afterDrag?.x === 600 && afterDrag?.y === 480, JSON.stringify({ x: afterDrag?.x, y: afterDrag?.y }));
 await viewportShot();
-const removedFixture = await call("apply", { label: "Remove pointer fixture", ops: [{ op: "delete", target: "pointer-fixture" }] });
-step("remove interaction fixture", !removedFixture.isError);
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const slideJSON = async (slide = 0) => {
+  const result = await call("slide_get", { slide });
+  step("read native interaction slide", !result.isError);
+  return JSON.parse(text(result));
+};
+const pointerStep = async (name, args) => {
+  const result = await call("pointer", args);
+  step(name, !result.isError, text(result));
+};
+const expectedElements = (await slideJSON()).elements;
+const expectedFixture = expectedElements.find(e => e.name === "pointer-fixture");
+const resized = await call("pointer", { action: "drag", from: point(880, 580), to: point(900, 600) });
+step("virtual southeast resize completes", !resized.isError, text(resized));
+Object.assign(expectedFixture, { w: 300, h: 120 });
+step("resize changes only expected fixture dimensions", same((await slideJSON()).elements, expectedElements));
+
+// Interior points from the fixed 240px Inspector/two-column fields; model checks
+// fail explicitly if a platform's font metrics or layout no longer fit this fixture.
+await pointerStep("activate Inspector X field", { action: "click", x: viewport.width - 165, y: 155 });
+await pointerStep("type Inspector X expression", { action: "type", text: "610" });
+expectedFixture.x = 610;
+step("Inspector field commits only fixture X", same((await slideJSON()).elements, expectedElements));
+await pointerStep("reactivate Inspector X field", { action: "click", x: viewport.width - 165, y: 155 });
+const invalidNumber = await call("pointer", { action: "type", text: "1/0" });
+step("Inspector rejects invalid numeric expression", invalidNumber.isError && text(invalidNumber).startsWith("invalid_value:"), text(invalidNumber));
+step("invalid Inspector expression leaves elements unchanged", same((await slideJSON()).elements, expectedElements));
+await pointerStep("scrub Inspector X by twenty CSS pixels", { action: "drag", from: { x: viewport.width - 223, y: 155 }, to: { x: viewport.width - 203, y: 155 } });
+expectedFixture.x = 630;
+step("Inspector scrub commits only fixture X delta", same((await slideJSON()).elements, expectedElements));
+await viewportShot();
+
+const tableFixture = await call("apply", { label: "Native table fixture", ops: [
+  { op: "add", slide: 0, element: { type: "table", name: "native-table", x: 600, y: 300, columns: [140, 140], rows: [60, 60], cells: [[{ paragraphs: [] }, { paragraphs: [] }], [{ paragraphs: [] }, { paragraphs: [] }]] } },
+] });
+step("create native table fixture", !tableFixture.isError, text(tableFixture).split("\n")[0]);
+const expectedTableElements = (await slideJSON()).elements;
+const expectedTable = expectedTableElements.at(-1);
+step("native table fixture has expected bounds", expectedTable.name === "native-table" && expectedTable.w === 280 && expectedTable.h === 120);
+await pointerStep("activate native table first cell", { action: "click", clicks: 2, ...point(620, 320) });
+await pointerStep("type native table first cell", { action: "type", text: "Native 한글🙂" });
+expectedTable.cells[0][0].paragraphs = [{ runs: [{ text: "Native 한글🙂" }] }];
+step("table typing changes only the expected cell", same((await slideJSON()).elements, expectedTableElements));
+
+await pointerStep("open Layers tab", { action: "click", x: 92, y: 69 });
+// CSS row height24px; the newly added table and text are the first two rows.
+await pointerStep("reorder first two Layers rows", { action: "drag", from: { x: 60, y: 101 }, to: { x: 60, y: 125 } });
+const reorderedElements = [...expectedTableElements.slice(0, -2), expectedTableElements.at(-1), expectedTableElements.at(-2)];
+step("Layers reorder changes only the expected element order", same((await slideJSON()).elements, reorderedElements));
+await viewportShot();
+const removedFixture = await call("apply", { label: "Remove pointer fixtures", ops: [{ op: "delete", target: "native-table" }, { op: "delete", target: "pointer-fixture" }] });
+step("remove native interaction fixtures", !removedFixture.isError);
+step("native interaction cleanup restores original slide", same(await slideJSON(), JSON.parse(beforeInvalid)));
+await pointerStep("restore Slides tab", { action: "click", x: 32, y: 69 });
 
 const anim = await call("apply", { label: "Smoke motion", ops: [{ op: "setAnimations", slide: 0, animations: [{ target: "title", kind: "entrance", effect: "fade" }] }] });
 step("apply setAnimations", !anim.isError, text(anim).split("\n")[0]);
@@ -169,6 +222,19 @@ const morph = await call("apply", {
 step("apply duplicateSlide + morph", !morph.isError, text(morph).split("\n")[0]);
 const after = text(await call("outline"));
 step("outline shows 2 slides and the morph", (after.match(/^Slide \d+ /gm) ?? []).length === 2 && after.includes("transition: morph"), after);
+
+const gridBefore = [await slideJSON(0), await slideJSON(1)];
+// app.css/Toolbar.tsx: 343px toolbar, last32px button centered150.5px right.
+await pointerStep("open native Grid view", { action: "click", x: 200 + canvasWidth / 2 + 150, y: viewport.height - 34 });
+const gridZoom = Math.min((canvasWidth - 80) / 2640, (canvasHeight - 80) / 720);
+const gridPoint = (x, y) => ({ x: 200 + (canvasWidth - 2640 * gridZoom) / 2 + x * gridZoom, y: 44 + (canvasHeight - 720 * gridZoom) / 2 + y * gridZoom });
+const gridReorder = await call("pointer", { action: "drag", from: gridPoint(640, 360), to: gridPoint(2000, 360) });
+step("native grid slide reorder completes", !gridReorder.isError, text(gridReorder));
+step("grid reorder changes only slide order", same([await slideJSON(0), await slideJSON(1)], [...gridBefore].reverse()));
+await viewportShot();
+await pointerStep("restore native grid slide order", { action: "drag", from: gridPoint(640, 360), to: gridPoint(2000, 360) });
+step("grid cleanup restores original slides", same([await slideJSON(0), await slideJSON(1)], gridBefore));
+await pointerStep("return to native Single view", { action: "click", clicks: 2, ...gridPoint(640, 360) });
 
 const magic = { pptx: [0x50, 0x4b], pdf: [0x25, 0x50, 0x44, 0x46], png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] };
 for (const [format, sig] of Object.entries(magic)) {

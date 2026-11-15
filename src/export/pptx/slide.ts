@@ -60,9 +60,20 @@ const xfrm = (e: Element, inset = 0) =>
     el("a:ext", { cx: emu(Math.max(0, e.w - 2 * inset)), cy: emu(Math.max(0, e.h - 2 * inset)) }),
   ]);
 
+// Outer shadow, ECMA-376 Part 1, 20.1.8.49 (a:outerShdw): blurRad and dist in EMU, dir in 1/60000°
+// clockwise from +x with y down (as on screen); rotWithShape="0" keeps the offset fixed like CSS.
+function effectLst(e: Element, theme: Theme, opacity: number) {
+  if (e.type !== "shape" || !e.shadow) return undefined;
+  const { color: c, blur, x, y } = e.shadow;
+  const deg = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  const dir = Math.round(deg * 60000) % 21600000;
+  const clr = color(theme, c, opacity) ?? color(theme, "text", opacity);
+  return el("a:effectLst", {}, [el("a:outerShdw", { blurRad: emu(blur), dist: emu(Math.hypot(x, y)), dir, algn: "ctr", rotWithShape: 0 }, [clr])]);
+}
+
 const geom = (prst: string, gd?: string) => el("a:prstGeom", { prst }, [el("a:avLst", {}, [gd])]);
 
-const sp = (id: number, name: string, spPr: string[], body?: string, txBox?: boolean) =>
+const sp = (id: number, name: string, spPr: (string | undefined)[], body?: string, txBox?: boolean) =>
   el("p:sp", {}, [
     el("p:nvSpPr", {}, [el("p:cNvPr", { id, name }), el("p:cNvSpPr", { txBox: txBox ? 1 : undefined }), el("p:nvPr")]),
     el("p:spPr", {}, spPr),
@@ -92,7 +103,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   if (e.geometry === "line") {
     const s = e.stroke ?? { color: "text", width: 2 };
     const ln = s.width > 0 ? el("a:ln", { w: lnW(s.width) }, [solidFill(color(theme, s.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
-    const spPr = [xfrm(e), geom("line"), ln];
+    const spPr = [xfrm(e), geom("line"), ln, effectLst(e, theme, op)];
     const cxn = el("p:cxnSp", {}, [el("p:nvCxnSpPr", {}, [el("p:cNvPr", { id: nextId(false), name }), el("p:cNvCxnSpPr"), el("p:nvPr")]), el("p:spPr", {}, spPr)]);
     return splitsText(e) ? [cxn, textBox()] : [cxn];
   }
@@ -109,7 +120,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   // Unknown tokens (only possible in legacy files) export as noFill, matching the browser ignoring them.
   const fill = e.fill ? solidFill(color(theme, e.fill, op)) : el("a:noFill");
   const ln = stroke ? el("a:ln", { w: lnW(stroke.width) }, [solidFill(color(theme, stroke.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
-  const spPr = [xfrm(e, inset), geom(e.geometry, gd), fill, ln];
+  const spPr = [xfrm(e, inset), geom(e.geometry, gd), fill, ln, effectLst(e, theme, op)];
   if (splitsText(e)) return [sp(nextId(false), name, spPr), textBox()];
   return [sp(nextId(true), name, spPr, centred())];
 }

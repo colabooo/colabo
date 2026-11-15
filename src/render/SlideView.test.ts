@@ -32,3 +32,14 @@ describe("SlideView line", () => {
     expect(html).toMatch(/pointer-events:stroke/);
   });
 });
+
+describe("SlideView shadow", () => {
+  const shadow = { color: "accent1", blur: 8, x: 2, y: 4 };
+  it("uses box-shadow for boxes and drop-shadow for SVG shapes", () => {
+    const box = render({ id: "e1", name: "b", type: "shape", geometry: "roundRect", x: 0, y: 0, w: 10, h: 10, shadow });
+    expect(box).toContain("box-shadow:2px 4px 8px #2563eb");
+    const tri = render({ id: "e1", name: "t", type: "shape", geometry: "triangle", x: 0, y: 0, w: 10, h: 10, shadow });
+    expect(tri).toContain("filter:drop-shadow(2px 4px 8px #2563eb)");
+    expect(render({ ...line(10, 0), shadow } as Element)).toContain("filter:drop-shadow(2px 4px 8px #2563eb)");
+  });
+});

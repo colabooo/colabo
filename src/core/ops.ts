@@ -183,6 +183,7 @@ function checkColor(deck: Deck, c: string | undefined) {
 function checkElementColors(deck: Deck, el: Partial<Element>, keys: string[]) {
   if (keys.includes("fill") && el.type === "shape") checkColor(deck, el.fill);
   if (keys.includes("stroke") && el.type === "shape") checkColor(deck, el.stroke?.color);
+  if (keys.includes("shadow") && el.type === "shape") checkColor(deck, el.shadow?.color);
   if (keys.includes("paragraphs")) for (const p of el.paragraphs ?? []) for (const r of p.runs) checkColor(deck, r.color);
 }
 

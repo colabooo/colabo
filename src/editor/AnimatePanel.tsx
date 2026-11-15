@@ -1,7 +1,7 @@
 import { useEffect, useRef, type DragEvent, type KeyboardEvent } from "react";
 import { DEFAULT_FROM, EFFECTS_BY_KIND, type Effect, type From, type Slide, type Transition } from "../core/model";
 import { clampMs, clickLabels, hasFrom, move, toInputs, transitionHasFrom, withRow, withTransition, type AnimInput } from "./animations";
-import { Field } from "./Field";
+import { Field, Select } from "./Field";
 import { commit, getState, setHoverTarget, setPreviewing, useStore } from "./store";
 
 const FROMS: From[] = ["left", "right", "top", "bottom"];
@@ -10,28 +10,10 @@ const TRIGGERS = { onClick: "On click", withPrevious: "With previous", afterPrev
 const TRANSITIONS: Transition["effect"][] = ["none", "fade", "push", "wipe", "morph"];
 const MAX_MS = 10000;
 
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-
 function run(op: Record<string, unknown>) {
   const r = commit([op]);
   if (!r.ok) console.error(r.message);
   return r.ok;
-}
-
-function Select<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly T[] | Record<T, string>; onChange: (v: T) => void }) {
-  const entries: [T, string][] = Array.isArray(options) ? options.map((o: T) => [o, cap(o)]) : (Object.entries(options) as [T, string][]);
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <select value={value} onChange={(e) => onChange(e.currentTarget.value as T)}>
-        {entries.map(([v, text]) => (
-          <option key={v} value={v}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
 }
 
 function TransitionRow({ slide }: { slide: Slide }) {

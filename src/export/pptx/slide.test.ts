@@ -69,6 +69,26 @@ describe("slideXml", () => {
     expect(x).toContain('<a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="19050"><a:solidFill><a:schemeClr val="dk1"/></a:solidFill></a:ln>');
   });
 
+  it("writes a shadow as an outer shadow: blur and offset in EMU, direction clockwise from +x in 1/60000°", () => {
+    const shadow = (x: number, y: number, extra: Partial<Element> = {}) =>
+      one({ ...base, type: "shape", geometry: "rect", shadow: { color: "#000000", blur: 8, x, y }, ...extra } as Element);
+    // 3-4-5: dist 5px, dir atan2(4, 3) = 53.13°.
+    expect(shadow(3, 4)).toContain(
+      '<a:ln><a:noFill/></a:ln><a:effectLst><a:outerShdw blurRad="76200" dist="47625" dir="3187806" algn="ctr" rotWithShape="0"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst></p:spPr>',
+    );
+    expect(shadow(-4, 0)).toContain('dist="38100" dir="10800000"');
+    expect(shadow(0, -4)).toContain('dist="38100" dir="16200000"');
+    expect(shadow(0, 0)).toContain('dist="0" dir="0"');
+    // Element opacity and the hex alpha multiply, as for fills; tokens map to theme slots.
+    expect(one({ ...base, type: "shape", geometry: "ellipse", opacity: 0.5, shadow: { color: "#00000080", blur: 0, x: 0, y: 2 } })).toContain(
+      '<a:outerShdw blurRad="0" dist="19050" dir="5400000" algn="ctr" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="25098"/></a:srgbClr></a:outerShdw>',
+    );
+    expect(one({ ...base, type: "shape", geometry: "line", shadow: { color: "accent1", blur: 4, x: 2, y: 2 } })).toContain(
+      '</a:ln><a:effectLst><a:outerShdw blurRad="38100" dist="26941" dir="2700000" algn="ctr" rotWithShape="0"><a:schemeClr val="accent1"/></a:outerShdw></a:effectLst></p:spPr></p:cxnSp>',
+    );
+    expect(one({ ...base, type: "shape", geometry: "rect" })).not.toContain("outerShdw");
+  });
+
   it("approximates opacity with alpha on fill, line and text", () => {
     const x = one({ ...base, type: "shape", geometry: "rect", opacity: 0.25, fill: "accent1", stroke: { color: "text", width: 1 }, paragraphs: [{ runs: [{ text: "A" }] }] });
     expect(x.match(/<a:alpha val="25000"\/>/g)).toHaveLength(3);

@@ -12,7 +12,8 @@ function line(e: Element): string {
   const box = `"${e.name}" [${e.id}] (${r(e.x)},${r(e.y)} ${r(e.w)}×${r(e.h)})`;
   if (e.type === "text") return `  text ${box}: ${text(e.paragraphs) || '""'}`;
   const t = text(e.paragraphs ?? []);
-  return `  shape:${e.geometry} ${box}${e.fill ? ` fill=${e.fill}` : ""}${t ? `: ${t}` : ""}`;
+  const sh = e.shadow && ` shadow=${e.shadow.color} ${e.shadow.x},${e.shadow.y} blur ${e.shadow.blur}`;
+  return `  shape:${e.geometry} ${box}${e.fill ? ` fill=${e.fill}` : ""}${sh || ""}${t ? `: ${t}` : ""}`;
 }
 
 function anim(s: Slide, a: Animation, i: number): string {

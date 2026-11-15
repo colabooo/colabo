@@ -79,6 +79,8 @@ function shapeDeck(): Deck {
         shape(960, 300, 260, 160, { fill: "accent1", rotation: 30, opacity: 0.4, paragraphs: [{ runs: [{ text: "30° 40%" }] }] }),
         shape(60, 540, 1160, 4, { geometry: "line", stroke: { color: "muted", width: 2 } }),
         shape(60, 580, 400, 100, { stroke: { color: "#7c3aed", width: 2 }, paragraphs: [{ align: "left", runs: [{ text: "outline only, left text" }] }] }),
+        shape(520, 580, 200, 100, { geometry: "roundRect", fill: "bg", shadow: { color: "#00000040", blur: 12, x: 0, y: 6 }, paragraphs: [{ runs: [{ text: "shadow" }] }] }),
+        shape(760, 580, 120, 100, { geometry: "triangle", fill: "accent1", shadow: { color: "accent1", blur: 4, x: 6, y: -6 } }),
       ],
       notes: "",
     },

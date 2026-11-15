@@ -202,7 +202,18 @@ button:disabled { color: #a1a1aa; cursor: default; background: #ffffff; }
 .inspector h3 { margin: 0 0 4px; font-size: 12px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .field { display: flex; align-items: center; gap: 6px; }
-.field > span { width: 20px; flex: none; color: #71717a; }
+.field > span { min-width: 20px; flex: none; color: #71717a; }
+.scrub { display: block; cursor: ew-resize; }
+.color-field > .field { flex: 1; min-width: 0; }
+.color-field select { width: 72px; flex: none; }
+label.swatch { position: relative; overflow: hidden; cursor: pointer; }
+label.swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.flags { display: flex; gap: 2px; }
+.flags button { flex: 1; padding: 4px 0; border-color: transparent; }
+.flags button[aria-pressed="true"] { background: #e4e4e7; }
+.flag-bold { font-weight: 700; }
+.flag-italic { font-style: italic; }
+.flag-underline { text-decoration: underline; }
 .inspector > .field > span { width: 64px; }
 .tabs { display: flex; gap: 2px; margin: -4px 0 4px; }
 .tabs button { border-color: transparent; color: #71717a; padding: 4px 8px; }

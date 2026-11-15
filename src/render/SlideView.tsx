@@ -66,12 +66,15 @@ function Editable({ id, ps, theme, onCommit }: { id: string; ps: Paragraph[]; th
 function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme }) {
   const fill = el.fill ? resolveColor(theme, el.fill) : "transparent";
   const stroke = el.stroke && { color: resolveColor(theme, el.stroke.color), width: el.stroke.width };
+  const sh = el.shadow && `${el.shadow.x}px ${el.shadow.y}px ${el.shadow.blur}px ${resolveColor(theme, el.shadow.color)}`;
+  // box-shadow would draw the box; SVG shapes cast their own outline.
+  const svgShadow = sh ? { filter: `drop-shadow(${sh})` } : undefined;
   if (el.geometry === "line") {
     // Drawn in px with no viewBox: lines are often flat (h = 0), and a zero-height viewBox renders nothing.
     // The transparent wide stroke underneath is the hit area, so a 2px line can still be clicked.
     // min 1px: Chromium does not paint an outer <svg> whose used width or height is 0.
     return (
-      <svg width="100%" height="100%" style={{ position: "absolute", inset: 0, overflow: "visible", minWidth: 1, minHeight: 1 }}>
+      <svg width="100%" height="100%" style={{ position: "absolute", inset: 0, overflow: "visible", minWidth: 1, minHeight: 1, ...svgShadow }}>
         <line x1={0} y1={0} x2={el.w} y2={el.h} stroke="transparent" strokeWidth={10} style={{ pointerEvents: "stroke" }} />
         <line x1={0} y1={0} x2={el.w} y2={el.h} stroke={stroke?.color ?? resolveColor(theme, "text")} strokeWidth={stroke?.width ?? 2} />
       </svg>
@@ -79,7 +82,7 @@ function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme
   }
   if (el.geometry === "triangle") {
     return (
-      <svg width="100%" height="100%" viewBox={`0 0 ${el.w} ${el.h}`} style={{ position: "absolute", inset: 0, overflow: "visible" }}>
+      <svg width="100%" height="100%" viewBox={`0 0 ${el.w} ${el.h}`} style={{ position: "absolute", inset: 0, overflow: "visible", ...svgShadow }}>
         <polygon points={`${el.w / 2},0 ${el.w},${el.h} 0,${el.h}`} fill={fill} stroke={stroke?.color} strokeWidth={stroke?.width} />
       </svg>
     );
@@ -94,6 +97,7 @@ function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme
         borderRadius: radius,
         border: stroke ? `${stroke.width}px solid ${stroke.color}` : undefined,
         boxSizing: "border-box",
+        boxShadow: sh,
       }}
     />
   );

@@ -53,6 +53,7 @@ export const ShapeElSchema = z.strictObject({
   fill: Color.optional(),
   stroke: z.strictObject({ color: Color, width: z.number() }).optional(),
   radius: z.number().optional(),
+  shadow: z.strictObject({ color: Color, blur: z.number().nonnegative(), x: z.number(), y: z.number() }).optional(),
   paragraphs: z.array(ParagraphSchema).optional(),
 });
 export type ShapeEl = z.infer<typeof ShapeElSchema>;

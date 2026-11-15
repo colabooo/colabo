@@ -273,6 +273,7 @@ describe("colors and fonts cannot reach the network", () => {
     for (const fill of [url, "#ab", "#abcde", "rgb(0,0,0)", "1abc", ""])
       bad([{ op: "add", slide: 0, element: { type: "shape", fill } }]);
     bad([{ op: "add", slide: 0, element: { type: "shape", stroke: { color: url, width: 1 } } }]);
+    bad([{ op: "add", slide: 0, element: { type: "shape", shadow: { color: url, blur: 8, x: 0, y: 4 } } }]);
     bad([{ op: "add", slide: 0, element: { type: "text", paragraphs: [{ runs: [{ text: "x", color: url }] }] } }]);
     bad([{ op: "addSlide", background: url }]);
     bad([{ op: "updateSlide", slide: 0, props: { background: url } }]);
@@ -532,6 +533,8 @@ describe("colours must be a theme token or #hex", () => {
     expect(msg([{ op: "add", slide: 0, element: { type: "shape", stroke: { color: "red", width: 1 } } }])).toMatch(unknown);
     expect(msg([{ op: "add", slide: 0, element: { type: "text", paragraphs: [{ runs: [{ text: "x", color: "red" }] }] } }])).toMatch(unknown);
     expect(msg([{ op: "add", slide: 0, element: { type: "shape", name: "s" } }, { op: "update", target: "s", props: { fill: "red" } }])).toMatch(unknown);
+    expect(msg([{ op: "add", slide: 0, element: { type: "shape", shadow: { color: "red", blur: 8, x: 0, y: 4 } } }])).toMatch(unknown);
+    expect(msg([{ op: "add", slide: 0, element: { type: "shape", name: "s" } }, { op: "update", target: "s", props: { shadow: { color: "red", blur: 8, x: 0, y: 4 } } }])).toMatch(unknown);
     expect(msg([{ op: "addSlide", background: "red" }])).toMatch(unknown);
     expect(msg([{ op: "updateSlide", slide: 0, props: { background: "red" } }])).toMatch(unknown);
   });
@@ -545,5 +548,24 @@ describe("colours must be a theme token or #hex", () => {
     d.slides[0].background = "legacy";
     d.slides[0].elements.push({ id: "e1", name: "old", type: "shape", geometry: "rect", x: 0, y: 0, w: 1, h: 1, fill: "legacy" });
     expect(msg([{ op: "update", target: "old", slide: 0, props: { x: 5 } }, { op: "duplicateSlide", slide: 0 }, { op: "updateSlide", slide: 0, props: { notes: "n" } }], d)).toBe("");
+  });
+});
+
+describe("shape shadow", () => {
+  it("adds, updates and removes a shadow", () => {
+    const shadow = { color: "#00000040", blur: 8, x: 0, y: 4 };
+    let d = ok(newDeck(), [{ op: "add", slide: 0, element: { type: "shape", name: "s", shadow } }]).deck;
+    expect(d.slides[0].elements[0]).toMatchObject({ shadow });
+    d = ok(d, [{ op: "update", target: "s", props: { shadow: { ...shadow, color: "accent1" } } }]).deck;
+    expect(d.slides[0].elements[0]).toMatchObject({ shadow: { color: "accent1" } });
+    d = ok(d, [{ op: "update", target: "s", props: { shadow: null } }]).deck;
+    expect("shadow" in d.slides[0].elements[0]).toBe(false);
+  });
+
+  it("rejects a negative blur, missing fields and text elements", () => {
+    const fail = (ops: unknown[]) => expect(applyOps(newDeck(), ops).ok).toBe(false);
+    fail([{ op: "add", slide: 0, element: { type: "shape", shadow: { color: "text", blur: -1, x: 0, y: 0 } } }]);
+    fail([{ op: "add", slide: 0, element: { type: "shape", shadow: { color: "text", blur: 1 } } }]);
+    fail([{ op: "add", slide: 0, element: { type: "text", shadow: { color: "text", blur: 1, x: 0, y: 0 } } }]);
   });
 });

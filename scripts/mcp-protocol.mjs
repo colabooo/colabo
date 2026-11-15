@@ -113,12 +113,13 @@ async function selfTest() {
   writeFileSync(fixture, `
 import { createInterface } from "node:readline";
 import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { closeSync, writeFileSync } from "node:fs";
 const mode = process.argv[2];
 const names = JSON.parse(process.argv[3]);
 const reply = (message) => console.log(JSON.stringify(message));
 if (mode === "early-exit") process.exit(0);
-if (mode === "missing-stdout") process.stdout.end();
+// Close fd 1 before Node creates a stdout stream; end() alone can retain the Windows handle.
+if (mode === "missing-stdout") closeSync(1);
 if (mode === "extra-stdout") console.log("unexpected log");
 createInterface({ input: process.stdin }).on("line", (line) => {
   const request = JSON.parse(line);

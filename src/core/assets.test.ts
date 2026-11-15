@@ -1,0 +1,34 @@
+import { beforeEach, expect, it } from "vitest";
+import { clearAssets, getAsset, putAsset, putAssets, inspectImage } from "./assets";
+import { WIDE_PNG, TALL_PNG, WIDE_JPEG, WIDE_GIF } from "./fixtures/images";
+
+beforeEach(clearAssets);
+it("deduplicates by SHA256 and copies the caller's bytes", async () => {
+  const input = WIDE_PNG.slice();
+  const id = await putAsset(input);
+  expect(id).toBe("img_b712af5bff862eeb");
+  expect(await putAsset(WIDE_PNG)).toBe(id);
+  expect(getAsset(id)).toMatchObject({ mime: "image/png", width: 160, height: 80 });
+  input.fill(0);
+  expect(getAsset(id)!.bytes).toEqual(WIDE_PNG);
+});
+it("rejects truncated, zero-size and disguised bytes before registration", async () => {
+  await expect(putAsset(WIDE_PNG.slice(0, 30))).rejects.toThrow(/invalid image/);
+  const zero = WIDE_PNG.slice(); zero.fill(0, 16, 20);
+  await expect(putAsset(zero)).rejects.toThrow(/invalid image/);
+  expect(() => inspectImage(new TextEncoder().encode('<svg/>'))).toThrow(/not an image/);
+});
+
+it("reads JPEG/GIF dimensions and rejects a corrupted PNG chunk", async () => {
+  expect(inspectImage(WIDE_JPEG)).toEqual({mime:"image/jpeg",width:160,height:80});
+  expect(inspectImage(WIDE_GIF)).toEqual({mime:"image/gif",width:160,height:80});
+  const broken=WIDE_PNG.slice(); broken[45]^=1;
+  await expect(putAsset(broken)).rejects.toThrow(/invalid image/);
+});
+it("publishes none of a hash-mismatched archive batch and never overwrites existing bytes", async () => {
+  const tall=await putAsset(TALL_PNG);
+  const old=getAsset(tall);
+  await expect(putAssets([{bytes:WIDE_PNG},{bytes:TALL_PNG,id:"img_0000000000000000"}])).rejects.toThrow(/hash mismatch/);
+  expect(getAsset("img_b712af5bff862eeb")).toBeUndefined();
+  expect(getAsset(tall)).toBe(old);
+});

@@ -98,6 +98,7 @@ function stopAt(i: number, message: string): ApplyResult {
 }
 
 export async function play(ops: unknown[], label: string): Promise<ApplyResult> {
+  if (getState().imagesBusy) return stopAt(0, "user_editing: an image import is in progress; retry shortly");
   if (getState().presenting) return stopAt(0, PRESENTING);
   if (getState().ai.paused) return stopAt(0, PAUSED);
   const busy = busyError(ops);
@@ -135,7 +136,7 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
     let id = ids.at(-1);
     if (id) await point(id, label, ms);
     const s = getState();
-    const stop = s.history !== history ? INTERRUPTED : s.presenting ? PRESENTING : s.ai.paused ? PAUSED : busyError([op])?.message;
+    const stop = s.history !== history ? INTERRUPTED : s.imagesBusy ? "user_editing: an image import is in progress; retry shortly" : s.presenting ? PRESENTING : s.ai.paused ? PAUSED : busyError([op])?.message;
     if (stop) return stopAt(i, stop);
     const r = commit([op], { history: false });
     if (!r.ok) return stopAt(i, r.message);

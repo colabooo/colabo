@@ -5,68 +5,68 @@ import { applyOps } from "./ops";
 import { decodeDeck, encodeDeck } from "./file";
 
 describe("encodeDeck/decodeDeck", () => {
-  it("round-trips a new deck", () => {
+  it("round-trips a new deck", async () => {
     const deck = newDeck();
-    expect(decodeDeck(encodeDeck(deck))).toEqual(deck);
+    expect(await decodeDeck(encodeDeck(deck))).toEqual(deck);
   });
 
-  it("round-trips a deck with text and shape elements", () => {
+  it("round-trips a deck with text and shape elements", async () => {
     const r = applyOps(newDeck(), [
       { op: "add", slide: 0, element: { type: "text", paragraphs: [{ runs: [{ text: "Hello", bold: true }] }] } },
       { op: "add", slide: 0, element: { type: "shape", geometry: "ellipse" } },
     ]);
     if (!r.ok) throw new Error(r.message);
-    expect(decodeDeck(encodeDeck(r.deck))).toEqual(r.deck);
+    expect(await decodeDeck(encodeDeck(r.deck))).toEqual(r.deck);
   });
 
-  it("rejects garbage bytes", () => {
-    expect(() => decodeDeck(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).toThrow(/not a \.colabo file/);
+  it("rejects garbage bytes", async () => {
+    await expect(decodeDeck(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).rejects.toThrow(/not a \.colabo file/);
   });
 
-  it("rejects a zip without deck.json", () => {
-    expect(() => decodeDeck(zipSync({ "other.txt": strToU8("hi") }))).toThrow(/not a \.colabo file: deck\.json missing/);
+  it("rejects a zip without deck.json", async () => {
+    await expect(decodeDeck(zipSync({ "other.txt": strToU8("hi") }))).rejects.toThrow(/not a \.colabo file: deck\.json missing/);
   });
 
-  it("rejects a deck.json that fails the schema", () => {
+  it("rejects a deck.json that fails the schema", async () => {
     const bytes = zipSync({ "deck.json": strToU8(JSON.stringify({ version: 2, slides: [] })) });
-    expect(() => decodeDeck(bytes)).toThrow(/invalid deck/);
+    await expect(decodeDeck(bytes)).rejects.toThrow(/invalid deck/);
   });
 });
 
 describe("decodeDeck compatibility", () => {
-  it("fills animations and transition for decks saved before they existed", () => {
+  it("fills animations and transition for decks saved before they existed", async () => {
     const old = newDeck();
     const raw = { ...old, slides: old.slides.map(({ animations: _a, transition: _t, ...s }) => s) };
-    const decoded = decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(raw)) }));
+    const decoded = await decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(raw)) }));
     expect(decoded.slides[0]).toMatchObject({ animations: [], transition: { effect: "none", duration: 0 } });
   });
 
-  it("round-trips animations and transitions", () => {
+  it("round-trips animations and transitions", async () => {
     const r = applyOps(newDeck(), [
       { op: "add", slide: 0, element: { type: "text", name: "t" } },
       { op: "setAnimations", slide: 0, animations: [{ target: "t", kind: "entrance", effect: "fly" }] },
       { op: "setTransition", slide: 0, transition: { effect: "push" } },
     ]);
     if (!r.ok) throw new Error(r.message);
-    expect(decodeDeck(encodeDeck(r.deck))).toEqual(r.deck);
+    expect(await decodeDeck(encodeDeck(r.deck))).toEqual(r.deck);
   });
 
-  it("rejects a file with an invalid effect for its kind", () => {
+  it("rejects a file with an invalid effect for its kind", async () => {
     const d = newDeck();
     const bad = {
       ...d,
       slides: [{ ...d.slides[0], animations: [{ id: "a", target: "e", kind: "entrance", effect: "spin", trigger: "onClick", delay: 0, duration: 1 }] }],
     };
-    expect(() => decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(bad)) }))).toThrow(/invalid deck: slides.0.animations.0: effect 'spin' is not valid for kind 'entrance'/);
+    await expect(decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(bad)) }))).rejects.toThrow(/invalid deck: slides.0.animations.0: effect 'spin' is not valid for kind 'entrance'/);
   });
 
-  it("rejects a file whose animation targets an element that is not on the slide", () => {
+  it("rejects a file whose animation targets an element that is not on the slide", async () => {
     const d = newDeck();
     const bad = {
       ...d,
       slides: [{ ...d.slides[0], animations: [{ id: "a_1", target: "e_gone", kind: "entrance", effect: "fade", trigger: "onClick", delay: 0, duration: 1 }] }],
     };
-    expect(() => decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(bad)) }))).toThrow(
+    await expect(decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(bad)) }))).rejects.toThrow(
       "invalid deck: slides.0.animations.0.target: animation 'a_1' targets 'e_gone', which is not on this slide",
     );
   });

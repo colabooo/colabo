@@ -5,6 +5,7 @@ import {
   DEFAULT_FROM,
   Font,
   GroupElSchema,
+  ImageElSchema,
   HexColor,
   ShapeElSchema,
   SlideSchema,
@@ -17,6 +18,7 @@ import {
   type From,
   type GroupEl,
 } from "./model";
+import { getAsset } from "./assets";
 import { uniqueName } from "./names";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, walk, type Path } from "./tree";
 
@@ -40,7 +42,7 @@ const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("add"),
     slide: SlideRef,
-    element: z.looseObject({ type: z.enum(["text", "shape", "group"]) }),
+    element: z.looseObject({ type: z.enum(["text", "shape", "image", "group"]) }),
     parent: z.string().optional(), // a group to add into; index is then within its children
     index: z.number().int().optional(),
   }),
@@ -156,9 +158,9 @@ function opError(raw: unknown, error: z.ZodError): string {
   return `invalid op: ${where || "op"}: ${issue.message}`;
 }
 
-const SCHEMAS = { text: TextElSchema, shape: ShapeElSchema, group: GroupElSchema } as const;
+const SCHEMAS = { text: TextElSchema, shape: ShapeElSchema, group: GroupElSchema, image: ImageElSchema } as const;
 const schemaFor = (type: unknown, label: string) =>
-  Object.hasOwn(SCHEMAS, String(type)) ? SCHEMAS[type as keyof typeof SCHEMAS] : fail(`${label}: type must be text, shape or group`);
+  Object.hasOwn(SCHEMAS, String(type)) ? SCHEMAS[type as keyof typeof SCHEMAS] : fail(`${label}: type must be text, shape, image or group`);
 
 function validateElement(el: Record<string, unknown>, label: string): Element {
   const schema = schemaFor(el.type, label);
@@ -169,7 +171,9 @@ function validateElement(el: Record<string, unknown>, label: string): Element {
     const issue = r.error.issues[0];
     fail(`${label}: ${issue.path.join(".") || "value"}: ${issue.message}`);
   }
-  return r.data as Element;
+  const parsed = r.data as Element;
+  for (const { el } of walk([parsed])) if (el.type === "image" && !getAsset(el.assetId)) fail(`no image asset '${el.assetId}'`);
+  return parsed;
 }
 
 function parseOrFail<S extends z.ZodType>(schema: S, value: unknown, label: string): z.infer<S> {
@@ -223,11 +227,18 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): El
   } else if (typeof name === "string" && names.has(name))
     name = top ? taken(name) : uniqueName({ elements: [...names].map((name) => ({ name })) }, name, String(type));
   if (typeof name === "string") names.add(name);
+  const asset = type === "image" ? getAsset(String(g.assetId)) : undefined;
+  if (type === "image" && !asset) fail(`no image asset '${g.assetId}'`);
+  const ratio = asset ? asset.width / asset.height : 1;
+  const imageSize = asset && { fit: "cover", w: Math.min(640, asset.width), h: Math.min(640, asset.width) / ratio };
+  if (imageSize && g.w !== undefined && g.h === undefined) imageSize.h = Number(g.w) / ratio;
+  if (imageSize && g.h !== undefined && g.w === undefined) imageSize.w = Number(g.h) * ratio;
+  if (imageSize && g.w === undefined && g.h === undefined && imageSize.h > 640) { imageSize.h = 640; imageSize.w = 640 * ratio; }
   const defaults =
     type === "text" ? { paragraphs: [{ runs: [{ text: "" }] }] } : type === "shape" ? { geometry: "rect", fill: "accent1" } : {};
   if (type === "group" && !Array.isArray(g.children)) fail(`${label}: children must be an array of elements`);
   const children = type === "group" && { children: (g.children as unknown[]).map((c) => build(deck, c, names, false)) };
-  const el = validateElement({ x: 64, y: 64, w: 400, h: 100, ...defaults, ...g, ...children, id: newId("e"), name }, label);
+  const el = validateElement({ x: 64, y: 64, w: 400, h: 100, ...defaults, ...imageSize, ...g, ...children, id: newId("e"), name }, label);
   checkElementColors(deck, el, Object.keys(el));
   return el;
 }

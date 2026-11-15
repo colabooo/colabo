@@ -1,6 +1,7 @@
 // E2E smoke: drive `colabo mcp` over stdio against the running (or auto-launched) app.
+import { unzipSync, strFromU8 } from "fflate";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -77,6 +78,14 @@ step("lint returns text", !lint.isError && text(lint).length > 0, text(lint).spl
 const out = await call("outline");
 step("outline contains title", !out.isError && text(out).includes("Smoke test"));
 
+const imagePath = join(tmpdir(), `colabo-smoke-image-${process.pid}.png`);
+writeFileSync(imagePath, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==", "base64"));
+const addedImage = await call("apply", { label:"Smoke image", ops:[{op:"add",slide:0,element:{type:"image",name:"photo",path:imagePath,x:940,y:300,w:160,h:160,fit:"contain"}}] });
+rmSync(imagePath,{force:true});
+step("apply imports PNG", !addedImage.isError && text(addedImage).includes('image "photo"'), text(addedImage).split("\n")[0]);
+const wrongImage = await call("apply",{label:"Reject relative image",ops:[{op:"add",slide:0,element:{type:"image",path:"relative.png"}}]});
+step("image paths must be absolute", wrongImage.isError && text(wrongImage)==="op[0]: image path must be absolute",text(wrongImage));
+
 const shot = await call("render");
 const image = shot.content?.find((c) => c.type === "image");
 step("render returns an image", !shot.isError && image?.mimeType === "image/png" && image.data.length > 1000, `${image?.data.length ?? 0} base64 chars`);
@@ -109,6 +118,11 @@ for (const [format, sig] of Object.entries(magic)) {
   const path = join(tmpdir(), `colabo-smoke-${process.pid}-${Date.now()}.${format}`);
   const r = await call("export", { format, path, ...(format === "pdf" && { steps: true }) });
   const head = existsSync(path) ? [...readFileSync(path).subarray(0, sig.length)] : [];
+  if (format === "pptx" && existsSync(path)) {
+    const parts=unzipSync(readFileSync(path));
+    const media=Object.keys(parts).filter(p=>p.startsWith("ppt/media/"));
+    step("PPTX includes shared image media",media.length===1 && strFromU8(parts["ppt/slides/slide1.xml"]).includes("<p:pic>"),media.join(", "));
+  }
   const again = await call("export", { format, path });
   rmSync(path, { force: true });
   step(`export ${format}`, !r.isError && sig.every((b, i) => head[i] === b), text(r));

@@ -1,0 +1,100 @@
+export type ImageMime = "image/png" | "image/jpeg" | "image/gif";
+export type Asset = { bytes: Uint8Array; mime: ImageMime; width: number; height: number };
+const assets = new Map<string, Asset>();
+const urls = new Map<string, string>();
+export const imageExt = (mime: ImageMime) => ({ "image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif" })[mime];
+const ascii = (b: Uint8Array, at: number, n: number) => String.fromCharCode(...b.subarray(at, at + n));
+
+function crc32(bytes: Uint8Array): number {
+  let crc = -1;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ -1) >>> 0;
+}
+
+export function imageMime(bytes: Uint8Array): ImageMime | "image/webp" {
+  if (bytes.length >= 8 && bytes.subarray(0, 8).every((b, i) => b === [137,80,78,71,13,10,26,10][i])) return "image/png";
+  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg";
+  if (["GIF87a", "GIF89a"].includes(ascii(bytes, 0, 6))) return "image/gif";
+  if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP") return "image/webp";
+  throw new Error("not an image: expected PNG, JPEG, GIF or WebP (SVG is not supported)");
+}
+
+/** Read dimensions without a DOM, so archive loading and tests use the same validation as imports. */
+export function inspectImage(bytes: Uint8Array): Omit<Asset, "bytes"> {
+  const mime = imageMime(bytes);
+  const bad = (): never => { throw new Error("invalid image: damaged header or dimensions"); };
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let width = 0, height = 0;
+  if (mime === "image/png") {
+    if (bytes.length < 45 || view.getUint32(8) !== 13 || ascii(bytes, 12, 4) !== "IHDR") return bad();
+    let at = 8, data = false, end = false;
+    while (at + 12 <= bytes.length) {
+      const n = view.getUint32(at), kind = ascii(bytes, at + 4, 4);
+      if (at + 12 + n > bytes.length) return bad();
+      if (crc32(bytes.subarray(at + 4, at + 8 + n)) !== view.getUint32(at + 8 + n)) return bad();
+      if (kind === "IDAT") data = true;
+      at += 12 + n;
+      if (kind === "IEND") { end = n === 0 && at === bytes.length; break; }
+    }
+    if (!data || !end) return bad();
+    width = view.getUint32(16); height = view.getUint32(20);
+  } else if (mime === "image/gif") {
+    if (bytes.length < 14 || bytes.at(-1) !== 59) return bad();
+    width = view.getUint16(6, true); height = view.getUint16(8, true);
+  } else if (mime === "image/jpeg") {
+    if (bytes.at(-2) !== 255 || bytes.at(-1) !== 217) return bad();
+    let at = 2;
+    while (at + 4 <= bytes.length) {
+      if (bytes[at++] !== 255) return bad();
+      while (bytes[at] === 255) at++;
+      const marker = bytes[at++];
+      if (marker === 218 || marker === 217) break;
+      if (marker === 1 || (marker >= 208 && marker <= 215)) continue;
+      if (at + 2 > bytes.length) return bad();
+      const n = view.getUint16(at);
+      if (n < 2 || at + n > bytes.length) return bad();
+      if ([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)) {
+        if (n < 8) return bad();
+        height = view.getUint16(at + 3); width = view.getUint16(at + 5); break;
+      }
+      at += n;
+    }
+  } else return bad(); // WebP is converted to PNG by the DOM importer.
+  if (!width || !height || width > 65535 || height > 65535) return bad();
+  return { mime, width, height };
+}
+
+/** Validate and hash the whole batch before publishing any bytes (archive loading is atomic). */
+export async function putAssets(inputs: { bytes: Uint8Array; id?: string }[]): Promise<string[]> {
+  const prepared = await Promise.all(inputs.map(async ({ bytes, id }) => {
+    const copy = new Uint8Array(bytes);
+    const meta = inspectImage(copy);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", copy));
+    const actual = "img_" + Array.from(digest.subarray(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
+    if (id !== undefined && id !== actual) throw new Error(`invalid deck: asset hash mismatch ${id}`);
+    return { id: actual, asset: { bytes: copy, ...meta } };
+  }));
+  const pending = new Map<string, Asset>();
+  for (const { id, asset } of prepared) {
+    const old = assets.get(id) ?? pending.get(id);
+    if (old && (old.bytes.length !== asset.bytes.length || !old.bytes.every((v, i) => v === asset.bytes[i]))) throw new Error(`image asset hash collision ${id}`);
+    pending.set(id, asset);
+  }
+  for (const [id, asset] of pending) if (!assets.has(id)) assets.set(id, asset);
+  return prepared.map((p) => p.id);
+}
+export const putAsset = async (bytes: Uint8Array) => (await putAssets([{ bytes }]))[0];
+export const getAsset = (id: string) => assets.get(id);
+export function assetUrl(id: string): string {
+  const asset = assets.get(id);
+  if (!asset) throw new Error(`no image asset '${id}'`);
+  if (!urls.has(id)) urls.set(id, URL.createObjectURL(new Blob([new Uint8Array(asset.bytes)], { type: asset.mime })));
+  return urls.get(id)!;
+}
+export function clearAssets() {
+  for (const url of urls.values()) URL.revokeObjectURL(url);
+  urls.clear(); assets.clear();
+}

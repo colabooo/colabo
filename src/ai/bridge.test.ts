@@ -509,3 +509,13 @@ describe("handleTool", () => {
     });
   });
 });
+
+// Disk reads stay restricted to supported image paths, even for nested group additions.
+describe("image paths", () => {
+  it("rejects relative and unsupported paths before any disk read", async () => {
+    const before=getState().deck;
+    expect(await handleTool("apply",{ops:[{op:"add",slide:0,element:{type:"image",path:"x.png"}}]})).toEqual({ok:false,error:"op[0]: image path must be absolute"});
+    expect(await handleTool("apply",{ops:[{op:"add",slide:0,element:{type:"image",path:"/tmp/secret.txt"}}]})).toEqual({ok:false,error:"op[0]: not an image: /tmp/secret.txt"});
+    expect(getState().deck).toBe(before);
+  });
+});

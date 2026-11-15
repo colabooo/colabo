@@ -3,6 +3,7 @@ import type { Element, Theme } from "../core/model";
 import { walk } from "../core/tree";
 import { AnimatePanel } from "./AnimatePanel";
 import { ColorField } from "./ColorField";
+import { Image } from "./design/Image";
 import { Effects } from "./design/Effects";
 import { Fill } from "./design/Fill";
 import { Layer, Position } from "./design/Position";
@@ -12,7 +13,7 @@ import { commit, useStore } from "./store";
 
 // Section order (design §6). A section returns null when the selection has nothing for it;
 // new element types add their own sections here.
-const SECTIONS = [Position, Layer, Fill, Stroke, Effects, Text];
+const SECTIONS = [Position, Layer, Image, Fill, Stroke, Effects, Text];
 
 function ElementPanel({ els, theme }: { els: Element[]; theme: Theme }) {
   return (

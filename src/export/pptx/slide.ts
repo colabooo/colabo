@@ -1,3 +1,5 @@
+import { imageSourceRect } from "../../core/image";
+import { getAsset } from "../../core/assets";
 // Slide part: ECMA-376 Part 1, 19.3.1.38 (p:sld), shapes 19.3.1.43 (p:sp) and 19.3.1.19 (p:cxnSp),
 // text body 21.1.2. Mirrors src/render/SlideView.tsx: 24px default runs, line-height 1.2, "text" colour,
 // body font, shape text centred, CSS border-box strokes, line from top-left to bottom-right.
@@ -87,7 +89,7 @@ export const splitsText = (e: Element) =>
 /** p:sp / p:cxnSp / p:grpSp parts for one element; `nextId` hands out shape ids in z-order and records which
  * shapes (and whether they hold text) the element became, for animation targets. `child` emits a group's
  * children (their own ids and targets) under the group's opacity, which DrawingML groups lack. */
-function element(e: Element, nextId: (text: boolean) => number, theme: Theme, name: string, alpha: number, child: (c: Element, alpha: number) => string[]): string[] {
+function element(e: Element, nextId: (text: boolean) => number, theme: Theme, name: string, alpha: number, child: (c: Element, alpha: number) => string[], images: ReadonlyMap<string, string>): string[] {
   const op = (e.opacity ?? 1) * alpha;
   if (e.type === "group") {
     // Children keep slide coordinates: the child space (chOff/chExt) is the group's own box.
@@ -99,6 +101,17 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   if (e.type === "text")
     return [sp(nextId(true), name, [xfrm(e), geom("rect"), el("a:noFill")], txBody(e.paragraphs, theme, op, ANCHOR[e.verticalAlign ?? "top"], "left"), true)];
 
+  if (e.type === "image") {
+    const asset = getAsset(e.assetId);
+    if (!asset) throw new Error(`no image asset '${e.assetId}'`);
+    const c = imageSourceRect(e, asset);
+    const rect = Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round(v * 100000)]));
+    return [el("p:pic", {}, [
+      el("p:nvPicPr", {}, [el("p:cNvPr", {id:nextId(false), name}),el("p:cNvPicPr", {}, [el("a:picLocks", {noChangeAspect:1})]),el("p:nvPr")]),
+      el("p:blipFill", {}, [el("a:blip", {"r:embed":images.get(e.assetId)}, [op !== 1 && el("a:alphaModFix", {amt:Math.round(op*100000)})]),el("a:srcRect", rect),el("a:stretch", {}, [el("a:fillRect")])]),
+      el("p:spPr", {}, [xfrm(e),geom("rect")]),
+    ])];
+  }
   const ps = e.paragraphs ?? [];
   const centred = () => txBody(ps, theme, op, "ctr", "center");
   // PowerPoint lays ellipse/triangle text into the inscribed text rectangle, not the full box SlideView
@@ -139,14 +152,14 @@ export const groupHeader = () => [
 ];
 
 /** `morph`: ids of elements paired across a morph transition, written as "!!name" so PowerPoint pairs them. */
-export function slideXml(slide: Slide, theme: Theme, morph: ReadonlySet<string> = new Set()): string {
+export function slideXml(slide: Slide, theme: Theme, morph: ReadonlySet<string> = new Set(), images: ReadonlyMap<string, string> = new Map()): string {
   let id = 1;
   const targets: Targets = new Map();
   const emit = (e: Element, name: string, alpha: number): string[] => {
     const mine: { spid: number; text: boolean }[] = [];
     targets.set(e.id, mine);
     const nextId = (text: boolean) => (mine.push({ spid: ++id, text }), id);
-    return element(e, nextId, theme, name, alpha, (c, a) => emit(c, c.name, a));
+    return element(e, nextId, theme, name, alpha, (c, a) => emit(c, c.name, a), images);
   };
   const shapes = slide.elements.flatMap((e) => emit(e, morph.has(e.id) ? `!!${e.name}` : e.name, 1));
   const transition = transitionXml(slide.transition);

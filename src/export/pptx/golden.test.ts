@@ -9,6 +9,8 @@ import { SlideView } from "../../render/SlideView";
 import { exportPptx, morphIds } from "./package";
 import { splitsText } from "./slide";
 import { normalize, walk } from "../../core/tree";
+import { assetUrl, getAsset, putAsset } from "../../core/assets";
+import { WIDE_PNG, TALL_PNG } from "../../core/fixtures/images";
 import { writePdf } from "../pdf";
 
 declare const process: { env: Record<string, string | undefined> };
@@ -204,6 +206,19 @@ function motionDeck(): Deck {
 }
 
 
+async function imageDeck(): Promise<Deck> {
+  const deck = newDeck();
+  const ids = await Promise.all([putAsset(WIDE_PNG),putAsset(TALL_PNG)]);
+  deck.slides[0].elements = ids.flatMap((assetId,row) => (["cover","contain","fill","cover"] as const).flatMap((fit,col): Element[] => {
+    const x=60+col*300,y=80+row*320;
+    return [text(x,y-35,240,30,`${row?"Tall":"Wide"} ${col===3?"crop":fit}`),{
+      ...at(x,y,240,220),type:"image",assetId,fit,
+      ...(col===3 && {crop:{l:0.15,t:0.1,r:0.05,b:0.15},rotation:10,opacity:0.6}),
+    }];
+  }));
+  return DeckSchema.parse(deck);
+}
+
 const defaultFrom = (table: Partial<Record<string, From>>, effect: string, from?: From) => from ?? table[effect];
 
 // The LibreOffice check verifies LibreOffice's reading of the export, not these helpers (unit-tested).
@@ -229,13 +244,17 @@ function expected(deck: Deck) {
 }
 
 describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", () => {
-  it("writes golden decks", () => {
+  it("writes golden decks", async () => {
     mkdirSync(OUT, { recursive: true });
-    for (const [name, deck] of [["text", textDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()]] as const) {
+    for (const [name, deck] of [["text", textDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()]] as const) {
       writeFileSync(`${OUT}/${name}.pptx`, exportPptx(deck));
       writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ ...deck, expect: expected(deck) }, null, 2));
       deck.slides.forEach((slide, i) => {
-        const body = renderToStaticMarkup(createElement(SlideView, { slide, theme: deck.theme }));
+        let body = renderToStaticMarkup(createElement(SlideView, { slide, theme: deck.theme }));
+        for (const {el} of walk(slide.elements)) if (el.type === "image") {
+          const a=getAsset(el.assetId)!;
+          body=body.replaceAll(assetUrl(el.assetId), `data:${a.mime};base64,${btoa(String.fromCharCode(...a.bytes))}`);
+        }
         writeFileSync(`${OUT}/${name}-ref-${i + 1}.html`, `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:12px system-ui}</style>${body}`);
       });
     }

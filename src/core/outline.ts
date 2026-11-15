@@ -12,6 +12,7 @@ function lines(e: Element, pad = "  "): string[] {
   const box = `"${e.name}" [${e.id}] (${r(e.x)},${r(e.y)} ${r(e.w)}×${r(e.h)})`;
   if (e.type === "group") return [`${pad}group ${box}`, ...e.children.flatMap((c) => lines(c, pad + "  "))];
   if (e.type === "text") return [`${pad}text ${box}: ${text(e.paragraphs) || '""'}`];
+  if (e.type === "image") return [`${pad}image ${box} fit=${e.fit}`];
   const t = text(e.paragraphs ?? []);
   const sh = e.shadow && ` shadow=${e.shadow.color} ${e.shadow.x},${e.shadow.y} blur ${e.shadow.blur}`;
   return [`${pad}shape:${e.geometry} ${box}${e.fill ? ` fill=${e.fill}` : ""}${sh || ""}${t ? `: ${t}` : ""}`];

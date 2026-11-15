@@ -9,6 +9,7 @@ const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. 
 const APPLY_OPS: &str = r##"Array of ops, applied in order. Every op with an example:
 - add text (optional "index" = z-order insert position, default on top): {"op":"add","slide":0,"element":{"type":"text","name":"title","x":80,"y":64,"w":1120,"h":120,"paragraphs":[{"runs":[{"text":"Q3 results","size":56,"bold":true}]}]}}
 - add shape: {"op":"add","slide":0,"element":{"type":"shape","geometry":"rect","x":80,"y":240,"w":400,"h":240,"fill":"accent1","radius":0}} — geometry: rect | roundRect | ellipse | triangle | line; stroke: {color, width}; shadow: {color, blur, x, y} (px; color usually a translucent #hex such as #00000040); shapes may also have paragraphs.
+- add image: {"op":"add","slide":0,"element":{"type":"image","name":"photo","path":"/absolute/photo.png","x":80,"y":240,"w":400,"h":240,"fit":"cover"}} — PNG, JPEG, GIF and WebP only; path must be absolute with matching extension and magic bytes. WebP is converted to PNG, SVG is rejected. Omitted dimensions keep the original aspect ratio within 640px. fit: cover (default) | contain | fill. crop: {l,t,r,b}, each 0–1; l+r and t+b must each be less than 1. Use update props {"path":"/absolute/replacement.jpg"} to replace an image, preserving its box, crop and fit. Imported bytes live in the .colabo archive, outside deck JSON; assetId reuses an already imported image.
 - update: {"op":"update","target":"title","props":{"y":80}} — target = element id or name (pass slide if the name exists on several slides); a prop set to null removes it; id and type cannot be changed.
 - delete: {"op":"delete","target":"e_ab12cd"}
 - reorder: {"op":"reorder","target":"title","index":0} (index = z-order, 0 = back)
@@ -243,6 +244,7 @@ mod tests {
         assert!(ops.contains(r#""op":"setAnimations""#) && ops.contains(r#""op":"setTransition""#));
         assert!(ops.contains(r#""op":"duplicateSlide""#) && ops.contains(r#""trigger":"withPrevious","delay":100"#));
         assert_eq!(ops.matches("- setAnimations").count(), 1);
+        assert!(ops.contains("add image") && ops.contains("matching extension and magic bytes") && ops.contains("SVG is rejected"));
         assert_eq!(find("render")["inputSchema"]["properties"]["step"]["type"], "integer");
         let export = &find("export")["inputSchema"];
         assert_eq!(export["properties"]["format"]["enum"], json!(["pptx", "pdf", "png"]));

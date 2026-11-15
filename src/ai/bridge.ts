@@ -1,3 +1,4 @@
+import { prepareImageOps } from "./images";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { newDeck, type Deck, type Slide } from "../core/model";
@@ -12,7 +13,7 @@ import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { captureSlide } from "./capture";
-import { PAUSED, PRESENTING, play } from "./player";
+import { busyError, PAUSED, PRESENTING, play } from "./player";
 
 export type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
 
@@ -21,10 +22,10 @@ const err = (error: string): ToolResult => ({ ok: false, error });
 
 // deck_new / deck_open throw the current deck away; refuse unless that is safe.
 function replaceBlocked(): ToolResult | null {
-  const { ai, editing, dragging, dirty, presenting } = getState();
+  const { ai, editing, dragging, dirty, presenting, imagesBusy } = getState();
   if (presenting) return err(PRESENTING);
   if (ai.paused) return err(PAUSED);
-  if (editing || dragging.length) return err("user_editing: the user is editing right now; retry shortly");
+  if (editing || dragging.length || imagesBusy) return err("user_editing: the user is editing right now; retry shortly");
   if (dirty) return err("unsaved_changes: the current deck has unsaved changes; call deck_save first or ask the user");
   return null;
 }
@@ -51,7 +52,16 @@ async function lintLines(deck: Deck, slides: Slide[]): Promise<string[]> {
 
 // Replies only after the cursor playback finishes, so a following render matches the screen.
 async function apply(ops: unknown[], label: string): Promise<ToolResult> {
-  const prev = getState().deck;
+  const s = getState();
+  if (s.presenting) return err(`op[0]: ${PRESENTING}`);
+  if (s.ai.paused) return err(`op[0]: ${PAUSED}`);
+  if (s.imagesBusy) return err("op[0]: user_editing: an image import is in progress; retry shortly");
+  const busy = busyError(ops);
+  if (busy) return err(`op[${busy.index}]: ${busy.message}`);
+  const prev = s.deck;
+  try { ops = await prepareImageOps(prev, ops); }
+  catch (e) { return err(e instanceof Error ? e.message : String(e)); }
+  if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck during image import; read the outline and retry");
   const theme = JSON.stringify(prev.theme);
   const before = new Map(prev.slides.map((s) => [s.id, JSON.stringify(s)]));
   const r = await play(ops, label);
@@ -70,7 +80,7 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   return ok(text);
 }
 
-// Agents may only read and write deck files, never arbitrary paths.
+// Deck paths stay restricted here; image reads have their own extension + magic checks.
 const isDeckPath = (path: string) => path.toLowerCase().endsWith(".colabo");
 // A relative path would resolve against the app's working directory, which the agent cannot see.
 const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path);

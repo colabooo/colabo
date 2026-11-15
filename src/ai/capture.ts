@@ -23,6 +23,17 @@ const capture = (slide: Slide, theme: Theme, { hidden, pixelRatio = 1, format = 
     slide,
     theme,
     async (node) => {
+      // Inline blob images before cloning: WebKit's SVG rasterizer cannot dereference blob URLs.
+      await Promise.all(Array.from(node.querySelectorAll("img")).map(async (img) => {
+        if (!img.src.startsWith("blob:")) return;
+        const blob = await (await fetch(img.src)).blob();
+        img.src = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+        await img.decode();
+      }));
       const svg = await toSvg(node, { width: SLIDE_W, height: SLIDE_H, cacheBust: true });
       const img = new Image();
       img.src = svg;

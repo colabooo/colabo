@@ -1,3 +1,6 @@
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { inTauri } from "../env";
+import { imageError, insertImageFiles, insertImagePaths } from "./images";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { SLIDE_H, SLIDE_W, type Deck, type Element, type GroupEl, type Paragraph, type Slide } from "../core/model";
 import { findElement } from "../core/ops";
@@ -277,6 +280,19 @@ export function Canvas() {
     };
   }, []);
 
+  // Tauri delivers native file paths instead of DOM File objects; positions are physical pixels.
+  useEffect(() => {
+    if (!inTauri()) return;
+    const off = getCurrentWebview().onDragDropEvent(({payload}) => {
+      if (payload.type !== "drop") return;
+      const r = wrap.current!.getBoundingClientRect(), ratio = window.devicePixelRatio || 1;
+      const x = payload.position.x / ratio, y = payload.position.y / ratio;
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom || getState().mode !== "single") return;
+      void insertImagePaths(payload.paths, toSlide(getState().view, x-r.left, y-r.top)).catch(imageError);
+    });
+    return () => void off.then(f => f());
+  }, []);
+
   // The Inspector's scrub preview first, then this canvas's own gesture preview.
   const scrub = useStore((s) => s.preview);
   const base = scrub ? { ...slide, elements: patched(slide.elements, scrub) } : slide;
@@ -508,7 +524,10 @@ export function Canvas() {
     if (!leaf) return;
     const { id } = pick(leaf, false);
     const el = byId(slide, id);
-    if (el?.type !== "group") return setEditing(id);
+    if (el?.type !== "group") {
+      if (el?.type === "text" || el?.paragraphs?.length) setEditing(id);
+      return;
+    }
     const chain = chainOf(slide, leaf).map((x) => x.id);
     setScope(id);
     select([chain[chain.indexOf(id) + 1]]);
@@ -545,6 +564,12 @@ export function Canvas() {
     <div
       ref={wrap}
       className={`canvas${space ? " grab" : ""}${panning ? " panning" : ""}${smooth ? " smooth" : ""}${single && tool !== "V" ? " draw" : ""}`}
+      onDragOver={(e) => { if (single && e.dataTransfer.types.includes("Files")) { e.preventDefault(); e.dataTransfer.dropEffect="copy"; } }}
+      onDrop={(e) => {
+        if (!single || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        void insertImageFiles(Array.from(e.dataTransfer.files), pt(e)).catch(imageError);
+      }}
       onPointerDownCapture={onPanStart}
       onPointerDown={single ? onPointerDown : undefined}
       onDoubleClick={single ? onDoubleClick : undefined}

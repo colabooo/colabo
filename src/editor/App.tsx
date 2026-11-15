@@ -1,3 +1,4 @@
+import { imageError, insertImageFiles } from "./images";
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
@@ -60,8 +61,17 @@ function onClipboard(e: ClipboardEvent) {
   if (s.presenting || s.mode !== "single" || typing(e.target)) return;
   const slide = s.deck.slides[s.slide];
   if (e.type === "paste") {
-    const ops = pasteOps(slide, e.clipboardData?.getData(MIME) || undefined);
-    if (!ops.length) return; // ponytail: system text / image paste is Task 8
+    const data = e.clipboardData;
+    const images = Array.from(data?.files ?? []).filter((f) => f.type.startsWith("image/"));
+    if (images.length) {
+      e.preventDefault();
+      void insertImageFiles(images).catch(imageError);
+      return;
+    }
+    // Another application's text must not resurrect an old in-memory element copy.
+    if (data && data.types.length && !data.types.includes(MIME)) return;
+    const ops = pasteOps(slide, data?.getData(MIME) || undefined);
+    if (!ops.length) return;
     e.preventDefault();
     return make(ops);
   }
@@ -101,6 +111,12 @@ export function App() {
       setError(String(e instanceof Error ? e.message : e));
     });
   };
+
+  useEffect(() => {
+    const onImageError = (e: Event) => setError((e as CustomEvent<string>).detail);
+    window.addEventListener("image-error", onImageError);
+    return () => window.removeEventListener("image-error", onImageError);
+  }, []);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

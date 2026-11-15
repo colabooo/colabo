@@ -58,11 +58,16 @@ export const ShapeElSchema = z.strictObject({
 });
 export type ShapeEl = z.infer<typeof ShapeElSchema>;
 
+export const CropSchema = z.strictObject({ l: z.number().min(0).max(1), t: z.number().min(0).max(1), r: z.number().min(0).max(1), b: z.number().min(0).max(1) })
+  .refine((c) => c.l + c.r < 1 && c.t + c.b < 1, "crop sums must be less than 1");
+export const ImageElSchema = z.strictObject({ ...base, type: z.literal("image"), assetId: z.string(), fit: z.enum(["cover", "contain", "fill"]), crop: CropSchema.optional() });
+export type ImageEl = z.infer<typeof ImageElSchema> & { paragraphs?: undefined };
+
 type Base = { id: string; name: string; x: number; y: number; w: number; h: number; rotation?: number; opacity?: number; locked?: boolean };
 /** Children use slide coordinates; x·y·w·h are the union of the children's unrotated boxes (core keeps it so). */
 // paragraphs?: undefined lets `el.paragraphs ?? []` read any element.
 export type GroupEl = Base & { type: "group"; children: Element[]; paragraphs?: undefined };
-export type Element = TextEl | ShapeEl | GroupEl;
+export type Element = TextEl | ShapeEl | ImageEl | GroupEl;
 
 // ponytail: groups never rotate; a rotated group needs children stored relative to the group to stay consistent.
 export const GroupElSchema = z
@@ -74,7 +79,7 @@ export const GroupElSchema = z
   .superRefine((g, ctx) => {
     if (g.rotation) ctx.addIssue({ code: "custom", path: ["rotation"], message: "groups cannot be rotated; rotate the children or ungroup" });
   });
-export const ElementSchema: z.ZodType<Element> = z.discriminatedUnion("type", [TextElSchema, ShapeElSchema, GroupElSchema]);
+export const ElementSchema: z.ZodType<Element> = z.discriminatedUnion("type", [TextElSchema, ShapeElSchema, ImageElSchema, GroupElSchema]);
 
 export const FromSchema = z.enum(["left", "right", "top", "bottom"]);
 export type From = z.infer<typeof FromSchema>;

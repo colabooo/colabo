@@ -1,5 +1,5 @@
 // In-memory element clipboard plus the op builders for duplicate and arrange shortcuts.
-// ponytail: app-internal only; system clipboard text/image paste arrives in Task 8.
+// System image paste is handled by App before this internal element clipboard.
 import type { Element, Slide } from "../core/model";
 import { uniqueName } from "../core/names";
 import { translate, walk } from "../core/tree";

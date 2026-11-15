@@ -1,0 +1,88 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import { imageMime, inspectImage, getAsset, putAsset, type ImageMime } from "../core/assets";
+import { SLIDE_W, SLIDE_H } from "../core/model";
+import { chainOf, walk } from "../core/tree";
+import { inTauri } from "../env";
+import { commit, getState, select, setImagesBusy, setTool } from "./store";
+
+type Point = {x:number;y:number};
+export const IMAGE_EXTENSIONS = ["png","jpg","jpeg","gif","webp"];
+const absolute = (path:string) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path);
+const PATH_MIMES: Record<string, ImageMime | "image/webp"> = {png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp"};
+const pathMime = (path:string) => PATH_MIMES[path.split(".").at(-1)!.toLowerCase()];
+
+export async function readImagePath(path: string): Promise<Uint8Array> {
+  if (!absolute(path)) throw new Error("image path must be absolute");
+  const expected = pathMime(path);
+  if (!expected) throw new Error(`not an image: ${path}`);
+  const bytes = new Uint8Array(await invoke<ArrayBuffer>("read_file", {path}));
+  try { if (imageMime(bytes) !== expected) throw new Error(); }
+  catch { throw new Error(`not an image: ${path}`); }
+  return bytes;
+}
+
+/** Browser decode is the trust boundary for pixel data; only WebP needs conversion for PowerPoint. */
+export async function importImage(bytes: Uint8Array): Promise<string> {
+  const mime = imageMime(bytes);
+  const meta = mime !== "image/webp" ? inspectImage(bytes) : null;
+  const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], {type:mime}), {imageOrientation:"none"});
+  try {
+    if (!bitmap.width || !bitmap.height || (meta && (meta.width !== bitmap.width || meta.height !== bitmap.height))) throw new Error("invalid image: dimensions do not match decoded pixels");
+    if (mime === "image/webp") {
+      const canvas=document.createElement("canvas"); canvas.width=bitmap.width; canvas.height=bitmap.height;
+      const ctx=canvas.getContext("2d"); if (!ctx) throw new Error("image conversion unavailable");
+      ctx.drawImage(bitmap,0,0);
+      const png=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("image conversion failed")),"image/png"));
+      return await putAsset(new Uint8Array(await png.arrayBuffer()));
+    }
+    return await putAsset(bytes);
+  } finally { bitmap.close(); }
+}
+
+const editable = () => {
+  const s=getState();
+  if (s.presenting || s.mode!=="single" || s.editing || s.dragging.length || s.preview) throw new Error("Finish editing before importing images");
+};
+
+/** Capture before even opening the dialog: a late import must never land in a different document. */
+export async function insertImages(load:()=>Promise<Uint8Array[]>, point?:Point, targets?:string[]): Promise<void> {
+  if (getState().imagesBusy) throw new Error("An image import is already in progress");
+  editable();
+  const start=getState(), slide=start.deck.slides[start.slide];
+  const selected=targets?.map(id=>walk(slide.elements).find(n=>n.el.id===id)?.el);
+  if (selected?.some(e=>!e || e.type!=="image" || chainOf(slide,e.id).some(c=>c.locked))) throw new Error("Select unlocked images to replace");
+  setImagesBusy(true);
+  try {
+    const bytes=await load(); if (!bytes.length) return;
+    const ids=await Promise.all(bytes.map(importImage));
+    const now=getState();
+    if (now.deck!==start.deck || now.deck.slides[now.slide].id!==slide.id || now.scope!==start.scope) throw new Error("Image import cancelled: the document or slide changed");
+    editable();
+    const ops=targets ? targets.map(target=>({op:"update",target,props:{assetId:ids[0]}})) : ids.map((assetId,i)=>{
+      const a=getAsset(assetId)!; const scale=Math.min(1,640/a.width,640/a.height), w=a.width*scale,h=a.height*scale;
+      return {op:"add",slide:slide.id, ...(start.scope && {parent:start.scope}),element:{type:"image",assetId,w,h,x:(point?.x??(SLIDE_W-w)/2)+i*24,y:(point?.y??(SLIDE_H-h)/2)+i*24}};
+    });
+    const r=commit(ops); if (!r.ok) throw new Error(r.message);
+    if (!targets) select(r.created);
+    setTool("V");
+  } finally { setImagesBusy(false); }
+}
+export const insertImageFiles = (files:File[],point?:Point) => insertImages(()=>Promise.all(files.map(async file=>new Uint8Array(await file.arrayBuffer()))),point);
+export const insertImagePaths = (paths:string[],point?:Point) => insertImages(()=>Promise.all(paths.map(readImagePath)),point);
+
+export function chooseImages(targets?:string[]): Promise<void> {
+  return insertImages(async()=>{
+    if (inTauri()) {
+      const result=await open({multiple:!targets,filters:[{name:"Images",extensions:IMAGE_EXTENSIONS}]});
+      const paths=typeof result==="string"?[result]:result??[];
+      return Promise.all(paths.map(readImagePath));
+    }
+    const files=await new Promise<File[]>((resolve)=>{
+      const input=document.createElement("input"); input.type="file"; input.accept=IMAGE_EXTENSIONS.map(e=>`.${e}`).join(","); input.multiple=!targets;
+      input.onchange=()=>resolve(Array.from(input.files??[])); input.oncancel=()=>resolve([]); input.click();
+    });
+    return Promise.all(files.map(async file=>new Uint8Array(await file.arrayBuffer())));
+  },undefined,targets);
+}
+export const imageError = (error:unknown) => window.dispatchEvent(new CustomEvent("image-error",{detail:error instanceof Error?error.message:String(error)}));

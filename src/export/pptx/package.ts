@@ -3,6 +3,9 @@
 // presentation 19.2.1.26, presProps 19.2.1.27, viewProps 19.2.2.18, slideMaster 19.3.1.42,
 // slideLayout 19.3.1.39, tableStyles 20.1.4.2.27, extended properties Part 1 §22.2.
 import { strToU8, zipSync } from "fflate";
+import { getAsset, imageExt } from "../../core/assets";
+import { referencedAssets } from "../../core/file";
+import { walk } from "../../core/tree";
 import type { Deck } from "../../core/model";
 import { CLR_MAP, NS, XML_DECL, el } from "./xml";
 import { themeXml } from "./theme";
@@ -39,6 +42,16 @@ export function morphIds(deck: Deck): Set<string>[] {
 }
 
 export function exportPptx(deck: Deck): Uint8Array {
+  const media: Record<string, Uint8Array> = {};
+  const mediaNames = new Map<string, string>();
+  const mimeTypes = new Map<string, string>();
+  for (const id of referencedAssets(deck)) {
+    const a = getAsset(id);
+    if (!a) throw new Error(`no image asset '${id}'`);
+    const name = `image${mediaNames.size+1}.${imageExt(a.mime)}`;
+    mediaNames.set(id, name); media[`ppt/media/${name}`] = a.bytes;
+    mimeTypes.set(imageExt(a.mime), a.mime);
+  }
   const n = deck.slides.length;
   const hasNotes = deck.slides.some((s) => s.notes.trim());
   // [path, content type, xml]. [Content_Types].xml is built from this list and zipped first.
@@ -144,11 +157,13 @@ export function exportPptx(deck: Deck): Uint8Array {
   deck.slides.forEach((s, i) => {
     const k = i + 1;
     const notes = s.notes.trim() ? s.notes : "";
-    add(`ppt/slides/slide${k}.xml`, PML + "slide+xml", slideXml(s, deck.theme, morph[i]));
+    const imageIds = [...new Set(walk(s.elements).flatMap(({el}) => el.type === "image" ? [el.assetId] : []))];
+    const images = new Map(imageIds.map((id,j) => [id, `rId${j+(notes?3:2)}`]));
+    add(`ppt/slides/slide${k}.xml`, PML + "slide+xml", slideXml(s, deck.theme, morph[i], images));
     add(
       `ppt/slides/_rels/slide${k}.xml.rels`,
       "",
-      rels([["slideLayout", "../slideLayouts/slideLayout1.xml"], ...(notes ? [["notesSlide", `../notesSlides/notesSlide${k}.xml`] as [string, string]] : [])]),
+      rels([["slideLayout", "../slideLayouts/slideLayout1.xml"], ...(notes ? [["notesSlide", `../notesSlides/notesSlide${k}.xml`] as [string, string]] : []), ...imageIds.map((id): [string,string] => ["image", `../media/${mediaNames.get(id)}`])]),
     );
     if (!notes) return;
     add(`ppt/notesSlides/notesSlide${k}.xml`, PML + "notesSlide+xml", notesSlideXml(notes));
@@ -173,7 +188,8 @@ export function exportPptx(deck: Deck): Uint8Array {
     el("Types", { xmlns: "http://schemas.openxmlformats.org/package/2006/content-types" }, [
       el("Default", { Extension: "rels", ContentType: "application/vnd.openxmlformats-package.relationships+xml" }),
       el("Default", { Extension: "xml", ContentType: "application/xml" }),
+      ...[...mimeTypes].map(([Extension, ContentType]) => el("Default", { Extension, ContentType })),
       ...parts.filter(([, type]) => type).map(([path, type]) => el("Override", { PartName: `/${path}`, ContentType: type })),
     ]);
-  return zipSync({ "[Content_Types].xml": strToU8(contentTypes), ...Object.fromEntries(parts.map(([p, , xml]) => [p, strToU8(xml)])) });
+  return zipSync({ "[Content_Types].xml": strToU8(contentTypes), ...media, ...Object.fromEntries(parts.map(([p, , xml]) => [p, strToU8(xml)])) });
 }

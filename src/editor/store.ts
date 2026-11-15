@@ -29,6 +29,7 @@ export type State = {
   ai: AiState;
   filePath: string | null;
   dirty: boolean;
+  imagesBusy: boolean;
   presenting: boolean;
   previewing: boolean; // Animate panel preview playing on the canvas
   hoverTarget: string | null; // element outlined while its animation row is hovered
@@ -49,6 +50,7 @@ let state: State = {
   ai: { paused: false, speed: "watch", follow: true, cursor: null, selection: [] },
   filePath: null,
   dirty: false,
+  imagesBusy: false,
   presenting: false,
   previewing: false,
   hoverTarget: null,
@@ -135,6 +137,7 @@ export function setDeck(deck: Deck, filePath: string | null) {
 // A live Inspector scrub (preview set) is abandoned with its dragging ids.
 export const setSlide = (slide: number) =>
   set({ slide, selection: [], scope: null, editing: null, preview: null, previewing: false, ...(state.preview && { dragging: [] }) });
+export const setImagesBusy = (imagesBusy: boolean) => set({ imagesBusy });
 export const setPreview = (preview: State["preview"]) => set({ preview });
 export const select = (selection: string[]) => set({ selection });
 export const setScope = (scope: string | null) => set({ scope });

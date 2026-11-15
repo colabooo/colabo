@@ -1,11 +1,14 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use tauri::Manager;
+
 mod bridge;
 mod console;
 mod files;
 mod install;
 mod mcp;
+mod recovery;
 #[cfg(target_os = "macos")]
 mod menu;
 
@@ -30,11 +33,17 @@ fn main() {
     let builder = builder.menu(menu::build).on_menu_event(menu::on_event);
     builder
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| bridge::start(app.handle().clone()))
+        .setup(|app| {
+            app.manage(recovery::RecoveryStore::open(app.path().app_data_dir()?)?);
+            bridge::start(app.handle().clone())
+        })
         .invoke_handler(tauri::generate_handler![
             files::read_file,
             files::write_file,
             files::path_exists,
+            recovery::recovery_read,
+            recovery::recovery_write,
+            recovery::recovery_clear,
             bridge::ai_ready,
             bridge::ai_not_ready,
             bridge::ai_respond

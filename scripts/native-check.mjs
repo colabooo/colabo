@@ -129,6 +129,13 @@ async function main() {
     assert.ok(existsSync(join(sessionDirectory, "session.json")), "MCP did not launch the app");
     const session = JSON.parse(readFileSync(join(sessionDirectory, "session.json"), "utf8"));
     assert.ok(ownedPids(processes(), [binary], process.platform).includes(session.pid), "launched GUI must remain alive after MCP pipe EOF");
+    const sessionBytes = readFileSync(join(sessionDirectory, "session.json"));
+    const second = spawnSync(binary, [], { cwd: work, encoding: "utf8", timeout: 60_000 });
+    assert.equal(second.status, 0, "second instance must exit cleanly while the first holds the recovery lock");
+    if (!windows) assert.match(second.stderr, /Colabo is already running/);
+    assert.ok(readFileSync(join(sessionDirectory, "session.json")).equals(sessionBytes), "second instance changed session.json");
+    assert.ok(ownedPids(processes(), [binary], process.platform).includes(session.pid), "first instance must survive a second launch");
+    record("PASS second instance exits cleanly and leaves the running app and session intact");
     run(process.execPath, [join(scripts, "mcp-smoke.mjs"), binary], { cwd: work, onOutput: recordChecks });
     record("PASS native GUI smoke: basic virtual move/click/type/drag, screenshots and exports (no Vite)");
     const deck = join(work, "preserved.colabo");

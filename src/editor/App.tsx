@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { inTauri, shortcutKey, typing } from "../env";
+import { clearRecovery, flushRecovery, isRecoveryPaused, startRecovery } from "./recovery-lifecycle";
 import { Canvas } from "./Canvas";
 import { readDeckFile, writeDeckFile } from "./fileio";
 import { Inspector } from "./Inspector";
@@ -12,7 +13,7 @@ import { TopBar } from "./TopBar";
 import { Toolbar } from "./Toolbar";
 import { listen } from "@tauri-apps/api/event";
 import { copy, copyOps, MIME, OFFSET, pasteOps, zOrderOps } from "./clipboard";
-import { commit, getState, markSaved, redo, select, setDeck, setEditing, setScope, setTool, undo, useStore, type Tool } from "./store";
+import { commit, getState, markSaved, redo, select, setDeck, setEditing, setScope, setTool, undo, useStore, type State, type Tool } from "./store";
 import { chainOf, walk } from "../core/tree";
 import type { GroupEl, Slide } from "../core/model";
 import "./app.css";
@@ -21,11 +22,15 @@ const filters = [{ name: "Colabo", extensions: ["colabo"] }];
 
 async function saveDeck() {
   if (!inTauri()) return console.warn("save: not running in Tauri");
-  const path = getState().filePath ?? (await save({ filters }));
-  if (!path) return;
+  const { filePath, documentGeneration } = getState();
+  const path = filePath ?? (await save({ filters }));
+  if (!path || getState().documentGeneration !== documentGeneration) return;
   const deck = getState().deck;
   await writeDeckFile(path, deck);
-  markSaved(path, deck);
+  if (getState().documentGeneration === documentGeneration) {
+    markSaved(path, deck);
+    await flushRecovery();
+  }
 }
 
 // macOS: Cmd+Z / Cmd+Shift+Z / Cmd+A belong to the app menu (src-tauri/src/menu.rs) and never reach keydown.
@@ -90,19 +95,30 @@ function onBeforeClipboard(e: Event) {
   if (!s.presenting && s.mode === "single" && !typing(e.target)) e.preventDefault();
 }
 
-const confirmDiscard = async () =>
-  !getState().dirty || (await ask("Discard unsaved changes?", { title: "Colabo", kind: "warning" }));
+// A decision only applies to the exact document/revision that the user saw.
+const unchanged = (before: State) => {
+  const now = getState();
+  return now.documentGeneration === before.documentGeneration && now.deck === before.deck && now.dirty === before.dirty && now.filePath === before.filePath && !now.editing && !now.dragging.length && !now.imagesBusy && !now.preview;
+};
+const confirmDiscard = async (before: State) =>
+  (!before.dirty || await ask("Discard unsaved changes?", { title: "Colabo", kind: "warning" })) && unchanged(before);
 
 async function openDeck() {
   if (!inTauri()) return console.warn("open: not running in Tauri");
-  if (!(await confirmDiscard())) return;
+  const before = getState();
+  if (!(await confirmDiscard(before))) return;
   const path = await open({ filters });
-  if (typeof path !== "string") return;
-  setDeck(await readDeckFile(path), path);
+  if (typeof path !== "string" || !unchanged(before)) return;
+  const deck = await readDeckFile(path);
+  if (!unchanged(before)) return;
+  if (!isRecoveryPaused()) await clearRecovery();
+  if (!unchanged(before)) { await flushRecovery(); return; }
+  setDeck(deck, path);
 }
 
 export function App() {
   const [error, setError] = useState<string | null>(null);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const presenting = useStore((s) => s.presenting);
   const run = (f: () => Promise<void>) => {
     setError(null);
@@ -111,6 +127,8 @@ export function App() {
       setError(String(e instanceof Error ? e.message : e));
     });
   };
+
+  useEffect(() => startRecovery(setRecoveryError), []);
 
   useEffect(() => {
     const onImageError = (e: Event) => setError((e as CustomEvent<string>).detail);
@@ -193,15 +211,54 @@ export function App() {
 
   useEffect(() => {
     if (!inTauri()) return;
-    const off = getCurrentWindow().onCloseRequested(async (e) => {
-      if (!(await confirmDiscard())) e.preventDefault();
+    let closing = false;
+    let discarded = false;
+    // beforeunload cannot await promises; explicit reload shortcuts flush before navigating.
+    const unloading = () => { if (!discarded) void flushRecovery().catch(e => setRecoveryError(String(e))); };
+    window.addEventListener("beforeunload", unloading);
+    const reload = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && shortcutKey(e) === "r") {
+        e.preventDefault();
+        (document.activeElement as HTMLElement | null)?.blur();
+        run(async () => { await flushRecovery(); window.location.reload(); });
+      }
+    };
+    window.addEventListener("keydown", reload);
+    const win = getCurrentWindow();
+    const off = win.onCloseRequested(async (e) => {
+      e.preventDefault();
+      if (closing) return;
+      closing = true;
+      try {
+        (document.activeElement as HTMLElement | null)?.blur();
+        const before = getState();
+        if (!(await confirmDiscard(before))) return;
+        if (!isRecoveryPaused()) await clearRecovery();
+        if (!unchanged(before)) { await flushRecovery(); return; }
+        discarded = true;
+        await win.destroy();
+      } catch (e) {
+        discarded = false;
+        setRecoveryError(String(e instanceof Error ? e.message : e));
+      } finally { closing = false; }
     });
-    return () => void off.then((f) => f());
+    return () => {
+      window.removeEventListener("beforeunload", unloading);
+      window.removeEventListener("keydown", reload);
+      void off.then((f) => f());
+    };
   }, []);
+
+  const discardStoredRecovery = () => run(async () => {
+    if (!await ask("Discard the stored recovery?", { title: "Colabo", kind: "warning" })) return;
+    await clearRecovery();
+    await flushRecovery();
+    setRecoveryError(null);
+  });
 
   return (
     <div className="app">
-      <TopBar error={error} onSave={() => run(saveDeck)} run={run} />
+      <TopBar error={error} recoveryError={recoveryError} onDiscardRecovery={discardStoredRecovery} onSave={() => run(saveDeck)} run={run} />
       <SlideList />
       <div className="center">
         <Canvas />

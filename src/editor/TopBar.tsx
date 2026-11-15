@@ -3,9 +3,9 @@ import { startPresenting } from "../present/Presenter";
 import { ExportMenu, type Status } from "./ExportMenu";
 import { setAi, useStore, type Speed } from "./store";
 
-type Props = { error: string | null; onSave: () => void; run: (f: () => Promise<void>) => void };
+type Props = { error: string | null; recoveryError: string | null; onDiscardRecovery: () => void; onSave: () => void; run: (f: () => Promise<void>) => void };
 
-export function TopBar({ error, onSave, run }: Props) {
+export function TopBar({ error, recoveryError, onDiscardRecovery, onSave, run }: Props) {
   const [status, setStatus] = useState<Status>(null);
   const filePath = useStore((s) => s.filePath);
   const dirty = useStore((s) => s.dirty);
@@ -20,6 +20,7 @@ export function TopBar({ error, onSave, run }: Props) {
         {dirty && " •"}
       </span>
       {error && <span className="error">{error}</span>}
+      {recoveryError && <span className="error" role="alert" title={recoveryError}>{recoveryError} <button onClick={onDiscardRecovery}>Discard stored recovery</button></span>}
       {status && (
         <span className="status" title={status.warning ?? undefined}>
           {status.text}

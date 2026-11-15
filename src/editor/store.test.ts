@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, dropCommit, getState, markSaved, pushHistory, redo, select, setDeck, setPreview, setPreviewing, setScope, setSlide, subscribe, undo } from "./store";
+import { commit, dropCommit, getState, markSaved, pushHistory, redo, restoreDeck, select, setDeck, setPreview, setPreviewing, setScope, setSlide, subscribe, undo } from "./store";
 
 const addRect = () => commit([{ op: "add", slide: 0, element: { type: "shape" } }]);
 
@@ -187,4 +187,24 @@ for (const opacity of [0,0.2]) it(`ungroup preserves inherited opacity ${opacity
  setDeck(d,null);commit([{op:'ungroup',target:'outer'}]);expect(getState().deck.slides[0].elements[0].opacity).toBe(opacity*0.5);
  undo();expect(getState().deck.slides[0].elements[0].opacity).toBe(opacity);redo();expect(getState().deck.slides[0].elements[0].opacity).toBe(opacity*0.5);
  commit([{op:'ungroup',target:'inner'}]);expect(getState().deck.slides[0].elements[0].opacity).toBe(opacity*0.5);
+});
+
+
+it("undo to saved baseline is clean and redo to edited content is dirty", () => {
+  addRect(); undo(); expect(getState().dirty).toBe(false);
+  redo(); expect(getState().dirty).toBe(true);
+  markSaved("/saved.colabo", getState().deck);
+  undo(); expect(getState().dirty).toBe(true);
+  redo(); expect(getState().dirty).toBe(false);
+});
+
+it("restores a draft atomically dirty, without a clean notification or saved baseline", () => {
+  addRect(); select([getState().deck.slides[0].elements[0].id]);
+  const deck = newDeck(), generation = getState().documentGeneration;
+  const dirty: boolean[] = [];
+  const off = subscribe(() => dirty.push(getState().dirty));
+  restoreDeck(deck, "/original.colabo"); off();
+  expect(dirty).toEqual([true]);
+  expect(getState()).toMatchObject({deck, filePath:"/original.colabo", dirty:true, documentGeneration:generation+1, selection:[], history:{past:[],future:[]}});
+  addRect(); undo(); expect(getState().dirty).toBe(true);
 });

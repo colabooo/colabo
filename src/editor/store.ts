@@ -64,7 +64,7 @@ let state: State = {
   mode: "single",
   tool: "V",
 };
-let saved = state.deck; // the deck as last opened or written, so dropping a commit can make the doc clean again
+let saved: Deck | null = state.deck; // the deck as last opened or written, so dropping a commit can make the doc clean again
 const listeners = new Set<() => void>();
 
 export const getState = () => state;
@@ -132,18 +132,20 @@ export function dropCommit(after: Deck): boolean {
 
 export function undo() {
   const r = H.undo(state.history, state.deck);
-  if (r) set({ ...withDeck(r.deck), history: r.h, dirty: true });
+  if (r) set({ ...withDeck(r.deck), history: r.h, dirty: r.deck !== saved });
 }
 
 export function redo() {
   const r = H.redo(state.history, state.deck);
-  if (r) set({ ...withDeck(r.deck), history: r.h, dirty: true });
+  if (r) set({ ...withDeck(r.deck), history: r.h, dirty: r.deck !== saved });
 }
 
-export function setDeck(deck: Deck, filePath: string | null) {
-  saved = deck;
-  set({ deck, documentGeneration: state.documentGeneration + 1, filePath, history: H.emptyHistory(), dirty: false, slide: 0, selection: [], scope: null, editing: null, tableCell: null, dragging: [], preview: null, previewing: false });
+function replaceDeck(deck: Deck, filePath: string | null, dirty: boolean) {
+  saved = dirty ? null : deck;
+  set({ deck, documentGeneration: state.documentGeneration + 1, filePath, history: H.emptyHistory(), dirty, slide: 0, selection: [], scope: null, editing: null, tableCell: null, dragging: [], preview: null, previewing: false });
 }
+export const setDeck = (deck: Deck, filePath: string | null) => replaceDeck(deck, filePath, false);
+export const restoreDeck = (deck: Deck, filePath: string | null) => replaceDeck(deck, filePath, true);
 // A live Inspector scrub (preview set) is abandoned with its dragging ids.
 export const setSlide = (slide: number) =>
   set({ slide, selection: [], scope: null, editing: null, tableCell: null, preview: null, previewing: false, ...(state.preview && { dragging: [] }) });

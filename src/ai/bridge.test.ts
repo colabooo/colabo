@@ -4,11 +4,13 @@ import { commit, getState, setAi, setDeck, setDragging, setEditing, setPresentin
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
+import { flushRecovery } from "../editor/recovery-lifecycle";
 import { enqueue, handleTool } from "./bridge";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { captureSlide } from "./capture";
 
+vi.mock("../editor/recovery-lifecycle", () => ({ flushRecovery: vi.fn(async () => {}) }));
 vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn(), writeBytes: vi.fn(), pathExists: vi.fn(async () => false) }));
 vi.mock("../export/pptx/package", () => ({ exportPptx: vi.fn(() => new Uint8Array([80, 75])) }));
 vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array([37])), exportPng: vi.fn(async () => new Uint8Array([137])) }));
@@ -518,4 +520,37 @@ describe("image paths", () => {
     expect(await handleTool("apply",{ops:[{op:"add",slide:0,element:{type:"image",path:"/tmp/secret.txt"}}]})).toEqual({ok:false,error:"op[0]: not an image: /tmp/secret.txt"});
     expect(getState().deck).toBe(before);
   });
+});
+
+
+it("a completed save never marks a replacement document saved", async () => {
+  let finish!: () => void;
+  vi.mocked(writeDeckFile).mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+  addText();
+  const saving = handleTool("deck_save", { path: "/old.colabo" });
+  setDeck(newDeck(), null); addText("replacement");
+  const replacement = getState().deck;
+  finish(); await saving;
+  expect(getState()).toMatchObject({deck: replacement, filePath:null, dirty:true});
+});
+
+it("a pending open cannot replace a different clean document", async () => {
+  let finish!: (deck: ReturnType<typeof newDeck>) => void;
+  vi.mocked(readDeckFile).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const opening = handleTool("deck_open", { path:"/old.colabo" });
+  const replacement = newDeck(); setDeck(replacement, "/current.colabo");
+  finish(newDeck());
+  expect((await opening).ok).toBe(false);
+  expect(getState().deck).toBe(replacement);
+});
+
+
+it("does not report a completed save until its recovery state is synchronized", async () => {
+  let finish!: () => void;
+  vi.mocked(flushRecovery).mockReturnValueOnce(new Promise<void>(resolve => {finish=resolve;}));
+  addText(); let done=false;
+  const saving=handleTool("deck_save",{path:"/saved.colabo"}).then(()=>{done=true;});
+  await Promise.resolve(); await Promise.resolve();
+  expect(flushRecovery).toHaveBeenCalledOnce(); expect(done).toBe(false);
+  finish(); await saving; expect(done).toBe(true);
 });

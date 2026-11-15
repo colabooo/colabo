@@ -8,6 +8,7 @@ import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/f
 import { fontWarning } from "../export/fonts";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
+import { flushRecovery } from "../editor/recovery-lifecycle";
 import { getState, markSaved, setDeck } from "../editor/store";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
@@ -129,9 +130,11 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       if (!isAbsolute(args.path)) return err("deck_open: path must be absolute");
       const blocked = replaceBlocked();
       if (blocked) return blocked;
+      const before = getState();
       const deck = await readDeckFile(args.path);
       const late = replaceBlocked(); // the user may have started editing during the read
       if (late) return late;
+      if (getState().documentGeneration !== before.documentGeneration || getState().deck !== before.deck) return err("interrupted: the document changed while opening; retry");
       setDeck(deck, args.path);
       return ok(outline(getState().deck));
     }
@@ -141,9 +144,12 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       if (!path) return err("no file path: pass path");
       if (!isDeckPath(path)) return err("deck_save: path must end with .colabo");
       if (!isAbsolute(path)) return err("deck_save: path must be absolute");
-      const deck = getState().deck;
+      const { deck, documentGeneration } = getState();
       await writeDeckFile(path, deck);
-      markSaved(path, deck);
+      if (getState().documentGeneration === documentGeneration) {
+        markSaved(path, deck);
+        await flushRecovery();
+      }
       return ok(`Saved to ${path}`);
     }
     case "outline":

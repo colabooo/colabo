@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { SLIDE_H, SLIDE_W, type Deck, type Element } from "../core/model";
+import { SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph } from "../core/model";
+import { findElement } from "../core/ops";
 import { SlideView } from "../render/SlideView";
 import { AiCursor } from "../ai/AiCursor";
 import { typing } from "../env";
 import { playStep } from "../motion/play";
 import { hiddenAt, stepCount } from "../motion/timeline";
-import { paragraphsToText, textToParagraphs } from "../core/text";
+import { paragraphsToText } from "../core/text";
 import {
   HANDLES, aabb, angleAt, handleDir, intersects, lineBox, resizeBox, rotateBy, scaleBoxes, snap45, unionBox, type Box, type Handle, type Pt,
 } from "./geometry";
@@ -476,18 +477,21 @@ export function Canvas() {
     if (id) setEditing(id);
   }
 
-  function onTextCommit(id: string, text: string) {
+  // Also called on unmount (slide switch, AI follow, deck replace), when the element may be on another slide or gone.
+  function onTextCommit(id: string, paragraphs: Paragraph[]) {
     const f = fresh.current;
     fresh.current = null;
+    const end = () => getState().editing === id && setEditing(null);
     // A text made with T and left empty is taken back as if it was never made.
-    if (f?.id === id && !text.trim()) {
+    if (f?.id === id && !paragraphsToText(paragraphs).trim()) {
       if (!dropCommit(f.deck)) commit([{ op: "delete", target: id }]);
-      return setEditing(null);
+      return end();
     }
-    const el = getState().deck.slides[getState().slide]?.elements.find((x) => x.id === id);
-    if (el && text !== paragraphsToText(el.paragraphs ?? []))
-      commit([{ op: "update", target: id, props: { paragraphs: textToParagraphs(text, el.paragraphs ?? []) } }]);
-    setEditing(null);
+    const at = findElement(getState().deck, id);
+    const el = typeof at === "string" ? null : getState().deck.slides[at.slideIndex].elements[at.elementIndex];
+    if (el?.id === id && JSON.stringify(paragraphs) !== JSON.stringify(el.paragraphs ?? []))
+      commit([{ op: "update", target: id, props: { paragraphs } }]);
+    end();
   }
 
   const selected = shown.elements.filter((el) => selection.includes(el.id));

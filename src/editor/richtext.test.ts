@@ -1,0 +1,68 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "vitest";
+import { newDeck, type Paragraph } from "../core/model";
+import { fromDom, toDom } from "./richtext";
+
+const theme = newDeck().theme;
+const html = (s: string) => {
+  const root = document.createElement("div");
+  root.innerHTML = s;
+  return root;
+};
+const roundTrip = (ps: Paragraph[]) => {
+  const root = document.createElement("div");
+  root.append(toDom(ps, theme));
+  return fromDom(root);
+};
+
+describe("rich text DOM round trip", () => {
+  it("keeps a partly bold paragraph and its align", () => {
+    const ps: Paragraph[] = [{ align: "center", runs: [{ text: "one " }, { text: "two", bold: true }, { text: " three" }] }];
+    expect(roundTrip(ps)).toEqual(ps);
+  });
+
+  it("keeps theme tokens, sizes and fonts, and leaves absent keys absent", () => {
+    const ps: Paragraph[] = [{ runs: [{ text: "a", color: "accent1", size: 40, font: "Inter" }, { text: "b", color: "#ff0000", italic: true, underline: true }] }];
+    const root = document.createElement("div");
+    root.append(toDom(ps, theme));
+    expect(root.querySelector("span")!.getAttribute("data-color")).toBe("accent1");
+    expect(fromDom(root)).toEqual(ps);
+  });
+
+  it("keeps empty paragraphs and several lines", () => {
+    const ps: Paragraph[] = [{ runs: [{ text: "a" }] }, { runs: [{ text: "", size: 40 }] }, { align: "right", runs: [{ text: "c" }] }];
+    expect(roundTrip(ps)).toEqual(ps);
+  });
+
+  it("merges adjacent runs with the same style", () => {
+    expect(fromDom(html('<div><span data-size="30">a</span><span data-size="30">b</span>c</div>'))).toEqual([
+      { runs: [{ text: "ab", size: 30 }, { text: "c" }] },
+    ]);
+  });
+
+  it("reads bold from <b> around a data span and inside one", () => {
+    expect(fromDom(html('<div><b><span data-color="accent1">x</span></b><span data-color="accent1">y<strong>z</strong></span></div>'))).toEqual([
+      { runs: [{ text: "x", color: "accent1", bold: true }, { text: "y", color: "accent1" }, { text: "z", color: "accent1", bold: true }] },
+    ]);
+  });
+
+  it("reads inline styles, nearest ancestor wins", () => {
+    expect(fromDom(html('<div><span style="font-weight: 700">a<span style="font-weight: normal">b</span></span><i>c</i><u>d</u></div>'))).toEqual([
+      { runs: [{ text: "a", bold: true }, { text: "b" }, { text: "c", italic: true }, { text: "d", underline: true }] },
+    ]);
+  });
+
+  it("splits on <br> and newlines, ignoring a trailing <br>", () => {
+    expect(fromDom(html('<div data-align="center">a<br>b<br></div><div>c\nd</div>'))).toEqual([
+      { align: "center", runs: [{ text: "a" }] },
+      { align: "center", runs: [{ text: "b" }] },
+      { runs: [{ text: "c" }] },
+      { runs: [{ text: "d" }] },
+    ]);
+  });
+
+  it("wraps text typed outside any block, and an empty root is one empty paragraph", () => {
+    expect(fromDom(html("hi<div>there</div>"))).toEqual([{ runs: [{ text: "hi" }] }, { runs: [{ text: "there" }] }]);
+    expect(fromDom(html(""))).toEqual([{ runs: [{ text: "" }] }]);
+  });
+});

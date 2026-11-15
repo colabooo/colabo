@@ -1,0 +1,123 @@
+import { resolveColor, type Paragraph, type Run, type Theme } from "../core/model";
+
+type Style = Omit<Run, "text">;
+type Align = Paragraph["align"];
+
+/** Editor DOM for paragraphs: a div per paragraph, a span per run. Spans keep the raw colour/size/font in data-*. */
+export function toDom(ps: Paragraph[], theme: Theme): DocumentFragment {
+  const frag = document.createDocumentFragment();
+  for (const p of ps) {
+    const block = document.createElement("div");
+    if (p.align) {
+      block.dataset.align = p.align;
+      block.style.textAlign = p.align;
+    }
+    const runs = p.runs.filter((r) => r.text);
+    for (const r of runs.length ? runs : [p.runs[0] ?? { text: "" }]) {
+      const span = document.createElement("span");
+      if (r.color) {
+        span.dataset.color = r.color;
+        span.style.color = resolveColor(theme, r.color);
+      }
+      if (r.size !== undefined) {
+        span.dataset.size = String(r.size);
+        span.style.fontSize = `${r.size}px`;
+      }
+      if (r.font) {
+        span.dataset.font = r.font;
+        span.style.fontFamily = `${r.font}, sans-serif`;
+      }
+      if (r.bold) span.style.fontWeight = "700";
+      if (r.italic) span.style.fontStyle = "italic";
+      if (r.underline) span.style.textDecoration = "underline";
+      span.append(r.text || document.createElement("br"));
+      block.append(span);
+    }
+    frag.append(block);
+  }
+  return frag;
+}
+
+const BLOCKS = new Set(["DIV", "P", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE"]);
+const ALIGNS = ["left", "center", "right"];
+
+// Nearest ancestor that says anything wins, so <b> inside a span with font-weight: normal is bold, and vice versa.
+function flag(node: Node, root: Node, tags: string[], css: (s: CSSStyleDeclaration) => boolean | undefined): boolean {
+  for (let n = node.parentElement; n && n !== root; n = n.parentElement) {
+    const v = css(n.style);
+    if (v !== undefined) return v;
+    if (tags.includes(n.tagName)) return true;
+  }
+  return false;
+}
+
+function styleOf(node: Node, root: Node): Style {
+  const s: Style = {};
+  const data = (node.parentElement as HTMLElement | null)?.closest<HTMLElement>("[data-color],[data-size],[data-font]");
+  if (data && data !== root && root.contains(data)) {
+    if (data.dataset.color) s.color = data.dataset.color;
+    if (data.dataset.size) s.size = Number(data.dataset.size);
+    if (data.dataset.font) s.font = data.dataset.font;
+  }
+  const weight = (st: CSSStyleDeclaration) => {
+    const w = st.fontWeight;
+    return w ? w === "bold" || w === "bolder" || Number(w) >= 600 : undefined;
+  };
+  const italic = (st: CSSStyleDeclaration) => (st.fontStyle ? st.fontStyle === "italic" || st.fontStyle === "oblique" : undefined);
+  const under = (st: CSSStyleDeclaration) => {
+    const d = st.textDecorationLine || st.textDecoration;
+    return d ? d.includes("underline") : undefined;
+  };
+  if (flag(node, root, ["B", "STRONG"], weight)) s.bold = true;
+  if (flag(node, root, ["I", "EM"], italic)) s.italic = true;
+  if (flag(node, root, ["U"], under)) s.underline = true;
+  return s;
+}
+
+const same = (a: Style, b: Style) =>
+  a.bold === b.bold && a.italic === b.italic && a.underline === b.underline && a.color === b.color && a.size === b.size && a.font === b.font;
+
+/** Reads the editor DOM back: blocks and <br>/newlines break paragraphs, adjacent runs with one style merge. */
+export function fromDom(root: HTMLElement): Paragraph[] {
+  const out: Paragraph[] = [];
+  let cur: Paragraph | null = null;
+  const open = (align: Align) => (cur ??= (out.push({ ...(align && { align }), runs: [] }), out[out.length - 1]));
+  const add = (text: string, style: Style, align: Align) => {
+    const p = open(align);
+    const last = p.runs[p.runs.length - 1];
+    if (last && same(last, style)) last.text += text;
+    else p.runs.push({ text, ...style });
+  };
+  const walk = (node: Node, align: Align) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (!node.textContent) return; // editing leaves empty text nodes behind
+      const style = styleOf(node, root);
+      (node.textContent ?? "").replace(/\r\n?/g, "\n").split("\n").forEach((line, i) => {
+        if (i) cur = null;
+        add(line, style, align);
+      });
+      return;
+    }
+    if (!(node instanceof HTMLElement)) return;
+    if (node.tagName === "BR") {
+      add("", styleOf(node, root), align);
+      cur = null;
+      return;
+    }
+    const block = BLOCKS.has(node.tagName);
+    if (block) {
+      cur = null;
+      const a = node.dataset.align ?? node.style.textAlign;
+      if (ALIGNS.includes(a)) align = a as Align;
+    }
+    node.childNodes.forEach((c) => walk(c, align));
+    if (block) cur = null;
+  };
+  root.childNodes.forEach((c) => walk(c, undefined));
+  if (!out.length) out.push({ runs: [] });
+  for (const p of out) {
+    const runs = p.runs.filter((r) => r.text);
+    p.runs = runs.length ? runs : [p.runs[0] ?? { text: "" }];
+  }
+  return out;
+}

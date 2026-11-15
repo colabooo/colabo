@@ -1,6 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { SLIDE_H, SLIDE_W, resolveColor, type Element, type Paragraph, type Run, type Slide, type Theme } from "../core/model";
-import { paragraphsToText } from "../core/text";
+import { fromDom, toDom } from "../editor/richtext";
 
 type Props = {
   slide: Slide;
@@ -8,7 +8,7 @@ type Props = {
   scale?: number;
   editingId?: string | null;
   hidden?: Set<string>;
-  onTextCommit?: (id: string, text: string) => void;
+  onTextCommit?: (id: string, paragraphs: Paragraph[]) => void;
 };
 
 const justify = { top: "flex-start", middle: "center", bottom: "flex-end" } as const;
@@ -38,27 +38,52 @@ function Paragraphs({ ps, theme }: { ps: Paragraph[]; theme: Theme }) {
   ));
 }
 
+// Runs stay spans (not plaintext-only) so Cmd+B/I/U can style a range; richtext.ts maps DOM <-> paragraphs.
 function Editable({ id, ps, theme, onCommit }: { id: string; ps: Paragraph[]; theme: Theme; onCommit?: Props["onTextCommit"] }) {
   const ref = useRef<HTMLDivElement>(null);
+  const latest = useRef(onCommit);
+  latest.current = onCommit;
+  const finish = useRef(() => {});
   useEffect(() => {
     const el = ref.current!;
-    el.innerText = paragraphsToText(ps);
+    el.replaceChildren(toDom(ps, theme));
+    const initial = JSON.stringify(fromDom(el));
+    let done = false;
+    // Once only: blur, Esc, or unmount (slide switch, AI follow) without a blur, whichever comes first.
+    finish.current = () => {
+      if (done) return;
+      done = true;
+      const next = fromDom(el);
+      latest.current?.(id, JSON.stringify(next) === initial ? ps : next);
+    };
     el.focus();
     getSelection()?.selectAllChildren(el);
+    return () => finish.current();
   }, []);
-  const r0 = ps[0]?.runs[0];
   return (
     <div
       ref={ref}
-      contentEditable="plaintext-only"
+      contentEditable
       suppressContentEditableWarning
-      style={{ ...runStyle(r0 ?? { text: "" }, theme), outline: "none", textAlign: ps[0]?.align, minHeight: "1.2em" }}
+      style={{ outline: "none", minHeight: "1.2em", fontSize: 24 }}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Escape") e.currentTarget.blur();
+        const cmd = { b: "bold", i: "italic", u: "underline" }[e.key.toLowerCase()];
+        if (cmd && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
+          e.preventDefault();
+          document.execCommand(cmd);
+        }
       }}
-      onBlur={(e) => onCommit?.(id, e.currentTarget.innerText.replace(/\n$/, ""))}
+      onPaste={(e) => {
+        e.preventDefault();
+        e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n").split("\n").forEach((line, i) => {
+          if (i) document.execCommand("insertParagraph");
+          if (line) document.execCommand("insertText", false, line);
+        });
+      }}
+      onBlur={() => finish.current()}
     />
   );
 }

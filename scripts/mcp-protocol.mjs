@@ -121,8 +121,9 @@ if (mode === "early-exit") process.exit(0);
 // Windows libuv never closes fds 0-2 and stdio streams own duplicate handles, so a live Node child
 // cannot close inherited stdout. Node startup made our std handles non-inheritable: exit while a bounded
 // descendant holds only stderr past the 1 s self-test deadline, so stdout EOF is the sole prompt signal.
+// Detached: Windows libuv kills non-detached children via its kill-on-close job when this process exits.
 if (mode === "missing-stdout") {
-  spawn(process.execPath, ["-e", "setTimeout(() => {}, 2000)"], { stdio: ["ignore", "ignore", "inherit"] });
+  spawn(process.execPath, ["-e", "setTimeout(() => {}, 2000)"], { detached: true, stdio: ["ignore", "ignore", "inherit"] });
   process.exit(0);
 }
 if (mode === "extra-stdout") console.log("unexpected log");

@@ -34,3 +34,12 @@ The user is watching the Colabo window while you work. Every `apply` is animated
 - Without dimensions, images keep their source ratio within 640px. Set `fit` to `cover` (default), `contain` or `fill`. Optional `crop:{l,t,r,b}` uses fractions (0–1), and opposite sides must sum to less than 1.
 - Replace an image with `update` props `{"path":"/absolute/new.jpg"}`. Its box, fit, rotation, opacity and crop stay in place. Use the returned `assetId` to reuse an imported image; image bytes are stored separately in `.colabo` and shared in PPTX.
 - Render after adding or replacing images, then export the requested format. The toolbar, canvas file drop and system image paste are also available to the user; the Inspector provides Fit, percentage crop fields and Replace.
+
+### Tables
+
+- Add `{"op":"add","slide":0,"element":{"type":"table","name":"results","x":280,"y":240}}` for a 3×3 table at 720×240. Text uses 18px, top left, and 8px padding; the default stroke is 1px `muted`.
+- `columns` are widths and `rows` are heights in px. `w`/`h` equal their sums; changing the box scales tracks, changing tracks recalculates the box.
+- `cells` is a rectangular rows × columns array. Each cell has `paragraphs`, optional `fill`, `verticalAlign` (`top|middle|bottom`), `rowSpan`, `colSpan`. Spans start at the anchor, stay inside the table and never overlap. Covered slots must have `paragraphs: []` and no spans.
+- Edit one visible cell with `{"op":"updateCell","target":"results","row":0,"col":0,"props":{"paragraphs":[{"runs":[{"text":"Region"}]}],"fill":"accent1"}}`. Indices are zero based; `props` accepts only paragraphs, fill, verticalAlign. Covered cells cannot be edited.
+- Use `update` with the complete `cells` array (and columns/rows when inserting or deleting tracks) for structure and merges. Preserve all nonempty source paragraphs in row-major order in the merged anchor; unmerging retains anchor content. Never remove the final row or column. The same validated op path serves UI and MCP, and invalid batches change nothing.
+- In the editor, double-click a cell to type; Tab/Shift+Tab visits visible cells, Esc selects the cell and a second Esc selects the table. Shift-click extends the cell range. Inspector supplies row/column changes, merge/unmerge, cell fill, table stroke and current cell text styles. Drag row or column boundaries to resize (one undo per gesture). Native editable tables are exported to PPTX.

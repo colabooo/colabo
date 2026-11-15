@@ -2,17 +2,19 @@ import type { Element, Paragraph, Run, Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
 import { Field, Select } from "../Field";
 import { mixed, MIXED } from "../mixed";
+import { useStore } from "../store";
+import { currentCell, mapCell } from "./Table";
 import { Num, shown, updateEach } from "../Scrub";
 
 export type Flag = "bold" | "italic" | "underline";
 const ALIGN = ["left", "center", "right"] as const;
 const VALIGN = ["top", "middle", "bottom"] as const;
 
-const paras = (el: Element) => el.paragraphs ?? [];
+const paras = (el: Element): Paragraph[] => el.type === "table" ? (currentCell(el)?.paragraphs.length ? currentCell(el)!.paragraphs : currentCell(el) ? [{runs:[{text:""}]}] : []) : el.paragraphs ?? [];
+const mapParas = (el: Element, f: (ps:Paragraph[])=>Paragraph[]) => el.type === "table" ? (mapCell(el,(c)=>({...c,paragraphs:f(paras(el))})) ?? {}) : {paragraphs:f(paras(el))};
+const defaultSize = (el:Element) => el.type === "table" ? 18 : 24;
 const runs = (el: Element) => paras(el).flatMap((p) => p.runs);
-const mapRuns = (el: Element, f: (r: Run) => Run): { paragraphs: Paragraph[] } => ({
-  paragraphs: paras(el).map((p) => ({ ...p, runs: p.runs.map(f) })),
-});
+const mapRuns = (el: Element, f: (r: Run) => Run) => mapParas(el,(ps)=>ps.map((p)=>({...p,runs:p.runs.map(f)})));
 const without = (r: Run, k: Exclude<keyof Run, "text">): Run => {
   const c = { ...r };
   delete c[k];
@@ -33,6 +35,7 @@ export const toggleFlag = (els: readonly Element[], k: Flag) => {
 
 /** Text formatting for every run of the selected elements (ranges while editing are Cmd+B/I/U). */
 export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
+  useStore((s)=>s.tableCell);
   if (!els.every((el) => paras(el).length)) return null;
   const all = els.flatMap(runs);
   const font = shown(all.map((r) => r.font));
@@ -44,8 +47,8 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
       </button>
     );
   };
-  const align = mixed(els.flatMap((el) => paras(el).map((p) => p.align ?? (el.type === "text" ? "left" : "center"))));
-  const valign = els.every((el) => el.type === "text") ? mixed(els.map((el) => (el.type === "text" ? (el.verticalAlign ?? "top") : "top"))) : null;
+  const align = mixed(els.flatMap((el) => paras(el).map((p) => p.align ?? (el.type === "text" || el.type === "table" ? "left" : "center"))));
+  const valign = els.every((el) => el.type === "text" || el.type === "table") ? mixed(els.map((el) => el.type === "table" ? currentCell(el)?.verticalAlign??"top" : el.type === "text" ? el.verticalAlign??"top" : "top")) : null;
   return (
     <>
       <h3>Text</h3>
@@ -62,8 +65,8 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
           label="Sz"
           name="Font size"
           els={els}
-          get={(el) => mixed(runs(el).map((r) => r.size ?? 24))}
-          set={(el, f) => mapRuns(el, (r) => ({ ...r, size: Math.max(1, Math.round(f(r.size ?? 24) * 10) / 10) }))}
+          get={(el) => mixed(runs(el).map((r) => r.size ?? defaultSize(el)))}
+          set={(el, f) => mapRuns(el, (r) => ({ ...r, size: Math.max(1, Math.round(f(r.size ?? defaultSize(el)) * 10) / 10) }))}
         />
         <div className="flags">{[flag("bold", "B"), flag("italic", "I"), flag("underline", "U")]}</div>
       </div>
@@ -74,7 +77,7 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
           value={align === MIXED || align === undefined ? "" : align}
           options={ALIGN}
           placeholder="Mixed"
-          onChange={(a) => updateEach(els, (el) => ({ paragraphs: paras(el).map((p) => ({ ...p, align: a })) }))}
+          onChange={(a) => updateEach(els, (el) => mapParas(el,(ps)=>ps.map((p)=>({...p,align:a}))))}
         />
         {valign !== null && (
           <Select
@@ -83,7 +86,7 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
             value={valign === MIXED || valign === undefined ? "" : valign}
             options={VALIGN}
             placeholder="Mixed"
-            onChange={(verticalAlign) => updateEach(els, () => ({ verticalAlign }))}
+            onChange={(verticalAlign) => updateEach(els, (el) => el.type === "table" ? mapCell(el,(c)=>({...c,verticalAlign})) : {verticalAlign})}
           />
         )}
       </div>

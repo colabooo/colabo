@@ -63,11 +63,46 @@ export const CropSchema = z.strictObject({ l: z.number().min(0).max(1), t: z.num
 export const ImageElSchema = z.strictObject({ ...base, type: z.literal("image"), assetId: z.string(), fit: z.enum(["cover", "contain", "fill"]), crop: CropSchema.optional() });
 export type ImageEl = z.infer<typeof ImageElSchema> & { paragraphs?: undefined };
 
+export const CellSchema = z.strictObject({
+  paragraphs: z.array(ParagraphSchema),
+  fill: Color.optional(),
+  verticalAlign: z.enum(["top", "middle", "bottom"]).optional(),
+  rowSpan: z.number().int().positive().optional(),
+  colSpan: z.number().int().positive().optional(),
+});
+export type Cell = z.infer<typeof CellSchema>;
+export const TableElSchema = z.strictObject({
+  ...base, type: z.literal("table"),
+  columns: z.array(z.number().positive()).min(1),
+  rows: z.array(z.number().positive()).min(1),
+  cells: z.array(z.array(CellSchema)),
+  stroke: z.strictObject({ color: Color, width: z.number().nonnegative() }).optional(),
+}).superRefine((t, ctx) => {
+  const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+  if (t.cells.length !== t.rows.length || t.cells.some((r) => r.length !== t.columns.length)) { issue("cells must match rows × columns"); return; }
+  if (Math.abs(t.w - t.columns.reduce((a,b) => a+b,0)) > 1e-6 || Math.abs(t.h - t.rows.reduce((a,b) => a+b,0)) > 1e-6) issue("table box must match columns and rows");
+  const occupied = new Set<string>();
+  t.cells.forEach((row,r) => row.forEach((c,col) => {
+    const rs = c.rowSpan ?? 1, cs = c.colSpan ?? 1;
+    if (occupied.has(`${r}:${col}`)) {
+      if (c.paragraphs.length || rs !== 1 || cs !== 1) issue("covered cells must be empty without spans (merged regions overlap)");
+      return;
+    }
+    if (r+rs > t.rows.length || col+cs > t.columns.length) { issue("merged region extends outside table"); return; }
+    for (let y=r; y<r+rs; y++) for (let x=col; x<col+cs; x++) {
+      const key = `${y}:${x}`;
+      if (occupied.has(key)) issue("merged regions overlap");
+      occupied.add(key);
+    }
+  }));
+});
+export type TableEl = z.infer<typeof TableElSchema> & { paragraphs?: undefined };
+
 type Base = { id: string; name: string; x: number; y: number; w: number; h: number; rotation?: number; opacity?: number; locked?: boolean };
 /** Children use slide coordinates; x·y·w·h are the union of the children's unrotated boxes (core keeps it so). */
 // paragraphs?: undefined lets `el.paragraphs ?? []` read any element.
 export type GroupEl = Base & { type: "group"; children: Element[]; paragraphs?: undefined };
-export type Element = TextEl | ShapeEl | ImageEl | GroupEl;
+export type Element = TextEl | ShapeEl | ImageEl | TableEl | GroupEl;
 
 // ponytail: groups never rotate; a rotated group needs children stored relative to the group to stay consistent.
 export const GroupElSchema = z
@@ -79,7 +114,7 @@ export const GroupElSchema = z
   .superRefine((g, ctx) => {
     if (g.rotation) ctx.addIssue({ code: "custom", path: ["rotation"], message: "groups cannot be rotated; rotate the children or ungroup" });
   });
-export const ElementSchema: z.ZodType<Element> = z.discriminatedUnion("type", [TextElSchema, ShapeElSchema, ImageElSchema, GroupElSchema]);
+export const ElementSchema: z.ZodType<Element> = z.discriminatedUnion("type", [TextElSchema, ShapeElSchema, ImageElSchema, TableElSchema, GroupElSchema]);
 
 export const FromSchema = z.enum(["left", "right", "top", "bottom"]);
 export type From = z.infer<typeof FromSchema>;

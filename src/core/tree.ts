@@ -1,4 +1,5 @@
 // Element tree helpers. Group children use slide coordinates, so only group boxes need keeping in sync.
+import { tableSize } from "./table";
 import type { Element, GroupEl } from "./model";
 
 export type Path = number[];
@@ -63,6 +64,7 @@ export function scale(el: Element, from: Box, to: Box): Element {
     y: to.y + (e.y - from.y) * sy,
     w: e.w * sx,
     h: e.h * sy,
+    ...(e.type === "table" && tableSize(e, {w:e.w*sx,h:e.h*sy})),
     ...(e.type === "group" && { children: e.children.map(map) }),
   }) as Element;
   return map(el);

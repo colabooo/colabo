@@ -13,7 +13,7 @@ const COMMON = new Set(
 export function fontWarning(deck: Deck): string | null {
   const used = new Set([deck.theme.fonts.body]);
   for (const s of deck.slides)
-    for (const e of leaves(s)) for (const p of e.paragraphs ?? []) for (const r of p.runs) if (r.font) used.add(r.font);
+    for (const e of leaves(s)) for (const p of e.type === "table" ? e.cells.flatMap((row) => row.flatMap((c) => c.paragraphs)) : e.paragraphs ?? []) for (const r of p.runs) if (r.font) used.add(r.font);
   const missing = [...used].filter((f) => !COMMON.has(f.toLowerCase()));
   return missing.length ? `Fonts not embedded: ${missing.join(", ")}. PCs without them will substitute another font.` : null;
 }

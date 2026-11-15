@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { SLIDE_H, SLIDE_W, resolveColor, type Element, type Paragraph, type Run, type Slide, type Theme } from "../core/model";
+import { anchors } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
 import { fromDom, toDom } from "../editor/richtext";
@@ -9,6 +10,9 @@ type Props = {
   theme: Theme;
   scale?: number;
   editingId?: string | null;
+  cellEditing?: { id: string; row: number; col: number } | null;
+  onCellCommit?: (id: string, row: number, col: number, ps: Paragraph[]) => void;
+  onCellTab?: (back: boolean) => void;
   hidden?: Set<string>;
   onTextCommit?: (id: string, paragraphs: Paragraph[]) => void;
 };
@@ -18,20 +22,20 @@ const justify = { top: "flex-start", middle: "center", bottom: "flex-end" } as c
 // Generic fallback so a missing font drops to sans, not the serif default.
 const family = (name: string) => `${name}, sans-serif`;
 
-const runStyle = (r: Run, theme: Theme): CSSProperties => ({
+const runStyle = (r: Run, theme: Theme, defaultSize: number): CSSProperties => ({
   fontWeight: r.bold ? 700 : undefined,
   fontStyle: r.italic ? "italic" : undefined,
   textDecoration: r.underline ? "underline" : undefined,
   color: r.color && resolveColor(theme, r.color),
-  fontSize: r.size ?? 24,
+  fontSize: r.size ?? defaultSize,
   fontFamily: family(r.font ?? theme.fonts.body),
 });
 
-function Paragraphs({ ps, theme }: { ps: Paragraph[]; theme: Theme }) {
+export function Paragraphs({ ps, theme, defaultSize = 24 }: { ps: Paragraph[]; theme: Theme; defaultSize?: number }) {
   return ps.map((p, i) => (
     <p key={i} style={{ margin: 0, textAlign: p.align }}>
       {p.runs.map((r, j) => (
-        <span key={j} style={runStyle(r, theme)}>
+        <span key={j} style={runStyle(r, theme, defaultSize)}>
           {r.text}
         </span>
       ))}
@@ -41,14 +45,14 @@ function Paragraphs({ ps, theme }: { ps: Paragraph[]; theme: Theme }) {
 }
 
 // Runs stay spans (not plaintext-only) so Cmd+B/I/U can style a range; richtext.ts maps DOM <-> paragraphs.
-function Editable({ id, ps, theme, onCommit }: { id: string; ps: Paragraph[]; theme: Theme; onCommit?: Props["onTextCommit"] }) {
+export function Editable({ id, ps, theme, onCommit, defaultSize = 24, onTab }: { id: string; ps: Paragraph[]; theme: Theme; onCommit?: Props["onTextCommit"]; defaultSize?: number; onTab?: (back: boolean) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(onCommit);
   latest.current = onCommit;
   const finish = useRef(() => {});
   useEffect(() => {
     const el = ref.current!;
-    el.replaceChildren(toDom(ps, theme));
+    el.replaceChildren(toDom(ps.length ? ps : [{ runs: [{ text: "" }] }], theme));
     const initial = JSON.stringify(fromDom(el));
     let done = false;
     // Once only: blur, Esc, or unmount (slide switch, AI follow) without a blur, whichever comes first.
@@ -67,10 +71,11 @@ function Editable({ id, ps, theme, onCommit }: { id: string; ps: Paragraph[]; th
       ref={ref}
       contentEditable
       suppressContentEditableWarning
-      style={{ outline: "none", minHeight: "1.2em", fontSize: 24 }}
+      style={{ outline: "none", minHeight: "1.2em", fontSize: defaultSize }}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (e.key === "Tab" && onTab) { e.preventDefault(); finish.current(); onTab(e.shiftKey); return; }
         if (e.key === "Escape") e.currentTarget.blur();
         const cmd = { b: "bold", i: "italic", u: "underline" }[e.key.toLowerCase()];
         if (cmd && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
@@ -130,14 +135,14 @@ function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme
   );
 }
 
-type ViewProps = Pick<Props, "theme" | "editingId" | "hidden" | "onTextCommit"> & { el: Element; origin?: { x: number; y: number } };
+type ViewProps = Pick<Props, "theme" | "editingId" | "hidden" | "onTextCommit" | "cellEditing" | "onCellCommit" | "onCellTab"> & { el: Element; origin?: { x: number; y: number } };
 
 // Outer node: box, rotation, opacity, visibility. Inner node (data-anim-for): layout and content,
 // so playback can animate transform/opacity/clip-path without clobbering the element's own.
 // A group is a container at its box; its children (slide coordinates) are placed relative to it, so
 // animating the group's inner node carries them. Only children take pointer events, so a press always
 // lands on a leaf and the canvas picks the group from there.
-function ElementView({ el, theme, editingId, hidden, onTextCommit, origin = { x: 0, y: 0 } }: ViewProps) {
+function ElementView({ el, theme, editingId, hidden, onTextCommit, cellEditing, onCellCommit, onCellTab, origin = { x: 0, y: 0 } }: ViewProps) {
   const ps = el.paragraphs ?? [];
   const isText = el.type === "text";
   const outer: CSSProperties = {
@@ -156,7 +161,7 @@ function ElementView({ el, theme, editingId, hidden, onTextCommit, origin = { x:
       <div data-el-id={el.id} style={outer}>
         <div data-anim-for={el.id} style={{ position: "absolute", inset: 0 }}>
           {el.children.map((c) => (
-            <ElementView key={c.id} el={c} theme={theme} editingId={editingId} hidden={hidden} onTextCommit={onTextCommit} origin={el} />
+            <ElementView key={c.id} el={c} theme={theme} editingId={editingId} hidden={hidden} onTextCommit={onTextCommit} cellEditing={cellEditing} onCellCommit={onCellCommit} onCellTab={onCellTab} origin={el} />
           ))}
         </div>
       </div>
@@ -171,6 +176,21 @@ function ElementView({ el, theme, editingId, hidden, onTextCommit, origin = { x:
       </div>
     </div>;
   }
+  if (el.type === "table") return (
+    <div data-el-id={el.id} style={outer}>
+      <div data-anim-for={el.id} style={{position:"absolute",inset:0,display:"grid",gridTemplateColumns:el.columns.map((v)=>`${v}px`).join(" "),gridTemplateRows:el.rows.map((v)=>`${v}px`).join(" "),whiteSpace:"pre-wrap",lineHeight:1.2,color:resolveColor(theme,"text"),fontFamily:family(theme.fonts.body)}}>
+        {anchors(el).map(({row,col,cell}) => {
+          const key = `${el.id}:${row}:${col}`, stroke=el.stroke??{color:"muted",width:1};
+          const edit = cellEditing?.id===el.id && cellEditing.row===row && cellEditing.col===col;
+          return <div key={key} data-cell-row={row} data-cell-col={col} style={{gridRow:`${row+1} / span ${cell.rowSpan??1}`,gridColumn:`${col+1} / span ${cell.colSpan??1}`,minWidth:0,minHeight:0,padding:8,boxSizing:"border-box",outline:`${stroke.width}px solid ${resolveColor(theme,stroke.color)}`,outlineOffset:-stroke.width/2,background:cell.fill?resolveColor(theme,cell.fill):undefined,display:"flex",flexDirection:"column",justifyContent:justify[cell.verticalAlign??"top"]}}>
+            <div data-text-for={key} style={{position:"relative",overflowWrap:"anywhere",fontSize:18}}>
+              {edit ? <Editable key={key} id={key} ps={cell.paragraphs} theme={theme} defaultSize={18} onCommit={(_,ps)=>onCellCommit?.(el.id,row,col,ps)} onTab={onCellTab}/> : <Paragraphs ps={cell.paragraphs} theme={theme} defaultSize={18}/>}
+            </div>
+          </div>;
+        })}
+      </div>
+    </div>
+  );
   const inner: CSSProperties = {
     position: "absolute",
     inset: 0,
@@ -195,7 +215,7 @@ function ElementView({ el, theme, editingId, hidden, onTextCommit, origin = { x:
   );
 }
 
-export function SlideView({ slide, theme, scale = 1, editingId, hidden, onTextCommit }: Props) {
+export function SlideView({ slide, theme, scale = 1, editingId, hidden, onTextCommit, cellEditing, onCellCommit, onCellTab }: Props) {
   return (
     <div style={{ width: SLIDE_W * scale, height: SLIDE_H * scale, overflow: "hidden" }}>
       <div
@@ -210,7 +230,7 @@ export function SlideView({ slide, theme, scale = 1, editingId, hidden, onTextCo
         }}
       >
         {slide.elements.map((el) => (
-          <ElementView key={el.id} el={el} theme={theme} editingId={editingId} hidden={hidden} onTextCommit={onTextCommit} />
+          <ElementView key={el.id} el={el} theme={theme} editingId={editingId} hidden={hidden} onTextCommit={onTextCommit} cellEditing={cellEditing} onCellCommit={onCellCommit} onCellTab={onCellTab} />
         ))}
       </div>
     </div>

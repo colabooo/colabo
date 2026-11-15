@@ -8,12 +8,13 @@ import { Effects } from "./design/Effects";
 import { Fill } from "./design/Fill";
 import { Layer, Position } from "./design/Position";
 import { Stroke } from "./design/Stroke";
+import { Table } from "./design/Table";
 import { Text } from "./design/Text";
 import { commit, useStore } from "./store";
 
 // Section order (design §6). A section returns null when the selection has nothing for it;
 // new element types add their own sections here.
-const SECTIONS = [Position, Layer, Image, Fill, Stroke, Effects, Text];
+const SECTIONS = [Position, Layer, Image, Table, Fill, Stroke, Effects, Text];
 
 function ElementPanel({ els, theme }: { els: Element[]; theme: Theme }) {
   return (

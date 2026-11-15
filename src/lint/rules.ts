@@ -1,5 +1,6 @@
 import { HexColor, resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
 import { paragraphsToText } from "../core/text";
+import { anchors, cellBox } from "../core/table";
 import { leaves } from "../core/tree";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
@@ -8,7 +9,7 @@ export type RuleId = "off-canvas" | "text-overlap" | "contrast" | "font-count" |
   | "ai-palette" | "emoji-bullet" | "text-density" | "text-overflow";
 export type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
-const paras = (el: Element): Paragraph[] => el.paragraphs ?? [];
+const paras = (el: Element): Paragraph[] => el.type === "table" ? el.cells.flatMap((row) => row.flatMap((c) => c.paragraphs)) : el.paragraphs ?? [];
 const hasText = (el: Element) => paragraphsToText(paras(el)).trim() !== "";
 const q = (el: Element) => `"${el.name}"`;
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
@@ -126,7 +127,15 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       const below = els.slice(0, i);
       push("off-canvas", offCanvas(el), el.id);
       for (const m of overlaps(el, below, seen)) push("text-overlap", m, el.id);
-      if (hasText(el)) push("contrast", contrast(theme, slide, els, i), el.id);
+      if (el.type === "table") {
+        for (const {row,col,cell} of anchors(el)) {
+          const name=`${el.name} cell ${row+1},${col+1}`;
+          const box=cellBox(el,row,col);
+          const proxy: Element={id:el.id,name,type:"shape",geometry:"rect",x:el.x+box.x,y:el.y+box.y,w:box.w,h:box.h,fill:cell.fill,opacity:el.opacity,paragraphs:cell.paragraphs.map((p)=>({...p,runs:p.runs.map((r)=>({...r,size:r.size??18}))}))};
+          if (hasText(proxy)) push("contrast",contrast(theme,slide,[...below,proxy],below.length),el.id);
+          if (overflowed.has(`${el.id}:${row}:${col}`)) push("text-overflow",`"${name}" text overflows its cell; shorten it, lower the font size or enlarge the cell`,el.id);
+        }
+      } else if (hasText(el)) push("contrast", contrast(theme, slide, els, i), el.id);
       for (const m of nearAlign(el, below)) push("near-align", m, el.id);
       if (el.type === "shape" && el.geometry !== "line" && el.fill && isPurple(hexOf(theme, el.fill)))
         push("ai-palette", `${q(el)} fill ${resolveColor(theme, el.fill)}: ${PURPLE}`, el.id);

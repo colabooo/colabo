@@ -59,6 +59,17 @@ function recognition(expect, content) {
     // Groups (p:grpSp) come back as draw:g with their names.
     const groups = [...body.matchAll(/<draw:g [^>]*draw:name="([^"]*)"/g)].map((m) => m[1]);
     if (groups.join() !== want.groups.join()) problems.push(`${where}: groups [${groups}] want [${want.groups}]`);
+    const tables=[...body.matchAll(/<table:table(?:\s[^>]*)?>([\s\S]*?)<\/table:table>/g)];
+    if(tables.length!==(want.tables??[]).length) problems.push(`${where}: ${tables.length} native tables, want ${(want.tables??[]).length}`);
+    (want.tables??[]).forEach((t,j)=>{
+      const xml=tables[j]?.[1]??"";
+      const rows=[...xml.matchAll(/<table:table-row(?:\s[^>]*)?>/g)].length;
+      const cols=[...xml.matchAll(/<table:table-column(?:\s[^>]*)?\/>/g)].length;
+      if(cols!==t.cols) problems.push(`${where}: table ${t.name} has ${cols} columns, want ${t.cols}`);
+      const merges=[...xml.matchAll(/<table:table-cell [^>]*(?:table:number-columns-spanned|table:number-rows-spanned)[^>]*>/g)].map((m)=>({rows:Number(attr(m[0],"table:number-rows-spanned")??1),cols:Number(attr(m[0],"table:number-columns-spanned")??1)}));
+      if(JSON.stringify(merges)!==JSON.stringify(t.merges)) problems.push(`${where}: table ${t.name} merged cells differ`);
+      if(rows!==t.rows) problems.push(`${where}: table ${t.name} has ${rows} rows, want ${t.rows}`);
+    });
     const bang = shapes.map(([, n]) => n).filter((n) => n.startsWith("!!")).sort();
     if (bang.join() !== [...want.morphNames].sort().join()) problems.push(`${where}: morph names [${bang}] want [${want.morphNames}]`);
     // Animations, in document order: one effect par per exported shape.

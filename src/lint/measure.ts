@@ -1,4 +1,5 @@
 import type { Element, Slide, Theme } from "../core/model";
+import { anchors, cellBox } from "../core/table";
 import { leaves } from "../core/tree";
 import { paragraphsToText } from "../core/text";
 import { withOffscreenSlide, withTimeout } from "../render/offscreen";
@@ -12,13 +13,14 @@ export const measureOverflow = (slide: Slide, theme: Theme) => {
   const upright = { ...slide, elements: slide.elements.map(level) };
   return withTimeout(
     withOffscreenSlide(upright, theme, async (root) =>
-      leaves(slide)
-        .filter((el) => {
-          if (!paragraphsToText(el.paragraphs ?? []).trim()) return false;
-          const node = root.querySelector(`[data-text-for="${el.id}"]`);
-          return !!node && node.getBoundingClientRect().height > el.h + 1;
-        })
-        .map((el) => el.id),
+      leaves(slide).flatMap((el) => {
+        const boxes=el.type === "table" ? anchors(el).map(({row,col,cell}) => ({id:`${el.id}:${row}:${col}`,ps:cell.paragraphs,h:cellBox(el,row,col).h-16,w:cellBox(el,row,col).w-16})) : [{id:el.id,ps:el.paragraphs??[],h:el.h,w:el.w}];
+        return boxes.filter((b) => {
+          if (!paragraphsToText(b.ps).trim()) return false;
+          const node = root.querySelector<HTMLElement>(`[data-text-for="${CSS.escape(b.id)}"]`);
+          return !!node && (node.getBoundingClientRect().height > b.h+1 || node.scrollWidth > b.w+1);
+        }).map((b) => b.id);
+      }),
     ),
     10_000,
     "measure timed out",

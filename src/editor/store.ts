@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { newDeck, type Deck } from "../core/model";
 import { applyOps, type ApplyResult } from "../core/ops";
 import * as H from "../core/history";
+import { anchorAt } from "../core/table";
 import { walk } from "../core/tree";
 import type { View } from "./viewport";
 
@@ -16,6 +17,7 @@ export type AiState = {
   cursor: { x: number; y: number; slide: string; label: string; at: number } | null;
   selection: string[];
 };
+export type TableCell = {id:string;row:number;col:number;endRow:number;endCol:number};
 export type State = {
   deck: Deck;
   history: H.History;
@@ -23,6 +25,7 @@ export type State = {
   selection: string[];
   scope: string | null; // the group the user has entered (double-click / Enter); null = slide level
   editing: string | null;
+  tableCell: TableCell | null;
   dragging: string[];
   // Inspector scrub in progress: props shown over these elements; nothing is committed until release.
   preview: Record<string, Record<string, unknown>> | null;
@@ -45,6 +48,7 @@ let state: State = {
   selection: [],
   scope: null,
   editing: null,
+  tableCell: null,
   dragging: [],
   preview: null,
   ai: { paused: false, speed: "watch", follow: true, cursor: null, selection: [] },
@@ -90,8 +94,12 @@ function withDeck(deck: Deck): Partial<State> {
   const same = state.previewing && slide >= 0 && played(deck.slides[slide]) === played(state.deck.slides[state.slide]);
   const si = slide >= 0 ? slide : Math.min(state.slide, deck.slides.length - 1);
   const scoped = state.scope && walk(deck.slides[si].elements).some((n) => n.el.id === state.scope && n.el.type === "group");
+  const table = state.tableCell && walk(deck.slides[si].elements).find((n)=>n.el.id===state.tableCell!.id)?.el;
+  const cell = state.tableCell;
+  const anchor = table?.type === "table" && cell ? anchorAt(table,Math.min(cell.row,table.rows.length-1),Math.min(cell.col,table.columns.length-1)) : null;
+  const tableCell = anchor && table?.type === "table" && cell ? {...cell,row:anchor.row,col:anchor.col,endRow:Math.min(cell.endRow,table.rows.length-1),endCol:Math.min(cell.endCol,table.columns.length-1)} : null;
   return {
-    deck,
+    deck, tableCell,
     slide: si,
     previewing: same,
     selection: keep(state.selection),
@@ -132,14 +140,18 @@ export function redo() {
 
 export function setDeck(deck: Deck, filePath: string | null) {
   saved = deck;
-  set({ deck, filePath, history: H.emptyHistory(), dirty: false, slide: 0, selection: [], scope: null, editing: null, dragging: [], preview: null, previewing: false });
+  set({ deck, filePath, history: H.emptyHistory(), dirty: false, slide: 0, selection: [], scope: null, editing: null, tableCell: null, dragging: [], preview: null, previewing: false });
 }
 // A live Inspector scrub (preview set) is abandoned with its dragging ids.
 export const setSlide = (slide: number) =>
-  set({ slide, selection: [], scope: null, editing: null, preview: null, previewing: false, ...(state.preview && { dragging: [] }) });
+  set({ slide, selection: [], scope: null, editing: null, tableCell: null, preview: null, previewing: false, ...(state.preview && { dragging: [] }) });
 export const setImagesBusy = (imagesBusy: boolean) => set({ imagesBusy });
 export const setPreview = (preview: State["preview"]) => set({ preview });
-export const select = (selection: string[]) => set({ selection });
+export const select = (selection: string[]) => {
+  const leaving = state.tableCell && (selection.length!==1 || selection[0]!==state.tableCell.id);
+  set({selection,...(leaving && {tableCell:null,editing:state.editing===state.tableCell?.id?null:state.editing})});
+};
+export const setTableCell = (tableCell: TableCell | null) => set({tableCell});
 export const setScope = (scope: string | null) => set({ scope });
 export const setEditing = (editing: string | null) => set({ editing });
 export const setDragging = (dragging: string[]) => set({ dragging });
@@ -147,7 +159,7 @@ export const setPresenting = (presenting: boolean) => set({ presenting, previewi
 export const setPreviewing = (previewing: boolean) => set({ previewing });
 export const setView = (view: View) => set({ view });
 // Grid view edits no elements, so leave no element selection, text edit or preview behind.
-export const setMode = (mode: State["mode"]) => mode !== state.mode && set({ mode, selection: [], scope: null, editing: null, previewing: false });
+export const setMode = (mode: State["mode"]) => mode !== state.mode && set({ mode, selection: [], scope: null, editing: null, tableCell: null, previewing: false });
 export const setTool = (tool: Tool) => set({ tool });
 export const setHoverTarget = (hoverTarget: string | null) => set({ hoverTarget });
 export const setAi = (partial: Partial<AiState>) => set({ ai: { ...state.ai, ...partial } });

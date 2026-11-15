@@ -10,6 +10,8 @@ import {
   ShapeElSchema,
   SlideSchema,
   TextElSchema,
+  TableElSchema,
+  CellSchema,
   TransitionSchema,
   newId,
   newSlide,
@@ -18,6 +20,7 @@ import {
   type From,
   type GroupEl,
 } from "./model";
+import { newTable, tableSize, anchorAt } from "./table";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, walk, type Path } from "./tree";
@@ -42,13 +45,14 @@ const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("add"),
     slide: SlideRef,
-    element: z.looseObject({ type: z.enum(["text", "shape", "image", "group"]) }),
+    element: z.looseObject({ type: z.enum(["text", "shape", "image", "table", "group"]) }),
     parent: z.string().optional(), // a group to add into; index is then within its children
     index: z.number().int().optional(),
   }),
   z.strictObject({ op: z.literal("group"), targets: z.array(z.string()).min(1), slide: SlideRef.optional(), name: z.string().min(1).optional() }),
   z.strictObject({ op: z.literal("ungroup"), target: z.string(), slide: SlideRef.optional() }),
   z.strictObject({ op: z.literal("update"), target: z.string(), slide: SlideRef.optional(), props: z.record(z.string(), z.unknown()) }),
+  z.strictObject({ op: z.literal("updateCell"), target: z.string(), slide: SlideRef.optional(), row: z.number().int().nonnegative(), col: z.number().int().nonnegative(), props: CellSchema.pick({ paragraphs: true, fill: true, verticalAlign: true }).partial() }),
   z.strictObject({ op: z.literal("delete"), target: z.string(), slide: SlideRef.optional() }),
   z.strictObject({ op: z.literal("reorder"), target: z.string(), slide: SlideRef.optional(), index: z.number().int() }),
   z.strictObject({ op: z.literal("addSlide"), index: z.number().int().optional(), background: Color.optional() }),
@@ -158,9 +162,9 @@ function opError(raw: unknown, error: z.ZodError): string {
   return `invalid op: ${where || "op"}: ${issue.message}`;
 }
 
-const SCHEMAS = { text: TextElSchema, shape: ShapeElSchema, group: GroupElSchema, image: ImageElSchema } as const;
+const SCHEMAS = { text: TextElSchema, shape: ShapeElSchema, group: GroupElSchema, image: ImageElSchema, table: TableElSchema } as const;
 const schemaFor = (type: unknown, label: string) =>
-  Object.hasOwn(SCHEMAS, String(type)) ? SCHEMAS[type as keyof typeof SCHEMAS] : fail(`${label}: type must be text, shape, image or group`);
+  Object.hasOwn(SCHEMAS, String(type)) ? SCHEMAS[type as keyof typeof SCHEMAS] : fail(`${label}: type must be text, shape, image, table or group`);
 
 function validateElement(el: Record<string, unknown>, label: string): Element {
   const schema = schemaFor(el.type, label);
@@ -194,8 +198,11 @@ function checkColor(deck: Deck, c: string | undefined) {
 /** Checks only the given element fields, so untouched legacy colours keep loading and editing. */
 function checkElementColors(deck: Deck, el: Partial<Element>, keys: string[]) {
   if (keys.includes("fill") && el.type === "shape") checkColor(deck, el.fill);
-  if (keys.includes("stroke") && el.type === "shape") checkColor(deck, el.stroke?.color);
+  if (keys.includes("stroke") && (el.type === "shape" || el.type === "table")) checkColor(deck, el.stroke?.color);
   if (keys.includes("shadow") && el.type === "shape") checkColor(deck, el.shadow?.color);
+  if (keys.includes("cells") && el.type === "table") for (const row of el.cells ?? []) for (const cell of row) {
+    checkColor(deck, cell.fill); for (const p of cell.paragraphs) for (const r of p.runs) checkColor(deck, r.color);
+  }
   if (keys.includes("paragraphs")) for (const p of el.paragraphs ?? []) for (const r of p.runs) checkColor(deck, r.color);
 }
 
@@ -235,9 +242,10 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): El
   if (imageSize && g.h !== undefined && g.w === undefined) imageSize.w = Number(g.h) * ratio;
   if (imageSize && g.w === undefined && g.h === undefined && imageSize.h > 640) { imageSize.h = 640; imageSize.w = 640 * ratio; }
   const defaults =
-    type === "text" ? { paragraphs: [{ runs: [{ text: "" }] }] } : type === "shape" ? { geometry: "rect", fill: "accent1" } : {};
+    type === "table" ? newTable(3,3,720,240) : type === "text" ? { paragraphs: [{ runs: [{ text: "" }] }] } : type === "shape" ? { geometry: "rect", fill: "accent1" } : {};
   if (type === "group" && !Array.isArray(g.children)) fail(`${label}: children must be an array of elements`);
   const children = type === "group" && { children: (g.children as unknown[]).map((c) => build(deck, c, names, false)) };
+  if (type === "table") Object.assign(g, tableSize(defaults as import("./model").TableEl, g));
   const el = validateElement({ x: 64, y: 64, w: 400, h: 100, ...defaults, ...imageSize, ...g, ...children, id: newId("e"), name }, label);
   checkElementColors(deck, el, Object.keys(el));
   return el;
@@ -279,10 +287,24 @@ function apply(deck: Deck, op: Op, created: string[]) {
         if (v === null) delete merged[k];
         else merged[k] = v;
       }
+      if (el.type === "table") Object.assign(merged, tableSize(el, op.props));
       const next = validateElement(merged, `element '${op.target}'`);
       // A group's new box carries its descendants: moved, or scaled (text sizes stay).
-      elements[ei] = next.type === "group" ? { ...next, children: (scale(el, el, next) as GroupEl).children } : next;
+      elements[ei] = next.type === "group" ? validateElement({ ...next, children: (scale(el, el, next) as GroupEl).children }, `element '${op.target}'`) : next;
       checkElementColors(deck, elements[ei], Object.keys(op.props));
+      break;
+    }
+    case "updateCell": {
+      const { slideIndex: si, path } = locate(deck, op.target, op.slide);
+      const el = getAt(deck.slides[si], path);
+      if (el.type !== "table") return fail(`element '${op.target}' is not a table`);
+      const a = anchorAt(el, op.row, op.col);
+      if (!a || a.row !== op.row || a.col !== op.col) fail("updateCell needs a visible cell within the table");
+      const cells = structuredClone(el.cells);
+      cells[op.row][op.col] = { ...cells[op.row][op.col], ...op.props };
+      const next = validateElement({ ...el, cells }, `table '${op.target}'`);
+      checkElementColors(deck, next, ["cells"]);
+      siblingsOf(deck.slides[si], path)[path.at(-1)!] = next;
       break;
     }
     case "delete": {

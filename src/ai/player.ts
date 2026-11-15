@@ -61,6 +61,7 @@ function slideOf(op: Op): number {
     case "setTransition":
       return slideAt(op.slide);
     case "update":
+    case "updateCell":
     case "delete":
     case "reorder":
     case "ungroup":

@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { DEFAULT_FROM, DeckSchema, EFFECTS_BY_KIND, newDeck, type Animation, type Deck, type Element, type From, type Slide, type Transition } from "../../core/model";
+import { anchors, merge, newTable } from "../../core/table";
 import { SlideView } from "../../render/SlideView";
 import { exportPptx, morphIds } from "./package";
 import { splitsText } from "./slide";
@@ -231,6 +232,16 @@ async function imageDeck(): Promise<Deck> {
   return DeckSchema.parse(deck);
 }
 
+function tableDeck(): Deck {
+  const d=newDeck();d.theme.fonts.body="Arial";
+  const t=newTable(4,4,1040,400);t.x=120;t.y=180;t.name="Quarterly table";
+  t.columns=[280,260,260,240];t.rows=[100,100,100,100];
+  t.cells=t.cells.map((row,r)=>row.map((cell,c)=>({...cell,fill:r===0?"accent1":r%2?"surface":"bg",verticalAlign:r===0?"middle":"top",paragraphs:[{runs:[{text:r===0?["Region","Q1","Q2","Total"][c]:c===0?["North","South","Summary"][r-1]:`${r*10+c}`,color:r===0?"bg":"text",bold:r===0}]}]})));
+  const m=merge(t,1,0,2,1);m.cells[1][0].paragraphs=[{runs:[{text:"Merged 2×2",bold:true}]},{runs:[{text:"Native editable cells",color:"muted"}]}];
+  d.slides[0].elements=[text(120,70,1040,70,"Tables",{paragraphs:[{runs:[{text:"Regional results",size:48,bold:true}]}]}),m];
+  return DeckSchema.parse(d);
+}
+
 const defaultFrom = (table: Partial<Record<string, From>>, effect: string, from?: From) => from ?? table[effect];
 
 // The LibreOffice check verifies LibreOffice's reading of the export, not these helpers (unit-tested).
@@ -244,6 +255,7 @@ function expected(deck: Deck) {
     const t = slide.transition;
     return {
       transition: { effect: t.effect, from: defaultFrom(DEFAULT_FROM.transition, t.effect, t.from) },
+      tables: walk(slide.elements).filter((n)=>n.el.type==="table").map((n)=>({name:n.el.name,rows:n.el.type==="table"?n.el.rows.length:0,cols:n.el.type==="table"?n.el.columns.length:0,merges:n.el.type==="table"?anchors(n.el).filter((a)=>(a.cell.rowSpan??1)>1||(a.cell.colSpan??1)>1).map((a)=>({rows:a.cell.rowSpan??1,cols:a.cell.colSpan??1})):[]})),
       groups: walk(slide.elements).filter((n) => n.el.type === "group").map((n) => n.el.name),
       morphNames: slide.elements.filter((e) => morph[i].has(e.id)).flatMap((e) => [name(e), ...(splitsText(e) ? [`${name(e)} text`] : [])]),
       shapes: slide.animations.flatMap((a) => {
@@ -258,7 +270,7 @@ function expected(deck: Deck) {
 describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", () => {
   it("writes golden decks", async () => {
     mkdirSync(OUT, { recursive: true });
-    for (const [name, deck] of [["text", textDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()]] as const) {
+    for (const [name, deck] of [["text", textDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()]] as const) {
       writeFileSync(`${OUT}/${name}.pptx`, exportPptx(deck));
       writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ ...deck, expect: expected(deck) }, null, 2));
       deck.slides.forEach((slide, i) => {

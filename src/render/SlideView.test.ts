@@ -52,3 +52,15 @@ describe("SlideView group", () => {
     expect(html).toMatch(/data-anim-for="g"[\s\S]*data-el-id="c" style="[^"]*left:50px;top:20px;[^"]*pointer-events:auto/);
   });
 });
+
+import { merge, newTable } from "../core/table";
+it("renders table anchors as a pixel grid with cell measurement ids and 18px text", () => {
+  const t=newTable(2,2,200,100); t.cells[0][0].paragraphs=[{runs:[{text:"cell"}]}];
+  const html=render(merge(t,0,0,1,1));
+  expect(html).toContain('grid-template-columns:100px 100px');
+  expect(html).toContain('grid-template-rows:50px 50px');
+  expect(html).toContain(`data-text-for="${t.id}:0:0"`);
+  expect(html).toContain('font-size:18px'); expect(html).toContain('padding:8px');
+  expect(html).toContain('grid-row:1 / span 2');
+  expect(html).not.toContain(`data-text-for="${t.id}:1:1"`);
+});

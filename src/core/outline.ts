@@ -13,6 +13,7 @@ function lines(e: Element, pad = "  "): string[] {
   if (e.type === "group") return [`${pad}group ${box}`, ...e.children.flatMap((c) => lines(c, pad + "  "))];
   if (e.type === "text") return [`${pad}text ${box}: ${text(e.paragraphs) || '""'}`];
   if (e.type === "image") return [`${pad}image ${box} fit=${e.fit}`];
+  if (e.type === "table") return [`${pad}table ${box} ${e.rows.length}×${e.columns.length}: ${text(e.cells[0].flatMap((c) => c.paragraphs))}`];
   const t = text(e.paragraphs ?? []);
   const sh = e.shadow && ` shadow=${e.shadow.color} ${e.shadow.x},${e.shadow.y} blur ${e.shadow.blur}`;
   return [`${pad}shape:${e.geometry} ${box}${e.fill ? ` fill=${e.fill}` : ""}${sh || ""}${t ? `: ${t}` : ""}`];

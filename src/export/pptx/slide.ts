@@ -1,3 +1,4 @@
+import { tableXml } from "./table";
 import { imageContentBox, imageSourceRect } from "../../core/image";
 import { getAsset } from "../../core/assets";
 // Slide part: ECMA-376 Part 1, 19.3.1.38 (p:sld), shapes 19.3.1.43 (p:sp) and 19.3.1.19 (p:cxnSp),
@@ -48,8 +49,8 @@ function paragraph(p: Paragraph, theme: Theme, opacity: number, align: "left" | 
   return el("a:p", {}, [pPr, ...runs, end]);
 }
 
-export function txBody(ps: Paragraph[], theme: Theme, opacity: number, anchor: string, align: "left" | "center") {
-  return el("p:txBody", {}, [
+export function txBody(ps: Paragraph[], theme: Theme, opacity: number, anchor: string, align: "left" | "center", tag = "p:txBody") {
+  return el(tag, {}, [
     el("a:bodyPr", { wrap: "square", lIns: 0, tIns: 0, rIns: 0, bIns: 0, anchor }, [el("a:noAutofit")]),
     el("a:lstStyle"),
     ...(ps.length ? ps : [{ runs: [] }]).map((p) => paragraph(p, theme, opacity, align)),
@@ -114,6 +115,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
       el("p:spPr", {}, [xfrm(picture),geom("rect")]),
     ])];
   }
+  if (e.type === "table") return [tableXml(e, nextId(false), name, theme, op)];
   const ps = e.paragraphs ?? [];
   const centred = () => txBody(ps, theme, op, "ctr", "center");
   // PowerPoint lays ellipse/triangle text into the inscribed text rectangle, not the full box SlideView

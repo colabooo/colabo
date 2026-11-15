@@ -3,6 +3,8 @@ import { inTauri } from "../env";
 import { imageError, insertImageFiles, insertImagePaths } from "./images";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { SLIDE_H, SLIDE_W, type Deck, type Element, type GroupEl, type Paragraph, type Slide } from "../core/model";
+import { anchors, anchorAt, tableSize } from "../core/table";
+import { TableEdit } from "./TableEdit";
 import { findElement } from "../core/ops";
 import { chainOf, getAt, normalize, scale, translate, walk } from "../core/tree";
 import { pickAt, scopeAt } from "./scope";
@@ -17,7 +19,7 @@ import {
 } from "./geometry";
 import { copyOps } from "./clipboard";
 import {
-  commit, dropCommit, getState, select, setAi, setDragging, setEditing, setPreviewing, setScope, setTool, setView, useStore, type Tool,
+  commit, dropCommit, getState, select, setAi, setDragging, setEditing, setPreviewing, setScope, setTableCell, setTool, setView, useStore, type Tool,
 } from "./store";
 import { GridView } from "./GridView";
 import { Guides } from "./Guides";
@@ -56,6 +58,7 @@ function patched(elements: Element[], patch: Record<string, Record<string, unkno
     const el = e.type === "group" ? { ...e, children: e.children.map(map) } : e;
     if (!p) return el;
     const next = { ...el, ...p } as Element;
+    if (el.type === "table") Object.assign(next,tableSize(el,p));
     return el.type === "group" ? ({ ...next, children: (scale(el, el, next) as GroupEl).children } as Element) : next;
   };
   return normalize(elements.map(map));
@@ -120,6 +123,7 @@ export function Canvas() {
   const slideIndex = useStore((s) => s.slide);
   const selection = useStore((s) => s.selection);
   const editing = useStore((s) => s.editing);
+  const tableCell = useStore((s) => s.tableCell);
   const aiSelection = useStore((s) => s.ai.selection);
   const previewing = useStore((s) => s.previewing);
   const view = useStore((s) => s.view);
@@ -348,6 +352,14 @@ export function Canvas() {
       setScope(scope);
       select([]);
     }
+    const active = getState().tableCell;
+    const cellNode=(e.target as HTMLElement).closest<HTMLElement>("[data-cell-row]");
+    if(active?.id===id && cellNode) {
+      const row=Number(cellNode.dataset.cellRow),col=Number(cellNode.dataset.cellCol);
+      setTableCell(e.shiftKey?{...active,endRow:row,endCol:col}:{id,row,col,endRow:row,endCol:col});
+      if(getState().editing) setEditing(null);
+      return;
+    }
     const sel = getState().selection;
     if (e.shiftKey) {
       if (sel.includes(id)) return select(sel.filter((x) => x !== id));
@@ -525,7 +537,13 @@ export function Canvas() {
     const { id } = pick(leaf, false);
     const el = byId(slide, id);
     if (el?.type !== "group") {
-      if (el?.type === "text" || el?.type === "shape") setEditing(id);
+      if (lockedIn(slide,id)) return;
+      if (el?.type === "table") {
+        const cell=(e.target as HTMLElement).closest<HTMLElement>("[data-cell-row]");
+        if(!cell) return;
+        const row=Number(cell.dataset.cellRow),col=Number(cell.dataset.cellCol);
+        select([id]);setTableCell({id,row,col,endRow:row,endCol:col});setEditing(id);
+      } else if (el?.type === "text" || el?.type === "shape") setEditing(id);
       return;
     }
     const chain = chainOf(slide, leaf).map((x) => x.id);
@@ -548,6 +566,23 @@ export function Canvas() {
     if (el?.id === id && JSON.stringify(paragraphs) !== JSON.stringify(el.paragraphs ?? []))
       commit([{ op: "update", target: id, props: { paragraphs } }]);
     end();
+  }
+
+  function onCellCommit(id: string, row: number, col: number, paragraphs: Paragraph[]) {
+    const at=findElement(getState().deck,id);
+    const el=typeof at === "string" ? null : getAt(getState().deck.slides[at.slideIndex],at.path);
+    const a=el?.type === "table" && anchorAt(el,row,col);
+    if (a && a.row===row && a.col===col && JSON.stringify(a.cell.paragraphs)!==JSON.stringify(paragraphs)) commit([{op:"updateCell",target:id,row,col,props:{paragraphs}}]);
+    const cur=getState().tableCell;
+    if(getState().editing===id && cur?.row===row && cur.col===col) setEditing(null);
+  }
+  function onCellTab(back: boolean) {
+    const active=getState().tableCell;
+    const el=active && byId(getState().deck.slides[getState().slide],active.id);
+    if(!active || el?.type!=="table") return;
+    const cells=anchors(el),i=cells.findIndex((a)=>a.row===active.row && a.col===active.col);
+    const next=cells[(i+(back?-1:1)+cells.length)%cells.length];
+    setTableCell({id:el.id,row:next.row,col:next.col,endRow:next.row,endCol:next.col});setEditing(el.id);
   }
 
   const shownAll = flat(shown.elements);
@@ -580,7 +615,8 @@ export function Canvas() {
       <div className="plane" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
         {single ? (
           <div ref={stage} className="stage">
-            <SlideView key={epoch} slide={shown} theme={deck.theme} editingId={editing} onTextCommit={onTextCommit} />
+            <SlideView key={epoch} slide={shown} theme={deck.theme} editingId={editing} onTextCommit={onTextCommit} cellEditing={editing && tableCell?.id===editing ? tableCell : null} onCellCommit={onCellCommit} onCellTab={onCellTab} />
+            {tableCell && <TableEdit slide={shown} view={view} />}
           </div>
         ) : (
           <GridView fitTo={fitTo} />

@@ -1,4 +1,5 @@
 import { toSvg } from "html-to-image";
+import { getAsset } from "../core/assets";
 import { resolveColor, SLIDE_H, SLIDE_W, type Slide, type Theme } from "../core/model";
 import { nextFrame, withOffscreenSlide, withTimeout } from "../render/offscreen";
 
@@ -29,10 +30,12 @@ const capture = (slide: Slide, theme: Theme, { hidden, pixelRatio = 1, format = 
   );
 
 async function rasterize(node: HTMLElement, width: number, height: number, pixelRatio = 1, format: "png" | "jpeg" = "png", quality = 0.92, background?: string) {
-  // Inline blob images before cloning: WebKit's SVG rasterizer cannot dereference blob URLs.
+  // Inline stored bytes: WebKit cannot rasterize blob URLs, and CSP blocks fetching them.
   await Promise.all(Array.from(node.querySelectorAll("img")).map(async (img) => {
     if (!img.src.startsWith("blob:")) return;
-    const blob = await (await fetch(img.src)).blob();
+    const asset = getAsset(img.dataset.assetId ?? "");
+    if (!asset) throw Error(`no image asset '${img.dataset.assetId ?? ""}'`);
+    const blob = new Blob([new Uint8Array(asset.bytes)], { type: asset.mime });
     img.src = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error);

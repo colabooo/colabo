@@ -1,9 +1,16 @@
 // @vitest-environment happy-dom
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { clearAssets, getAsset, putAsset } from "../core/assets";
+import { WIDE_PNG } from "../core/fixtures/images";
+import { newDeck } from "../core/model";
+import { SlideView } from "../render/SlideView";
 import { afterEach, expect, it, vi } from "vitest";
-import { captureViewport, nextFrame, toBytes, withTimeout } from "./capture";
+import { captureSlide, captureViewport, nextFrame, toBytes, withTimeout } from "./capture";
 
 afterEach(() => {
   document.body.replaceChildren();
+  clearAssets();
   vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -94,4 +101,34 @@ it("copies current form state, including a select changed after its initial rend
   expect(node.querySelector("select")!.value).toBe("new");
   expect(node.querySelector("input")!.value).toBe("new input");
   expect(node.querySelector("textarea")!.value).toBe("new text");
+});
+
+
+it.each(["slide", "viewport"])("embeds validated image bytes in %s capture when CSP blocks blob fetch", async mode => {
+  captureMocks();
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:local-image");
+  const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(Error("Load failed"));
+  const assetId = await putAsset(WIDE_PNG), deck = newDeck();
+  deck.slides[0].elements = [{ type: "image", id: "photo", name: "photo", assetId, fit: "contain", x: 10, y: 20, w: 160, h: 80 }];
+  if (mode === "viewport") {
+    document.body.innerHTML = `<div class="app">${renderToStaticMarkup(createElement(SlideView, { slide: deck.slides[0], theme: deck.theme }))}</div>`;
+    await captureViewport();
+    expect(document.querySelector(".app img")!.getAttribute("src")).toBe("blob:local-image");
+  } else await captureSlide(deck.slides[0], deck.theme);
+  const embedded = vi.mocked(htmlToImage.toSvg).mock.calls[0][0].querySelector("img")!;
+  expect(embedded.src).toBe(`data:image/png;base64,${btoa(String.fromCharCode(...WIDE_PNG))}`);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(getAsset(assetId)!.bytes).toEqual(WIDE_PNG);
+  expect(document.querySelector("[data-capture-exclude]")).toBeNull();
+});
+
+
+it("reports missing image bytes without fetching blob URLs or changing the live editor", async () => {
+  captureMocks();
+  const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(Error("Load failed"));
+  document.body.innerHTML = '<div class="app"><img data-asset-id="missing" src="blob:missing"></div>';
+  await expect(captureViewport()).rejects.toThrow("no image asset 'missing'");
+  expect(fetch).not.toHaveBeenCalled();
+  expect(document.querySelector(".app img")!.getAttribute("src")).toBe("blob:missing");
+  expect(document.querySelector("[data-capture-exclude]")).toBeNull();
 });

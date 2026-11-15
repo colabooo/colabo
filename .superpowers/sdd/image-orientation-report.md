@@ -50,3 +50,9 @@ The focused unit tests mock platform ImageBitmap/canvas interfaces to verify for
 Did not rerun the full LibreOffice golden pipeline: no PPTX drawing or media packaging implementation changed, and exact normalized PNG preservation through the real package writer is covered by the importer integration regression. Actual oriented-pixel comparison remains explicit runtime acceptance, not a claim based on reused rotation arithmetic.
 
 Known limit: metadata parsing is deliberately limited to the standard EXIF IFD0 SHORT orientation tag. Malformed EXIF encountered during import is rejected with an image-validation error rather than guessed; existing archived media are not migrated or rewritten.
+
+## Parent native acceptance after the fix
+
+Parent independently verified the stable implementation in the actual WKWebView through MCP. Imported orientation-6 and mirror-2 JPEG fixtures produced default model boxes of 80×160 and 160×80 respectively. Saved and reopened `.superpowers/qa/orientation.colabo`, then exported PNG and PPTX. Parent viewed the actual native PNG and extracted PPTX media: the portrait showed red→green→blue from top to bottom, and the mirror showed blue→green→red from left to right. Both PPTX media entries were normalized PNGs with the same correct visible transformations. Evidence is retained under `.superpowers/qa/orientation-*`.
+
+This supplies independent platform-pixel and save/reopen/export evidence for a dimension-swapping rotation and a same-dimension mirror. All other standard EXIF orientations remain covered by metadata/import-routing unit regressions; no claim is made that all eight were individually pixel-inspected in both browser engines.

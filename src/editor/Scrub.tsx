@@ -2,7 +2,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import type { Deck, Element } from "../core/model";
 import { Field } from "./Field";
 import { MIXED, evalExpr, mixed } from "./mixed";
-import { commit, dropCommit, getState, pushHistory, setDragging } from "./store";
+import { cancelGesture, commit, getState, pushHistory, setDragging } from "./store";
 
 export type Props = Record<string, unknown>;
 /** Builds an element's new props from `f`, which maps a current number to the new one (and throws on a bad entry). */
@@ -41,48 +41,72 @@ export function shown(vs: (number | string | undefined | typeof MIXED)[]): { val
   return m === MIXED ? { value: "", placeholder: "Mixed" } : { value: m === undefined ? "" : typeof m === "number" ? fmt(m) : m };
 }
 
-/** Number label dragged left/right: 1 per px, 10 with Shift. The drag is one undo step and Esc puts the
- * start values back. */
+/** One scrub gesture over `els`: every preview is the captured start value plus the distance so far
+ * (1 per px, 10 with Shift). The first change records one undo step; `cancel` puts the start props back. */
+export function startScrub(els: readonly Element[], set: SetNum) {
+  const start = live(els);
+  const ids = start.map((el) => el.id);
+  const prev: Deck = getState().deck;
+  let total = 0;
+  let started = false;
+  const ops = (d: number) => start.map((el) => ({ op: "update", target: el.id, props: set(el, (cur) => cur + d) }));
+  // Exactly the start values of whatever keys the scrub writes (null: the key was absent).
+  const restore = start.map((el) => {
+    const keys = Object.keys(set(el, (cur) => cur));
+    return { op: "update", target: el.id, props: Object.fromEntries(keys.map((k) => [k, (el as Record<string, unknown>)[k] ?? null])) };
+  });
+  const end = () => {
+    if (started) setDragging([]);
+    started = false;
+  };
+  return {
+    move(dx: number, shift: boolean) {
+      total += dx * (shift ? 10 : 1);
+      const d = Math.round(total);
+      if (!started && d === 0) return;
+      if (!started) {
+        pushHistory(prev);
+        setDragging(ids);
+        started = true;
+      }
+      const r = commit(ops(d), { history: false });
+      if (!r.ok) console.error(r.message);
+    },
+    cancel() {
+      if (started) cancelGesture(prev, restore);
+      end();
+    },
+    end,
+  };
+}
+
 function Scrub({ label, els, set }: { label: string; els: readonly Element[]; set: SetNum }) {
   function onPointerDown(e: ReactPointerEvent) {
     if (e.button !== 0) return;
     e.preventDefault();
-    const start = live(els);
-    const ids = start.map((el) => el.id);
-    const prev: Deck = getState().deck;
+    const g = startScrub(els, set);
     let lastX = e.clientX;
-    let total = 0;
-    let last: Deck | null = null; // the deck our latest commit made
-    const to = (d: number) =>
-      updateEach(start, (el) => set(el, (cur) => cur + d), { history: false }) && (last = getState().deck);
     const move = (ev: PointerEvent) => {
-      total += Math.round(ev.clientX - lastX) * (ev.shiftKey ? 10 : 1);
+      g.move(ev.clientX - lastX, ev.shiftKey);
       lastX = ev.clientX;
-      if (!last && total === 0) return;
-      if (!last) {
-        pushHistory(prev);
-        setDragging(ids);
-      }
-      to(total);
     };
-    const end = () => {
+    const stop = () => {
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
       window.removeEventListener("keydown", key, true);
-      if (last) setDragging([]);
     };
+    const up = () => (stop(), g.end());
     const key = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape") return;
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      // Take the drag back with its history entry; if something else was committed since, put the start values back.
-      if (last && !dropCommit(last)) to(0);
-      end();
+      stop();
+      g.cancel();
     };
     window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
     window.addEventListener("keydown", key, true);
   }
   return (

@@ -1,9 +1,17 @@
 import type { Element, ShapeEl, Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
-import { Num, updateEach } from "../Scrub";
+import { Num, updateEach, type Props } from "../Scrub";
 
 // What SlideView draws without a stroke: lines get a 2px text-coloured one, other shapes none.
 const current = (el: ShapeEl) => el.stroke ?? (el.geometry === "line" ? { color: "text", width: 2 } : undefined);
+
+/** Props for a new stroke colour; "" clears it. A line with no stroke draws the default one, so a
+ * cleared line keeps a 0-wide stroke (drawn and exported as no line). */
+export function strokeColor(el: ShapeEl, v: string): Props {
+  const s = current(el);
+  if (!v) return { stroke: el.geometry === "line" ? { color: s!.color, width: 0 } : null };
+  return { stroke: { color: v, width: s && s.width > 0 ? s.width : el.geometry === "line" ? 2 : 1 } };
+}
 
 export function Stroke({ els, theme }: { els: Element[]; theme: Theme }) {
   if (!els.every((el) => el.type === "shape")) return null;
@@ -14,9 +22,11 @@ export function Stroke({ els, theme }: { els: Element[]; theme: Theme }) {
       <ColorField
         name="Stroke"
         theme={theme}
-        values={shapes.map((el) => current(el)?.color)}
-        // Empty removes the stroke; a colour on a shape without one starts it 1px wide.
-        apply={(v) => updateEach(els, (el) => ({ stroke: v ? { width: 1, ...current(el as ShapeEl), color: v } : null }))}
+        values={shapes.map((el) => {
+          const s = current(el);
+          return s && s.width > 0 ? s.color : undefined;
+        })}
+        apply={(v) => updateEach(els, (el) => strokeColor(el as ShapeEl, v))}
       />
       <div className="grid2">
         <Num

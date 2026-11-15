@@ -29,7 +29,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 
 ## Shapes and decoration
 - Square or slightly rounded corners (radius ≤ 8) consistently across the deck. No pill shapes for everything.
-- No drop shadows, glows or glass effects. No decorative blobs or icons that carry no meaning.
+- Avoid decorative shadows by default; use a subtle shadow only when the user asks or it separates layered content. No glows or glass effects. No decorative blobs or icons that carry no meaning.
 - A shape is there to group, separate or highlight. If you can't say which, remove it.
 
 ## Words

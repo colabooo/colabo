@@ -109,6 +109,27 @@ export function dropCommit(after: Deck): boolean {
   return true;
 }
 
+/** Cancel a gesture that began with `pushHistory(prev)`: commit `restore` (the gesture's start values) without
+ * history and drop the gesture's own snapshot. Snapshots taken by other commits during the gesture get
+ * `restore` too, so undo cannot bring the cancelled values back. With nothing committed in between, the deck
+ * is `prev` itself. */
+export function cancelGesture(prev: Deck, restore: unknown[]) {
+  const past = state.history.past;
+  const i = past.lastIndexOf(prev);
+  if (i === past.length - 1) {
+    set({ ...withDeck(prev), history: { past: past.slice(0, -1), future: state.history.future }, dirty: prev !== saved });
+    return;
+  }
+  const r = applyOps(state.deck, restore);
+  if (!r.ok) return console.error(r.message);
+  const fix = (d: Deck) => {
+    const x = applyOps(d, restore);
+    return x.ok ? x.deck : d;
+  };
+  const kept = i < 0 ? past : [...past.slice(0, i), ...past.slice(i + 1).map(fix)];
+  set({ ...withDeck(r.deck), history: { past: kept, future: state.history.future }, dirty: true });
+}
+
 export function undo() {
   const r = H.undo(state.history, state.deck);
   if (r) set({ ...withDeck(r.deck), history: r.h, dirty: true });

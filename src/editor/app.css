@@ -211,6 +211,7 @@ label.swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
 .flags { display: flex; gap: 2px; }
 .flags button { flex: 1; padding: 4px 0; border-color: transparent; }
 .flags button[aria-pressed="true"] { background: #e4e4e7; }
+.flags button[aria-pressed="mixed"] { background: #f4f4f5; color: #71717a; }
 .flag-bold { font-weight: 700; }
 .flag-italic { font-style: italic; }
 .flag-underline { text-decoration: underline; }

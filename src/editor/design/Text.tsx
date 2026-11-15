@@ -4,7 +4,7 @@ import { Field, Select } from "../Field";
 import { mixed, MIXED } from "../mixed";
 import { Num, shown, updateEach } from "../Scrub";
 
-type Flag = "bold" | "italic" | "underline";
+export type Flag = "bold" | "italic" | "underline";
 const ALIGN = ["left", "center", "right"] as const;
 const VALIGN = ["top", "middle", "bottom"] as const;
 
@@ -19,6 +19,18 @@ const without = (r: Run, k: Exclude<keyof Run, "text">): Run => {
   return c;
 };
 
+/** Bold / italic / underline over every run of the selection. */
+export function flagState(els: readonly Element[], k: Flag): boolean | "mixed" {
+  const on = els.flatMap(runs).map((r) => !!r[k]);
+  return on.every(Boolean) ? on.length > 0 : on.some(Boolean) ? "mixed" : false;
+}
+
+/** On for all runs unless all are on already (then off); one commit. */
+export const toggleFlag = (els: readonly Element[], k: Flag) => {
+  const off = flagState(els, k) === true;
+  return updateEach(els, (el) => mapRuns(el, (r) => (off ? without(r, k) : { ...r, [k]: true })));
+};
+
 /** Text formatting for every run of the selected elements (ranges while editing are Cmd+B/I/U). */
 export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
   if (!els.every((el) => paras(el).length)) return null;
@@ -26,9 +38,8 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
   const font = shown(all.map((r) => r.font));
   const setRuns = (f: (r: Run) => Run) => updateEach(els, (el) => mapRuns(el, f));
   const flag = (k: Flag, label: string) => {
-    const on = all.length > 0 && all.every((r) => r[k]);
     return (
-      <button key={k} className={`flag flag-${k}`} aria-pressed={on} aria-label={k} onClick={() => setRuns((r) => (on ? without(r, k) : { ...r, [k]: true }))}>
+      <button key={k} className={`flag flag-${k}`} aria-pressed={flagState(els, k)} aria-label={k} onClick={() => toggleFlag(els, k)}>
         {label}
       </button>
     );

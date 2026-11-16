@@ -63,7 +63,9 @@ it("distinguishes unsaved documents, edits, and completed saves", () => {
   expect(host.querySelector('[role="status"]')?.textContent).toBe("Unsaved changes");
   act(() => markSaved("/saved.colabo", getState().deck));
   expect(host.querySelector('[role="status"]')?.textContent).toBe("Saved");
-  expect(host.querySelector('select')?.getAttribute("aria-label")).toBe("Agent playback speed");
+  const agentMenu = host.querySelector<HTMLButtonElement>('[aria-label="Agent menu"]')!;
+  act(() => agentMenu.click());
+  expect(host.querySelector('[role="group"][aria-label="Agent playback speed"]')?.querySelectorAll('[role="menuitemradio"]')).toHaveLength(3);
 });
 
 it("opens the export menu with focused items and supports arrows, Home, End and Escape", () => {

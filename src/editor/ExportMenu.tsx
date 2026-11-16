@@ -1,5 +1,6 @@
 import { Icon } from "./Icon";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useMenu } from "./useMenu";
 import { ask, open as openDialog, save } from "@tauri-apps/plugin-dialog";
 import { inTauri } from "../env";
 import { fontWarning } from "../export/fonts";
@@ -50,21 +51,9 @@ const ITEMS: Item[] = [
 ];
 
 export function ExportMenu({ run, setStatus }: { run: (f: () => Promise<void>) => void; setStatus: (s: Status) => void }) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, wrapper, trigger } = useMenu();
   const [busy, setBusy] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
   const timer = useRef<number>(undefined);
-
-  useEffect(() => {
-    if (!open) return;
-    ref.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-    const outside = (e: MouseEvent) => ref.current?.contains(e.target as Node) || setOpen(false);
-    document.addEventListener("mousedown", outside);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-    };
-  }, [open]);
 
   const pick = ([, choose, write]: Item) => {
     setOpen(false);
@@ -91,21 +80,8 @@ export function ExportMenu({ run, setStatus }: { run: (f: () => Promise<void>) =
   };
 
   return (
-    <div className="menu" ref={ref}
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && open) {
-          e.preventDefault(); e.stopPropagation(); setOpen(false); button.current?.focus(); return;
-        }
-        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
-        e.preventDefault(); e.stopPropagation();
-        if (!open) { setOpen(true); return; }
-        const items = Array.from(ref.current!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
-        const index = items.indexOf(document.activeElement as HTMLButtonElement);
-        const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : (index + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-        items[next]?.focus();
-      }}>
-      <button ref={button} aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={() => setOpen(!open)}>
+    <div className="menu" {...wrapper}>
+      <button {...trigger} disabled={busy}>
         {t("export")} <Icon name="chevron" />
       </button>
       {open && (

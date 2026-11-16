@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import { contrastRatio } from "../lint/color";
 import { getThemePref, initTheme, setThemePref } from "./theme";
@@ -32,7 +32,34 @@ describe("theme tokens", () => {
 });
 
 describe("theme preference", () => {
-  afterEach(() => { try { localStorage.clear(); } catch {} });
+  afterEach(() => { vi.unstubAllGlobals(); try { localStorage.clear(); } catch {} });
+  const fakeMedia = (matches: boolean) => {
+    const listeners = new Set<() => void>();
+    const mql = { matches, addEventListener: (_: string, f: () => void) => listeners.add(f), removeEventListener: (_: string, f: () => void) => listeners.delete(f) };
+    vi.stubGlobal("matchMedia", () => mql);
+    return { set: (m: boolean) => { mql.matches = m; listeners.forEach((f) => f()); } };
+  };
+  it("falls back to the system theme when the preference can't be saved", () => {
+    fakeMedia(false);
+    // Readable storage still holds "dark", but writes throw.
+    const fail = () => { throw new Error("quota"); };
+    vi.stubGlobal("localStorage", { getItem: () => "dark", setItem: fail, removeItem: fail, clear() {} });
+    setThemePref("light");
+    expect(getThemePref()).toBe("system");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    vi.unstubAllGlobals();
+    setThemePref("system"); // a successful write clears the session override
+  });
+  it("follows OS changes while on system, and stops after cleanup", () => {
+    const os = fakeMedia(false);
+    const stop = initTheme();
+    expect(document.documentElement.dataset.theme).toBe("light");
+    os.set(true);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    stop();
+    os.set(false);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
   it("follows the system until the user picks, and remembers the pick", () => {
     const stop = initTheme();
     expect(getThemePref()).toBe("system");

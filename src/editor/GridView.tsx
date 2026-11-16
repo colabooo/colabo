@@ -22,7 +22,11 @@ export function GridView({ fitTo }: { fitTo: (r: Rect) => void }) {
   const deck = useStore((s) => s.deck);
   const documentGeneration = useStore((s) => s.documentGeneration);
   const zoom = useStore((s) => s.view.zoom);
-  const [picked, setPicked] = useState<string[]>(() => [getState().deck.slides[getState().slide].id]);
+  const current = useStore((s) => s.deck.slides[s.slide]?.id);
+  const [picked, setPicked] = useState<string[]>(() => (current ? [current] : []));
+  // The pick follows the current slide when it changes elsewhere (slide list, undo, the AI), so the keys below
+  // act on what is shown as current. A Shift-click multi-pick never changes the current slide, so it stays.
+  useEffect(() => { if (current) setPicked([current]); }, [current]);
   const [drag, setDragState] = useState<{ id: string; to: number } | null>(null);
   const dragRef = useRef(drag);
   const setDrag = (next: typeof drag) => { dragRef.current = next; setDragState(next); };

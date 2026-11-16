@@ -69,6 +69,8 @@ export function ColorField({ label = "", name, values, theme, apply }: {
   });
 
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
+    // Keys typed here are the popover's (arrows, Enter, Delete…): App's shortcuts must not nudge or delete the selection.
+    if (e.key !== "Tab") e.stopPropagation();
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); return; }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const list = [...pop.current!.querySelectorAll<HTMLButtonElement>('[role="option"]')];

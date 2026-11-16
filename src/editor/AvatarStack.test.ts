@@ -44,6 +44,8 @@ it("pauses and changes speed from the agent menu", () => {
   click(trigger);
   expect(item("Pause AI").getAttribute("aria-checked")).toBe("true");
   expect(item("Watch").getAttribute("aria-checked")).toBe("true");
+  const heading = q<HTMLElement>(".menu-heading");
+  expect(heading.textContent).toBe("Playback speed"); expect(heading.getAttribute("aria-hidden")).toBe("true");
   click(item("Fast")); expect(getState().ai.speed).toBe("fast");
   click(trigger); expect(item("Fast").getAttribute("aria-checked")).toBe("true");
 });

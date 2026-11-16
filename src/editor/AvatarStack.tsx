@@ -41,6 +41,7 @@ export function AvatarStack() {
             <Item role="menuitemcheckbox" checked={ai.paused} onPick={pick(agentMenu, () => setAi({ paused: !ai.paused }))}>{t("pauseAi")}</Item>
             <div role="separator" />
             <div role="group" aria-label={t("agentSpeed")}>
+              <div className="menu-heading" role="presentation" aria-hidden="true">{t("playbackSpeed")}</div>
               {SPEEDS.map(([v, k]) => (
                 <Item key={v} role="menuitemradio" checked={ai.speed === v} onPick={pick(agentMenu, () => setAi({ speed: v }))}>{t(k)}</Item>
               ))}

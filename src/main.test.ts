@@ -4,6 +4,8 @@ import { createRoot } from "react-dom/client";
 import { initializeRecovery } from "./editor/recovery-lifecycle";
 import { startBridge } from "./ai/bridge";
 import { App } from "./editor/App";
+import { invoke } from "@tauri-apps/api/core";
+vi.mock("@tauri-apps/api/core", () => ({invoke: vi.fn(async () => {})}));
 vi.mock("react-dom/client", () => ({createRoot: vi.fn(() => ({render: vi.fn()}))}));
 vi.mock("./editor/recovery-lifecycle", () => ({initializeRecovery: vi.fn()}));
 vi.mock("./ai/bridge", () => ({startBridge: vi.fn(async () => {})}));
@@ -12,6 +14,7 @@ it("does not mount the editable app or advertise bridge readiness until recovery
   let resolve!: () => void;
   vi.mocked(initializeRecovery).mockReturnValueOnce(new Promise<void>(done => {resolve=done;}));
   document.body.innerHTML='<div id="root"></div>';
+  Object.assign(window, {__TAURI_INTERNALS__: {}});
   await import("./main");
   const render=vi.mocked(createRoot).mock.results[0].value.render;
   expect(render.mock.calls.some(([element]: [{type:unknown}]) => element.type === App)).toBe(false);
@@ -19,4 +22,5 @@ it("does not mount the editable app or advertise bridge readiness until recovery
   resolve(); await vi.dynamicImportSettled();
   expect(render.mock.calls.some(([element]: [{type:unknown}]) => element.type === App)).toBe(true);
   expect(startBridge).toHaveBeenCalledOnce();
+  expect(invoke).toHaveBeenCalledWith("set_menu_lang", {lang: "en"});
 });

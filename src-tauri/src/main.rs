@@ -15,6 +15,18 @@ mod menu;
 #[cfg(target_os = "macos")]
 mod macos_quit;
 
+// The page's language for the native menu; only macOS has one.
+#[tauri::command]
+fn set_menu_lang<R: tauri::Runtime>(app: tauri::AppHandle<R>, lang: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return menu::set_lang(&app, lang).map_err(|e| e.to_string());
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, lang);
+        Ok(())
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
@@ -59,7 +71,8 @@ fn main() {
             lifecycle::finish_close,
             bridge::ai_ready,
             bridge::ai_not_ready,
-            bridge::ai_respond
+            bridge::ai_respond,
+            set_menu_lang
         ])
         .build(tauri::generate_context!())
         .expect("error while building colabo")

@@ -38,7 +38,7 @@ async function saveDeck({ as = false } = {}) {
   }
 }
 
-// macOS: Cmd+Z / Cmd+Shift+Z / Cmd+A belong to the app menu (src-tauri/src/menu.rs) and never reach keydown.
+// macOS: Cmd+Z / Cmd+Shift+Z / Cmd+A / Cmd+Shift+S belong to the app menu (src-tauri/src/menu.rs) and never reach keydown.
 const MENU_KEYS = inTauri() && isMac();
 
 // The entered group's children, or the slide's top level.
@@ -162,7 +162,7 @@ export function App() {
       };
       const bracket = e.code === "BracketRight" ? "forward" : e.code === "BracketLeft" ? "backward" : null;
       if (mod && e.key === "Enter") startPresenting();
-      else if (mod && (k === "z" || k === "a") && MENU_KEYS && e.metaKey) return; // the menu has them
+      else if (mod && (k === "z" || k === "a" || (k === "s" && e.shiftKey)) && MENU_KEYS && e.metaKey) return; // the menu has them
       else if (mod && k === "z") editCommand(e.shiftKey ? "redo" : "undo");
       else if (mod && k === "s") run(() => saveDeck({ as: e.shiftKey }));
       else if (mod && k === "o") run(openDeck);
@@ -212,7 +212,7 @@ export function App() {
     const clip = ["copy", "cut", "paste"] as const;
     for (const t of clip) document.addEventListener(t, onClipboard);
     for (const t of clip) document.addEventListener("before" + t, onBeforeClipboard);
-    const unlisten = inTauri() ? listen<EditCommand>("menu", (e) => editCommand(e.payload)) : null;
+    const unlisten = inTauri() ? listen<EditCommand | "saveAs">("menu", (e) => (e.payload === "saveAs" ? run(() => saveDeck({ as: true })) : editCommand(e.payload))) : null;
     return () => {
       window.removeEventListener("keydown", onKey);
       for (const t of clip) document.removeEventListener(t, onClipboard);

@@ -122,6 +122,23 @@ it.each(["slide", "viewport"])("embeds validated image bytes in %s capture when 
   expect(document.querySelector("[data-capture-exclude]")).toBeNull();
 });
 
+it("hands the rendered slide, click state applied, to collect after the image is taken", async () => {
+  captureMocks();
+  const deck = newDeck(), slide = deck.slides[0];
+  const box = (id: string, text: string) => ({ type: "text" as const, id, name: id, x: 0, y: 0, w: 100, h: 40, paragraphs: [{ runs: [{ text }] }] });
+  slide.elements = [box("t1", "Title"), box("t2", "Later")];
+  const seen: { text: string | null; hidden: string; attached: boolean; captured: boolean }[] = [];
+  await captureSlide(slide, deck.theme, {
+    hidden: new Set(["t2"]),
+    collect: (node) => seen.push({
+      text: node.textContent,
+      hidden: node.querySelector<HTMLElement>('[data-el-id="t2"]')!.style.visibility,
+      attached: node.isConnected,
+      captured: vi.mocked(htmlToImage.toSvg).mock.calls.length === 1,
+    }),
+  });
+  expect(seen).toEqual([{ text: "TitleLater", hidden: "hidden", attached: true, captured: true }]);
+});
 
 it("reports missing image bytes without fetching blob URLs or changing the live editor", async () => {
   captureMocks();

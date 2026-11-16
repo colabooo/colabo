@@ -7,13 +7,14 @@ import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { pathExists, writeBytes } from "./fileio";
 import { getState } from "./store";
+import { t, type Key } from "../i18n";
 
 export type Status = { text: string; warning?: string | null } | null;
 
 const fileName = (path: string) => path.split(/[\\/]/).pop()!;
 
 function saveAs(ext: string, name: string) {
-  const base = getState().filePath ? fileName(getState().filePath!).replace(/\.colabo$/i, "") : "Untitled";
+  const base = getState().filePath ? fileName(getState().filePath!).replace(/\.colabo$/i, "") : t("untitled");
   return save({ filters: [{ name, extensions: [ext] }], defaultPath: `${base}.${ext}` });
 }
 
@@ -23,23 +24,23 @@ const pngNames = () => {
   return Array.from({ length: n }, (_, i) => `slide-${String(i + 1).padStart(width, "0")}.png`);
 };
 
-// label, the dialog that picks the target (null = cancelled), and the writer (returns a font warning, if any).
-type Item = [string, () => Promise<string | null>, (target: string) => Promise<string | null | void>];
+// label key, the dialog that picks the target (null = cancelled), and the writer (returns a font warning, if any).
+type Item = [Key, () => Promise<string | null>, (target: string) => Promise<string | null | void>];
 const ITEMS: Item[] = [
-  ["PowerPoint (.pptx)", () => saveAs("pptx", "PowerPoint"), async (path) => {
+  ["exportPptx", () => saveAs("pptx", "PowerPoint"), async (path) => {
     const { deck } = getState();
     await writeBytes(path, exportPptx(deck));
     return fontWarning(deck);
   }],
-  ["PDF", () => saveAs("pdf", "PDF"), async (path) => writeBytes(path, await exportPdf(getState().deck))],
-  ["PDF – one page per click", () => saveAs("pdf", "PDF"), async (path) => writeBytes(path, await exportPdf(getState().deck, { steps: true }))],
-  ["PNG – current slide", () => saveAs("png", "PNG"), async (path) => writeBytes(path, await exportPng(getState().deck, getState().slide))],
-  ["PNGs – all slides…", async () => {
+  ["exportPdf", () => saveAs("pdf", "PDF"), async (path) => writeBytes(path, await exportPdf(getState().deck))],
+  ["exportPdfSteps", () => saveAs("pdf", "PDF"), async (path) => writeBytes(path, await exportPdf(getState().deck, { steps: true }))],
+  ["exportPngCurrent", () => saveAs("png", "PNG"), async (path) => writeBytes(path, await exportPng(getState().deck, getState().slide))],
+  ["exportPngAll", async () => {
     const dir = await openDialog({ directory: true });
     if (typeof dir !== "string") return null;
     // A folder picker does not confirm replacing files, so ask once before writing over any slide PNG.
     const existing = await Promise.all(pngNames().map((n) => pathExists(`${dir}/${n}`)));
-    if (existing.some(Boolean) && !(await ask(`${dir} already has slide PNGs. Replace them?`, { title: "Export PNGs", kind: "warning" }))) return null;
+    if (existing.some(Boolean) && !(await ask(t("replacePngs", { dir }), { title: t("exportPngsTitle"), kind: "warning" }))) return null;
     return dir;
   }, async (dir) => {
     const { deck } = getState();
@@ -74,10 +75,10 @@ export function ExportMenu({ run, setStatus }: { run: (f: () => Promise<void>) =
         const target = await choose();
         if (!target) return;
         clearTimeout(timer.current);
-        setStatus({ text: "Exporting…" });
+        setStatus({ text: t("exporting") });
         try {
           const warning = await write(target);
-          setStatus({ text: `Exported to ${fileName(target)}`, warning: warning || null });
+          setStatus({ text: t("exportedTo", { file: fileName(target) }), warning: warning || null });
           timer.current = window.setTimeout(() => setStatus(null), 5000);
         } catch (e) {
           setStatus(null);
@@ -105,13 +106,13 @@ export function ExportMenu({ run, setStatus }: { run: (f: () => Promise<void>) =
         items[next]?.focus();
       }}>
       <button ref={button} aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={() => setOpen(!open)}>
-        Export <Icon name="chevron" />
+        {t("export")} <Icon name="chevron" />
       </button>
       {open && (
         <div className="menu-list" role="menu">
           {ITEMS.map((item) => (
             <button data-native-action key={item[0]} role="menuitem" tabIndex={-1} onClick={() => pick(item)}>
-              {item[0]}
+              {t(item[0])}
             </button>
           ))}
         </div>

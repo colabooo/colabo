@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from
 import type { Deck } from "../core/model";
 import { chainOf } from "../core/tree";
 import { dropIndex, layerRows, rangeIds, type Row } from "./layertree";
+import { t } from "../i18n";
 import { commit, getState, select, setDragging, setHoverTarget, setScope, useStore } from "./store";
 
 type Gesture = { kind: "rename" | "drag"; deck: Deck; slide: string; row: Row; ids: string[] };
@@ -47,8 +48,8 @@ export function Layers() {
 
   useEffect(() => {
     if (!error) return;
-    const t = setTimeout(() => setError(null), 3000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setError(null), 3000);
+    return () => clearTimeout(timer);
   }, [error]);
 
   const rows = layerRows(slide.elements, expanded);
@@ -169,7 +170,7 @@ export function Layers() {
   const tabStop = rows.some((r) => r.el.id === focused) ? focused : rows.find((r) => selection.includes(r.el.id))?.el.id ?? rows[0]?.el.id;
 
   return (
-    <ul className="layers" ref={list} role="tree" aria-label="Layers" aria-multiselectable="true">
+    <ul className="layers" ref={list} role="tree" aria-label={t("layers")} aria-multiselectable="true">
       {rows.map((r) => {
         const { el } = r;
         const open = expanded.has(el.id);
@@ -185,7 +186,7 @@ export function Layers() {
               tabIndex={tabStop === el.id ? 0 : -1}
               onFocus={() => setFocused(el.id)}
               onKeyDown={(e) => onKey(e, r)}
-              title="F2 to rename; Alt+Up/Down to reorder"
+              title={t("layerHint")}
               className={`layer${selection.includes(el.id) ? " selected" : ""}`}
               style={{ paddingLeft: 4 + r.depth * 14 }}
               ref={virtualRef({
@@ -202,7 +203,7 @@ export function Layers() {
                   className="disclosure"
                   tabIndex={-1}
                   onKeyDown={(e) => e.stopPropagation()}
-                  aria-label={`${open ? "Collapse" : "Expand"} ${el.name}`}
+                  aria-label={t(open ? "collapseLayer" : "expandLayer", { name: el.name })}
                   aria-expanded={open}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -217,7 +218,7 @@ export function Layers() {
               )}
               {renaming === el.id ? (
                 <input
-                  aria-label={`Rename ${el.name}`}
+                  aria-label={t("renameLayer", { name: el.name })}
                   autoFocus
                   defaultValue={el.name}
                   onFocus={(e) => e.currentTarget.select()}

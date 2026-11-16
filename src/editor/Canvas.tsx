@@ -1,4 +1,5 @@
 import { Icon } from "./Icon";
+import { t } from "../i18n";
 import { ownPhysicalGesture, registerVirtualTarget, virtualRef, type Point, type VirtualGesture, type VirtualText } from "../ai/pointer";
 import { replaceTextRange } from "./richtext";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -820,12 +821,12 @@ export function Canvas() {
         <AiCursor view={view} grid={!single} />
       </div>
     </div>
-    <div className="canvas-info">{single ? `Slide ${slideIndex + 1} of ${deck.slides.length}` : `${deck.slides.length} slides`}</div>
-    <div className="zoom-controls" role="group" aria-label="Canvas zoom">
-      <button aria-label="Zoom out" title="Zoom out (Ctrl/Cmd+−)" disabled={view.zoom <= MIN_ZOOM} onClick={() => zoomBy(0.5)}><Icon name="minus" /></button>
-      <button className="zoom-level" aria-label="Actual size" title="Actual size (Shift+0)" onClick={() => zoomBy(1 / view.zoom)}>{Math.round(view.zoom * 100)}%</button>
-      <button aria-label="Zoom in" title="Zoom in (Ctrl/Cmd++)" disabled={view.zoom >= MAX_ZOOM} onClick={() => zoomBy(2)}><Icon name="plus" /></button>
-      <button aria-label="Fit to screen" title="Fit to screen (Shift+1)" onClick={() => fitTo(whole())}><Icon name="fit" /></button>
+    <div className="canvas-info">{single ? t("slideOf", { n: slideIndex + 1, total: deck.slides.length }) : t("slideCount", { n: deck.slides.length })}</div>
+    <div className="zoom-controls" role="group" aria-label={t("canvasZoom")}>
+      <button aria-label={t("zoomOut")} title={t("zoomOutTitle")} disabled={view.zoom <= MIN_ZOOM} onClick={() => zoomBy(0.5)}><Icon name="minus" /></button>
+      <button className="zoom-level" aria-label={t("actualSize")} title={t("actualSizeTitle")} onClick={() => zoomBy(1 / view.zoom)}>{Math.round(view.zoom * 100)}%</button>
+      <button aria-label={t("zoomIn")} title={t("zoomInTitle")} disabled={view.zoom >= MAX_ZOOM} onClick={() => zoomBy(2)}><Icon name="plus" /></button>
+      <button aria-label={t("fitToScreen")} title={t("fitToScreenTitle")} onClick={() => fitTo(whole())}><Icon name="fit" /></button>
     </div>
     </>
   );

@@ -7,6 +7,7 @@ import { playStep, playTransition } from "../motion/play";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { SlideView } from "../render/SlideView";
 import { getState, setPresenting } from "../editor/store";
+import { t } from "../i18n";
 import { endKey, home, next, prev, type Nav, type Result } from "./nav";
 
 const fullscreen = (on: boolean) => {
@@ -133,7 +134,7 @@ export function Presenter() {
   return (
     <div className="presenter" onClick={() => void run(next(viewRef.current, counts, !!playing.current))}>
       {view.end ? (
-        <span className="presenter-end">End of presentation</span>
+        <span className="presenter-end">{t("endOfPresentation")}</span>
       ) : (
         <div style={{ position: "relative", width: SLIDE_W * scale, height: SLIDE_H * scale, overflow: "hidden" }}>
           {layers.map((i) => (

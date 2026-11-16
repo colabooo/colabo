@@ -18,6 +18,7 @@ import { copy, copyOps, MIME, OFFSET, pasteOps, zOrderOps } from "./clipboard";
 import { commit, getState, markSaved, redo, select, setDeck, setEditing, setScope, setTool, undo, useStore, type State, type Tool } from "./store";
 import { chainOf, walk } from "../core/tree";
 import type { GroupEl, Slide } from "../core/model";
+import { t } from "../i18n";
 import "./app.css";
 
 const filters = [{ name: "Colabo", extensions: ["colabo"] }];
@@ -103,7 +104,7 @@ const unchanged = (before: State) => {
   return now.documentGeneration === before.documentGeneration && now.deck === before.deck && now.dirty === before.dirty && now.filePath === before.filePath && !now.editing && !now.dragging.length && !now.imagesBusy && !now.preview;
 };
 const confirmDiscard = async (before: State) =>
-  (!before.dirty || await ask("Discard unsaved changes?", { title: "Colabo", kind: "warning" })) && unchanged(before);
+  (!before.dirty || await ask(t("discardUnsaved"), { title: "Colabo", kind: "warning" })) && unchanged(before);
 
 async function openDeck() {
   if (!inTauri()) return console.warn("open: not running in Tauri");
@@ -244,7 +245,7 @@ export function App() {
         const message = String(e instanceof Error ? e.message : e);
         setRecoveryError(message);
         try { await flushRecovery(); }
-        catch (recoveryError) { setRecoveryError(`${message}; recovery failed: ${String(recoveryError)}`); }
+        catch (recoveryError) { setRecoveryError(t("closeRecoveryFailed", { message, error: String(recoveryError) })); }
       } finally { closing = false; }
     };
     const off = win.onCloseRequested((e) => { e.preventDefault(); return close(); });
@@ -258,7 +259,7 @@ export function App() {
   }, []);
 
   const discardStoredRecovery = () => run(async () => {
-    if (!await ask("Discard the stored recovery?", { title: "Colabo", kind: "warning" })) return;
+    if (!await ask(t("discardStoredRecoveryAsk"), { title: "Colabo", kind: "warning" })) return;
     await clearRecovery();
     await flushRecovery();
     setRecoveryError(null);

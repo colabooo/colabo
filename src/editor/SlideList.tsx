@@ -1,4 +1,5 @@
 import { Icon } from "./Icon";
+import { t } from "../i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SLIDE_W } from "../core/model";
 import { SlideView } from "../render/SlideView";
@@ -32,7 +33,7 @@ function Slides() {
   return (
     <div className="slides" ref={list}>
       {deck.slides.map((s, i) => (
-        <button key={s.id} className={`thumb${i === current ? " current" : ""}`} aria-label={`Slide ${i + 1}`} aria-current={i === current ? "page" : undefined} tabIndex={i === current ? 0 : -1} onClick={() => setSlide(i)}
+        <button key={s.id} className={`thumb${i === current ? " current" : ""}`} aria-label={t("slideN", { n: i + 1 })} aria-current={i === current ? "page" : undefined} tabIndex={i === current ? 0 : -1} onClick={() => setSlide(i)}
           onKeyDown={(e) => {
             if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
             e.preventDefault(); e.stopPropagation();
@@ -44,7 +45,7 @@ function Slides() {
           <span className="thumb-preview" aria-hidden="true"><SlideView slide={s} theme={deck.theme} scale={scale} /></span>
         </button>
       ))}
-      <button className="add-slide" onClick={addSlide}><Icon name="plus" />Add slide</button>
+      <button className="add-slide" onClick={addSlide}><Icon name="plus" />{t("addSlide")}</button>
     </div>
   );
 }
@@ -70,18 +71,18 @@ export function SlideList() {
   };
   return (
     <div className="left">
-      <div className="tabs" role="tablist" aria-label="Left panel">
-        {(["slides", "layers"] as const).map((t) => (
-          <button key={t} id={`left-tab-${t}`} role="tab" aria-selected={tab === t} aria-controls={`left-panel-${t}`} tabIndex={tab === t ? 0 : -1} className={tab === t ? "active" : ""} onClick={() => pick(t)}
+      <div className="tabs" role="tablist" aria-label={t("leftPanel")}>
+        {(["slides", "layers"] as const).map((id) => (
+          <button key={id} id={`left-tab-${id}`} role="tab" aria-selected={tab === id} aria-controls={`left-panel-${id}`} tabIndex={tab === id ? 0 : -1} className={tab === id ? "active" : ""} onClick={() => pick(id)}
             onKeyDown={(e) => {
               if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
               e.preventDefault();
               e.stopPropagation();
-              const next = e.key === "Home" ? "slides" : e.key === "End" ? "layers" : t === "slides" ? "layers" : "slides";
+              const next = e.key === "Home" ? "slides" : e.key === "End" ? "layers" : id === "slides" ? "layers" : "slides";
               pick(next);
               document.getElementById(`left-tab-${next}`)?.focus();
             }}>
-            {t === "slides" ? "Slides" : "Layers"}
+            {t(id)}
           </button>
         ))}
       </div>

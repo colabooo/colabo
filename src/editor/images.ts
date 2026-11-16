@@ -5,6 +5,7 @@ import { jpegOrientation } from "../core/jpeg";
 import { SLIDE_W, SLIDE_H } from "../core/model";
 import { chainOf, walk } from "../core/tree";
 import { inTauri } from "../env";
+import { t } from "../i18n";
 import { commit, getState, select, setImagesBusy, setTool } from "./store";
 
 type Point = {x:number;y:number};
@@ -46,22 +47,22 @@ export async function importImage(bytes: Uint8Array): Promise<string> {
 
 const editable = () => {
   const s=getState();
-  if (s.presenting || s.mode!=="single" || s.editing || s.dragging.length || s.preview) throw new Error("Finish editing before importing images");
+  if (s.presenting || s.mode!=="single" || s.editing || s.dragging.length || s.preview) throw new Error(t("finishEditingFirst"));
 };
 
 /** Capture before even opening the dialog: a late import must never land in a different document. */
 export async function insertImages(load:()=>Promise<Uint8Array[]>, point?:Point, targets?:string[]): Promise<void> {
-  if (getState().imagesBusy) throw new Error("An image import is already in progress");
+  if (getState().imagesBusy) throw new Error(t("imageImportBusy"));
   editable();
   const start=getState(), slide=start.deck.slides[start.slide];
   const selected=targets?.map(id=>walk(slide.elements).find(n=>n.el.id===id)?.el);
-  if (selected?.some(e=>!e || e.type!=="image" || chainOf(slide,e.id).some(c=>c.locked))) throw new Error("Select unlocked images to replace");
+  if (selected?.some(e=>!e || e.type!=="image" || chainOf(slide,e.id).some(c=>c.locked))) throw new Error(t("selectUnlockedImages"));
   setImagesBusy(true);
   try {
     const bytes=await load(); if (!bytes.length) return;
     const ids=await Promise.all(bytes.map(importImage));
     const now=getState();
-    if (now.deck!==start.deck || now.deck.slides[now.slide].id!==slide.id || now.scope!==start.scope) throw new Error("Image import cancelled: the document or slide changed");
+    if (now.deck!==start.deck || now.deck.slides[now.slide].id!==slide.id || now.scope!==start.scope) throw new Error(t("imageImportCancelled"));
     editable();
     const ops=targets ? targets.map(target=>({op:"update",target,props:{assetId:ids[0]}})) : ids.map((assetId,i)=>{
       const a=getAsset(assetId)!; const scale=Math.min(1,640/a.width,640/a.height), w=a.width*scale,h=a.height*scale;
@@ -78,7 +79,7 @@ export const insertImagePaths = (paths:string[],point?:Point) => insertImages(()
 export function chooseImages(targets?:string[]): Promise<void> {
   return insertImages(async()=>{
     if (inTauri()) {
-      const result=await open({multiple:!targets,filters:[{name:"Images",extensions:IMAGE_EXTENSIONS}]});
+      const result=await open({multiple:!targets,filters:[{name:t("imagesFilter"),extensions:IMAGE_EXTENSIONS}]});
       const paths=typeof result==="string"?[result]:result??[];
       return Promise.all(paths.map(readImagePath));
     }

@@ -4,7 +4,7 @@ import { newDeck } from "../core/model";
 import { newTable } from "../core/table";
 import { lintDeck } from "./rules";
 import { fontWarning } from "../export/fonts";
-import { measureOverflow } from "./measure";
+import { cellTextHeight, measureOverflow } from "./measure";
 
 it("lints cell overflow, contrast against cell fill and cell fonts", () => {
  const d=newDeck();d.theme.fonts.body="Arial"; const t=newTable(1,2,200,80);
@@ -14,6 +14,16 @@ it("lints cell overflow, contrast against cell fill and cell fonts", () => {
  expect(ws.some((w)=>w.rule==="contrast")).toBe(true);
  expect(ws.some((w)=>w.rule==="text-overflow" && w.message.includes('1,1'))).toBe(true);
  expect(fontWarning(d)).toContain('Rare Table Font');
+});
+it("measures cell text height synchronously in a cell-styled probe", () => {
+ const d=newDeck();d.theme.fonts.body="Arial";
+ let probe: HTMLElement | undefined;
+ const rect=vi.spyOn(HTMLElement.prototype,"getBoundingClientRect").mockImplementation(function(this:HTMLElement){probe=this;return {height:43.2,width:0,x:0,y:0,left:0,right:0,top:0,bottom:0,toJSON:()=>{}};});
+ expect(cellTextHeight([{runs:[{text:"two"}]},{runs:[{text:"lines",size:24}]}],184,d.theme)).toBe(43.2);
+ expect(probe!.style).toMatchObject({width:"184px",fontSize:"18px",lineHeight:"1.2",whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontFamily:"Arial, sans-serif"});
+ expect(probe!.textContent).toBe("twolines");
+ expect(probe!.isConnected).toBe(true);
+ rect.mockRestore();
 });
 it("measures each cell against its padded spanned box", async () => {
  Object.defineProperty(document,"fonts",{configurable:true,value:{ready:Promise.resolve()}});

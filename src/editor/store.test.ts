@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, dropCommit, getState, markSaved, pushHistory, redo, restoreDeck, select, setDeck, setPreview, setPreviewing, setScope, setSlide, subscribe, undo } from "./store";
+import { commit, dropCommit, getState, markSaved, pushHistory, redo, restoreDeck, select, setDeck, setPreview, setPreviewing, setScope, setSlide, setTextHeight, subscribe, undo } from "./store";
 
 const addRect = () => commit([{ op: "add", slide: 0, element: { type: "shape" } }]);
 
@@ -228,4 +228,19 @@ it("releases old document images while preserving the new deck and clipboard", a
   restoreDeck(newDeck(), null);
   expect(getAsset(copied)).toBeUndefined();
   revoke.mockRestore();
+});
+it("grows table rows to fit text in the same undo step as the commit", () => {
+  setTextHeight((ps) => ps.some((p) => p.runs.some((r) => r.text)) ? 100 : 20);
+  try {
+    expect(commit([{op:"add",slide:0,element:{type:"table",w:300,h:120}}]).ok).toBe(true); // 3 rows of 40 fit 20 + 16
+    const d1 = getState().deck, t = d1.slides[0].elements[0];
+    expect(t).toMatchObject({rows:[40,40,40],h:120});
+    const r = commit([{op:"updateCell",target:t.id,row:1,col:2,props:{paragraphs:[{runs:[{text:"tall"}]}]}}]);
+    expect(r.ok && r.deck).toBe(getState().deck);
+    expect(getState().deck.slides[0].elements[0]).toMatchObject({rows:[40,116,40],h:196});
+    commit([{op:"update",target:t.id,props:{rows:[40,40,40]}}]); // a row cannot be set below its text
+    expect(getState().deck.slides[0].elements[0]).toMatchObject({rows:[40,116,40]});
+    undo(); undo();
+    expect(getState().deck).toBe(d1);
+  } finally { setTextHeight(null); }
 });

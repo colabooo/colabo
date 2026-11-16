@@ -3,6 +3,7 @@ import { newDeck, type Deck } from "../core/model";
 import { applyOps, type ApplyResult } from "../core/ops";
 import * as H from "../core/history";
 import { anchorAt } from "../core/table";
+import { fitOps, type TextHeight } from "../core/fit";
 import { walk } from "../core/tree";
 import { clearAssets } from "../core/assets";
 import { referencedAssets } from "../core/file";
@@ -122,9 +123,17 @@ function withDeck(deck: Deck): Partial<State> {
   };
 }
 
+// Measures cell text for table row fitting; main installs the DOM measure (none in tests unless set).
+let textHeight: TextHeight | null = null;
+export const setTextHeight = (fn: TextHeight | null) => void (textHeight = fn);
+
+/** Tables the ops touched grow their rows to fit their text within the same commit, so one undo reverts both. */
 export function commit(ops: unknown[], opts?: { history?: boolean }): ApplyResult {
-  const r = applyOps(state.deck, ops);
+  let r = applyOps(state.deck, ops);
   if (!r.ok) return r;
+  const fit = textHeight ? fitOps(state.deck, r.deck, textHeight) : [];
+  const grown = fit.length ? applyOps(r.deck, fit) : null;
+  if (grown?.ok) r = { ...r, deck: grown.deck };
   const history = opts?.history === false ? state.history : H.push(state.history, state.deck);
   set({ ...withDeck(r.deck), history, dirty: true });
   return r;

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, getState, select, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide } from "../editor/store";
+import { commit, getState, select, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide, undo } from "../editor/store";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
@@ -729,5 +729,169 @@ describe("agent name", () => {
     setAi({ agent: { name: "Claude" } });
     setDeck(newDeck(), null);
     expect(getState().ai.agent.name).toBe("Claude");
+  });
+});
+
+describe("stale reads", () => {
+  const stale = (what: string) => `stale: ${what} changed since you last read it (the user edited it); call outline or slide_get and retry`;
+  const read = () => handleTool("outline", {});
+  const apply = (...ops: unknown[]) => handleTool("apply", { ops, label: "x" });
+  const ok = { ok: true };
+  const user = (...ops: unknown[]) => expect(commit(ops).ok).toBe(true);
+
+  it("a user edit after the read refuses the whole batch, until the agent reads again", async () => {
+    addText("Title");
+    addText("Body");
+    await read();
+    user({ op: "update", target: "Title", props: { x: 300 } });
+    const before = getState().deck;
+    const ops = [{ op: "update", target: "Body", props: { y: 5 } }, { op: "update", target: "Title", props: { paragraphs: [{ runs: [{ text: "AI" }] }] } }];
+    expect(await apply(...ops)).toEqual({ ok: false, error: `op[1]: ${stale("'Title'")}` });
+    expect(getState().deck).toBe(before);
+    await read();
+    expect(await apply(...ops)).toMatchObject(ok);
+  });
+
+  it("an element the agent never read is not guarded", async () => {
+    addText("Title");
+    user({ op: "update", target: "Title", props: { x: 300 } });
+    expect(await apply({ op: "update", target: "Title", props: { y: 5 } })).toMatchObject(ok);
+  });
+
+  it("the agent's own applies do not count as user edits", async () => {
+    addText("Title");
+    await read();
+    expect(await apply({ op: "update", target: "Title", props: { x: 300 } })).toMatchObject(ok);
+    expect(await apply({ op: "update", target: "Title", props: { name: "Head" } }, { op: "update", target: "Head", props: { y: 5 } })).toMatchObject(ok);
+    expect(await apply({ op: "delete", target: "Head" })).toMatchObject(ok);
+  });
+
+  it("an element copied unchanged by another edit on its slide is still the one read", async () => {
+    addText("Title");
+    addText("Body");
+    await read();
+    const title = getState().deck.slides[0].elements[0];
+    user({ op: "update", target: "Body", props: { x: 300 } });
+    expect(getState().deck.slides[0].elements[0]).not.toBe(title);
+    expect(await apply({ op: "update", target: "Title", props: { y: 5 } })).toMatchObject(ok);
+  });
+
+  it("slide_get counts as a read of that slide only", async () => {
+    commit([{ op: "addSlide" }]);
+    commit([{ op: "add", slide: 0, element: { type: "text", name: "a" } }, { op: "add", slide: 1, element: { type: "text", name: "b" } }]);
+    await handleTool("slide_get", { slide: 1 });
+    user({ op: "update", target: "a", props: { x: 300 } }, { op: "update", target: "b", props: { x: 300 } });
+    expect(await apply({ op: "update", target: "a", props: { y: 5 } })).toMatchObject(ok);
+    expect(await apply({ op: "update", target: "b", props: { y: 5 } })).toEqual({ ok: false, error: `op[0]: ${stale("'b'")}` });
+  });
+
+  it("the outline apply returns counts as a read of the slides it lists", async () => {
+    commit([{ op: "addSlide" }]);
+    commit([
+      { op: "add", slide: 0, element: { type: "text", name: "a" } },
+      { op: "add", slide: 1, element: { type: "text", name: "b" } },
+      { op: "add", slide: 1, element: { type: "text", name: "c" } },
+    ]);
+    await read();
+    user({ op: "update", target: "a", props: { x: 300 } }, { op: "update", target: "b", props: { x: 300 } });
+    expect(await apply({ op: "update", target: "c", props: { y: 5 } })).toMatchObject(ok); // lists slide 2, b's new box included
+    expect(await apply({ op: "update", target: "b", props: { y: 5 } })).toMatchObject(ok);
+    expect(await apply({ op: "update", target: "a", props: { y: 5 } })).toEqual({ ok: false, error: `op[0]: ${stale("'a'")}` });
+  });
+
+  describe("every op that changes or removes a read element is checked", () => {
+    beforeEach(async () => {
+      commit([{ op: "addSlide" }]);
+      commit([
+        { op: "add", slide: 0, element: { type: "group", name: "g", children: [{ type: "shape", name: "A" }, { type: "shape", name: "B", x: 600 }] } },
+        { op: "add", slide: 0, element: { type: "table", name: "T" } },
+        { op: "add", slide: 0, element: { type: "text", name: "X" } },
+      ]);
+      await read();
+      user(
+        { op: "update", target: "B", props: { y: 300 } },
+        { op: "updateCell", target: "T", row: 0, col: 0, props: { fill: "#ff0000" } },
+        { op: "update", target: "X", props: { x: 500 } },
+      );
+    });
+
+    it.each([
+      [{ op: "update", target: "g", props: { x: 0 } }, "g"], // a child changed
+      [{ op: "update", target: "B", props: { x: 0 } }, "B"],
+      [{ op: "delete", target: "B" }, "B"],
+      [{ op: "reorder", target: "X", index: 0 }, "X"],
+      [{ op: "ungroup", target: "g" }, "g"],
+      [{ op: "group", targets: ["X"] }, "X"],
+      [{ op: "updateCell", target: "T", row: 1, col: 1, props: { fill: "#00ff00" } }, "T"],
+      [{ op: "deleteSlide", slide: 0 }, "g"],
+    ])("%j -> stale '%s'", async (op, name) => {
+      const before = getState().deck;
+      expect(await apply(op)).toEqual({ ok: false, error: `op[0]: ${stale(`'${name}'`)}` });
+      expect(getState().deck).toBe(before);
+    });
+
+    it("an unchanged child of a changed group is fine", async () =>
+      expect(await apply({ op: "update", target: "A", props: { x: 0 } })).toMatchObject(ok));
+  });
+
+  it("targets resolve as the batch goes: slide indexes shifted by earlier ops", async () => {
+    commit([{ op: "addSlide" }]);
+    commit([{ op: "add", slide: 0, element: { type: "text", name: "a" } }, { op: "add", slide: 1, element: { type: "text", name: "b" } }]);
+    await read();
+    user({ op: "update", target: "a", props: { x: 300 } });
+    expect(await apply({ op: "addSlide", index: 0 }, { op: "deleteSlide", slide: 1 })).toEqual({ ok: false, error: `op[1]: ${stale("'a'")}` });
+    expect(await apply({ op: "addSlide", index: 0 }, { op: "deleteSlide", slide: 2 })).toMatchObject(ok);
+  });
+
+  it("a user undo of the agent's change is a user edit", async () => {
+    addText("Title");
+    await read();
+    expect(await apply({ op: "update", target: "Title", props: { x: 300 } })).toMatchObject(ok);
+    undo();
+    expect(await apply({ op: "update", target: "Title", props: { y: 5 } })).toEqual({ ok: false, error: `op[0]: ${stale("'Title'")}` });
+  });
+
+  it("slide notes, background and transition the user changed since the read", async () => {
+    await read();
+    const id = getState().deck.slides[0].id;
+    user({ op: "updateSlide", slide: 0, props: { notes: "mine" } }, { op: "setTransition", slide: 0, transition: { effect: "fade" } });
+    const err = { ok: false, error: `op[0]: ${stale(`slide 1 [${id}]`)}` };
+    expect(await apply({ op: "updateSlide", slide: 0, props: { notes: "ai" } })).toEqual(err);
+    expect(await apply({ op: "setTransition", slide: id, transition: { effect: "push" } })).toEqual(err);
+    expect(await apply({ op: "updateSlide", slide: 0, props: { background: "#000000" } })).toMatchObject(ok); // not changed by the user
+    expect(await apply({ op: "updateSlide", slide: 0, props: { notes: "ai" } })).toMatchObject(ok); // read in apply's outline
+  });
+
+  it("a newly opened document forgets the old reads; deck_open's outline is a read", async () => {
+    addText("Title");
+    await read();
+    user({ op: "update", target: "Title", props: { x: 300 } });
+    setDeck(getState().deck, null); // the user opens a file holding the same ids
+    expect(await apply({ op: "update", target: "Title", props: { y: 5 } })).toMatchObject(ok);
+    vi.mocked(readDeckFile).mockResolvedValue(getState().deck);
+    setDeck(newDeck(), null);
+    expect(await handleTool("deck_open", { path: "/tmp/a.colabo" })).toMatchObject(ok);
+    user({ op: "update", target: "Title", props: { x: 10 } });
+    expect(await apply({ op: "update", target: "Title", props: { y: 6 } })).toEqual({ ok: false, error: `op[0]: ${stale("'Title'")}` });
+  });
+
+  it("a batch stopped midway keeps the agent's applied ops as read, not the user's interrupting edit", async () => {
+    vi.useFakeTimers();
+    try {
+      addText("A");
+      addText("B");
+      await read();
+      setAi({ speed: "fast" });
+      const p = handleTool("apply", { ops: [{ op: "update", target: "A", props: { x: 300 } }, { op: "update", target: "B", props: { x: 300 } }], label: "x" });
+      await vi.advanceTimersByTimeAsync(80); // op 0 applied
+      user({ op: "update", target: "B", props: { y: 5 } });
+      await vi.runAllTimersAsync();
+      expect(await p).toMatchObject({ ok: false, error: expect.stringMatching(/^op\[1\]: interrupted:/) });
+      setAi({ speed: "instant" });
+      expect(await apply({ op: "update", target: "B", props: { y: 9 } })).toEqual({ ok: false, error: `op[0]: ${stale("'B'")}` });
+      expect(await apply({ op: "update", target: "A", props: { y: 9 } })).toMatchObject(ok);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

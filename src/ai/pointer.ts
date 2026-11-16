@@ -5,11 +5,6 @@ import { typing } from "../env";
 import { PAUSED, PRESENTING, STEP_MS } from "./player";
 
 export type Point = { x: number; y: number };
-export type PointerInput =
-  | ({ action: "move" } & Point)
-  | ({ action: "click"; clicks?: 1 | 2 } & Point)
-  | { action: "drag"; from: Point; to: Point }
-  | { action: "type"; text: string };
 export type VirtualText = {
   node: HTMLElement;
   valid(): boolean;

@@ -3,7 +3,6 @@ import { encodeDeck, decodeDeck } from "../core/file";
 import { exportPptx } from "../export/pptx/package";
 import { unzipSync } from "fflate";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setLang } from "../i18n";
 import { WIDE_PNG, TALL_PNG, WIDE_JPEG } from "../core/fixtures/images";
 import { newDeck } from "../core/model";
 import { clearAssets, getAsset, putAsset } from "../core/assets";
@@ -12,7 +11,6 @@ import { insertImages, importImage, readImagePath } from "./images";
 import { invoke } from "@tauri-apps/api/core";
 vi.mock("@tauri-apps/api/core", () => ({invoke:vi.fn()}));
 beforeEach(() => {
-  setLang("en"); // node env: navigator.language is the machine locale
   clearAssets(); setDeck(newDeck(),null); vi.clearAllMocks();
   vi.stubGlobal("createImageBitmap",vi.fn(async()=>({width:160,height:80,close:vi.fn()})));
 });

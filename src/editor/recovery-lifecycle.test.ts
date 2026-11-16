@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { ask, message } from "@tauri-apps/plugin-dialog";
+import { strToU8, zipSync } from "fflate";
+import { declare } from "../core/fixtures/zip";
 import { newDeck } from "../core/model";
 import { commit, getState, markSaved, select, setAi, setDeck, setEditing, setTableCell, setView, undo } from "./store";
 import * as codec from "./recovery";
@@ -184,6 +186,17 @@ it("sets an unreadable startup draft aside, says where it was kept, and keeps re
   add(); await vi.advanceTimersByTimeAsync(500);
   expect((await latest()).deck).toEqual(getState().deck);
   expect(error).not.toHaveBeenCalledWith(expect.any(String));
+});
+
+it("sets aside a draft that declares more than the size caps, like any unreadable draft", async () => {
+  stop?.();
+  const huge = declare(zipSync({ "recovery.json": strToU8('{"version":1,"filePath":null}'), "document.colabo": strToU8("x") }), "document.colabo", 0xffffffff);
+  vi.mocked(invoke).mockImplementation(async command =>
+    command === "recovery_read" ? huge.buffer : command === "recovery_set_aside" ? "draft-unreadable-8.zip" : null);
+  await initializeRecovery(); stop = startRecovery(error);
+  expect(calls("recovery_set_aside")).toEqual([["recovery_set_aside", {kind: "draft-unreadable"}]]);
+  expect(message).toHaveBeenCalledWith(expect.stringMatching(/file too large: document\.colabo .*draft-unreadable-8\.zip/), expect.anything());
+  expect(ask).not.toHaveBeenCalled();
 });
 
 it("discarding flushes the latest edit into the discarded copy instead of deleting it", async () => {

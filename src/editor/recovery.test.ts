@@ -1,7 +1,8 @@
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { clearAssets, getAsset, putAsset } from "../core/assets";
 import { WIDE_PNG, TALL_PNG } from "../core/fixtures/images";
+import { declare, poison } from "../core/fixtures/zip";
 import { encodeDeck } from "../core/file";
 import { newDeck } from "../core/model";
 import { applyOps } from "../core/ops";
@@ -61,6 +62,24 @@ it("rejects missing members, invalid JSON, corrupt ZIP and invalid embedded docu
     envelope(undefined, new Uint8Array([1, 2, 3])),
     envelope(undefined, zipSync({ "deck.json": strToU8('{"version":2}') })),
   ]) await expect(decodeRecovery(bytes)).rejects.toThrow();
+});
+
+describe("draft archive limits", () => {
+  const MB = 1024 * 1024, metadata = strToU8('{"version":1,"filePath":null}');
+  it("never inflates members a draft does not have", async () => {
+    const zip = poison(declare(zipSync({ "recovery.json": metadata, "document.colabo": encodeDeck(newDeck()), "junk/bomb.bin": strToU8("x".repeat(1000)) }), "junk/bomb.bin", 0xffffffff), "junk/bomb.bin");
+    expect((await decodeRecovery(zip)).filePath).toBeNull();
+  });
+
+  it("rejects a document declaring more than a deck may hold before inflating it", async () => {
+    const zip = poison(declare(zipSync({ "recovery.json": metadata, "document.colabo": strToU8("x".repeat(1000)) }), "document.colabo", 1100 * MB), "document.colabo");
+    await expect(decodeRecovery(zip)).rejects.toThrow("document.colabo unpacks to 1100 MB, over the 1025 MB limit");
+  });
+
+  it("applies the deck's own caps to the embedded document", async () => {
+    const document = poison(declare(zipSync({ "deck.json": strToU8(JSON.stringify(newDeck())) }), "deck.json", 201 * MB), "deck.json");
+    await expect(decodeRecovery(envelope(undefined, document))).rejects.toThrow("deck.json unpacks to 201 MB, over the 200 MB limit");
+  });
 });
 
 it("rejects a missing or hash-mismatched image without publishing any embedded assets", async () => {

@@ -1,7 +1,10 @@
 import { Icon } from "./Icon";
 import { t } from "../i18n";
 import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { SLIDE_W, type Slide, type Theme } from "../core/model";
+import type { ApplyResult } from "../core/ops";
+import { isMac, shortcutKey } from "../env";
 import { SlideView } from "../render/SlideView";
 import { Layers } from "./Layers";
 import { commit, getState, setSlide, useStore } from "./store";
@@ -23,12 +26,27 @@ const Thumb = memo(function Thumb({ slide, theme, index: i, current, scale, list
   const here = name === null ? null : t("agentHere", { name });
   return (
     <button className={`thumb${current ? " current" : ""}`} aria-label={here ? `${t("slideN", { n: i + 1 })}, ${here}` : t("slideN", { n: i + 1 })} aria-current={current ? "page" : undefined} tabIndex={current ? 0 : -1} onClick={() => setSlide(i)}
+      aria-keyshortcuts={`Delete ${isMac() ? "Meta" : "Control"}+D Alt+ArrowUp Alt+ArrowDown`}
+      // Arrows / Home / End move focus; Delete, Cmd+D and Alt+↑↓ (or Cmd+Shift+↑↓) delete, duplicate and move the
+      // slide as GridView does, one undo step each, focus following it. Kept here so the canvas never sees them.
       onKeyDown={(e) => {
-        if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+        const mod = e.metaKey || e.ctrlKey, last = getState().deck.slides.length - 1, down = e.key === "ArrowDown";
+        let r: ApplyResult | null = null, next: number;
+        if ((down || e.key === "ArrowUp") && (e.altKey ? !mod && !e.shiftKey : mod && e.shiftKey)) {
+          next = Math.max(0, Math.min(last, i + (down ? 1 : -1)));
+          if (next !== i) r = commit([{ op: "moveSlide", slide: slide.id, index: next }]);
+        } else if (!mod && !e.altKey && (e.key === "Delete" || e.key === "Backspace")) {
+          r = commit([{ op: "deleteSlide", slide: slide.id }]);
+          next = Math.min(i, last - 1);
+        } else if (mod && !e.altKey && !e.shiftKey && shortcutKey(e) === "d") {
+          r = commit([{ op: "duplicateSlide", slide: slide.id }]);
+          next = i + 1;
+        } else if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key))
+          next = e.key === "Home" ? 0 : e.key === "End" ? last : Math.max(0, Math.min(last, i + (down || e.key === "ArrowRight" ? 1 : -1)));
+        else return;
         e.preventDefault(); e.stopPropagation();
-        const last = getState().deck.slides.length - 1;
-        const next = e.key === "Home" ? 0 : e.key === "End" ? last : Math.max(0, Math.min(last, i + (e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1)));
-        setSlide(next);
+        if (r && !r.ok) { console.error(r.message); next = i; }
+        flushSync(() => setSlide(next)); // render now so the thumbnail to focus is in place
         list.current?.querySelectorAll<HTMLButtonElement>(".thumb")[next]?.focus();
       }}>
       <span className="thumb-number">{i + 1}</span>

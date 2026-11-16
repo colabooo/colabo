@@ -48,6 +48,7 @@ button:active:not(:disabled) { background: var(--bg-active); }
 .icon { display: block; flex: none; }
 ::selection { background: var(--select-soft); }
 input { caret-color: var(--select); }
+input::placeholder, textarea::placeholder { color: var(--text-dim); opacity: 1; }
 input, select {
   font: inherit;
   width: 100%;

@@ -156,6 +156,9 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       if (path !== filePath && args.overwrite !== true && await pathExists(path)) return err(`deck_save: ${path} exists; pass overwrite: true to replace it`);
       if (getState().documentGeneration !== documentGeneration) return err("interrupted: the document changed while saving; retry");
       await writeDeckFile(path, deck);
+      // The user's Ctrl+S must keep writing their file, so a save elsewhere is only a copy.
+      if (filePath && path !== filePath)
+        return ok(`Saved a copy to ${path}; the open document is still ${filePath}${getState().dirty ? " (unsaved changes kept)" : ""}`);
       if (getState().documentGeneration === documentGeneration) {
         markSaved(path, deck);
         await flushRecovery();

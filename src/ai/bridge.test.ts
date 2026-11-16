@@ -150,6 +150,22 @@ describe("handleTool", () => {
     expect(await handleTool("deck_save", { path: 3 })).toEqual({ ok: false, error: "deck_save: path must be a string" });
   });
 
+  it("deck_save to another path of a saved document writes a copy and keeps the user's file", async () => {
+    setDeck(newDeck(), "/docs/mine.colabo");
+    addText();
+    const deck = getState().deck;
+    const r = await handleTool("deck_save", { path: "/tmp/copy.colabo" });
+    expect(writeDeckFile).toHaveBeenCalledWith("/tmp/copy.colabo", deck);
+    expect(getState()).toMatchObject({ filePath: "/docs/mine.colabo", dirty: true });
+    expect(flushRecovery).not.toHaveBeenCalled();
+    expect(r).toEqual({ ok: true, text: "Saved a copy to /tmp/copy.colabo; the open document is still /docs/mine.colabo (unsaved changes kept)" });
+    // Saving to its own path still saves the document.
+    expect(await handleTool("deck_save", { path: "/docs/mine.colabo" })).toEqual({ ok: true, text: "Saved to /docs/mine.colabo" });
+    expect(getState()).toMatchObject({ filePath: "/docs/mine.colabo", dirty: false });
+    expect(await handleTool("deck_save", { path: "/tmp/copy2.colabo" })).toEqual({ ok: true, text: "Saved a copy to /tmp/copy2.colabo; the open document is still /docs/mine.colabo" });
+    expect(getState()).toMatchObject({ filePath: "/docs/mine.colabo", dirty: false });
+  });
+
   it("deck_save / deck_open only take .colabo paths", async () => {
     addText();
     expect(await handleTool("deck_save", { path: "/etc/passwd" })).toEqual({

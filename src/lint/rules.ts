@@ -1,4 +1,5 @@
 import { HexColor, resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
+import { chartColors } from "../core/chart";
 import { paragraphsToText } from "../core/text";
 import { anchors, cellBox } from "../core/table";
 import { leaves } from "../core/tree";
@@ -6,7 +7,7 @@ import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 
 export type RuleId = "off-canvas" | "text-overlap" | "contrast" | "font-count" | "near-align"
-  | "ai-palette" | "emoji-bullet" | "text-density" | "text-overflow";
+  | "ai-palette" | "emoji-bullet" | "text-density" | "text-overflow" | "chart-series" | "pie-slices";
 export type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
 const paras = (el: Element): Paragraph[] => el.type === "table" ? el.cells.flatMap((row) => row.flatMap((c) => c.paragraphs)) : el.paragraphs ?? [];
@@ -136,6 +137,17 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
           if (overflowed.has(`${el.id}:${row}:${col}`)) push("text-overflow",`"${name}" text overflows its cell; shorten it, lower the font size or enlarge the cell`,el.id);
         }
       } else if (hasText(el)) push("contrast", contrast(theme, slide, els, i), el.id);
+      if (el.type === "chart") {
+        if (el.kind !== "pie" && el.series.length >= 5) push("chart-series", `${q(el)} has ${el.series.length} series; keep to 4 or fewer, or split the chart`, el.id);
+        if (el.kind === "pie" && el.categories.length >= 7) push("pie-slices", `${q(el)} has ${el.categories.length} slices; group the small ones into "Other" (5 or fewer reads best)`, el.id);
+        // ponytail: checks against the slide background only, not shapes behind the chart.
+        const bg = hexOf(theme, slide.background);
+        chartColors(el, theme).forEach((c, j) => {
+          const hex = hexOf(theme, c);
+          const ratio = bg && hex ? contrastRatio(hex, bg) : 3;
+          if (ratio < 3) push("contrast", `${q(el)} ${el.kind === "pie" ? `slice "${el.categories[j]}"` : `series "${el.series[j].name}"`} colour ${resolveColor(theme, c)} on ${resolveColor(theme, slide.background)} is ${fmt(ratio)}:1; graphics need 3:1 (WCAG 1.4.11)`, el.id);
+        });
+      }
       for (const m of nearAlign(el, below)) push("near-align", m, el.id);
       if (el.type === "shape" && el.geometry !== "line" && el.fill && isPurple(hexOf(theme, el.fill)))
         push("ai-palette", `${q(el)} fill ${resolveColor(theme, el.fill)}: ${PURPLE}`, el.id);

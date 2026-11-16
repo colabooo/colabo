@@ -23,7 +23,7 @@ npm run dev &                       # the debug app loads its UI from Vite
 claude                              # then: "Colabo로 3장짜리 소개 덱 만들어줘"
 ```
 
-The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_open`, `deck_save`, `outline`, `slide_get`, `apply`, `render`, `lint`, `export`, `pointer`, `screenshot`. `apply` also sets animations and transitions (`setAnimations`, `setTransition`) and copies slides for a morph (`duplicateSlide`); `render` with `step` shows a slide after that many clicks. `deck_save` requires `overwrite: true` to replace an existing file other than the current deck. `export` writes `.pptx`, `.pdf` (optionally one page per click) or `.png`; the same formats are in the app's Export menu. See [Known differences in exported files](#known-differences-in-exported-files).
+The MCP server launches the app if it is not running. Tools: `deck_new`, `deck_open`, `deck_save`, `outline`, `slide_get`, `apply`, `render`, `lint`, `export`, `pointer`, `screenshot`. `apply` adds and edits text, shapes, images, tables and charts (bar, line, pie); it also sets animations and transitions (`setAnimations`, `setTransition`) and copies slides for a morph (`duplicateSlide`); `render` with `step` shows a slide after that many clicks. `deck_save` requires `overwrite: true` to replace an existing file other than the current deck. `export` writes `.pptx`, `.pdf` (optionally one page per click) or `.png`; the same formats are in the app's Export menu. See [Known differences in exported files](#known-differences-in-exported-files).
 
 For an installed app, register Claude Code or Codex using [Install into an agent](#install-into-an-agent). Prefer `apply` for document edits. For a visible control, use `screenshot`, inspect its position, call `pointer`, then capture and verify the result. Coordinates are CSS pixels from the top-left of the webview; the native title bar is excluded. The virtual cursor does not move the system mouse. User input interrupts a virtual gesture, and Pause blocks agent edits. Native file dialogs and other unsupported controls require their dedicated tools or user interaction.
 
@@ -42,6 +42,7 @@ For an installed app, register Claude Code or Codex using [Install into an agent
 - **Transitions** use PowerPoint's own easing curves; durations are exact. Viewers older than PowerPoint 2010 get fast/medium/slow instead.
 - **Theme changes in PowerPoint** only reach colours set to `bg`, `text`, `surface`, `muted` or `accent1`–`accent6`; other tokens export as fixed colours. Text without its own font follows the theme's body font; explicit run fonts stay fixed.
 - **Line spacing** is slightly tighter than the app for text under 12 px.
+- **Charts** are native PowerPoint charts with an embedded workbook ("Edit Data" works). PowerPoint lays out labels and the legend itself, so text wrapping and spacing differ slightly from Colabo; axis ticks, colours and order match. LibreOffice may show chart text in a fallback font and draw a slightly smaller doughnut hole.
 - **Speaker notes** export as plain 12 pt text.
 - **Keynote** attaches transitions one slide earlier and approximates zoom and float.
 - **Plain PDF and PNG** show every element as in the editor, ignoring animations. Use "PDF – one page per click" for build states.

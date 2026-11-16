@@ -205,3 +205,23 @@ describe("lintDeck", () => {
     expect(w.filter((x) => x.rule === "off-canvas").map((x) => x.element)).toEqual(["wide"]);
   });
 });
+
+describe("chart rules", () => {
+  const chart = (over: Record<string, unknown>): Element => ({ id: "c", name: "c", type: "chart", kind: "bar", x: 100, y: 100, w: 640, h: 360, categories: ["a", "b"], series: [{ name: "s", values: [1, 2] }], ...over }) as Element;
+  const series = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `s${i}`, values: [1, 2] }));
+
+  it("flags five or more series, passes four", () => {
+    expect(rules(deck([chart({ series: series(5) })]))).toContain("chart-series");
+    expect(rules(deck([chart({ series: series(4) })]))).not.toContain("chart-series");
+  });
+  it("flags seven or more pie slices, passes six", () => {
+    const pie = (n: number) => chart({ kind: "pie", categories: Array.from({ length: n }, (_, i) => `c${i}`), series: [{ name: "s", values: Array(n).fill(1) }] });
+    expect(rules(deck([pie(7)]))).toContain("pie-slices");
+    expect(rules(deck([pie(6)]))).not.toContain("pie-slices");
+  });
+  it("flags a series colour under 3:1 against the slide background", () => {
+    expect(lintDeck(deck([chart({ series: [{ name: "pale", values: [1, 2], color: "#dddddd" }] })])).find((w) => w.rule === "contrast")?.message)
+      .toBe('"c" series "pale" colour #dddddd on #ffffff is 1.36:1; graphics need 3:1 (WCAG 1.4.11)');
+    expect(rules(deck([chart({})]))).not.toContain("contrast");
+  });
+});

@@ -1,7 +1,7 @@
 import type { Deck } from "../core/model";
 import { applyOps, findElement } from "../core/ops";
 import { getAt } from "../core/tree";
-import { importImage, readImagePath } from "../editor/images";
+import { importImage, isNetworkPath, readImagePath } from "../editor/images";
 
 /** Resolve disk images on a private op copy, validating earlier ops before resolving later targets. */
 export async function prepareImageOps(deck: Deck, ops: unknown[]): Promise<unknown[]> {
@@ -10,6 +10,7 @@ export async function prepareImageOps(deck: Deck, ops: unknown[]): Promise<unkno
   const load = async (value: Record<string, unknown>) => {
     if (!("path" in value)) return;
     if (typeof value.path !== "string") throw new Error("image path must be a string");
+    if (isNetworkPath(value.path)) throw new Error("network and device paths are not allowed; use a local absolute path");
     value.assetId = await importImage(await readImagePath(value.path));
     delete value.path;
   };

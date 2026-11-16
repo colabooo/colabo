@@ -202,6 +202,13 @@ describe("play", () => {
       expect(ai.lastJob!.history).toBe(history);
     });
 
+    it("lastJob.history matches the state until the user commits", async () => {
+      await run(batch);
+      expect(getState().history).toBe(getState().ai.lastJob!.history);
+      commit([{ op: "addSlide" }]);
+      expect(getState().history).not.toBe(getState().ai.lastJob!.history);
+    });
+
     it("a user commit before op 2 ends the job as interrupted after 1 change", async () => {
       setAi({ lastJob: null });
       const p = play(batch, "label");
@@ -211,6 +218,9 @@ describe("play", () => {
       await p;
       expect(getState().ai.job).toBeNull();
       expect(getState().ai.lastJob).toMatchObject({ outcome: "interrupted", changes: 1 });
+      // The user's commit is on top of the AI's step, so undo must not be offered for the batch.
+      expect(getState().history).not.toBe(getState().ai.lastJob!.history);
+      expect(getState().ai.lastJob!.history).not.toBeNull();
     });
 
     it("pause midway ends the job as paused", async () => {

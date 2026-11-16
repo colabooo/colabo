@@ -115,6 +115,7 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
     const touched = (ops as Op[]).flatMap((op) => targetsOf(op).map((t) => locate(t, slideRef(op))?.el.id));
     const r = commit(ops);
     if (r.ok) {
+      const history = getState().history; // the AI's undo step, before anything else can commit
       const ids = new Set(r.deck.slides.flatMap((s) => walk(s.elements).map((n) => n.el.id)));
       setAi({ selection: [...new Set([...touched, ...r.created])].filter((id): id is string => !!id && ids.has(id)) });
       // Follow where the last op landed, as the animated path would have ended up.
@@ -122,7 +123,7 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
       const el = last?.op === "add" || last?.op === "group" ? r.created.at(-1) : last && targetsOf(last).length ? touched.at(-1) : undefined;
       const withEl = r.deck.slides.findIndex((s) => walk(s.elements).some((n) => n.el.id === el));
       if (last) follow(landedOn(last) ?? (el ? withEl : last.op === "updateSlide" ? slideAt(last.slide) : -1));
-      finished(label, ops.length, "done");
+      finished(label, ops.length, "done", history);
     }
     return r;
   }
@@ -135,9 +136,9 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
     setAi({ job: { label, slide, done, total: ops.length } });
   };
   progress(slideOf(ops[0] as Op));
+  // Any undo/redo/edit by the user replaces this reference; per-op commits with history:false keep it.
+  let history = getState().history;
   try {
-    // Any undo/redo/edit by the user replaces this reference; per-op commits with history:false keep it.
-    let history = getState().history;
     const created: string[] = [];
     for (const [i, op] of (ops as Op[]).entries()) {
       const at = slideOf(op);
@@ -173,12 +174,13 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
     outcome = "done";
     return { ok: true, deck: getState().deck, created };
   } finally {
-    finished(label, done, outcome);
+    // After op 0, `history` is the batch's own undo step; a later user commit makes it differ.
+    finished(label, done, outcome, done ? history : null);
   }
 }
 
-function finished(label: string, changes: number, outcome: JobOutcome) {
-  setAi({ job: null, lastJob: { label, changes, outcome, history: getState().history, at: Date.now() } });
+function finished(label: string, changes: number, outcome: JobOutcome, history: unknown) {
+  setAi({ job: null, lastJob: { label, changes, outcome, history, at: Date.now() } });
 }
 
 const targetsOf = (op: Op): string[] => (op.op === "group" ? op.targets : "target" in op ? [op.target] : []);

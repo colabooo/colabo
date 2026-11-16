@@ -2,7 +2,7 @@
 // (CT_ChartSpace, CT_Chart, CT_BarChart/CT_LineChart/CT_PieChart/CT_DoughnutChart, CT_*Ser, CT_CatAx, CT_ValAx).
 // The value axis uses niceScale so PowerPoint draws the ticks the app draws.
 import { chartColors, legendShown, niceScale } from "../../core/chart";
-import type { ChartEl, Theme } from "../../core/model";
+import type { ChartEl, Color, Theme } from "../../core/model";
 import { column } from "./xlsx";
 import { NS, XML_DECL, color, el, emu, esc, lnW, rot, solidFill, sz } from "./xml";
 
@@ -27,7 +27,8 @@ function dLbls(theme: Theme, opacity: number, pos: string | undefined) {
     v("c:showLegendKey", 0), v("c:showVal", 1), v("c:showCatName", 0), v("c:showSerName", 0), v("c:showPercent", 0), v("c:showBubbleSize", 0)]);
 }
 
-export function chartXml(c: ChartEl, theme: Theme, opacity: number): string {
+/** `background` is the slide background, used for the pie slice borders. */
+export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: Color = "bg"): string {
   const colors = chartColors(c, theme);
   const last = c.categories.length + 1;
   const cat = el("c:cat", {}, [strRef(`Sheet1!$A$2:$A$${last}`, c.categories)]);
@@ -38,9 +39,13 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number): string {
   };
   const fill = (clr: string) => el("c:spPr", {}, [solidFill(color(theme, clr, opacity))]);
   const labels = (pos: string | undefined) => (c.labels ? [dLbls(theme, opacity, pos)] : []);
+  // A one-category line is a single point with no visible segment, so it gets a marker (CT_Marker: symbol, size, spPr).
+  const marker = (clr: string) => c.categories.length === 1
+    ? el("c:marker", {}, [v("c:symbol", "circle"), v("c:size", 5), fill(clr)])
+    : el("c:marker", {}, [v("c:symbol", "none")]);
   let plot: string[];
   if (c.kind === "pie") {
-    const border = el("a:ln", { w: lnW(2) }, [solidFill(color(theme, "bg", opacity))]);
+    const border = el("a:ln", { w: lnW(2) }, [solidFill(color(theme, background, opacity))]);
     const dPts = colors.map((clr, i) => el("c:dPt", {}, [v("c:idx", i), v("c:bubble3D", 0), el("c:spPr", {}, [solidFill(color(theme, clr, opacity)), border])]));
     const one = ser(0, el("c:spPr", {}, [border]), { before: [...dPts, ...labels(c.donut ? undefined : "ctr")] });
     plot = [c.donut
@@ -52,7 +57,7 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number): string {
     const series = c.kind === "bar"
       ? c.series.map((_, j) => ser(j, fill(colors[j]), { before: [v("c:invertIfNegative", 0), ...labels("outEnd")] }))
       : c.series.map((_, j) => ser(j, el("c:spPr", {}, [el("a:ln", { w: lnW(2), cap: "rnd" }, [solidFill(color(theme, colors[j], opacity)), el("a:round")])]), {
-          before: [el("c:marker", {}, [v("c:symbol", "none")]), ...labels("t")], after: [v("c:smooth", 0)],
+          before: [marker(colors[j]), ...labels("t")], after: [v("c:smooth", 0)],
         }));
     // Bars take 60% of each category band: gapWidth is the gap as a percentage of one bar's width.
     const chartEl = c.kind === "bar"

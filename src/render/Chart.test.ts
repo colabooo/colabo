@@ -24,6 +24,16 @@ describe("chart render", () => {
   it("draws one polyline per line series", () => {
     expect(html(chart({ kind: "line", series: [{ name: "a", values: [1, 2, 3] }, { name: "b", values: [3, 2, 1] }] })).match(/data-line=""/g)).toHaveLength(2);
   });
+  it("marks a one-category line with a point in the series colour, and only then", () => {
+    const one = html(chart({ kind: "line", categories: ["A"], series: [{ name: "a", values: [5] }] }));
+    expect(one).toMatch(/<circle data-point=""[^>]*r="3"[^>]*fill="#2563eb"/);
+    expect(html(chart({ kind: "line" }))).not.toContain("data-point");
+  });
+  it("borders pie slices with the slide background, falling back to the theme bg", () => {
+    const h = renderToStaticMarkup(createElement(SlideView, { slide: { ...newSlide(), background: "#111111", elements: [chart({ kind: "pie" })] }, theme }));
+    expect(h).toContain("--slide-bg:#111111");
+    expect(h).toMatch(/data-slice=""[^>]*style="stroke:var\(--slide-bg, #ffffff\)"/);
+  });
   it("draws pie and donut slices, legend shown for pies", () => {
     const pie = html(chart({ kind: "pie" }));
     expect(pie.match(/data-slice=""/g)).toHaveLength(3);

@@ -176,7 +176,7 @@ export function exportPptx(deck: Deck): Uint8Array {
       rels([["slideLayout", "../slideLayouts/slideLayout1.xml"], ...(notes ? [["notesSlide", `../notesSlides/notesSlide${k}.xml`] as [string, string]] : []), ...imageIds.map((id): [string,string] => ["image", `../media/${mediaNames.get(id)}`]), ...charts.map(({ n }): [string, string] => ["chart", `../charts/chart${n}.xml`])]),
     );
     for (const { c, alpha, n } of charts) {
-      add(`ppt/charts/chart${n}.xml`, "application/vnd.openxmlformats-officedocument.drawingml.chart+xml", chartXml(c, deck.theme, alpha));
+      add(`ppt/charts/chart${n}.xml`, "application/vnd.openxmlformats-officedocument.drawingml.chart+xml", chartXml(c, deck.theme, alpha, s.background));
       add(`ppt/charts/_rels/chart${n}.xml.rels`, "", rels([["package", `../embeddings/Microsoft_Excel_Worksheet${n}.xlsx`]]));
       media[`ppt/embeddings/Microsoft_Excel_Worksheet${n}.xlsx`] = chartWorkbook(c);
     }

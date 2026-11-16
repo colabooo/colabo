@@ -41,6 +41,8 @@ describe("chart part", () => {
     expect(horiz).toMatch(/<c:valAx>[\s\S]*<c:crossAx val="1"\/><c:crosses val="max"\/>[\s\S]*<\/c:valAx>/);
     expect(chartXml(chart(), theme, 1)).not.toContain('<c:crosses val="max"/>');
     expect(chartXml(chart({ kind: "line" }), theme, 1)).toContain('<c:marker><c:symbol val="none"/></c:marker>');
+    expect(chartXml(chart({ kind: "line", categories: ["A"], series: [{ name: "a", values: [5] }] }), theme, 1))
+      .toContain('<c:marker><c:symbol val="circle"/><c:size val="5"/><c:spPr><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></c:spPr></c:marker>');
     const pie = chartXml(chart({ kind: "pie" }), theme, 1);
     expect(pie).toContain("<c:pieChart>");
     expect(pie.match(/<c:dPt>/g)).toHaveLength(3);
@@ -50,6 +52,12 @@ describe("chart part", () => {
 });
 
 describe("chart package", () => {
+  it("borders pie slices with the slide background", () => {
+    const d = deckWith(chart({ kind: "pie" }));
+    d.slides[0].background = "#111111";
+    const xml = strFromU8(unzipSync(exportPptx(d))["ppt/charts/chart1.xml"]);
+    expect(xml).toContain('<a:ln w="19050"><a:solidFill><a:srgbClr val="111111"/></a:solidFill></a:ln>');
+  });
   it("embeds one chart part, relationship and workbook per chart", () => {
     const parts = unzipSync(exportPptx(deckWith(chart(), chart({ id: "c2", name: "Share", kind: "pie" }))));
     expect(Object.keys(parts).filter((p) => p.startsWith("ppt/charts/") || p.startsWith("ppt/embeddings/")).sort()).toEqual([

@@ -236,7 +236,8 @@ export function SlideView({ slide, theme, scale = 1, editingId, hidden, onTextCo
           transform: `scale(${scale})`,
           transformOrigin: "0 0",
           background: resolveColor(theme, slide.background),
-        }}
+          "--slide-bg": resolveColor(theme, slide.background), // pie slice borders
+        } as CSSProperties}
       >
         {slide.elements.map((el) => (
           <ElementView key={el.id} el={el} theme={theme} editingId={editingId} hidden={hidden} onTextCommit={onTextCommit} cellEditing={cellEditing} onCellCommit={onCellCommit} onCellTab={onCellTab} canCommit={canCommit} />

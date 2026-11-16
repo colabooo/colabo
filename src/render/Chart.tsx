@@ -64,6 +64,7 @@ function Cartesian({ el, colors, tone, bottom }: { el: ChartEl; colors: string[]
         : el.series.map((ser, j) => (
             <g key={j}>
               <polyline data-line="" points={ser.values.map((v, i) => `${mid(i)},${pos(v)}`).join(" ")} fill="none" stroke={colors[j]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+              {n === 1 && <circle data-point="" cx={mid(0)} cy={pos(ser.values[0])} r={3} fill={colors[j]} />}
               {el.labels && ser.values.map((v, i) => <g key={i}>{label(mid(i), pos(v) - LABEL_H / 2, v)}</g>)}
             </g>
           ))}
@@ -90,7 +91,7 @@ function Pie({ el, colors, tone, bottom }: { el: ChartEl; colors: string[]; tone
         const at = ((start + end) / 2) * (Math.PI / 180), lr = hole ? (r + hole) / 2 : r * 0.6;
         return (
           <g key={i}>
-            <path data-slice="" d={slicePath(cx, cy, r, hole, start, end)} fill={colors[i]} stroke={tone.bg} strokeWidth={2} />
+            <path data-slice="" d={slicePath(cx, cy, r, hole, start, end)} fill={colors[i]} strokeWidth={2} style={{ stroke: `var(--slide-bg, ${tone.bg})` }} />
             {el.labels && <text x={cx + lr * Math.sin(at)} y={cy - lr * Math.cos(at)} textAnchor="middle" dominantBaseline="central" fill={tone.text}>{fmtValue(values[i])}</text>}
           </g>
         );

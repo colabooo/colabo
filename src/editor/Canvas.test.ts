@@ -6,7 +6,9 @@ import { newDeck, resolveColor } from "../core/model";
 import * as assets from "../core/assets";
 import { WIDE_PNG } from "../core/fixtures/images";
 import { Canvas } from "./Canvas";
-import { commit, getState, setAi, setDeck, setMode, setPresenting, setTool, setView } from "./store";
+import { commit, getState, select, setAi, setDeck, setMode, setPresenting, setTool, setView } from "./store";
+import { newTable } from "../core/table";
+import { newChart } from "../core/chart";
 import * as webview from "@tauri-apps/api/webview";
 import * as windowApi from "@tauri-apps/api/window";
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
@@ -189,4 +191,18 @@ it("colours the empty-slide hint with the deck's muted colour", () => {
   const hint = host.querySelector<HTMLElement>(".empty-hint")!;
   expect(resolveColor(deck.theme, "muted")).toBe("#123456");
   expect(hint.style.color).toMatch(/^(#123456|rgb\(18, 52, 86\))$/);
+});
+
+it("offers rotate zones for a shape but none for a table or chart, which PowerPoint cannot rotate",()=>{
+  const deck=newDeck();
+  deck.slides[0].elements=[
+    {id:"shape",name:"shape",type:"shape",geometry:"rect",x:10,y:20,w:320,h:160},
+    {...newTable(2,2,400,160),id:"table",name:"table",x:10,y:300},
+    {...newChart(),id:"chart",name:"chart",type:"chart",x:600,y:20,w:480,h:320},
+  ] as typeof deck.slides[0]["elements"];
+  setDeck(deck,null);mount();
+  const zones=(id:string)=>{act(()=>select([id]));return host.querySelectorAll(".rotate-zone").length;};
+  expect(zones("shape")).toBeGreaterThan(0);
+  expect(zones("table")).toBe(0);
+  expect(zones("chart")).toBe(0);
 });

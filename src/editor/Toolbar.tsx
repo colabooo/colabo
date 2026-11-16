@@ -1,5 +1,6 @@
 import { Icon, type IconName } from "./Icon";
 import { newTable } from "../core/table";
+import { insertChart } from "./design/Chart";
 import { commit, getState, select, setTableCell } from "./store";
 import { chooseImages, imageError } from "./images";
 import { setMode, setTool, useStore, type Tool } from "./store";
@@ -29,6 +30,7 @@ export function Toolbar() {
         const r=commit([{op:"add",slide:getState().slide,element:{...t,x:280,y:240}}]);
         if(r.ok) {select(r.created);setTableCell(null);setTool("V");}
       }}><Icon name="table" /></button>
+      <button title="Insert chart" aria-label="Insert chart" disabled={grid} onClick={insertChart}><Icon name="chart" /></button>
       <span className="toolbar-sep" />
       <button className={grid ? "" : "active"} title="Single view" aria-label="Single view" aria-pressed={!grid} onClick={() => setMode("single")}><Icon name="single" /></button>
       <button className={grid ? "active" : ""} title="Grid view" aria-label="Grid view" aria-pressed={grid} onClick={() => setMode("grid")}><Icon name="grid" /></button>

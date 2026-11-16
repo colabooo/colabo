@@ -10,6 +10,7 @@ const paths = {
   grid: "M3 3h5v5H3ZM12 3h5v5h-5ZM3 12h5v5H3ZM12 12h5v5h-5Z",
   plus: "M10 4v12M4 10h12",
   minus: "M4 10h12",
+  chart: "M3 17h14M5 14v-4M10 14V5M15 14V8",
   fit: "M7 3H3v4M13 3h4v4M3 13v4h4M17 13v4h-4",
   play: "m6 3 10 7-10 7Z",
   pause: "M7 4v12M13 4v12",

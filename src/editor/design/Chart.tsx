@@ -1,0 +1,68 @@
+import { addCategory, addSeries, chartColors, fmtValue, legendShown, newChart, removeCategory, removeSeries, renameCategory, renameSeries, setSeriesColor, setValue, withKind } from "../../core/chart";
+import type { ChartEl, ChartKind, Element, Theme } from "../../core/model";
+import { ColorField } from "../ColorField";
+import { Field, Select } from "../Field";
+import { Icon } from "../Icon";
+import { evalExpr } from "../mixed";
+import { updateEach } from "../Scrub";
+import { commit, getState, select, setTool } from "../store";
+
+export function insertChart() {
+  const r = commit([{ op: "add", slide: getState().slide, element: { ...newChart(), x: 320, y: 180 } }]);
+  if (r.ok) { select(r.created); setTool("V"); }
+}
+
+function Check({ label, on, toggle }: { label: string; on: boolean; toggle: () => void }) {
+  return <label className="check"><input type="checkbox" checked={on} onChange={toggle} />{label}</label>;
+}
+
+export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
+  if (els.length !== 1 || els[0].type !== "chart") return null;
+  const c = els[0] as ChartEl;
+  const set = (p: Record<string, unknown> | null) => !!p && updateEach(els, () => p);
+  const colors = chartColors(c, theme);
+  return (
+    <>
+      <h3>Chart</h3>
+      <Select label="Type" name="Chart type" value={c.kind} options={{ bar: "Bar", line: "Line", pie: "Pie" } as Record<ChartKind, string>} onChange={(k) => set(withKind(c, k))} />
+      <div className="chart-flags">
+        {c.kind === "bar" && <Check label="Horizontal" on={!!c.horizontal} toggle={() => set({ horizontal: c.horizontal ? null : true })} />}
+        {c.kind === "pie" && <Check label="Donut" on={!!c.donut} toggle={() => set({ donut: c.donut ? null : true })} />}
+        <Check label="Legend" on={legendShown(c)} toggle={() => set({ legend: !legendShown(c) })} />
+        <Check label="Values" on={!!c.labels} toggle={() => set({ labels: c.labels ? null : true })} />
+      </div>
+      <table className="chart-data">
+        <thead>
+          <tr>
+            <th />
+            {c.series.map((s, j) => (
+              <th key={j}>
+                <Field label="" aria={`Series ${j + 1} name`} value={s.name} apply={(v) => set(renameSeries(c, j, v))} />
+                {c.kind !== "pie" && <ColorField name={`Series ${j + 1} colour`} values={[s.color ?? colors[j]]} theme={theme} apply={(v) => set(setSeriesColor(c, j, v || undefined))} />}
+                {c.series.length > 1 && <button aria-label={`Remove series ${j + 1}`} onClick={() => set(removeSeries(c, j))}><Icon name="minus" /></button>}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {c.categories.map((cat, i) => (
+            <tr key={i}>
+              <th><Field label="" aria={`Category ${i + 1}`} value={cat} apply={(v) => set(renameCategory(c, i, v))} /></th>
+              {c.series.map((s, j) => (
+                <td key={j}>
+                  <Field label="" aria={`Series ${j + 1} Category ${i + 1}`} value={fmtValue(s.values[i])} step
+                    apply={(v) => { const n = evalExpr(v, s.values[i]); return n !== null && Number.isFinite(n) && set(setValue(c, j, i, n)); }} />
+                </td>
+              ))}
+              {c.categories.length > 1 && <td><button aria-label={`Remove category ${i + 1}`} onClick={() => set(removeCategory(c, i))}><Icon name="minus" /></button></td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="grid2">
+        <button onClick={() => set(addCategory(c))}>Add row</button>
+        {c.kind !== "pie" && <button onClick={() => set(addSeries(c))}>Add series</button>}
+      </div>
+    </>
+  );
+}

@@ -86,10 +86,20 @@ export function ColorField({ label = "", name, values, theme, apply }: {
         <span>{shown(m)}</span>
       </button>
       {open && (
-        <div ref={pop} className="color-pop" role="dialog" aria-label={name} onKeyDown={keys}>
+        <div
+          ref={pop} className="color-pop" role="dialog" aria-label={name} onKeyDown={keys}
+          // A press on the popover's padding would blur to body and close it via focusout.
+          onMouseDown={(e) => (e.target as Element).closest("button, input, label") || e.preventDefault()}
+          onBlur={(e) => {
+            const next = e.relatedTarget as Node | null;
+            if (!next) close(); // e.g. Esc in the hex field blurred it to body
+            else if (!wrap.current!.contains(next)) setOpen(false); // tabbed out: leave focus where it went
+          }}
+        >
           <div role="listbox" aria-label={name}>
             {Object.entries(theme.colors).map(([token, hex], i, all) => (
               <button key={token} role="option" aria-selected={token === value} tabIndex={token === value || (i === 0 && !all.some(([k]) => k === value)) ? 0 : -1} onClick={() => { apply(token); close(); }}>
+                <span className="check" aria-hidden="true">{token === value ? "✓" : ""}</span>
                 <i className="swatch" style={{ background: hex }} />
                 {tokenName(token)}
               </button>

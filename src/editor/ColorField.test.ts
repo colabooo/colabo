@@ -35,7 +35,9 @@ it("lists every theme token, focuses the list and applies a picked token", () =>
   expect(trigger().getAttribute("aria-expanded")).toBe("true");
   expect(host.querySelector('[role="dialog"]')!.getAttribute("aria-label")).toBe("Fill");
   expect(options()).toHaveLength(Object.keys(theme.colors).length);
-  expect(options().find((o) => o.getAttribute("aria-selected") === "true")!.textContent).toBe("Accent 1");
+  const selected = options().filter((o) => o.getAttribute("aria-selected") === "true");
+  expect(selected.map((o) => o.textContent)).toEqual(["✓Accent 1"]);
+  expect(options().filter((o) => o.querySelector(".check")!.textContent === "✓")).toEqual(selected);
   expect(host.querySelector('[role="listbox"]')!.contains(document.activeElement)).toBe(true);
   act(() => options().find((o) => o.textContent === "Background")!.click());
   expect(apply).toHaveBeenCalledWith("bg");
@@ -107,4 +109,31 @@ it("uses Korean token names", () => {
   setLang("ko");
   mount(["accent2"]);
   expect(trigger().textContent).toBe("강조 2");
+});
+
+it("closes when Tab leaves the popover, without taking focus back", () => {
+  mount(["accent1"]);
+  open();
+  const remove = [...host.querySelectorAll<HTMLButtonElement>(".color-remove")][0];
+  const after = host.appendChild(document.createElement("button"));
+  act(() => remove.focus());
+  act(() => after.focus());
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.activeElement).toBe(after);
+});
+
+it("one Escape in the hex field resets it and closes the popover with focus on the trigger", () => {
+  const apply = mount(["accent1"]);
+  open();
+  const hex = host.querySelector<HTMLInputElement>('input[aria-label="Fill hex"]')!;
+  act(() => hex.focus());
+  hex.value = "#123456";
+  const app = vi.fn();
+  document.addEventListener("keydown", app);
+  act(() => hex.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  document.removeEventListener("keydown", app);
+  expect(apply).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.activeElement).toBe(trigger());
+  expect(app).not.toHaveBeenCalled();
 });

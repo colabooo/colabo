@@ -51,7 +51,7 @@ function Slides() {
         </button>
         );
       })}
-      <button className="add-slide" onClick={addSlide}><Icon name="plus" />{t("addSlide")}</button>
+      <button className="add-slide" aria-label={t("addSlide")} title={t("addSlide")} onClick={addSlide}><Icon name="plus" /><span className="add-slide-label">{t("addSlide")}</span></button>
     </div>
   );
 }

@@ -17,6 +17,10 @@ describe("chart model", () => {
     expect(issue(chart({ kind: "pie", series: [{ name: "a", values: [1, -2, 3] }] }))).toBe("pie values must be ≥ 0 and add up to more than 0");
     expect(issue(chart({ kind: "pie", series: [{ name: "a", values: [0, 0, 0] }] }))).toBe("pie values must be ≥ 0 and add up to more than 0");
   });
+  it("rejects values outside ±1e15 so sums and scales stay finite", () => {
+    expect(issue(chart({ series: [{ name: "Sales", values: [1, -2e15, 3e15] }] }))).toBe("series 'Sales' value -2000000000000000 is outside ±1e15");
+    expect(issue(chart({ series: [{ name: "Sales", values: [1e15, -1e15, 0] }] }))).toBe("");
+  });
   it("keeps horizontal to bars and donut to pies", () => {
     expect(issue(chart({ kind: "line", horizontal: true }))).toBe("horizontal applies only to bar charts");
     expect(issue(chart({ donut: true }))).toBe("donut applies only to pie charts");

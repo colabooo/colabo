@@ -110,8 +110,11 @@ export const ChartElSchema = z.strictObject({
   labels: z.boolean().optional(),
 }).superRefine((c, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
-  for (const s of c.series)
+  for (const s of c.series) {
     if (s.values.length !== c.categories.length) issue(`series '${s.name}' has ${s.values.length} values but there are ${c.categories.length} categories`);
+    const big = s.values.find((v) => Math.abs(v) > 1e15); // keeps sums and scales finite
+    if (big !== undefined) issue(`series '${s.name}' value ${big} is outside ±1e15`);
+  }
   if (c.horizontal && c.kind !== "bar") issue("horizontal applies only to bar charts");
   if (c.donut && c.kind !== "pie") issue("donut applies only to pie charts");
   if (c.kind === "pie") {

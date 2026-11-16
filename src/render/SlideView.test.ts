@@ -64,3 +64,34 @@ it("renders table anchors as a pixel grid with cell measurement ids and 18px tex
   expect(html).toContain('grid-row:1 / span 2');
   expect(html).not.toContain(`data-text-for="${t.id}:1:1"`);
 });
+
+// PPTX export spaces lines exactly 1.2 × the paragraph's largest run (default size when it has none), so each
+// paragraph's own font size (its CSS strut) must be that size, not the container's inherited one.
+describe("SlideView paragraph line box", () => {
+  const text = (paragraphs: import("../core/model").Paragraph[]): Element => ({ id: "t", name: "t", type: "text", x: 0, y: 0, w: 300, h: 100, paragraphs });
+  const pSizes = (html: string) => [...html.matchAll(/<p style="([^"]*)"/g)].map((m) => m[1].match(/font-size:([\d.]+)px/)?.[1]);
+
+  it("sizes each text paragraph to its largest run, the 24px default for unsized runs and empty paragraphs", () => {
+    const html = render(text([
+      { runs: [{ text: "small", size: 10 }] },
+      { runs: [{ text: "a", size: 12 }, { text: "b", size: 40 }] },
+      { runs: [{ text: "plain" }, { text: "tiny", size: 8 }] },
+      { runs: [] },
+    ]));
+    expect(pSizes(html)).toEqual(["10", "40", "24", "24"]);
+  });
+
+  it("uses the 18px cell default in tables", () => {
+    const t = newTable(1, 2, 200, 50);
+    t.cells[0][0].paragraphs = [{ runs: [{ text: "x", size: 11 }] }];
+    t.cells[0][1].paragraphs = [{ runs: [{ text: "y" }] }, { runs: [] }];
+    expect(pSizes(render(t))).toEqual(["11", "18", "18"]);
+  });
+
+  it("wraps a word too long for its box in text, shapes and table cells", () => {
+    const long = [{ runs: [{ text: "x".repeat(200) }] }];
+    expect(render(text(long))).toMatch(/data-anim-for="t" style="[^"]*overflow-wrap:anywhere/);
+    expect(render({ id: "s", name: "s", type: "shape", geometry: "rect", x: 0, y: 0, w: 50, h: 50, paragraphs: long })).toMatch(/data-anim-for="s" style="[^"]*overflow-wrap:anywhere/);
+    expect(render(newTable(1, 1, 100, 50))).toContain("overflow-wrap:anywhere");
+  });
+});

@@ -212,6 +212,8 @@ function ElementView({ el, theme, editingId, hidden, onTextCommit, cellEditing, 
     justifyContent: isText ? justify[el.verticalAlign ?? "top"] : "center",
     textAlign: isText ? undefined : "center",
     whiteSpace: "pre-wrap",
+    // A word wider than the box breaks inside it, as in PowerPoint and table cells (editor DOM inherits it).
+    overflowWrap: "anywhere",
     lineHeight: 1.2,
     color: resolveColor(theme, "text"),
     fontFamily: family(theme.fonts.body),

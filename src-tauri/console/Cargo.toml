@@ -1,0 +1,14 @@
+[package]
+name = "colabo-console"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+# Built by scripts/build-console.mjs and installed beside colabo.exe as colabo.com (Windows only).
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true

@@ -62,7 +62,13 @@ Run the executable from your installed app. On macOS:
 /Applications/Colabo.app/Contents/MacOS/colabo install --agent codex
 ```
 
-If you installed into `~/Applications`, use that path instead. On Windows, use `colabo.exe` in the installation folder, normally `%LOCALAPPDATA%\Colabo`. The current-user installer downloads WebView2 when it is missing, which requires internet access. macOS packages require macOS 12 or later.
+If you installed into `~/Applications`, use that path instead. On Windows, run `colabo` from the installation folder, normally `%LOCALAPPDATA%\Colabo`, without the extension:
+
+```bat
+"%LOCALAPPDATA%\Colabo\colabo" install --agent codex
+```
+
+That runs `colabo.com`, a small console front that cmd and PowerShell wait for; it runs `colabo.exe` and returns its output and exit code. `colabo.exe` itself is a window program, so shells return to the prompt before its output and lose its exit code. The current-user installer downloads WebView2 when it is missing, which requires internet access. macOS packages require macOS 12 or later.
 
 The installer copies `colabo-deck`, `colabo-design` and `colabo-motion`. Claude skills default to `~/.claude/skills`; Codex skills default to `~/.agents/skills`. It registers the same bundled executable as the `colabo` MCP server using the selected agent's CLI. If that CLI is missing, it prints the command to run after installing it.
 
@@ -78,8 +84,9 @@ Before replacing an edited `SKILL.md`, installation keeps `SKILL.md.bak`, then `
 ```sh
 # macOS: ad-hoc app and disk image
 APPLE_SIGNING_IDENTITY=- npm run tauri -- build --bundles app,dmg
-# Windows: unsigned current-user NSIS installer
-npm run tauri -- build --bundles nsis --no-sign
+# Windows: unsigned current-user NSIS installer, with the colabo.com console front
+npm run build:console
+npm run tauri -- build --bundles nsis --no-sign --config src-tauri/tauri.console.conf.json
 ```
 
 Packages are written under `src-tauri/target/release/bundle`. Ad-hoc/unsigned artifacts are for testing; they do not provide trusted Developer ID or Authenticode signing.

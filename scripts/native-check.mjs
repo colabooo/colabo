@@ -74,6 +74,7 @@ async function main() {
   };
   let binary = inputBinary;
   const installedBinary = windows ? join(installation, "colabo.exe") : join(installation, "Contents/MacOS/colabo");
+  const consoleFront = join(installation, "colabo.com");
   const executables = [inputBinary, installedBinary];
   const powershell = (script, env = {}) => run("pwsh", ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'; ${script}`], { env: { ...process.env, ...env }, cwd: work });
   const processes = () => windows
@@ -105,8 +106,9 @@ async function main() {
     if (windows && existsSync(installedBinary)) {
       assert.ok(existsSync(join(installation, "uninstall.exe")), "installed NSIS uninstaller missing");
       run(join(installation, "uninstall.exe"), ["/S"], { cwd: work });
-      for (let i = 0; i < 120 && existsSync(installedBinary); i++) await delay(500);
+      for (let i = 0; i < 120 && (existsSync(installedBinary) || existsSync(consoleFront)); i++) await delay(500);
       assert.ok(!existsSync(installedBinary), "NSIS uninstall did not remove executable");
+      assert.ok(!existsSync(consoleFront), "NSIS uninstall did not remove colabo.com");
     } else if (!windows) rmSync(installation, { recursive: true, force: true });
   };
   try {
@@ -119,6 +121,14 @@ async function main() {
       if (!windows) { run("hdiutil", ["attach", installer, "-readonly", "-nobrowse", "-mountpoint", mount]); mounted = true; }
       install();
       record("PASS clean current-user package installation");
+      if (windows) {
+        // Shells resolve `colabo` to colabo.com (PATHEXT) and wait for it; it must pass output and exit codes through.
+        assert.ok(existsSync(consoleFront), "installed console front colabo.com missing");
+        assert.match(run(consoleFront, ["install", "--help"], { cwd: work }), /Usage: colabo install/);
+        const refused = spawnSync(consoleFront, ["install", "--agent", "nope"], { cwd: work, encoding: "utf8", timeout: 60_000 });
+        assert.ok(refused.status === 1 && /--agent needs claude or codex/.test(refused.stderr), "colabo.com did not pass through the CLI error and exit code");
+        record("PASS installed colabo.com passes CLI output and exit codes through");
+      }
     }
     const help = run(binary, ["install", "--help"], { cwd: work });
     assert.match(help, /Usage: colabo install/);

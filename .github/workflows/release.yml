@@ -123,6 +123,20 @@ jobs:
           if ($signer.Count -ne 1) { throw 'PFX must provide exactly one usable private signing key' }
           @{ bundle = @{ windows = @{ certificateThumbprint = $signer[0].Thumbprint; digestAlgorithm = 'sha256'; timestampUrl = $env:WINDOWS_TIMESTAMP_URL; tsp = $true } } } |
             ConvertTo-Json -Depth 4 | Set-Content (Join-Path $env:RUNNER_TEMP 'colabo-signing.json')
+      - name: Build Windows console front colabo.com
+        if: runner.os == 'Windows'
+        run: npm run build:console -- --target "${{ matrix.target }}"
+      - name: Sign Windows console front
+        if: needs.mode.outputs.signed == 'true' && runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+        run: |
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
+          if (-not $signtool) { throw 'signtool.exe not found' }
+          $thumbprint = (Get-Content (Join-Path $env:RUNNER_TEMP 'colabo-signing.json') -Raw | ConvertFrom-Json).bundle.windows.certificateThumbprint
+          & $signtool.FullName sign /sha1 $thumbprint /fd sha256 /tr $env:WINDOWS_TIMESTAMP_URL /td sha256 src-tauri/target/console/colabo.com
+          if ($LASTEXITCODE -ne 0) { throw 'signing colabo.com failed' }
       - name: Build ad-hoc macOS packages
         if: needs.mode.outputs.signed != 'true' && runner.os == 'macOS'
         env:
@@ -130,7 +144,7 @@ jobs:
         run: npm run tauri -- build --ci --target "${{ matrix.target }}" --bundles app,dmg -- --locked
       - name: Build unsigned Windows setup
         if: needs.mode.outputs.signed != 'true' && runner.os == 'Windows'
-        run: npm run tauri -- build --ci --target "${{ matrix.target }}" --bundles nsis --no-sign -- --locked
+        run: npm run tauri -- build --ci --target "${{ matrix.target }}" --bundles nsis --no-sign --config src-tauri/tauri.console.conf.json -- --locked
       - name: Build Developer ID signed and notarized macOS packages
         if: needs.mode.outputs.signed == 'true' && runner.os == 'macOS'
         env:
@@ -144,7 +158,7 @@ jobs:
       - name: Build signed Windows setup
         if: needs.mode.outputs.signed == 'true' && runner.os == 'Windows'
         shell: pwsh
-        run: npm run tauri -- build --ci --target "${{ matrix.target }}" --bundles nsis --config (Join-Path $env:RUNNER_TEMP 'colabo-signing.json') -- --locked
+        run: npm run tauri -- build --ci --target "${{ matrix.target }}" --bundles nsis --config src-tauri/tauri.console.conf.json --config (Join-Path $env:RUNNER_TEMP 'colabo-signing.json') -- --locked
       - name: Notarize and staple signed disk image
         if: needs.mode.outputs.signed == 'true' && runner.os == 'macOS'
         env:
@@ -178,8 +192,8 @@ jobs:
         env:
           RELEASE: ${{ github.workspace }}/src-tauri/target/${{ matrix.target }}/release
         run: |
-          $files = @((Join-Path $env:RELEASE 'colabo.exe')) + @(Get-ChildItem (Join-Path $env:RELEASE 'bundle/nsis/*-setup.exe') | ForEach-Object FullName)
-          if ($files.Count -ne 2) { throw 'Expected executable and one NSIS installer' }
+          $files = @((Join-Path $env:RELEASE 'colabo.exe'), 'src-tauri/target/console/colabo.com') + @(Get-ChildItem (Join-Path $env:RELEASE 'bundle/nsis/*-setup.exe') | ForEach-Object FullName)
+          if ($files.Count -ne 3) { throw 'Expected executable, console front and one NSIS installer' }
           foreach ($file in $files) {
             $signature = Get-AuthenticodeSignature $file
             if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) { throw 'Signature or timestamp verification failed' }

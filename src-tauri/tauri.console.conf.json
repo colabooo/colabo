@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "target/console/colabo.com": "colabo.com"
+    }
+  }
+}

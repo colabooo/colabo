@@ -11,7 +11,8 @@
     "smoke": "node scripts/mcp-smoke.mjs",
     "check:mcp": "node scripts/mcp-protocol.mjs",
     "test:mcp": "node scripts/mcp-protocol.mjs --self-test",
-    "check:pptx": "node scripts/pptx-check.mjs"
+    "check:pptx": "node scripts/pptx-check.mjs",
+    "build:console": "node scripts/build-console.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",

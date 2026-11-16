@@ -111,6 +111,7 @@ function shapeDeck(): Deck {
 // animations on one element, split text boxes, every transition and side, and a morph pair.
 function motionDeck(): Deck {
   const deck = newDeck();
+  deck.theme.colors.accent2 = "#db2777"; // the morph hero's fill; without it the app draws the hero transparent
   const base = deck.slides[0];
   let k = 0;
   const anim = (target: string, p: Partial<Animation>): Animation => ({

@@ -1,7 +1,7 @@
-import { t } from "../i18n";
+import { en, t, type Key } from "../i18n";
 import { dragWithPointer, virtualRef, type VirtualGesture } from "../ai/pointer";
 import { useEffect, useRef, type KeyboardEvent } from "react";
-import { DEFAULT_FROM, EFFECTS_BY_KIND, type Effect, type From, type Slide, type Transition } from "../core/model";
+import { DEFAULT_FROM, EFFECTS_BY_KIND, type Animation, type Effect, type From, type Slide, type Transition } from "../core/model";
 import { clampMs, clickLabels, hasFrom, move, toInputs, transitionHasFrom, withRow, withTransition, type AnimInput } from "./animations";
 import { Field, named, Select } from "./Field";
 import { commit, getState, setDragging, setHoverTarget, setPreviewing, useStore } from "./store";
@@ -11,6 +11,12 @@ const KINDS = ["entrance", "emphasis", "exit"] as const;
 const TRIGGERS = ["onClick", "withPrevious", "afterPrevious"] as const;
 const TRANSITIONS: Transition["effect"][] = ["none", "fade", "push", "wipe", "morph"];
 const MAX_MS = 10000;
+
+/** Effect display name; exits use their own wording where the generic one describes arriving. */
+const effectName = (kind: Animation["kind"], v: Effect) => {
+  const exit = `effect.exit.${v}`;
+  return t(kind === "exit" && exit in en ? (exit as Key) : `effect.${v}`);
+};
 
 function run(op: Record<string, unknown>) {
   const r = commit([op]);
@@ -148,7 +154,7 @@ export function AnimatePanel() {
                 <div className="grid2 anim-fields">
                   <Select wide label={t("start")} value={a.trigger} options={named(TRIGGERS, (v) => t(`trigger.${v}`))} onChange={(trigger) => patch(id, { trigger })} />
                   <Select label={t("kind")} value={a.kind} options={named(KINDS, (v) => t(`kind.${v}`))} onChange={(kind) => patch(id, { kind })} />
-                  <Select label={t("effect")} value={a.effect} options={named(effects, (v) => t(`effect.${v}`))} onChange={(effect) => patch(id, { effect })} />
+                  <Select label={t("effect")} value={a.effect} options={named(effects, (v) => effectName(a.kind, v))} onChange={(effect) => patch(id, { effect })} />
                   {hasFrom(a.effect) && (
                     <Select label={t("from")} value={a.from ?? DEFAULT_FROM.animation[a.effect as "fly" | "wipe"]} options={named(FROMS, (v) => t(`from.${v}`))} onChange={(from) => patch(id, { from })} />
                   )}

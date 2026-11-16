@@ -7,7 +7,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { inTauri } from "../env";
 import { imageError, insertImageFiles, insertImagePaths } from "./images";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { SLIDE_H, SLIDE_W, type Deck, type Element, type GroupEl, type Paragraph, type Slide } from "../core/model";
+import { resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type GroupEl, type Paragraph, type Slide } from "../core/model";
 import { anchors, anchorAt, insertRow, tableProps, tableSize } from "../core/table";
 import { updateEach } from "./Scrub";
 import { TableEdit } from "./TableEdit";
@@ -134,9 +134,11 @@ function HoverOutline({ elements, view }: { elements: Element[]; view: View }) {
 // Centred on an empty slide; clicks pass through to the canvas.
 function EmptyHint({ view }: { view: View }) {
   const name = useStore((s) => s.ai.agent.name);
+  // The hint sits on the slide, so it takes the deck's muted colour, not the app's.
+  const color = useStore((s) => resolveColor(s.deck.theme, "muted"));
   const [before, after] = t("emptyHintInstall").split("colabo install");
   return (
-    <div className="empty-hint" style={boxStyle(view, SLIDE)}>
+    <div className="empty-hint" style={{ ...boxStyle(view, SLIDE), color }}>
       <p>{t("emptyHint")}</p>
       <p>{name ? t("emptyHintAgent", { name }) : <>{before}<code>colabo install</code>{after}</>}</p>
     </div>

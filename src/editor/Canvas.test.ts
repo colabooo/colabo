@@ -2,11 +2,11 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { newDeck } from "../core/model";
+import { newDeck, resolveColor } from "../core/model";
 import * as assets from "../core/assets";
 import { WIDE_PNG } from "../core/fixtures/images";
 import { Canvas } from "./Canvas";
-import { commit, getState, setAi, setDeck, setMode, setTool, setView } from "./store";
+import { commit, getState, setAi, setDeck, setMode, setPresenting, setTool, setView } from "./store";
 import * as webview from "@tauri-apps/api/webview";
 import * as windowApi from "@tauri-apps/api/window";
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
@@ -176,7 +176,17 @@ it("hints on an empty slide until it gets an element, naming a connected agent",
   act(() => setTool("R")); expect(hint()).toBeNull();
   act(() => setTool("V")); act(() => setMode("grid")); expect(hint()).toBeNull();
   act(() => setMode("single")); expect(hint()).not.toBeNull();
+  act(() => setPresenting(true)); expect(hint()).toBeNull();
+  act(() => setPresenting(false)); expect(hint()).not.toBeNull();
   act(() => { commit([{ op: "add", slide: 0, element: { type: "shape", geometry: "rect", x: 0, y: 0, w: 10, h: 10 } }]); });
   expect(hint()).toBeNull();
   setAi({ agent: { name: null } });
+});
+
+it("colours the empty-slide hint with the deck's muted colour", () => {
+  const deck = newDeck(); deck.theme.colors.muted = "#123456";
+  setDeck(deck, null); setMode("single"); setTool("V"); mount();
+  const hint = host.querySelector<HTMLElement>(".empty-hint")!;
+  expect(resolveColor(deck.theme, "muted")).toBe("#123456");
+  expect(hint.style.color).toMatch(/^(#123456|rgb\(18, 52, 86\))$/);
 });

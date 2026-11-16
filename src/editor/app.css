@@ -220,7 +220,7 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .plane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .stage { position: relative; box-shadow: var(--shadow); }
 .overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.empty-hint { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center; color: var(--text-dim); font-size: 13px; line-height: 1.5; }
+.empty-hint { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center; font-size: 13px; line-height: 1.5; }
 .empty-hint p { margin: 0; max-width: 46ch; text-wrap: balance; word-break: keep-all; }
 .empty-hint code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .sel, .ai-sel, .hover-sel { position: absolute; left: 0; top: 0; }

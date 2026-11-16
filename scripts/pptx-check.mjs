@@ -31,6 +31,7 @@ const LO_PRESET = {
   emphasis: { pulse: "ooo-emphasis-flash-bulb", spin: "ooo-emphasis-spin", grow: "ooo-emphasis-grow-and-shrink" },
 };
 const LO_NODE = { onClick: "on-click", withPrevious: "with-previous", afterPrevious: "after-previous" };
+const LO_CHART = { bar: "chart:bar", line: "chart:line", pie: "chart:circle", donut: "chart:ring" };
 const LO_TRANSITION = {
   none: () => "",
   fade: () => "fade/crossfade",
@@ -42,7 +43,7 @@ const LO_TRANSITION = {
 };
 const attr = (tag, name) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
 
-function recognition(expect, content) {
+function recognition(expect, content, odp) {
   const problems = [];
   const styles = Object.fromEntries([...content.matchAll(/<style:style style:name="([^"]+)"[^>]*>([\s\S]*?)<\/style:style>/g)].map((m) => [m[1], m[2]]));
   const pages = [...content.matchAll(/(<draw:page [^>]*>)([\s\S]*?)<\/draw:page>/g)];
@@ -70,6 +71,11 @@ function recognition(expect, content) {
       if(JSON.stringify(merges)!==JSON.stringify(t.merges)) problems.push(`${where}: table ${t.name} merged cells differ`);
       if(rows!==t.rows) problems.push(`${where}: table ${t.name} has ${rows} rows, want ${t.rows}`);
     });
+    // Chart sub-documents keep chart:class on the chart:chart element of "<Object N>/content.xml".
+    const frames = [...body.matchAll(/<draw:frame [^>]*draw:name="([^"]*)"[^>]*>\s*<draw:object [^>]*xlink:href="\.\/([^"]+)"/g)];
+    const gotCharts = frames.map(([, name, href]) => `${name}:${attr(strFromU8(odp[`${href}/content.xml`] ?? new Uint8Array()), "chart:class")}`);
+    const wantCharts = (want.charts ?? []).map((c) => `${c.name}:${LO_CHART[c.kind]}`);
+    if (gotCharts.join() !== wantCharts.join()) problems.push(`${where}: charts [${gotCharts}] want [${wantCharts}]`);
     const bang = shapes.map(([, n]) => n).filter((n) => n.startsWith("!!")).sort();
     if (bang.join() !== [...want.morphNames].sort().join()) problems.push(`${where}: morph names [${bang}] want [${want.morphNames}]`);
     // Animations, in document order: one effect par per exported shape.
@@ -123,8 +129,9 @@ for (const file of existsSync(OUT) ? readdirSync(OUT).filter((f) => f.endsWith("
   step(`${name}: LibreOffice recognises animations, transitions and morph names`, () => {
     const deck = JSON.parse(readFileSync(join(OUT, `${name}.json`), "utf8"));
     run("soffice", [`-env:UserInstallation=${pathToFileURL(join(OUT, "lo-profile")).href}`, "--headless", "--convert-to", "odp", "--outdir", OUT, join(OUT, file)], { timeout: 120000 });
-    const content = strFromU8(unzipSync(readFileSync(join(OUT, `${name}.odp`)))["content.xml"]);
-    const problems = recognition(deck.expect, content);
+    const odp = unzipSync(readFileSync(join(OUT, `${name}.odp`)));
+    const content = strFromU8(odp["content.xml"]);
+    const problems = recognition(deck.expect, content, odp);
     if (problems.length) throw new Error(problems.join("\n"));
     return `${deck.expect.reduce((n, s) => n + s.shapes.length, 0)} animated shapes, ${deck.expect.filter((s) => s.transition.effect !== "none").length} transitions`;
   });

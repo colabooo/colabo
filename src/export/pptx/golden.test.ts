@@ -4,8 +4,9 @@ import { describe, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { DEFAULT_FROM, DeckSchema, EFFECTS_BY_KIND, newDeck, type Animation, type Deck, type Element, type From, type Slide, type Transition } from "../../core/model";
+import { DEFAULT_FROM, DeckSchema, EFFECTS_BY_KIND, newDeck, newSlide, type Animation, type Deck, type Element, type From, type Slide, type Transition } from "../../core/model";
 import { anchors, merge, newTable } from "../../core/table";
+import { newChart } from "../../core/chart";
 import { SlideView } from "../../render/SlideView";
 import { exportPptx, morphIds } from "./package";
 import { splitsText } from "./slide";
@@ -242,6 +243,24 @@ function tableDeck(): Deck {
   return DeckSchema.parse(d);
 }
 
+function chartDeck(): Deck {
+  const d = newDeck();
+  d.theme.colors.accent2 = "#0d9488";
+  const c = (x: number, y: number, name: string, over: Partial<Element & { type: "chart" }>): Element => ({ id: `e${++n}`, name, x, y, ...newChart(), w: 560, h: 280, ...over } as Element);
+  const quarters = ["Q1", "Q2", "Q3", "Q4"];
+  const first = { ...d.slides[0], elements: [
+    c(60, 60, "Columns", { categories: quarters, series: [{ name: "2025", values: [12, 18, 15, 22] }, { name: "2026", values: [14, 21, -4, 26] }], labels: true }),
+    c(660, 60, "Bars", { horizontal: true, categories: ["North", "South", "East"], series: [{ name: "Units", values: [40, 25, 33] }] }),
+    c(60, 380, "Line", { kind: "line", categories: quarters, series: [{ name: "Visitors", values: [1.2, 1.8, 1.6, 2.4] }] }),
+  ] };
+  const second = { ...newSlide(), elements: [
+    c(60, 160, "Pie", { kind: "pie", categories: ["Product", "Services", "Other"], series: [{ name: "Revenue", values: [60, 30, 10] }], labels: true }),
+    c(660, 160, "Donut", { kind: "pie", donut: true, categories: ["Yes", "No"], series: [{ name: "Answers", values: [72, 28] }] }),
+  ] };
+  d.slides = [first, second];
+  return DeckSchema.parse(d);
+}
+
 const defaultFrom = (table: Partial<Record<string, From>>, effect: string, from?: From) => from ?? table[effect];
 
 // The LibreOffice check verifies LibreOffice's reading of the export, not these helpers (unit-tested).
@@ -256,6 +275,7 @@ function expected(deck: Deck) {
     return {
       transition: { effect: t.effect, from: defaultFrom(DEFAULT_FROM.transition, t.effect, t.from) },
       tables: walk(slide.elements).filter((n)=>n.el.type==="table").map((n)=>({name:n.el.name,rows:n.el.type==="table"?n.el.rows.length:0,cols:n.el.type==="table"?n.el.columns.length:0,merges:n.el.type==="table"?anchors(n.el).filter((a)=>(a.cell.rowSpan??1)>1||(a.cell.colSpan??1)>1).map((a)=>({rows:a.cell.rowSpan??1,cols:a.cell.colSpan??1})):[]})),
+      charts: walk(slide.elements).flatMap(({ el }) => el.type === "chart" ? [{ name: el.name, kind: el.kind === "pie" && el.donut ? "donut" : el.kind }] : []),
       groups: walk(slide.elements).filter((n) => n.el.type === "group").map((n) => n.el.name),
       morphNames: slide.elements.filter((e) => morph[i].has(e.id)).flatMap((e) => [name(e), ...(splitsText(e) ? [`${name(e)} text`] : [])]),
       shapes: slide.animations.flatMap((a) => {
@@ -270,7 +290,7 @@ function expected(deck: Deck) {
 describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", () => {
   it("writes golden decks", async () => {
     mkdirSync(OUT, { recursive: true });
-    for (const [name, deck] of [["text", textDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()]] as const) {
+    for (const [name, deck] of [["text", textDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()]] as const) {
       writeFileSync(`${OUT}/${name}.pptx`, exportPptx(deck));
       writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ ...deck, expect: expected(deck) }, null, 2));
       deck.slides.forEach((slide, i) => {

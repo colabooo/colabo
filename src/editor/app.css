@@ -330,3 +330,5 @@ label.swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
 .chart-data { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .chart-data th, .chart-data td { padding: 1px; font-weight: normal; vertical-align: top; }
 .chart-data .field input { width: 100%; min-width: 0; }
+.chart-data .chart-remove { width: 24px; }
+.chart-data .chart-remove button { padding: 0; width: 20px; height: 20px; }

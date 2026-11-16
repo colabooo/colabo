@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ChartElSchema, newDeck, type ChartEl } from "./model";
+import { ChartElSchema, newDeck, resolveColor, type ChartEl } from "./model";
+import { contrastRatio } from "../lint/color";
 import { addCategory, addSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
 import { applyOps } from "./ops";
 import { outline } from "./outline";
@@ -53,6 +54,13 @@ describe("chart helpers", () => {
   it("colours series from the accents, then muted; pies colour slices", () => {
     expect(chartColors(chart({ series: [{ name: "a", values: [1, 2, 3], color: "#ff0000" }, { name: "b", values: [1, 2, 3] }] }), theme)).toEqual(["#ff0000", "muted"]);
     expect(chartColors(chart({ kind: "pie" }), { ...theme, colors: { ...theme.colors, accent2: "#111111" } })).toEqual(["accent1", "accent2", "muted"]);
+  });
+  it("gives fallbacks distinct shades that keep 3:1 contrast on white", () => {
+    const four = chart({ kind: "pie", categories: ["a", "b", "c", "d"], series: [{ name: "s", values: [1, 2, 3, 4] }] });
+    const fb = chartColors(four, theme).slice(1);
+    expect(fb[0]).toBe("muted");
+    expect(new Set(fb).size).toBe(3);
+    for (const c of fb) expect(contrastRatio(resolveColor(theme, c), "#ffffff")).toBeGreaterThanOrEqual(3);
   });
   it("shows the legend for pies and multi-series charts unless set", () => {
     expect(legendShown(chart())).toBe(false);

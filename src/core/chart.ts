@@ -1,4 +1,4 @@
-import { ChartElSchema, type ChartEl, type ChartKind, type Color, type Theme } from "./model";
+import { ChartElSchema, resolveColor, type ChartEl, type ChartKind, type Color, type Theme } from "./model";
 
 export type Scale = { min: number; max: number; step: number };
 const fix = (v: number) => Number(v.toPrecision(12));
@@ -18,11 +18,25 @@ export const scaleTicks = (s: Scale) => Array.from({ length: Math.round((s.max -
 export const fmtValue = (v: number) => String(fix(v));
 
 const AUTO = ["accent1", "accent2", "accent3"];
-/** Series colours (bar, line) or slice colours (pie): set colours first, then the theme's accents, then muted. */
+const SHADES = [0, 0.4, 0.7, 0.2, 0.55, 0.85];
+const rgb = (hex: string) => {
+  const h = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex)?.[1];
+  if (!h) return null;
+  const f = h.length === 3 ? [...h].map((d) => d + d).join("") : h;
+  return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16));
+};
+/** k-th fallback: muted blended toward text, so shades stay apart and at least as contrasty as muted on a light bg. */
+function fallback(theme: Theme, k: number): Color {
+  const t = SHADES[k % SHADES.length];
+  const m = rgb(resolveColor(theme, "muted")), x = rgb(resolveColor(theme, "text"));
+  if (!t || !m || !x) return "muted";
+  return "#" + m.map((v, i) => Math.round(v + (x[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+/** Series colours (bar, line) or slice colours (pie): set colours first, then the theme's accents, then shades of muted. */
 export function chartColors(c: ChartEl, theme: Theme): Color[] {
   const auto = AUTO.filter((t) => Object.hasOwn(theme.colors, t));
   const n = c.kind === "pie" ? c.categories.length : c.series.length;
-  return Array.from({ length: n }, (_, i) => (c.kind === "pie" ? undefined : c.series[i].color) ?? auto[i] ?? "muted");
+  return Array.from({ length: n }, (_, i) => (c.kind === "pie" ? undefined : c.series[i].color) ?? auto[i] ?? fallback(theme, i - auto.length));
 }
 
 export const legendShown = (c: ChartEl) => c.legend ?? (c.kind === "pie" || c.series.length > 1);

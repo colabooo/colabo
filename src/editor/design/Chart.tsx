@@ -42,6 +42,7 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
                 {c.series.length > 1 && <button aria-label={`Remove series ${j + 1}`} onClick={() => set(removeSeries(c, j))}><Icon name="minus" /></button>}
               </th>
             ))}
+            {c.categories.length > 1 && <th className="chart-remove" />}
           </tr>
         </thead>
         <tbody>
@@ -54,7 +55,7 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
                     apply={(v) => { const n = evalExpr(v, s.values[i]); return n !== null && Number.isFinite(n) && set(setValue(c, j, i, n)); }} />
                 </td>
               ))}
-              {c.categories.length > 1 && <td><button aria-label={`Remove category ${i + 1}`} onClick={() => set(removeCategory(c, i))}><Icon name="minus" /></button></td>}
+              {c.categories.length > 1 && <td className="chart-remove"><button aria-label={`Remove category ${i + 1}`} onClick={() => set(removeCategory(c, i))}><Icon name="minus" /></button></td>}
             </tr>
           ))}
         </tbody>

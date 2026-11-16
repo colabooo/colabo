@@ -5,7 +5,8 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { newDeck, type ShapeEl } from "../core/model";
 import { App } from "./App";
-import { getState, select, setDeck, setEditing } from "./store";
+import { getState, select, setDeck, setEditing, setTableCell } from "./store";
+import { newTable } from "../core/table";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
@@ -44,4 +45,16 @@ it("arrows move between options, Enter applies, Delete leaves the shape alone", 
   key("Delete"); key("Backspace");
   expect(shape()).toBeDefined();
   expect(getState().selection).toEqual(["box"]);
+});
+
+it("Escape in a table's cell-fill popover closes it and keeps the cell selection", () => {
+  const d = newDeck(), table = newTable(2, 2, 200, 100); table.id = "table";
+  act(() => { d.slides[0].elements = [table]; setDeck(d, null); select(["table"]); });
+  const cell = { id: "table", row: 0, col: 1, endRow: 0, endCol: 1 };
+  act(() => setTableCell(cell));
+  act(() => document.querySelector<HTMLButtonElement>('.inspector button[aria-label="Cell fill"]')!.click());
+  expect(document.activeElement).toBe(options()[0]);
+  key("Escape");
+  expect(document.querySelector('[role="dialog"][aria-label="Cell fill"]')).toBeNull();
+  expect(getState().tableCell).toEqual(cell);
 });

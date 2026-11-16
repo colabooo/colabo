@@ -15,6 +15,8 @@
         "title": "Colabo",
         "width": 1440,
         "height": 900,
+        "minWidth": 760,
+        "minHeight": 560,
         "resizable": true,
         "fullscreen": false
       }

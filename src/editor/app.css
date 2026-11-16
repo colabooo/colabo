@@ -70,7 +70,8 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
   display: grid;
   grid-template: "top top top" 44px "list center insp" minmax(0, 1fr) / 200px minmax(0, 1fr) 240px;
   height: 100vh;
-  min-width: 0;
+  /* Matches the window's minWidth: a narrower browser scrolls instead of clipping the toolbar. */
+  min-width: 760px;
   overflow: hidden;
 }
 

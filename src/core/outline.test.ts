@@ -116,6 +116,13 @@ describe("outline", () => {
     );
   });
 
+  it("lists only the slides a filter keeps, with their deck numbers", () => {
+    const base = newDeck();
+    const deck: Deck = { ...base, slides: ["s_1", "s_2", "s_3"].map((id) => ({ ...base.slides[0], id })) };
+    expect(outline(deck, (s) => s.id !== "s_2")).toBe(["Slide 1 [s_1] bg=bg", "  (empty)", "Slide 3 [s_3] bg=bg", "  (empty)"].join("\n"));
+    expect(outline(deck, () => false)).toBe("");
+  });
+
   it("marks locked elements and shows image asset ids", () => {
     const base = newDeck();
     const deck: Deck = {

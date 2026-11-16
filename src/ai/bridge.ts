@@ -52,6 +52,21 @@ async function lintLines(deck: Deck, slides: Slide[]): Promise<string[]> {
   return lines;
 }
 
+// Slides that kept their content but changed place: the fewest that explain the new order
+// (survivors outside a longest run still in their old order), so deletes and inserts move nothing.
+function movedSlides(before: string[], after: string[]): string[] {
+  const pos = new Map(before.map((id, i) => [id, i]));
+  const kept = after.filter((id) => pos.has(id));
+  const len: number[] = [], back: number[] = [];
+  kept.forEach((id, i) => {
+    len[i] = 1; back[i] = -1;
+    for (let j = 0; j < i; j++) if (pos.get(kept[j])! < pos.get(id)! && len[j] + 1 > len[i]) { len[i] = len[j] + 1; back[i] = j; }
+  });
+  const stay = new Set<string>();
+  for (let i = len.indexOf(Math.max(0, ...len)); i >= 0; i = back[i]) stay.add(kept[i]);
+  return kept.filter((id) => !stay.has(id));
+}
+
 // Replies only after the cursor playback finishes, so a following render matches the screen.
 async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   const s = getState();
@@ -70,11 +85,18 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   if (!r.ok) return err(`op[${r.index}]: ${r.message}`);
   const { deck } = getState();
   const created = r.created.length ? r.created.join(", ") : "none";
-  let text = `Applied ${ops.length} ops (${label}). Created: ${created}\n\n${outline(deck)}`;
+  // Only touched slides are listed: a full outline of a big deck is tens of KB per apply.
+  const ids = prev.slides.map((s) => s.id);
+  const changed = deck.slides.filter((s) => before.get(s.id) !== JSON.stringify(s));
+  const shown = new Set([...changed.map((s) => s.id), ...movedSlides(ids, deck.slides.map((s) => s.id))]);
+  const deleted = ids.filter((id) => !deck.slides.some((s) => s.id === id));
+  const n = deck.slides.length;
+  const summary = `Deck: ${n} slide${n === 1 ? "" : "s"}${shown.size < n ? "; unchanged slides omitted — call outline to see all" : ""}${deleted.length ? `; deleted: ${deleted.join(", ")}` : ""}`;
+  let text = `Applied ${ops.length} ops (${label}). Created: ${created}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
   try {
     // A theme change can affect every slide (colours, fonts), so lint them all.
     const all = JSON.stringify(deck.theme) !== theme;
-    const lines = await lintLines(deck, all ? deck.slides : deck.slides.filter((s) => before.get(s.id) !== JSON.stringify(s)));
+    const lines = await lintLines(deck, all ? deck.slides : changed);
     if (lines.length) text += `\n\nLint:\n${lines.join("\n")}`;
   } catch (e) {
     text += `\n\nLint: unavailable (${e instanceof Error ? e.message : e})`;

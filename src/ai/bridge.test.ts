@@ -81,6 +81,40 @@ describe("handleTool", () => {
     expect(r.ok && r.text).toContain(`Applied 1 ops (add title). Created: ${el.id}\n\n`);
   });
 
+  describe("apply outlines only what the batch touched", () => {
+    const threeSlides = () => {
+      commit([{ op: "addSlide" }, { op: "addSlide" }]);
+      commit([{ op: "add", slide: 1, element: { type: "text", name: "b" } }]);
+      return getState().deck.slides.map((s) => s.id);
+    };
+    const slideLines = (text: string) => text.split("\n").filter((l) => l.startsWith("Slide "));
+
+    it("changed slides plus a deck summary", async () => {
+      const [, b] = threeSlides();
+      const r = await handleTool("apply", { ops: [{ op: "update", target: "b", props: { x: 10 } }], label: "x" });
+      const text = (r.ok && r.text) || "";
+      expect(text).toContain("\n\nDeck: 3 slides; unchanged slides omitted — call outline to see all\n");
+      expect(slideLines(text)).toEqual([`Slide 2 [${b}] bg=bg`]);
+    });
+
+    it("created and moved slides are listed; deleted ones are named in the summary", async () => {
+      threeSlides();
+      commit([{ op: "addSlide" }]);
+      const [a, b, c, d] = getState().deck.slides.map((s) => s.id);
+      const r = await handleTool("apply", { ops: [{ op: "moveSlide", slide: d, index: 0 }, { op: "deleteSlide", slide: b }, { op: "addSlide" }], label: "x" });
+      const text = (r.ok && r.text) || "";
+      const added = getState().deck.slides.at(-1)!.id;
+      expect(getState().deck.slides.map((s) => s.id)).toEqual([d, a, c, added]);
+      expect(text).toContain(`Deck: 4 slides; unchanged slides omitted — call outline to see all; deleted: ${b}\n`);
+      expect(slideLines(text)).toEqual([`Slide 1 [${d}] bg=bg`, `Slide 4 [${added}] bg=bg`]);
+    });
+
+    it("no omission note when every slide changed", async () => {
+      const r = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: { type: "text", name: "t" } }], label: "x" });
+      expect(r.ok && r.text).toContain("\n\nDeck: 1 slide\nSlide 1 [");
+    });
+  });
+
   it("apply error message format", async () => {
     const before = getState().deck;
     const r = await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "delete", target: "nope" }], label: "x" });

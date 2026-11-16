@@ -44,9 +44,10 @@ export function viewLine(deck: Deck, view: { slide: number; selection: string[];
   ].join("; ");
 }
 
-export function outline(deck: Deck): string {
+/** `only` limits the listing to some slides; they keep their deck numbers. */
+export function outline(deck: Deck, only: (s: Slide) => boolean = () => true): string {
   return deck.slides
-    .flatMap((s, i) => [
+    .flatMap((s, i) => !only(s) ? [] : [
       `Slide ${i + 1} [${s.id}] bg=${s.background}`,
       ...(s.transition.effect === "none"
         ? []

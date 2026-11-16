@@ -1,6 +1,7 @@
+import { t } from "../../i18n";
 import type { Element, Paragraph, Run, Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
-import { Field, Select } from "../Field";
+import { Field, named, Select } from "../Field";
 import { mixed, MIXED } from "../mixed";
 import { useStore } from "../store";
 import { currentCell, mapCell } from "./Table";
@@ -42,7 +43,7 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
   const setRuns = (f: (r: Run) => Run) => updateEach(els, (el) => mapRuns(el, f));
   const flag = (k: Flag, label: string) => {
     return (
-      <button key={k} className={`flag flag-${k}`} aria-pressed={flagState(els, k)} aria-label={k} onClick={() => toggleFlag(els, k)}>
+      <button key={k} className={`flag flag-${k}`} aria-pressed={flagState(els, k)} aria-label={t(k)} onClick={() => toggleFlag(els, k)}>
         {label}
       </button>
     );
@@ -51,11 +52,11 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
   const valign = els.every((el) => el.type === "text" || el.type === "table") ? mixed(els.map((el) => el.type === "table" ? currentCell(el)?.verticalAlign??"top" : el.type === "text" ? el.verticalAlign??"top" : "top")) : null;
   return (
     <>
-      <h3>Text</h3>
+      <h3>{t("toolText")}</h3>
       {/* Empty follows the theme body font. */}
       <Field
         label="Aa"
-        aria="Font"
+        aria={t("font")}
         value={font.value}
         placeholder={font.placeholder}
         apply={(v) => setRuns((r) => (v ? { ...r, font: v } : without(r, "font")))}
@@ -63,7 +64,7 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
       <div className="grid2">
         <Num
           label="Sz"
-          name="Font size"
+          name={t("fontSize")}
           els={els}
           get={(el) => mixed(runs(el).map((r) => r.size ?? defaultSize(el)))}
           set={(el, f) => mapRuns(el, (r) => ({ ...r, size: Math.max(1, Math.round(f(r.size ?? defaultSize(el)) * 10) / 10) }))}
@@ -73,25 +74,25 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
       <div className="grid2">
         <Select
           label="≡"
-          name="Align"
+          name={t("align")}
           value={align === MIXED || align === undefined ? "" : align}
-          options={ALIGN}
-          placeholder="Mixed"
+          options={named(ALIGN, (v) => t(`align.${v}`))}
+          placeholder={t("mixed")}
           onChange={(a) => updateEach(els, (el) => mapParas(el,(ps)=>ps.map((p)=>({...p,align:a}))))}
         />
         {valign !== null && (
           <Select
             label="↕"
-            name="Vertical align"
+            name={t("verticalAlign")}
             value={valign === MIXED || valign === undefined ? "" : valign}
-            options={VALIGN}
-            placeholder="Mixed"
+            options={named(VALIGN, (v) => t(`valign.${v}`))}
+            placeholder={t("mixed")}
             onChange={(verticalAlign) => updateEach(els, (el) => el.type === "table" ? mapCell(el,(c)=>({...c,verticalAlign})) : {verticalAlign})}
           />
         )}
       </div>
       <ColorField
-        name="Text color"
+        name={t("textColor")}
         theme={theme}
         values={all.map((r) => r.color ?? "text")}
         apply={(v) => setRuns((r) => (v ? { ...r, color: v } : without(r, "color")))}

@@ -1,5 +1,6 @@
+import { t } from "../../i18n";
 import type { Element, ImageEl } from "../../core/model";
-import { Select } from "../Field";
+import { named, Select } from "../Field";
 import { chooseImages, imageError } from "../images";
 import { mixed, MIXED } from "../mixed";
 import { Num, updateEach } from "../Scrub";
@@ -13,13 +14,13 @@ export function Image({els}:{els:Element[]}) {
   const images=els as ImageEl[], fit=mixed(images.map(e=>e.fit));
   // shortcut: numeric crop fields only; add a Figma-style crop mode when direct crop manipulation is needed.
   return <>
-    <h3>Image</h3>
-    <Select label="Fit" name="Image fit" value={fit===MIXED?"":fit??""} options={["cover","contain","fill"]} placeholder="Mixed" onChange={fit=>updateEach(els,()=>({fit}))}/>
+    <h3>{t("image")}</h3>
+    <Select label={t("fit")} name={t("imageFit")} value={fit===MIXED?"":fit??""} options={named(["cover","contain","fill"] as const,v=>t(`fit.${v}`))} placeholder={t("mixed")} onChange={fit=>updateEach(els,()=>({fit}))}/>
     <div className="grid2">
-      {(["l","t","r","b"] as const).map(k=><Num key={k} label={k.toUpperCase()+"%"} name={`Crop ${ {l:"left",t:"top",r:"right",b:"bottom"}[k] } percent`} els={els}
+      {(["l","t","r","b"] as const).map(k=><Num key={k} label={k.toUpperCase()+"%"} name={t(`crop.${k}`)} els={els}
         get={e=>((e as ImageEl).crop?.[k]??0)*100}
         set={(e,f)=>{ const c={...ZERO,...(e as ImageEl).crop}; return {crop:{...c,[k]:Math.max(0,Math.min(0.999-c[opposite[k]],f(c[k]*100)/100))}}; }}/>) }
     </div>
-    <button data-native-action disabled={busy} onClick={()=>void chooseImages(images.map(e=>e.id)).catch(imageError)}>Replace…</button>
+    <button data-native-action disabled={busy} onClick={()=>void chooseImages(images.map(e=>e.id)).catch(imageError)}>{t("replaceImage")}</button>
   </>;
 }

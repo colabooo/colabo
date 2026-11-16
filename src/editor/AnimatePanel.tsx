@@ -1,13 +1,14 @@
+import { t } from "../i18n";
 import { dragWithPointer, virtualRef, type VirtualGesture } from "../ai/pointer";
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { DEFAULT_FROM, EFFECTS_BY_KIND, type Effect, type From, type Slide, type Transition } from "../core/model";
 import { clampMs, clickLabels, hasFrom, move, toInputs, transitionHasFrom, withRow, withTransition, type AnimInput } from "./animations";
-import { Field, Select } from "./Field";
+import { Field, named, Select } from "./Field";
 import { commit, getState, setDragging, setHoverTarget, setPreviewing, useStore } from "./store";
 
 const FROMS: From[] = ["left", "right", "top", "bottom"];
-const KINDS = { entrance: "Entrance", emphasis: "Emphasis", exit: "Exit" } as const;
-const TRIGGERS = { onClick: "On click", withPrevious: "With previous", afterPrevious: "After previous" } as const;
+const KINDS = ["entrance", "emphasis", "exit"] as const;
+const TRIGGERS = ["onClick", "withPrevious", "afterPrevious"] as const;
 const TRANSITIONS: Transition["effect"][] = ["none", "fade", "push", "wipe", "morph"];
 const MAX_MS = 10000;
 
@@ -18,7 +19,7 @@ function run(op: Record<string, unknown>) {
 }
 
 function TransitionRow({ slide }: { slide: Slide }) {
-  const t = slide.transition;
+  const tr = slide.transition;
   // Built from the store's transition at commit time, so a concurrent change is not overwritten.
   const set = (patch: Partial<Transition>) => {
     const cur = getState().deck.slides.find((s) => s.id === slide.id)?.transition;
@@ -26,12 +27,12 @@ function TransitionRow({ slide }: { slide: Slide }) {
   };
   return (
     <>
-      <h3>Transition</h3>
+      <h3>{t("transition")}</h3>
       <div className="grid2 anim-fields">
-        <Select label="Effect" value={t.effect} options={TRANSITIONS} onChange={(effect) => set({ effect })} />
-        <Field label="ms" value={String(t.duration)} apply={(v) => { const d = clampMs(v, MAX_MS); return d !== null && d !== t.duration && set({ duration: d }); }} />
-        {transitionHasFrom(t.effect) && (
-          <Select label="From" value={t.from ?? DEFAULT_FROM.transition[t.effect as "push" | "wipe"]} options={FROMS} onChange={(from) => set({ from })} />
+        <Select label={t("effect")} value={tr.effect} options={named(TRANSITIONS, (v) => t(`effect.${v}`))} onChange={(effect) => set({ effect })} />
+        <Field label="ms" value={String(tr.duration)} apply={(v) => { const d = clampMs(v, MAX_MS); return d !== null && d !== tr.duration && set({ duration: d }); }} />
+        {transitionHasFrom(tr.effect) && (
+          <Select label={t("from")} value={tr.from ?? DEFAULT_FROM.transition[tr.effect as "push" | "wipe"]} options={named(FROMS, (v) => t(`from.${v}`))} onChange={(from) => set({ from })} />
         )}
       </div>
     </>
@@ -108,16 +109,16 @@ export function AnimatePanel() {
     <>
       <TransitionRow key={slide.id} slide={slide} />
       <div className="anim-head">
-        <h3>Animations</h3>
+        <h3>{t("animations")}</h3>
         <button disabled={!slide.animations.length && !previewing} onClick={() => setPreviewing(!getState().previewing)}>
-          {previewing ? "■ Stop" : "▶︎ Preview"}
+          {previewing ? t("stopPreview") : t("previewAnimations")}
         </button>
       </div>
       {rows.length ? (
         <ol className="anims" ref={list}>
           {rows.map((a, i) => {
             const id = slide.animations[i].id;
-            const name = slide.elements.find((e) => e.id === a.target)?.name ?? "missing";
+            const name = slide.elements.find((e) => e.id === a.target)?.name ?? t("missingTarget");
             const effects: readonly Effect[] = EFFECTS_BY_KIND[a.kind];
             return (
               <li
@@ -129,29 +130,29 @@ export function AnimatePanel() {
                 onMouseLeave={() => setHoverTarget(null)}
                 data-animation-id={id}
               >
-                {labels[i] !== null && <div className="click-label">Click {labels[i]}</div>}
+                {labels[i] !== null && <div className="click-label">{t("clickN", { n: labels[i]! })}</div>}
                 <div className="anim-title">
                   <span
                     className="handle-drag"
-                    title="Drag to reorder (Alt+Up/Down)"
+                    title={t("dragToReorder")}
                     ref={virtualRef({ begin: () => startReorder(id) })}
                     onPointerDown={(e) => { if (e.button === 0) { cancelPhysical.current?.(); cancelPhysical.current = dragWithPointer(e, () => startReorder(id)); } }}
                   >
                     {i + 1}
                   </span>
                   <span className="anim-name">{name}</span>
-                  <button className="anim-del" aria-label="Delete animation" onClick={() => edit(id, (rs, j) => rs.filter((_, k) => k !== j))}>
+                  <button className="anim-del" aria-label={t("deleteAnimation")} onClick={() => edit(id, (rs, j) => rs.filter((_, k) => k !== j))}>
                     ×
                   </button>
                 </div>
                 <div className="grid2 anim-fields">
-                  <Select label="Kind" value={a.kind} options={KINDS} onChange={(kind) => patch(id, { kind })} />
-                  <Select label="Effect" value={a.effect} options={effects} onChange={(effect) => patch(id, { effect })} />
+                  <Select label={t("kind")} value={a.kind} options={named(KINDS, (v) => t(`kind.${v}`))} onChange={(kind) => patch(id, { kind })} />
+                  <Select label={t("effect")} value={a.effect} options={named(effects, (v) => t(`effect.${v}`))} onChange={(effect) => patch(id, { effect })} />
                   {hasFrom(a.effect) && (
-                    <Select label="From" value={a.from ?? DEFAULT_FROM.animation[a.effect as "fly" | "wipe"]} options={FROMS} onChange={(from) => patch(id, { from })} />
+                    <Select label={t("from")} value={a.from ?? DEFAULT_FROM.animation[a.effect as "fly" | "wipe"]} options={named(FROMS, (v) => t(`from.${v}`))} onChange={(from) => patch(id, { from })} />
                   )}
-                  <Select label="Start" value={a.trigger} options={TRIGGERS} onChange={(trigger) => patch(id, { trigger })} />
-                  <Field label="Delay" value={String(a.delay)} apply={(v) => { const d = clampMs(v); return d !== null && d !== a.delay && patch(id, { delay: d }); }} />
+                  <Select label={t("start")} value={a.trigger} options={named(TRIGGERS, (v) => t(`trigger.${v}`))} onChange={(trigger) => patch(id, { trigger })} />
+                  <Field label={t("delay")} value={String(a.delay)} apply={(v) => { const d = clampMs(v); return d !== null && d !== a.delay && patch(id, { delay: d }); }} />
                   <Field label="ms" value={String(a.duration)} apply={(v) => { const d = clampMs(v, MAX_MS); return d !== null && d !== a.duration && patch(id, { duration: d }); }} />
                 </div>
               </li>
@@ -159,10 +160,10 @@ export function AnimatePanel() {
           })}
         </ol>
       ) : (
-        <p className="empty">No animations on this slide. Select an element and add one.</p>
+        <p className="empty">{t("noAnimations")}</p>
       )}
       <button disabled={!target} onClick={() => target && save([...toInputs(current() ?? slide), { target: target.id, kind: "entrance", effect: "fade", trigger: "onClick" }])}>
-        + Add animation
+        {t("addAnimation")}
       </button>
     </>
   );

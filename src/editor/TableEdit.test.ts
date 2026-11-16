@@ -64,7 +64,7 @@ it('creates the requested centered table and exposes cell styles and structural 
 });
 it('applies current cell text styles through Inspector without changing other cells',()=>{
  edit();editor().querySelector('span')!.textContent='style me';act(()=>editor().blur());
- act(()=>document.querySelector<HTMLButtonElement>('[aria-label="bold"]')!.click());
+ act(()=>document.querySelector<HTMLButtonElement>('[aria-label="Bold"]')!.click());
  expect(table().cells[0][0].paragraphs[0].runs[0]).toEqual({text:'style me',bold:true});
  expect(table().cells[1][0].paragraphs).toEqual([]);
  const size=document.querySelector<HTMLInputElement>('[aria-label="Font size"]')!;expect(size.value).toBe('18');

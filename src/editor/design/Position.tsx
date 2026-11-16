@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import type { Element } from "../../core/model";
 import { Num } from "../Scrub";
 
@@ -19,14 +20,14 @@ export function Position({ els }: { els: Element[] }) {
   const round = els.every((el) => el.type === "shape" && el.geometry === "roundRect");
   return (
     <>
-      <h3>Position</h3>
+      <h3>{t("position")}</h3>
       <div className="grid2">
         {(["x", "y", "w", "h"] as const).map(box)}
-        {els.every((el) => el.type !== "group") && <Num label="↻" name="Rotation" els={els} get={(el) => el.rotation ?? 0} set={(el, f) => ({ rotation: Math.round(normDeg(f(el.rotation ?? 0)) * 10) / 10 })} />}
+        {els.every((el) => el.type !== "group") && <Num label="↻" name={t("rotation")} els={els} get={(el) => el.rotation ?? 0} set={(el, f) => ({ rotation: Math.round(normDeg(f(el.rotation ?? 0)) * 10) / 10 })} />}
         {round && (
           <Num
             label="◜"
-            name="Radius"
+            name={t("radius")}
             els={els}
             get={(el) => (el.type === "shape" ? (el.radius ?? 16) : undefined)}
             set={(el, f) => ({ radius: Math.max(0, Math.round(f(el.type === "shape" ? (el.radius ?? 16) : 16))) })}
@@ -40,11 +41,11 @@ export function Position({ els }: { els: Element[] }) {
 export function Layer({ els }: { els: Element[] }) {
   return (
     <>
-      <h3>Layer</h3>
+      <h3>{t("layer")}</h3>
       <div className="grid2">
         <Num
           label="%"
-          name="Opacity"
+          name={t("opacity")}
           els={els}
           get={(el) => Math.round((el.opacity ?? 1) * 100)}
           set={(el, f) => ({ opacity: Math.min(100, Math.max(0, Math.round(f((el.opacity ?? 1) * 100)))) / 100 })}

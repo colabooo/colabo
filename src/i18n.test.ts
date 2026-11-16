@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Toolbar } from "./editor/Toolbar";
+import { insertChart } from "./editor/design/Chart";
+import { Inspector } from "./editor/Inspector";
+import { setDeck } from "./editor/store";
+import { newDeck } from "./core/model";
 import { en, ko, pickLang, setLang, t } from "./i18n";
 
 describe("i18n", () => {
@@ -33,6 +37,25 @@ describe("i18n", () => {
       expect(html).toContain('aria-label="차트 삽입"');
       expect(html).toContain('title="선택 (V)"');
       expect(html).not.toContain("Insert chart");
+    } finally {
+      setLang("en");
+    }
+  });
+  it("shows the chart section in Korean when a chart is selected", () => {
+    setLang("ko");
+    try {
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      localStorage.removeItem("colabo.inspectorTab");
+      setDeck(newDeck(), null);
+      insertChart();
+      const host = document.createElement("div");
+      const root = createRoot(host);
+      act(() => root.render(createElement(Inspector)));
+      const text = host.textContent;
+      act(() => root.unmount());
+      expect(text).toContain("행 추가");
+      expect(text).toContain("계열 추가");
+      expect(text).not.toContain("Add row");
     } finally {
       setLang("en");
     }

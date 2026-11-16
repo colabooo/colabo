@@ -1,8 +1,6 @@
 import { registerVirtualTarget } from "../ai/pointer";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-
 /** Uncontrolled input that commits on blur/Enter; `apply` returns false to reset the shown value.
  * An outside change (the AI) shows at once unless the user has typed into the field; then their text
  * stays until they leave it. `step`: ↑/↓ apply "+1"/"+-1" (Shift: 10). */
@@ -75,16 +73,20 @@ export function Field({ label, value, apply, swatch, placeholder, step, aria }: 
   );
 }
 
+/** Options with display names for model values: `named(["fade"], (v) => t(`effect.${v}`))`. */
+export const named = <T extends string>(values: readonly T[], name: (v: T) => string) =>
+  Object.fromEntries(values.map((v) => [v, name(v)])) as Record<T, string>;
+
 /** `value` "" shows `placeholder` (e.g. Mixed) until a choice is made. */
 export function Select<T extends string>({ label, name, value, options, onChange, placeholder }: {
   label: string;
   name?: string; // accessible name when the label is a symbol
   value: T | "";
-  options: readonly T[] | Record<T, string>;
+  options: Record<T, string>; // value → display name; see named()
   onChange: (v: T) => void;
   placeholder?: string;
 }) {
-  const entries: [T, string][] = Array.isArray(options) ? options.map((o: T) => [o, cap(o)]) : (Object.entries(options) as [T, string][]);
+  const entries = Object.entries(options) as [T, string][];
   return (
     <label className="field">
       <span>{label}</span>

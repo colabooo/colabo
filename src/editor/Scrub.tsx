@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { ownPhysicalGesture, virtualRef } from "../ai/pointer";
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import type { Element } from "../core/model";
@@ -49,7 +50,7 @@ const fmt = (v: number) => String(Math.round(v * 100) / 100);
 /** Display value of a field over several elements: a number, blank (unset) or Mixed. */
 export function shown(vs: (number | string | undefined | typeof MIXED)[]): { value: string; placeholder?: string } {
   const m = mixed(vs);
-  return m === MIXED ? { value: "", placeholder: "Mixed" } : { value: m === undefined ? "" : typeof m === "number" ? fmt(m) : m };
+  return m === MIXED ? { value: "", placeholder: t("mixed") } : { value: m === undefined ? "" : typeof m === "number" ? fmt(m) : m };
 }
 
 /** One scrub gesture over `els`: each move previews the captured start value plus the distance so far

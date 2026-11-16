@@ -1,7 +1,8 @@
+import { t } from "../../i18n";
 import { addCategory, addSeries, chartColors, fmtValue, legendShown, newChart, removeCategory, removeSeries, renameCategory, renameSeries, setSeriesColor, setValue, withKind } from "../../core/chart";
 import type { ChartEl, ChartKind, Element, Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
-import { Field, Select } from "../Field";
+import { Field, named, Select } from "../Field";
 import { Icon } from "../Icon";
 import { evalExpr } from "../mixed";
 import { updateEach } from "../Scrub";
@@ -27,13 +28,13 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
   const shape = `${c.categories.length}x${c.series.length}`;
   return (
     <>
-      <h3>Chart</h3>
-      <Select label="Type" name="Chart type" value={c.kind} options={{ bar: "Bar", line: "Line", pie: "Pie" } as Record<ChartKind, string>} onChange={(k) => set(withKind(c, k))} />
+      <h3>{t("chart")}</h3>
+      <Select label={t("chartTypeLabel")} name={t("chartType")} value={c.kind} options={named<ChartKind>(["bar", "line", "pie"], (k) => t(`chart.${k}`))} onChange={(k) => set(withKind(c, k))} />
       <div className="chart-flags">
-        {c.kind === "bar" && <Check label="Horizontal" on={!!c.horizontal} toggle={() => set({ horizontal: c.horizontal ? null : true })} />}
-        {c.kind === "pie" && <Check label="Donut" on={!!c.donut} toggle={() => set({ donut: c.donut ? null : true })} />}
-        <Check label="Legend" on={legendShown(c)} toggle={() => set({ legend: !legendShown(c) })} />
-        <Check label="Values" on={!!c.labels} toggle={() => set({ labels: c.labels ? null : true })} />
+        {c.kind === "bar" && <Check label={t("horizontal")} on={!!c.horizontal} toggle={() => set({ horizontal: c.horizontal ? null : true })} />}
+        {c.kind === "pie" && <Check label={t("donut")} on={!!c.donut} toggle={() => set({ donut: c.donut ? null : true })} />}
+        <Check label={t("legend")} on={legendShown(c)} toggle={() => set({ legend: !legendShown(c) })} />
+        <Check label={t("values")} on={!!c.labels} toggle={() => set({ labels: c.labels ? null : true })} />
       </div>
       <table className="chart-data">
         <thead>
@@ -41,9 +42,9 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
             <th />
             {c.series.map((s, j) => (
               <th key={`${shape}:${j}`}>
-                <Field label="" aria={`Series ${j + 1} name`} value={s.name} apply={(v) => set(renameSeries(c, j, v))} />
-                {c.kind !== "pie" && <ColorField name={`Series ${j + 1} colour`} values={[s.color ?? colors[j]]} theme={theme} apply={(v) => set(setSeriesColor(c, j, v || undefined))} />}
-                {c.series.length > 1 && <button aria-label={`Remove series ${j + 1}`} onClick={() => set(removeSeries(c, j))}><Icon name="minus" /></button>}
+                <Field label="" aria={t("seriesName", { n: j + 1 })} value={s.name} apply={(v) => set(renameSeries(c, j, v))} />
+                {c.kind !== "pie" && <ColorField name={t("seriesColour", { n: j + 1 })} values={[s.color ?? colors[j]]} theme={theme} apply={(v) => set(setSeriesColor(c, j, v || undefined))} />}
+                {c.series.length > 1 && <button aria-label={t("removeSeries", { n: j + 1 })} onClick={() => set(removeSeries(c, j))}><Icon name="minus" /></button>}
               </th>
             ))}
             {c.categories.length > 1 && <th className="chart-remove" />}
@@ -52,21 +53,21 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
         <tbody>
           {c.categories.map((cat, i) => (
             <tr key={`${shape}:${i}`}>
-              <th><Field label="" aria={`Category ${i + 1}`} value={cat} apply={(v) => set(renameCategory(c, i, v))} /></th>
+              <th><Field label="" aria={t("category", { n: i + 1 })} value={cat} apply={(v) => set(renameCategory(c, i, v))} /></th>
               {c.series.map((s, j) => (
                 <td key={j}>
-                  <Field label="" aria={`Series ${j + 1} Category ${i + 1}`} value={fmtValue(s.values[i])} step
+                  <Field label="" aria={t("seriesCategory", { s: j + 1, c: i + 1 })} value={fmtValue(s.values[i])} step
                     apply={(v) => { const n = evalExpr(v, s.values[i]); return n !== null && Number.isFinite(n) && set(setValue(c, j, i, n)); }} />
                 </td>
               ))}
-              {c.categories.length > 1 && <td className="chart-remove"><button aria-label={`Remove category ${i + 1}`} onClick={() => set(removeCategory(c, i))}><Icon name="minus" /></button></td>}
+              {c.categories.length > 1 && <td className="chart-remove"><button aria-label={t("removeCategory", { n: i + 1 })} onClick={() => set(removeCategory(c, i))}><Icon name="minus" /></button></td>}
             </tr>
           ))}
         </tbody>
       </table>
       <div className="grid2">
-        <button onClick={() => set(addCategory(c))}>Add row</button>
-        {c.kind !== "pie" && <button onClick={() => set(addSeries(c))}>Add series</button>}
+        <button onClick={() => set(addCategory(c))}>{t("addRow")}</button>
+        {c.kind !== "pie" && <button onClick={() => set(addSeries(c))}>{t("addSeries")}</button>}
       </div>
     </>
   );

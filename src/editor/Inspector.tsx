@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { Fragment, useState } from "react";
 import type { Element, Theme } from "../core/model";
 import { walk } from "../core/tree";
@@ -20,7 +21,7 @@ const SECTIONS = [Position, Layer, Image, Table, Chart, Fill, Stroke, Effects, T
 function ElementPanel({ els, theme }: { els: Element[]; theme: Theme }) {
   return (
     <>
-      <h3 className="selection-title" title={els.length === 1 ? els[0].name : undefined}>{els.length === 1 ? els[0].name : `${els.length} selected`}</h3>
+      <h3 className="selection-title" title={els.length === 1 ? els[0].name : undefined}>{els.length === 1 ? els[0].name : t("nSelected", { n: els.length })}</h3>
       {SECTIONS.map((S, i) => (
         <S key={i} els={els} theme={theme} />
       ))}
@@ -51,11 +52,11 @@ function DesignPanel() {
     <ElementPanel els={els} theme={deck.theme} />
   ) : (
     <Fragment key={slide.id}>
-      <h3>Slide</h3>
-      <p className="inspector-hint">Select an object to edit its appearance, or choose a tool below the canvas to add one.</p>
+      <h3>{t("slide")}</h3>
+      <p className="inspector-hint">{t("slideHint")}</p>
       <ColorField
-        label="Background"
-        name="Background"
+        label={t("background")}
+        name={t("background")}
         theme={deck.theme}
         values={[slide.background]}
         apply={(v) => !!v && commit([{ op: "updateSlide", slide: slide.id, props: { background: v } }]).ok}
@@ -66,24 +67,24 @@ function DesignPanel() {
 
 export function Inspector() {
   const [tab, setTab] = useState(loadTab);
-  const pick = (t: Tab) => {
-    setTab(t);
+  const pick = (next: Tab) => {
+    setTab(next);
     try {
-      localStorage.setItem(TAB_KEY, t);
+      localStorage.setItem(TAB_KEY, next);
     } catch {}
   };
   return (
     <div className="inspector">
-      <div className="tabs" role="tablist" aria-label="Inspector">
-        {(["design", "animate"] as const).map((t) => (
-          <button key={t} id={`inspector-tab-${t}`} role="tab" aria-selected={tab === t} aria-controls={`inspector-panel-${t}`} tabIndex={tab === t ? 0 : -1} className={tab === t ? "active" : ""} onClick={() => pick(t)}
+      <div className="tabs" role="tablist" aria-label={t("inspector")}>
+        {(["design", "animate"] as const).map((id) => (
+          <button key={id} id={`inspector-tab-${id}`} role="tab" aria-selected={tab === id} aria-controls={`inspector-panel-${id}`} tabIndex={tab === id ? 0 : -1} className={tab === id ? "active" : ""} onClick={() => pick(id)}
             onKeyDown={(e) => {
               if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
               e.preventDefault(); e.stopPropagation();
-              const next = e.key === "Home" ? "design" : e.key === "End" ? "animate" : t === "design" ? "animate" : "design";
+              const next = e.key === "Home" ? "design" : e.key === "End" ? "animate" : id === "design" ? "animate" : "design";
               pick(next); document.getElementById(`inspector-tab-${next}`)?.focus();
             }}>
-            {t === "design" ? "Design" : "Animate"}
+            {t(id === "design" ? "tabDesign" : "tabAnimate")}
           </button>
         ))}
       </div>

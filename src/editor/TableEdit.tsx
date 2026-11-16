@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import type { Slide, TableEl } from "../core/model";
 import { anchorAt, cellBox } from "../core/table";
@@ -19,7 +20,7 @@ export function TableEdit({slide,view}:{slide:Slide;view:View}) {
   const cell=useStore((s)=>s.tableCell),editing=useStore((s)=>s.editing);
   const cancelResize=useRef<(()=>void)|null>(null);
   useEffect(()=>()=>cancelResize.current?.(),[]);
-  const t=cell && walk(slide.elements).find((n)=>n.el.id===cell.id)?.el;
+  const table=cell && walk(slide.elements).find((n)=>n.el.id===cell.id)?.el;
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{
       if(e.key!=="Escape" || getState().editing || getState().dragging.length || !getState().tableCell) return;
@@ -28,18 +29,18 @@ export function TableEdit({slide,view}:{slide:Slide;view:View}) {
     window.addEventListener("keydown",key,true);
     return ()=>window.removeEventListener("keydown",key,true);
   },[]);
-  if(!cell || t?.type!=="table" || chainOf(slide,t.id).some((e)=>e.locked)) return null;
-  const a=anchorAt(t,cell.row,cell.col),b=anchorAt(t,cell.endRow,cell.endCol);
+  if(!cell || table?.type!=="table" || chainOf(slide,table.id).some((e)=>e.locked)) return null;
+  const a=anchorAt(table,cell.row,cell.col),b=anchorAt(table,cell.endRow,cell.endCol);
   if(!a || !b) return null;
-  const boxes=[cellBox(t,a.row,a.col),cellBox(t,b.row,b.col)];
+  const boxes=[cellBox(table,a.row,a.col),cellBox(table,b.row,b.col)];
   const left=Math.min(...boxes.map((b)=>b.x)),top=Math.min(...boxes.map((b)=>b.y));
   const width=Math.max(...boxes.map((b)=>b.x+b.w))-left,height=Math.max(...boxes.map((b)=>b.y+b.h))-top;
   const resize=(e:ReactPointerEvent,axis:"columns"|"rows",index:number)=>{
     if(e.button!==0) return;
     e.preventDefault();e.stopPropagation();
     cancelResize.current?.();
-    const g=startTableResize(t,axis,index);
-    const angle=(t.rotation??0)*Math.PI/180;
+    const g=startTableResize(table,axis,index);
+    const angle=(table.rotation??0)*Math.PI/180;
     let x=e.clientX,y=e.clientY;
     const move=(ev:PointerEvent)=>{
       const dx=(ev.clientX-x)/view.zoom,dy=(ev.clientY-y)/view.zoom;
@@ -54,11 +55,11 @@ export function TableEdit({slide,view}:{slide:Slide;view:View}) {
     cancelResize.current=cancel;
     window.addEventListener("pointermove",move);window.addEventListener("pointerup",up);window.addEventListener("pointercancel",cancel);window.addEventListener("keydown",key,true);
   };
-  return <div data-table-edit={t.id} style={{position:"absolute",left:t.x,top:t.y,width:t.w,height:t.h,transform:t.rotation?`rotate(${t.rotation}deg)`:undefined,pointerEvents:"none"}}>
+  return <div data-table-edit={table.id} style={{position:"absolute",left:table.x,top:table.y,width:table.w,height:table.h,transform:table.rotation?`rotate(${table.rotation}deg)`:undefined,pointerEvents:"none"}}>
     <div style={{position:"absolute",left,top,width,height,boxSizing:"border-box",outline:`${1/view.zoom}px solid var(--select)`,background:editing?undefined:"var(--select-soft)"}}/>
-    {!editing && (["columns","rows"] as const).flatMap((axis)=>t[axis].map((_,i)=>{
-      const pos=t[axis].slice(0,i+1).reduce((a,b)=>a+b,0),column=axis==="columns";
-      return <div key={`${axis}:${i}`} role="separator" aria-label={`${column?"Column":"Row"} ${i+1} boundary`} aria-orientation={column?"vertical":"horizontal"} onPointerDown={(e)=>resize(e,axis,i)} style={{position:"absolute",left:column?pos-3/view.zoom:0,top:column?0:pos-3/view.zoom,width:column?6/view.zoom:t.w,height:column?t.h:6/view.zoom,cursor:column?"col-resize":"row-resize",pointerEvents:"auto"}}/>;
+    {!editing && (["columns","rows"] as const).flatMap((axis)=>table[axis].map((_,i)=>{
+      const pos=table[axis].slice(0,i+1).reduce((a,b)=>a+b,0),column=axis==="columns";
+      return <div key={`${axis}:${i}`} role="separator" aria-label={t(column?"columnBoundary":"rowBoundary",{n:i+1})} aria-orientation={column?"vertical":"horizontal"} onPointerDown={(e)=>resize(e,axis,i)} style={{position:"absolute",left:column?pos-3/view.zoom:0,top:column?0:pos-3/view.zoom,width:column?6/view.zoom:table.w,height:column?table.h:6/view.zoom,cursor:column?"col-resize":"row-resize",pointerEvents:"auto"}}/>;
     }))}
   </div>;
 }

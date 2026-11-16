@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import type { Element, ShapeEl, Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
 import { Num, updateEach } from "../Scrub";
@@ -24,17 +25,17 @@ export function Effects({ els, theme }: { els: Element[]; theme: Theme }) {
   );
   return (
     <>
-      <h3>Effects</h3>
+      <h3>{t("effects")}</h3>
       <ColorField
-        name="Shadow"
+        name={t("shadow")}
         theme={theme}
         values={els.map((el) => shadow(el)?.color)}
         apply={(v) => updateEach(els, (el) => ({ shadow: v ? { ...(shadow(el) ?? DEFAULT), color: v } : null }))}
       />
       <div className="grid2">
-        {num("x", "X", "Shadow x")}
-        {num("y", "Y", "Shadow y")}
-        {num("blur", "B", "Shadow blur")}
+        {num("x", "X", t("shadowX"))}
+        {num("y", "Y", t("shadowY"))}
+        {num("blur", "B", t("shadowBlur"))}
       </div>
     </>
   );

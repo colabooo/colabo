@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { setAi, useStore } from "../editor/store";
@@ -19,15 +20,15 @@ export function AiCursor({ view, grid }: { view: View; grid: boolean }) {
   useEffect(() => {
     if (!cursor) return;
     setIdle(false);
-    const t = setTimeout(() => setIdle(true), Math.max(0, IDLE_MS - (Date.now() - cursor.at)));
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setIdle(true), Math.max(0, IDLE_MS - (Date.now() - cursor.at)));
+    return () => clearTimeout(timer);
   }, [cursor]);
 
   // The orange outline goes with the cursor: clear it once the AI has been idle (instant speed has no cursor).
   useEffect(() => {
     if (!selection.length) return;
-    const t = setTimeout(() => setAi({ selection: [] }), IDLE_MS);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setAi({ selection: [] }), IDLE_MS);
+    return () => clearTimeout(timer);
   }, [selection]);
 
   if (!cursor || (cursor.space !== "viewport" && (grid ? index < 0 : cursor.slide !== slide))) return null;
@@ -53,7 +54,7 @@ export function AiCursor({ view, grid }: { view: View; grid: boolean }) {
             <path d="M1 1 L1 15 L5 11 L8 17 L10.5 16 L7.5 10 L13 10 Z" fill="var(--ai)" stroke="var(--on-select)" strokeWidth="1.2" />
           </svg>
           <div className="ai-tags">
-            <span className="ai-name">Agent</span>
+            <span className="ai-name">{t("agent")}</span>
             {label && <span className="ai-bubble">{label}</span>}
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { inTauri } from "../env";
@@ -13,7 +14,7 @@ let storage: Promise<unknown> = Promise.resolve();
 let paused: string | null = null;
 export const isRecoveryPaused = () => paused !== null;
 const cancelTimer = () => { clearTimeout(timer); timer = undefined; };
-const message = (e: unknown) => `Recovery failed (app data: recovery/draft.zip): ${e instanceof Error ? e.message : e}`;
+const message = (e: unknown) => t("recoveryError", { error: e instanceof Error ? e.message : String(e) });
 
 // Native storage is serialized too; this queue orders clear against already-started writes.
 function store(operation: () => Promise<unknown>) {
@@ -36,12 +37,12 @@ export async function initializeRecovery(): Promise<void> {
     const bytes = await invoke<ArrayBuffer | null>("recovery_read");
     recovered = bytes === null ? null : await decodeRecovery(new Uint8Array(bytes));
   } catch (e) {
-    paused = `${message(e)}. Automatic recovery is paused to preserve this file. Discard the stored recovery to resume.`;
-    if (await ask(`${paused}\n\nDiscard the stored recovery?`, { title: "Colabo", kind: "warning" })) await clearRecovery();
+    paused = t("recoveryPaused", { message: message(e) });
+    if (await ask(`${paused}\n\n${t("discardStoredRecoveryAsk")}`, { title: "Colabo", kind: "warning" })) await clearRecovery();
     return;
   }
   if (!recovered) return;
-  if (await ask("Recover unsaved changes?", { title: "Colabo", kind: "warning" })) restoreDeck(recovered.deck, recovered.filePath);
+  if (await ask(t("recoverUnsaved"), { title: "Colabo", kind: "warning" })) restoreDeck(recovered.deck, recovered.filePath);
   else await clearRecovery();
 }
 

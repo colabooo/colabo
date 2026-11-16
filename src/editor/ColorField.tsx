@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useRef } from "react";
 import { resolveColor, type Theme } from "../core/model";
 import { Field } from "./Field";
@@ -39,14 +40,14 @@ export function ColorField({ label = "", name, values, theme, apply }: {
     <div className="field color-field">
       {label && <span>{label}</span>}
       <label className="swatch" style={{ background: resolved || "transparent" }}>
-        <input ref={picker} type="color" aria-label={`${name} picker`} />
+        <input ref={picker} type="color" aria-label={t("colorPicker", { name })} />
       </label>
-      <Field label="" aria={name} value={value} placeholder={m === MIXED ? "Mixed" : undefined} apply={apply} />
-      <select aria-label={`${name} token`} value={tokens.includes(value) ? value : ""} onChange={(e) => e.currentTarget.value && apply(e.currentTarget.value)}>
+      <Field label="" aria={name} value={value} placeholder={m === MIXED ? t("mixed") : undefined} apply={apply} />
+      <select aria-label={t("colorToken", { name })} value={tokens.includes(value) ? value : ""} onChange={(e) => e.currentTarget.value && apply(e.currentTarget.value)}>
         <option value="" />
-        {tokens.map((t) => (
-          <option key={t} value={t}>
-            {t}
+        {tokens.map((token) => (
+          <option key={token} value={token}>
+            {token}
           </option>
         ))}
       </select>

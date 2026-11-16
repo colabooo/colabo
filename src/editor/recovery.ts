@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { z } from "zod";
 import { decodeDeck, encodeDeck } from "../core/file";
@@ -15,7 +16,7 @@ export async function encodeRecovery(deck: Deck, filePath: string | null): Promi
 
 export async function decodeRecovery(bytes: Uint8Array): Promise<Recovered> {
   const files = unzipSync(bytes);
-  if (!files["recovery.json"] || !files["document.colabo"]) throw new Error("invalid recovery: missing archive member");
+  if (!files["recovery.json"] || !files["document.colabo"]) throw new Error(t("recoveryMissingMember"));
   const { filePath } = Metadata.parse(JSON.parse(strFromU8(files["recovery.json"])));
   return { deck: await decodeDeck(files["document.colabo"]), filePath };
 }

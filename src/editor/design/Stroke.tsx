@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import type { Element, ShapeEl, Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
 import { Num, updateEach, type Props } from "../Scrub";
@@ -18,9 +19,9 @@ export function Stroke({ els, theme }: { els: Element[]; theme: Theme }) {
   const shapes = els as ShapeEl[];
   return (
     <>
-      <h3>Stroke</h3>
+      <h3>{t("stroke")}</h3>
       <ColorField
-        name="Stroke"
+        name={t("stroke")}
         theme={theme}
         values={shapes.map((el) => {
           const s = current(el);
@@ -31,7 +32,7 @@ export function Stroke({ els, theme }: { els: Element[]; theme: Theme }) {
       <div className="grid2">
         <Num
           label="W"
-          name="Stroke width"
+          name={t("strokeWidth")}
           els={els}
           get={(el) => current(el as ShapeEl)?.width ?? 0}
           set={(el, f) => {

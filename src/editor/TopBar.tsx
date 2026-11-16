@@ -37,7 +37,7 @@ export function TopBar({ error, recoveryError, onDiscardRecovery, onSave, onOpen
         <button
           aria-label={t("followAgent")} aria-pressed={follow}
           className={`avatar${follow ? " following" : ""}`}
-          title={follow ? t("followingAgentTitle") : t("followAgentTitle")}
+          title={follow ? t("followingAgentTitle") : t("followAgent")}
           onClick={() => setAi({ follow: !follow })}
         >
           A

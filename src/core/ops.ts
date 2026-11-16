@@ -131,7 +131,12 @@ function editDistance(a: string, b: string): number {
   return prev[b.length];
 }
 
+// Run-level style set on the element itself; the fix is a different shape, not a spelling.
+const RUN_KEYS = ["size", "color", "bold", "font", "align", "text", "fontSize"];
+const RUNS_HINT = 'text and its style live in paragraphs[].runs[] — e.g. {"paragraphs":[{"runs":[{"text":"…","size":48,"color":"accent1"}]}]}';
+
 function unknownKey(label: string, key: string, known: string[]): string {
+  if (known.includes("paragraphs") && RUN_KEYS.includes(key)) return `${label} has no prop '${key}'; ${RUNS_HINT}`;
   const close = known
     .map((k) => [k, editDistance(key, k)] as const)
     .filter(([, d]) => d <= 2 && d < key.length)

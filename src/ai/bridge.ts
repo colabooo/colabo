@@ -2,7 +2,7 @@ import { prepareImageOps } from "./images";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { newDeck, type Deck, type Slide } from "../core/model";
-import { outline } from "../core/outline";
+import { outline, viewLine } from "../core/outline";
 import { walk } from "../core/tree";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { fontWarning } from "../export/fonts";
@@ -52,6 +52,21 @@ async function lintLines(deck: Deck, slides: Slide[]): Promise<string[]> {
   return lines;
 }
 
+// Slides that kept their content but changed place: the fewest that explain the new order
+// (survivors outside a longest run still in their old order), so deletes and inserts move nothing.
+function movedSlides(before: string[], after: string[]): string[] {
+  const pos = new Map(before.map((id, i) => [id, i]));
+  const kept = after.filter((id) => pos.has(id));
+  const len: number[] = [], back: number[] = [];
+  kept.forEach((id, i) => {
+    len[i] = 1; back[i] = -1;
+    for (let j = 0; j < i; j++) if (pos.get(kept[j])! < pos.get(id)! && len[j] + 1 > len[i]) { len[i] = len[j] + 1; back[i] = j; }
+  });
+  const stay = new Set<string>();
+  for (let i = len.indexOf(Math.max(0, ...len)); i >= 0; i = back[i]) stay.add(kept[i]);
+  return kept.filter((id) => !stay.has(id));
+}
+
 // Replies only after the cursor playback finishes, so a following render matches the screen.
 async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   const s = getState();
@@ -70,11 +85,18 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   if (!r.ok) return err(`op[${r.index}]: ${r.message}`);
   const { deck } = getState();
   const created = r.created.length ? r.created.join(", ") : "none";
-  let text = `Applied ${ops.length} ops (${label}). Created: ${created}\n\n${outline(deck)}`;
+  // Only touched slides are listed: a full outline of a big deck is tens of KB per apply.
+  const ids = prev.slides.map((s) => s.id);
+  const changed = deck.slides.filter((s) => before.get(s.id) !== JSON.stringify(s));
+  const shown = new Set([...changed.map((s) => s.id), ...movedSlides(ids, deck.slides.map((s) => s.id))]);
+  const deleted = ids.filter((id) => !deck.slides.some((s) => s.id === id));
+  const n = deck.slides.length;
+  const summary = `Deck: ${n} slide${n === 1 ? "" : "s"}${shown.size < n ? "; unchanged slides omitted — call outline to see all" : ""}${deleted.length ? `; deleted: ${deleted.join(", ")}` : ""}`;
+  let text = `Applied ${ops.length} ops (${label}). Created: ${created}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
   try {
     // A theme change can affect every slide (colours, fonts), so lint them all.
     const all = JSON.stringify(deck.theme) !== theme;
-    const lines = await lintLines(deck, all ? deck.slides : deck.slides.filter((s) => before.get(s.id) !== JSON.stringify(s)));
+    const lines = await lintLines(deck, all ? deck.slides : changed);
     if (lines.length) text += `\n\nLint:\n${lines.join("\n")}`;
   } catch (e) {
     text += `\n\nLint: unavailable (${e instanceof Error ? e.message : e})`;
@@ -85,7 +107,11 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
 // Deck paths stay restricted here; image reads have their own extension + magic checks.
 const isDeckPath = (path: string) => path.toLowerCase().endsWith(".colabo");
 // A relative path would resolve against the app's working directory, which the agent cannot see.
-const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path);
+const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/])/.test(path);
+// \\host\share, \\?\, \\.\ (and their slash spellings) reach the network or raw devices; Windows reads both slashes alike.
+const pathError = (tool: string, path: string) =>
+  /^[\\/]{2}/.test(path) ? err(`${tool}: network and device paths are not allowed; use a local absolute path`)
+  : !isAbsolute(path) ? err(`${tool}: path must be absolute`) : null;
 
 // A slide by 0-based index or by id.
 function findSlide(ref: unknown) {
@@ -97,7 +123,8 @@ function findSlide(ref: unknown) {
 async function exportTool({ format, path, steps, slide: ref, overwrite }: any): Promise<ToolResult> {
   if (!["pptx", "pdf", "png"].includes(format)) return err("export: format must be pptx, pdf or png");
   if (typeof path !== "string" || !path.toLowerCase().endsWith(`.${format}`)) return err(`export: path must end with .${format}`);
-  if (!isAbsolute(path)) return err("export: path must be absolute");
+  const bad = pathError("export", path);
+  if (bad) return bad;
   const { deck, slide: current } = getState();
   let s: Slide | undefined;
   if (format === "png" && !(s = findSlide(ref ?? current))) return err(`slide not found: ${ref ?? current}`);
@@ -128,7 +155,8 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     case "deck_open": {
       if (typeof args.path !== "string") return err("deck_open: pass path");
       if (!isDeckPath(args.path)) return err("deck_open: path must end with .colabo");
-      if (!isAbsolute(args.path)) return err("deck_open: path must be absolute");
+      const bad = pathError("deck_open", args.path);
+      if (bad) return bad;
       const blocked = replaceBlocked();
       if (blocked) return blocked;
       const before = getState();
@@ -144,19 +172,25 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       const path: string | null = args.path ?? getState().filePath;
       if (!path) return err("no file path: pass path");
       if (!isDeckPath(path)) return err("deck_save: path must end with .colabo");
-      if (!isAbsolute(path)) return err("deck_save: path must be absolute");
+      const bad = pathError("deck_save", path);
+      if (bad) return bad;
       const { deck, documentGeneration, filePath } = getState();
       if (path !== filePath && args.overwrite !== true && await pathExists(path)) return err(`deck_save: ${path} exists; pass overwrite: true to replace it`);
       if (getState().documentGeneration !== documentGeneration) return err("interrupted: the document changed while saving; retry");
       await writeDeckFile(path, deck);
+      // The user's Ctrl+S must keep writing their file, so a save elsewhere is only a copy.
+      if (filePath && path !== filePath)
+        return ok(`Saved a copy to ${path}; the open document is still ${filePath}${getState().dirty ? " (unsaved changes kept)" : ""}`);
       if (getState().documentGeneration === documentGeneration) {
         markSaved(path, deck);
         await flushRecovery();
       }
       return ok(`Saved to ${path}`);
     }
-    case "outline":
-      return ok(outline(getState().deck));
+    case "outline": {
+      const s = getState();
+      return ok(`${viewLine(s.deck, s)}\n${outline(s.deck)}`);
+    }
     case "slide_get": {
       const s = findSlide(args.slide);
       return s ? ok(JSON.stringify(s, null, 2)) : err(`slide not found: ${args.slide}`);

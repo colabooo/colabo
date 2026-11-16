@@ -22,6 +22,10 @@ it("rejects extension/magic mismatches before bitmap decoding with the correct o
   await expect(prepareImageOps(newDeck(),[{op:"addSlide"},{op:"add",slide:0,element:{type:"image",path:"/tmp/a.jpg"}}])).rejects.toThrow("op[1]: not an image: /tmp/a.jpg");
   expect(createImageBitmap).not.toHaveBeenCalled();
 });
+it.each(["\\\\server\\share\\x.png", "\\\\?\\C:\\x.png", "\\\\.\\C:\\x.png", "//server/share/x.png", "/\\server\\x.png"])("refuses agent image path %s on a network share or device before reading", async (path)=>{
+  await expect(prepareImageOps(newDeck(),[{op:"add",slide:0,element:{type:"image",path}}])).rejects.toThrow("op[0]: network and device paths are not allowed; use a local absolute path");
+  expect(invoke).not.toHaveBeenCalled();
+});
 it("rejects path replacement on a text target before reading", async()=>{
   await expect(prepareImageOps(newDeck(),[{op:"add",slide:0,element:{type:"text",name:"title"}},{op:"update",target:"title",props:{path:"/tmp/a.png"}}])).rejects.toThrow(/op\[1\].*image/);
   expect(invoke).not.toHaveBeenCalled();

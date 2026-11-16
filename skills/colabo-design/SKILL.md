@@ -17,6 +17,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 
 ## Type
 - One font family (the theme's), at most two weights. Sizes from a small scale: 96 / 56 / 36 / 24 / 18. Body text never below 18.
+- The app draws all text in `fonts.body` unless a run sets `font`. `fonts.heading` only reaches the exported PPTX theme, so a different title face needs `font` on the title's runs.
 - Title as a sentence that states the point, not a label. Sentence case, no trailing period, no title case.
 - At most ~30 words on a slide. Detail goes in notes.
 - Bullets only for genuinely parallel items, 3–5 of them, no sub-bullets. No emoji as bullets or decoration.
@@ -25,7 +26,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 - Background near white or near black; text near black or near white. One accent colour, used for one thing per slide (the number, the key word, the line that matters).
 - Choose the accent from the subject (a bank: deep green or navy-teal; a food brand: tomato; a climate topic: moss). Not purple, not indigo, not a purple-to-blue gradient — those read as "made by AI".
 - Do not use the accent for large background areas or for every heading.
-- Check contrast: text must pass WCAG AA against what is behind it.
+- Check contrast: text must pass WCAG AA against what is behind it. Lint does not check text over an image or a translucent shape; judge those in `render`, or put a solid panel behind the text.
 - Charts: no 3D, no dual axes, no decorative gridlines or backgrounds. Bar and line: colour the one series the slide is about `accent1` and the rest `muted`. Pie slice colours are automatic (first slice `accent1`, then any `accent2`/`accent3` the theme sets, then shades of `muted`), so put the slice the slide is about first. Pies: 5 slices or fewer; group the rest into "Other".
 
 ## Shapes and decoration

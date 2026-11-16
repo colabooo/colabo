@@ -11,6 +11,9 @@ import { commit, getState, select, setImagesBusy, setTool } from "./store";
 type Point = {x:number;y:number};
 export const IMAGE_EXTENSIONS = ["png","jpg","jpeg","gif","webp"];
 const absolute = (path:string) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path);
+// \\host\share, \\?\, \\.\ (and their slash spellings) reach the network or raw devices; Windows reads both slashes alike.
+// Only agent-supplied paths refuse them (src/ai/images.ts): the user may drop an image from a network share.
+export const isNetworkPath = (path:string) => /^[\\/]{2}/.test(path);
 const PATH_MIMES: Record<string, ImageMime | "image/webp"> = {png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp"};
 const pathMime = (path:string) => PATH_MIMES[path.split(".").at(-1)!.toLowerCase()];
 

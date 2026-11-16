@@ -23,6 +23,10 @@ it("checks extension and absolute path before reading; checks magic before decod
   await expect(readImagePath("/tmp/x.jpg")).rejects.toThrow("not an image: /tmp/x.jpg");
   expect(createImageBitmap).not.toHaveBeenCalled();
 });
+it("reads an image the user drops from a network share", async () => {
+  vi.mocked(invoke).mockResolvedValueOnce(WIDE_PNG.buffer);
+  await expect(readImagePath("\\\\server\\share\\x.png")).resolves.toBeInstanceOf(Uint8Array);
+});
 it("decodes before registration and leaves no asset after decode failure", async () => {
   vi.mocked(createImageBitmap).mockRejectedValueOnce(Error("bad pixels"));
   await expect(importImage(WIDE_PNG)).rejects.toThrow("bad pixels");

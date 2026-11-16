@@ -158,10 +158,25 @@ describe("lintDeck", () => {
       .toMatch(/darken the text or change the background/);
   });
 
-  it("contrast backdrop ignores lines and translucent shapes", () => {
+  it("contrast backdrop ignores lines; text over a translucent shape is not checked", () => {
     const white = [p("x", { color: "#ffffff" })];
     expect(rules(deck([{ ...shape("ln", 0, 0, 400, 400, "#000000"), geometry: "line" } as Element, text("t", 0, 0, 200, 100, white)]))).toContain("contrast");
-    expect(rules(deck([{ ...shape("veil", 0, 0, 400, 400, "#000000"), opacity: 0.5 }, text("t", 0, 0, 200, 100, white)]))).toContain("contrast");
+    // The real backdrop is a blend we don't compute; the slide background would give a wrong ratio.
+    expect(rules(deck([{ ...shape("veil", 0, 0, 400, 400, "#000000"), opacity: 0.5 }, text("t", 0, 0, 200, 100, white)]))).not.toContain("contrast");
+    expect(rules(deck([shape("veil", 0, 0, 400, 400, "#00000080"), text("t", 0, 0, 200, 100, white)]))).not.toContain("contrast");
+  });
+
+  it("contrast is not checked over an image, unless a solid shape sits between", () => {
+    const img = (id: string): Element => ({ id, name: id, type: "image", assetId: "a1", fit: "cover", x: 0, y: 0, w: 1280, h: 720 });
+    const white = [p("x", { color: "#ffffff" })];
+    // White text on the white slide background would fail, but it sits on a photo.
+    expect(rules(deck([img("photo"), text("t", 0, 0, 200, 100, white)]))).not.toContain("contrast");
+    // A solid card above the photo is the backdrop again.
+    expect(rules(deck([img("photo"), shape("card", 0, 0, 400, 400, "#ffffff"), text("t", 0, 0, 200, 100, white)]))).toContain("contrast");
+    // A translucent veil above a solid card still blocks the check.
+    expect(rules(deck([shape("card", 0, 0, 400, 400, "#ffffff"), shape("veil", 0, 0, 400, 400, "#00000080"), text("t", 0, 0, 200, 100, white)]))).not.toContain("contrast");
+    // An image off to the side does not matter.
+    expect(rules(deck([{ ...img("photo"), x: 600, w: 100, h: 100 }, text("t", 0, 0, 200, 100, white)]))).toContain("contrast");
   });
 
   it("contrast backdrop: alpha hex fills are not solid; a non-hex own fill falls through", () => {

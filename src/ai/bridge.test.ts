@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, getState, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide } from "../editor/store";
+import { commit, getState, select, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide } from "../editor/store";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
@@ -48,6 +48,19 @@ describe("handleTool", () => {
     expect(r).toEqual({ ok: true, text: expect.stringContaining("Slide 1 [") });
   });
 
+  it("outline starts with what the user is viewing, selecting and editing", async () => {
+    commit([{ op: "addSlide" }]);
+    commit([{ op: "add", slide: 1, element: { type: "text", name: "title" } }, { op: "add", slide: 1, element: { type: "text", name: "body" } }]);
+    setSlide(1);
+    const { deck } = getState();
+    const [t, b] = deck.slides[1].elements;
+    select([t.id, b.id]);
+    setEditing(b.id);
+    const r = await handleTool("outline", {});
+    expect(r.ok && r.text!.split("\n")[0]).toBe(`Viewing: slide 2 [${deck.slides[1].id}]; selected: "title" [${t.id}], "body" [${b.id}]; editing: "body" [${b.id}]`);
+    expect(r.ok && r.text!.split("\n")[1]).toBe(`Slide 1 [${deck.slides[0].id}] bg=bg`);
+  });
+
   it("slide_get by index, id, unknown", async () => {
     const s = getState().deck.slides[0];
     const byIndex = await handleTool("slide_get", { slide: 0 });
@@ -66,6 +79,40 @@ describe("handleTool", () => {
     expect(el.name).toBe("Hi");
     expect(r.ok).toBe(true);
     expect(r.ok && r.text).toContain(`Applied 1 ops (add title). Created: ${el.id}\n\n`);
+  });
+
+  describe("apply outlines only what the batch touched", () => {
+    const threeSlides = () => {
+      commit([{ op: "addSlide" }, { op: "addSlide" }]);
+      commit([{ op: "add", slide: 1, element: { type: "text", name: "b" } }]);
+      return getState().deck.slides.map((s) => s.id);
+    };
+    const slideLines = (text: string) => text.split("\n").filter((l) => l.startsWith("Slide "));
+
+    it("changed slides plus a deck summary", async () => {
+      const [, b] = threeSlides();
+      const r = await handleTool("apply", { ops: [{ op: "update", target: "b", props: { x: 10 } }], label: "x" });
+      const text = (r.ok && r.text) || "";
+      expect(text).toContain("\n\nDeck: 3 slides; unchanged slides omitted — call outline to see all\n");
+      expect(slideLines(text)).toEqual([`Slide 2 [${b}] bg=bg`]);
+    });
+
+    it("created and moved slides are listed; deleted ones are named in the summary", async () => {
+      threeSlides();
+      commit([{ op: "addSlide" }]);
+      const [a, b, c, d] = getState().deck.slides.map((s) => s.id);
+      const r = await handleTool("apply", { ops: [{ op: "moveSlide", slide: d, index: 0 }, { op: "deleteSlide", slide: b }, { op: "addSlide" }], label: "x" });
+      const text = (r.ok && r.text) || "";
+      const added = getState().deck.slides.at(-1)!.id;
+      expect(getState().deck.slides.map((s) => s.id)).toEqual([d, a, c, added]);
+      expect(text).toContain(`Deck: 4 slides; unchanged slides omitted — call outline to see all; deleted: ${b}\n`);
+      expect(slideLines(text)).toEqual([`Slide 1 [${d}] bg=bg`, `Slide 4 [${added}] bg=bg`]);
+    });
+
+    it("no omission note when every slide changed", async () => {
+      const r = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: { type: "text", name: "t" } }], label: "x" });
+      expect(r.ok && r.text).toContain("\n\nDeck: 1 slide\nSlide 1 [");
+    });
   });
 
   it("apply error message format", async () => {
@@ -148,6 +195,22 @@ describe("handleTool", () => {
     expect(getState().dirty).toBe(false);
     expect(r).toEqual({ ok: true, text: "Saved to /tmp/b.colabo" });
     expect(await handleTool("deck_save", { path: 3 })).toEqual({ ok: false, error: "deck_save: path must be a string" });
+  });
+
+  it("deck_save to another path of a saved document writes a copy and keeps the user's file", async () => {
+    setDeck(newDeck(), "/docs/mine.colabo");
+    addText();
+    const deck = getState().deck;
+    const r = await handleTool("deck_save", { path: "/tmp/copy.colabo" });
+    expect(writeDeckFile).toHaveBeenCalledWith("/tmp/copy.colabo", deck);
+    expect(getState()).toMatchObject({ filePath: "/docs/mine.colabo", dirty: true });
+    expect(flushRecovery).not.toHaveBeenCalled();
+    expect(r).toEqual({ ok: true, text: "Saved a copy to /tmp/copy.colabo; the open document is still /docs/mine.colabo (unsaved changes kept)" });
+    // Saving to its own path still saves the document.
+    expect(await handleTool("deck_save", { path: "/docs/mine.colabo" })).toEqual({ ok: true, text: "Saved to /docs/mine.colabo" });
+    expect(getState()).toMatchObject({ filePath: "/docs/mine.colabo", dirty: false });
+    expect(await handleTool("deck_save", { path: "/tmp/copy2.colabo" })).toEqual({ ok: true, text: "Saved a copy to /tmp/copy2.colabo; the open document is still /docs/mine.colabo" });
+    expect(getState()).toMatchObject({ filePath: "/docs/mine.colabo", dirty: false });
   });
 
   it("deck_save / deck_open only take .colabo paths", async () => {
@@ -416,11 +479,14 @@ describe("handleTool", () => {
       it(tool, async () => {
         for (const path of [`a.${ext}`, `./a.${ext}`, `../x/a.${ext}`, `~/a.${ext}`, `C:a.${ext}`])
           expect(await handleTool(tool, { ...extra, path })).toEqual({ ok: false, error: `${tool}: path must be absolute` });
+        for (const path of [`\\\\server\\share\\a.${ext}`, `\\\\?\\C:\\a.${ext}`, `\\\\.\\C:\\a.${ext}`, `//server/share/a.${ext}`, `/\\server\\a.${ext}`])
+          expect(await handleTool(tool, { ...extra, path })).toEqual({ ok: false, error: `${tool}: network and device paths are not allowed; use a local absolute path` });
         expect(readDeckFile).not.toHaveBeenCalled();
         expect(writeDeckFile).not.toHaveBeenCalled();
         expect(writeBytes).not.toHaveBeenCalled();
+        expect(pathExists).not.toHaveBeenCalled();
         vi.mocked(readDeckFile).mockResolvedValue(newDeck());
-        for (const path of [`/tmp/a.${ext}`, `C:\\x\\a.${ext}`, `d:/x/a.${ext}`, `\\\\server\\share\\a.${ext}`])
+        for (const path of [`/tmp/a.${ext}`, `C:\\x\\a.${ext}`, `d:/x/a.${ext}`])
           expect((await handleTool(tool, { ...extra, path })).ok).toBe(true);
       });
   });

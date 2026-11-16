@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newDeck, type Deck, type Paragraph } from "./model";
-import { outline } from "./outline";
+import { outline, viewLine } from "./outline";
 
 const p = (...runs: string[]): Paragraph => ({ runs: runs.map((text) => ({ text })) });
 
@@ -114,5 +114,61 @@ describe("outline", () => {
         '  shape:rect "c" [c] (50,0 10×10)',
       ].join("\n"),
     );
+  });
+
+  it("lists only the slides a filter keeps, with their deck numbers", () => {
+    const base = newDeck();
+    const deck: Deck = { ...base, slides: ["s_1", "s_2", "s_3"].map((id) => ({ ...base.slides[0], id })) };
+    expect(outline(deck, (s) => s.id !== "s_2")).toBe(["Slide 1 [s_1] bg=bg", "  (empty)", "Slide 3 [s_3] bg=bg", "  (empty)"].join("\n"));
+    expect(outline(deck, () => false)).toBe("");
+  });
+
+  it("marks locked elements and shows image asset ids", () => {
+    const base = newDeck();
+    const deck: Deck = {
+      ...base,
+      slides: [{
+        ...base.slides[0],
+        id: "s_1",
+        elements: [
+          { id: "e_i", name: "photo", type: "image", assetId: "a_9f", fit: "cover", x: 0, y: 0, w: 10, h: 10, locked: true },
+          { id: "e_t", name: "title", type: "text", x: 0, y: 0, w: 1, h: 1, paragraphs: [p("hi")], locked: false },
+          { id: "e_g", name: "g", type: "group", x: 0, y: 0, w: 1, h: 1, locked: true, children: [
+            { id: "e_b", name: "b", type: "shape", geometry: "rect", x: 0, y: 0, w: 1, h: 1, locked: true },
+          ] },
+        ],
+      }],
+    };
+    expect(outline(deck)).toBe(
+      [
+        "Slide 1 [s_1] bg=bg",
+        '  image "photo" [e_i] (0,0 10×10) locked fit=cover asset=a_9f',
+        '  text "title" [e_t] (0,0 1×1): hi',
+        '  group "g" [e_g] (0,0 1×1) locked',
+        '    shape:rect "b" [e_b] (0,0 1×1) locked',
+      ].join("\n"),
+    );
+  });
+});
+
+describe("viewLine", () => {
+  const base = newDeck();
+  const el = (id: string, name: string) => ({ id, name, type: "text" as const, x: 0, y: 0, w: 1, h: 1, paragraphs: [] });
+  const deck: Deck = {
+    ...base,
+    slides: [
+      { ...base.slides[0], id: "s_a" },
+      { ...base.slides[0], id: "s_b", elements: [el("e_y", "title"), { id: "e_g", name: "card", type: "group", x: 0, y: 0, w: 1, h: 1, children: [el("e_z", "body")] }] },
+    ],
+  };
+
+  it("names the slide, the selection and the element being edited", () => {
+    expect(viewLine(deck, { slide: 1, selection: ["e_y", "e_z"], editing: "e_z" }))
+      .toBe('Viewing: slide 2 [s_b]; selected: "title" [e_y], "body" [e_z]; editing: "body" [e_z]');
+  });
+
+  it("omits empty parts and ids it cannot resolve", () => {
+    expect(viewLine(deck, { slide: 0, selection: [], editing: null })).toBe("Viewing: slide 1 [s_a]");
+    expect(viewLine(deck, { slide: 1, selection: ["gone"], editing: "gone" })).toBe("Viewing: slide 2 [s_b]");
   });
 });

@@ -1,16 +1,78 @@
-use std::io::Write;
+use std::fs;
+use std::io::{self, Read, Write};
+use std::path::Path;
 use tauri::ipc::{InvokeBody, Request, Response};
+
+// The webview is not trusted with the whole disk: these mirror what the app really opens and saves.
+/// Decks, and the images an import reads (src/editor/images.ts IMAGE_EXTENSIONS).
+const READ_EXTENSIONS: &[&str] = &["colabo", "png", "jpg", "jpeg", "gif", "webp"];
+/// Decks and exports.
+const WRITE_EXTENSIONS: &[&str] = &["colabo", "pptx", "pdf", "png"];
+/// Existence checks guard saves and exports, but may ask about anything readable too.
+const EXISTS_EXTENSIONS: &[&str] = &["colabo", "pptx", "pdf", "png", "jpg", "jpeg", "gif", "webp"];
+const MAX_READ: u64 = 512 * 1024 * 1024;
+
+/// An absolute local path with an allowed extension; network shares, device namespaces and
+/// relative paths are refused before touching the file system.
+fn checked_path<'a>(path: &'a str, extensions: &[&str]) -> Result<&'a Path, String> {
+    let fail = |why: String| Err(format!("{path}: {why}"));
+    let separator = |b: Option<&u8>| matches!(b, Some(b'/' | b'\\'));
+    if separator(path.as_bytes().first()) && separator(path.as_bytes().get(1)) {
+        return fail("network and device paths are not allowed".into());
+    }
+    if path.contains('\0') {
+        return fail("invalid path".into());
+    }
+    let p = Path::new(path);
+    if !p.is_absolute() {
+        return fail("path must be absolute".into());
+    }
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        let drive = matches!(p.components().next(), Some(Component::Prefix(pre)) if matches!(pre.kind(), Prefix::Disk(_)));
+        if !drive {
+            return fail("network and device paths are not allowed".into());
+        }
+        // A colon past the drive names an alternate data stream (file.txt:hidden.png).
+        if path[2..].contains(':') {
+            return fail("invalid path".into());
+        }
+    }
+    let extension = p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    if !extension.is_some_and(|e| extensions.contains(&e.as_str())) {
+        return fail(format!("file type is not allowed (expected .{})", extensions.join(", .")));
+    }
+    Ok(p)
+}
 
 #[tauri::command]
 pub fn read_file(path: String) -> Result<Response, String> {
-    std::fs::read(&path)
+    let checked = checked_path(&path, READ_EXTENSIONS)?;
+    read_capped(checked, MAX_READ)
         .map(Response::new)
         .map_err(|e| format!("{path}: {e}"))
 }
 
+/// Checks the size before allocating, and stops at the cap if the file grows while being read.
+fn read_capped(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+    let too_large = || io::Error::new(io::ErrorKind::FileTooLarge, format!("file is too large (limit {} MB)", max >> 20));
+    let file = fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    if len > max {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::with_capacity(len as usize);
+    file.take(max + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max {
+        return Err(too_large());
+    }
+    Ok(bytes)
+}
+
 #[tauri::command]
-pub fn path_exists(path: String) -> bool {
-    std::path::Path::new(&path).exists()
+pub fn path_exists(path: String) -> Result<bool, String> {
+    Ok(checked_path(&path, EXISTS_EXTENSIONS)?.exists())
 }
 
 #[tauri::command]
@@ -30,28 +92,79 @@ pub fn write_file(request: Request<'_>) -> Result<(), String> {
 }
 
 fn write_bytes(path: &str, data: &[u8]) -> Result<(), String> {
-    let tmp = format!("{path}.tmp");
-    let result = (|| -> std::io::Result<()> {
-        let mut file = std::fs::File::create(&tmp)?;
+    let target = checked_path(path, WRITE_EXTENSIONS)?;
+    // A fresh name opened with create_new never truncates someone's file or follows a planted link.
+    let name: String = target.file_name().unwrap_or_default().to_string_lossy().chars().take(48).collect();
+    let tmp = target.with_file_name(format!(".{name}.{}.tmp", uuid::Uuid::new_v4().simple()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .map_err(|e| format!("{path}: {e}"))?;
+    let result = (|| -> io::Result<()> {
         file.write_all(data)?;
         file.sync_all()?;
         drop(file);
-        std::fs::rename(&tmp, path)?;
-        // Persist the rename before the frontend is allowed to delete recovery.
-        #[cfg(unix)]
-        {
-            let parent = std::path::Path::new(path)
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .unwrap_or(std::path::Path::new("."));
-            std::fs::File::open(parent)?.sync_all()?;
-        }
-        Ok(())
+        replace_file(&tmp, target)
     })();
     result.map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
+        let _ = fs::remove_file(&tmp);
         format!("{path}: {e}")
     })
+}
+
+/// Renames `from` over `to` and makes the rename itself durable before returning, so a caller
+/// may then delete its recovery copy.
+pub(crate) fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+        }
+        const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
+        const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
+        let (from, to) = (wide(from)?, wide(to)?);
+        // SAFETY: both buffers are NUL-terminated UTF-16 strings that outlive the call.
+        if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        fs::rename(from, to)?;
+        #[cfg(unix)]
+        {
+            let parent = to.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+            fs::File::open(parent)?.sync_all()?;
+        }
+        Ok(())
+    }
+}
+
+/// A NUL-terminated wide path; like std, long paths take the \\?\ form, which needs a normalized absolute path.
+#[cfg(windows)]
+fn wide(path: &Path) -> io::Result<Vec<u16>> {
+    use std::os::windows::ffi::OsStrExt;
+    let mut units: Vec<u16> = path.as_os_str().encode_wide().collect();
+    if units.len() >= 248 {
+        let full: Vec<u16> = std::path::absolute(path)?.as_os_str().encode_wide().collect();
+        let verbatim: Vec<u16> = r"\\?\".encode_utf16().collect();
+        let unc: Vec<u16> = r"\\".encode_utf16().collect();
+        units = if full.starts_with(&verbatim) {
+            full
+        } else if let Some(share) = full.strip_prefix(unc.as_slice()) {
+            r"\\?\UNC\".encode_utf16().chain(share.iter().copied()).collect()
+        } else {
+            verbatim.into_iter().chain(full).collect()
+        };
+    }
+    if units.contains(&0) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "path contains a NUL character"));
+    }
+    units.push(0);
+    Ok(units)
 }
 
 #[cfg(test)]
@@ -63,11 +176,65 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("colabo-exists-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("a.pdf");
-        assert!(!path_exists(f.display().to_string()));
+        assert!(!path_exists(f.display().to_string()).unwrap());
         std::fs::write(&f, b"x").unwrap();
-        assert!(path_exists(f.display().to_string()));
-        assert!(path_exists(dir.display().to_string()));
+        assert!(path_exists(f.display().to_string()).unwrap());
+        let folder = dir.join("slides.png");
+        std::fs::create_dir_all(&folder).unwrap();
+        assert!(path_exists(folder.display().to_string()).unwrap());
+        assert!(path_exists(dir.display().to_string()).unwrap_err().contains("file type is not allowed"));
+        assert!(path_exists("a.pdf".into()).unwrap_err().contains("path must be absolute"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn reads_stop_at_the_size_cap() {
+        let dir = std::env::temp_dir().join(format!("colabo-cap-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("big.png");
+        std::fs::write(&f, b"1234").unwrap();
+        assert_eq!(read_capped(&f, 4).unwrap(), b"1234");
+        assert_eq!(read_capped(&f, 3).unwrap_err().kind(), io::ErrorKind::FileTooLarge);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn replace_reports_a_missing_source_and_keeps_the_target() {
+        let dir = std::env::temp_dir().join(format!("colabo-replace-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("deck.colabo");
+        std::fs::write(&target, b"kept").unwrap();
+        assert_eq!(replace_file(&dir.join("missing"), &target).unwrap_err().kind(), io::ErrorKind::NotFound);
+        assert_eq!(std::fs::read(&target).unwrap(), b"kept");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // MoveFileExW does not get std's long-path and separator handling for free.
+    #[cfg(windows)]
+    #[test]
+    fn saves_past_max_path_with_mixed_separators() {
+        let root = std::env::temp_dir().join(format!("colabo-long-{}", uuid::Uuid::new_v4()));
+        let dir = (0..6).fold(root.clone(), |d, i| d.join(format!("{i}-{}", "x".repeat(40))));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = format!("{}/deck.colabo", dir.display());
+        assert!(path.len() > 260);
+        write_bytes(&path, b"first").unwrap();
+        write_bytes(&path, b"second").unwrap();
+        assert_eq!(std::fs::read(dir.join("deck.colabo")).unwrap(), b"second");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let short = std::env::temp_dir().join(format!("colabo-sep-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&short).unwrap();
+        let mixed = format!("{}/slide-01.png", short.display());
+        write_bytes(&mixed, b"png").unwrap();
+        assert_eq!(std::fs::read(short.join("slide-01.png")).unwrap(), b"png");
+        std::fs::remove_dir_all(root).unwrap();
+        std::fs::remove_dir_all(short).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_refuses_alternate_data_streams() {
+        assert!(read_file(r"C:\x\notes.txt:hidden.png".into()).err().unwrap().contains("invalid path"));
     }
 
     #[test]
@@ -79,7 +246,47 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), [0, 255, 42]);
         write_bytes(&path, &[1]).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), [1]);
-        assert!(!std::path::Path::new(&format!("{path}.tmp")).exists());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn reads_refuse_relative_network_device_and_unlisted_paths() {
+        let dir = std::env::temp_dir().join(format!("colabo-read-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = dir.join("secret.txt");
+        std::fs::write(&text, b"x").unwrap();
+        let error = |p: &str| read_file(p.into()).err().expect(p);
+        assert!(error("deck.colabo").contains("path must be absolute"));
+        for p in [r"\\server\share\deck.colabo", r"\\?\C:\deck.colabo", r"\\.\C:\deck.colabo", "//server/share/deck.colabo"] {
+            assert!(error(p).contains("network and device paths are not allowed"), "{p}");
+        }
+        assert!(error(&text.display().to_string()).contains("file type is not allowed"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn writes_refuse_unlisted_extensions_without_creating_anything() {
+        let dir = std::env::temp_dir().join(format!("colabo-ext-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("startup.bat").display().to_string();
+        assert!(write_bytes(&path, b"x").unwrap_err().contains("file type is not allowed"));
+        assert!(write_bytes("relative.colabo", b"x").unwrap_err().contains("path must be absolute"));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn save_leaves_an_unrelated_tmp_file_alone() {
+        let dir = std::env::temp_dir().join(format!("colabo-tmp-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("deck.colabo").display().to_string();
+        let foreign = format!("{path}.tmp");
+        std::fs::write(&foreign, b"not ours").unwrap();
+        write_bytes(&path, b"deck").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"deck");
+        assert_eq!(std::fs::read(&foreign).unwrap(), b"not ours");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -91,7 +298,8 @@ mod tests {
         std::fs::create_dir_all(target.join("child")).unwrap();
         let path = target.display().to_string();
         assert!(write_bytes(&path, &[1, 2, 3]).is_err());
-        assert!(!std::path::Path::new(&format!("{path}.tmp")).exists());
+        let names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names, vec![std::ffi::OsString::from("out.pdf")]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

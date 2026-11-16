@@ -93,7 +93,8 @@ impl RecoveryStore {
     }
 
     fn replace(&self, temporary: &Path) -> io::Result<()> {
-        fs::rename(temporary, self.root.join("draft.zip"))
+        // Durable like a save: a crash right after must not lose the draft the user was told is kept.
+        crate::files::replace_file(temporary, &self.root.join("draft.zip"))
     }
 
     fn clear(&self) -> io::Result<()> {

@@ -50,7 +50,7 @@ export function AiCursor({ view, grid }: { view: View; grid: boolean }) {
       >
         <div style={{ transform: `scale(${1 / zoom})`, transformOrigin: "0 0" }}>
           <svg width="18" height="18" viewBox="0 0 18 18">
-            <path d="M1 1 L1 15 L5 11 L8 17 L10.5 16 L7.5 10 L13 10 Z" fill="var(--ai)" stroke="#ffffff" strokeWidth="1.2" />
+            <path d="M1 1 L1 15 L5 11 L8 17 L10.5 16 L7.5 10 L13 10 Z" fill="var(--ai)" stroke="var(--on-select)" strokeWidth="1.2" />
           </svg>
           <div className="ai-tags">
             <span className="ai-name">Agent</span>

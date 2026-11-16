@@ -55,7 +55,7 @@ export function TableEdit({slide,view}:{slide:Slide;view:View}) {
     window.addEventListener("pointermove",move);window.addEventListener("pointerup",up);window.addEventListener("pointercancel",cancel);window.addEventListener("keydown",key,true);
   };
   return <div data-table-edit={t.id} style={{position:"absolute",left:t.x,top:t.y,width:t.w,height:t.h,transform:t.rotation?`rotate(${t.rotation}deg)`:undefined,pointerEvents:"none"}}>
-    <div style={{position:"absolute",left,top,width,height,boxSizing:"border-box",outline:`${1/view.zoom}px solid #2563eb`,background:editing?undefined:"#2563eb14"}}/>
+    <div style={{position:"absolute",left,top,width,height,boxSizing:"border-box",outline:`${1/view.zoom}px solid var(--select)`,background:editing?undefined:"var(--select-soft)"}}/>
     {!editing && (["columns","rows"] as const).flatMap((axis)=>t[axis].map((_,i)=>{
       const pos=t[axis].slice(0,i+1).reduce((a,b)=>a+b,0),column=axis==="columns";
       return <div key={`${axis}:${i}`} role="separator" aria-label={`${column?"Column":"Row"} ${i+1} boundary`} aria-orientation={column?"vertical":"horizontal"} onPointerDown={(e)=>resize(e,axis,i)} style={{position:"absolute",left:column?pos-3/view.zoom:0,top:column?0:pos-3/view.zoom,width:column?6/view.zoom:t.w,height:column?t.h:6/view.zoom,cursor:column?"col-resize":"row-resize",pointerEvents:"auto"}}/>;

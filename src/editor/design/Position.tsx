@@ -1,8 +1,11 @@
 import { t } from "../../i18n";
 import type { Element } from "../../core/model";
+import { shortcutLabel } from "../../env";
 import { Icon } from "../Icon";
+import { lockOps } from "../lock";
 import { Num } from "../Scrub";
-import { SectionHead } from "../SectionHead";
+import { IconButton, SectionHead } from "../SectionHead";
+import { commit } from "../store";
 
 const isLine = (el: Element) => el.type === "shape" && el.geometry === "line";
 /** Degrees in -180..180. */
@@ -41,9 +44,12 @@ export function Position({ els }: { els: Element[] }) {
 }
 
 export function Layer({ els }: { els: Element[] }) {
+  const locked = els.every((el) => el.locked);
   return (
     <>
-      <SectionHead title={t("layer")} />
+      <SectionHead title={t("layer")}>
+        <IconButton icon={locked ? "lock" : "unlock"} label={`${t(locked ? "unlock" : "lock")} (${shortcutLabel("L", true)})`} onClick={() => commit(lockOps(els))} />
+      </SectionHead>
       <div className="grid2">
         <Num
           label={<Icon name="opacity" />}

@@ -22,6 +22,8 @@ const paths = {
   roundRect: "M6 4h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3",
   group: "M3 5h5l2 2h7v9H3Z",
   follow: "M2 10s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6ZM12.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0",
+  lock: "M5 9h10v8H5ZM7 9V6a3 3 0 0 1 6 0v3",
+  unlock: "M5 9h10v8H5ZM7 9V6a3 3 0 0 1 6 0",
 } as const;
 export type IconName = keyof typeof paths;
 // Solid parts drawn over the outline (opacity: the circle's right half).

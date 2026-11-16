@@ -17,6 +17,7 @@ import { WorkPill } from "./WorkPill";
 import { FollowFrame, followVisible } from "./FollowFrame";
 import { listen } from "@tauri-apps/api/event";
 import { copy, copyOps, MIME, OFFSET, pasteOps, zOrderOps } from "./clipboard";
+import { lockOps } from "./lock";
 import { commit, getState, markSaved, redo, select, setAi, setDeck, setEditing, setScope, setTool, undo, useStore, type State, type Tool } from "./store";
 import { chainOf, walk } from "../core/tree";
 import type { GroupEl, Slide } from "../core/model";
@@ -210,6 +211,9 @@ export function App() {
         const r = commit(groups.map((g) => ({ op: "ungroup", target: g.id })));
         if (r.ok) select(groups.flatMap((g) => g.children.map((c) => c.id)));
         else console.error(r.message);
+      }
+      else if (mod && k === "l" && e.shiftKey) {
+        if (selected.length) commit(lockOps(selected));
       }
       else if (mod) return;
       else if (e.key === "Delete" || e.key === "Backspace") {

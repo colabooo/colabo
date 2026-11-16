@@ -209,6 +209,10 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .layer.selected .layer-kind { color: var(--text); }
 .layer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer input { flex: 1; min-height: 0; padding: 2px 4px; }
+.layer-lock { display: grid; place-items: center; width: 20px; height: 20px; flex: none; min-height: 0; padding: 0; border: none; background: none; color: var(--text-dim); opacity: 0; }
+.layer-lock .icon { width: 14px; height: 14px; }
+.layer:hover .layer-lock, .layer:focus-within .layer-lock, .layer-lock.on { opacity: 1; }
+.layer-lock:hover { color: var(--text); }
 .layer-error { padding: 0 4px 4px 22px; color: var(--danger); font-size: 11px; }
 
 .center { grid-area: center; position: relative; min-width: 0; min-height: 0; container-type: inline-size; }

@@ -70,4 +70,18 @@ describe("decodeDeck compatibility", () => {
       "invalid deck: slides.0.animations.0.target: animation 'a_1' targets 'e_gone', which is not on this slide",
     );
   });
+  it("opens an older deck with a rotated table or chart unrotated, as PowerPoint shows it", async () => {
+    const deck = newDeck();
+    const raw = JSON.parse(JSON.stringify(deck));
+    raw.slides[0].elements = [
+      { id: "t", name: "t", type: "table", x: 0, y: 0, w: 100, h: 40, rotation: 30, columns: [100], rows: [40], cells: [[{ paragraphs: [] }]] },
+      { id: "g", name: "g", type: "group", x: 0, y: 0, w: 100, h: 100, children: [{ id: "c", name: "c", type: "chart", x: 0, y: 0, w: 100, h: 100, rotation: 45, kind: "bar", categories: ["a"], series: [{ name: "s", values: [1] }] }] },
+      { id: "s", name: "s", type: "shape", geometry: "rect", x: 0, y: 0, w: 10, h: 10, rotation: 20 },
+    ];
+    const d = await decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(raw)) }));
+    const [t, g, s] = d.slides[0].elements as any[];
+    expect(t.rotation).toBeUndefined();
+    expect(g.children[0].rotation).toBeUndefined();
+    expect(s.rotation).toBe(20);
+  });
 });

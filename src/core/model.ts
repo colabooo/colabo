@@ -71,6 +71,8 @@ export const CellSchema = z.strictObject({
   colSpan: z.number().int().positive().optional(),
 });
 export type Cell = z.infer<typeof CellSchema>;
+// PowerPoint draws tables and charts (graphic frames) unrotated and refuses to rotate them, so Colabo does too.
+export const NO_FRAME_ROTATION = "tables and charts cannot be rotated (PowerPoint draws them unrotated)";
 export const TableElSchema = z.strictObject({
   ...base, type: z.literal("table"),
   columns: z.array(z.number().positive()).min(1),
@@ -79,6 +81,7 @@ export const TableElSchema = z.strictObject({
   stroke: z.strictObject({ color: Color, width: z.number().nonnegative() }).optional(),
 }).superRefine((t, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+  if (t.rotation) ctx.addIssue({ code: "custom", path: ["rotation"], message: NO_FRAME_ROTATION });
   if (t.cells.length !== t.rows.length || t.cells.some((r) => r.length !== t.columns.length)) { issue("cells must match rows × columns"); return; }
   if (Math.abs(t.w - t.columns.reduce((a,b) => a+b,0)) > 1e-6 || Math.abs(t.h - t.rows.reduce((a,b) => a+b,0)) > 1e-6) issue("table box must match columns and rows");
   const occupied = new Set<string>();
@@ -110,6 +113,7 @@ export const ChartElSchema = z.strictObject({
   labels: z.boolean().optional(),
 }).superRefine((c, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+  if (c.rotation) ctx.addIssue({ code: "custom", path: ["rotation"], message: NO_FRAME_ROTATION });
   for (const s of c.series) {
     if (s.values.length !== c.categories.length) issue(`series '${s.name}' has ${s.values.length} values but there are ${c.categories.length} categories`);
     const big = s.values.find((v) => Math.abs(v) > 1e15); // keeps sums and scales finite

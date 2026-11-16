@@ -80,16 +80,16 @@ it('applies current cell text styles through Inspector without changing other ce
  act(()=>[...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find((o)=>o.textContent==='Accent 1')!.click());
  expect(table().cells[0][0].fill).toBe('accent1');
 });
-it('uses local pointer deltas for rotated table boundaries at any zoom and cancels with Esc',()=>{
- const d=getState().deck,t=table();t.rotation=90;act(()=>{setDeck(d,null);select([t.id]);setTableCell({id:t.id,row:0,col:0,endRow:0,endCol:0});setView({zoom:0.5,x:120,y:50});});
+it('scales pointer deltas for table boundaries at any zoom and cancels with Esc',()=>{
+ const d=getState().deck,t=table();act(()=>{setDeck(d,null);select([t.id]);setTableCell({id:t.id,row:0,col:0,endRow:0,endCol:0});setView({zoom:0.5,x:120,y:50});});
  const boundary=()=>document.querySelector<HTMLElement>('[aria-label="Column 1 boundary"]')!;
  act(()=>boundary().dispatchEvent(new PointerEvent('pointerdown',{button:0,clientX:100,clientY:100,bubbles:true})));
- act(()=>window.dispatchEvent(new PointerEvent('pointermove',{clientX:100,clientY:110,bubbles:true})));
+ act(()=>window.dispatchEvent(new PointerEvent('pointermove',{clientX:110,clientY:100,bubbles:true})));
  act(()=>window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true})));
  expect(table().columns[0]).toBe(120);expect(getState().history.past).toHaveLength(1);
  const rowBoundary=document.querySelector<HTMLElement>('[aria-label="Row 1 boundary"]')!;
  act(()=>rowBoundary.dispatchEvent(new PointerEvent('pointerdown',{button:0,clientX:100,clientY:100,bubbles:true})));
- act(()=>window.dispatchEvent(new PointerEvent('pointermove',{clientX:90,clientY:100,bubbles:true})));
+ act(()=>window.dispatchEvent(new PointerEvent('pointermove',{clientX:100,clientY:90,bubbles:true})));
  expect(getState().preview).not.toBe(null);
  act(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
  act(()=>window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true})));

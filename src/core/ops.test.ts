@@ -647,6 +647,17 @@ describe("groups", () => {
     if (!r.ok) expect(r.message).toMatch(/groups cannot be rotated; rotate the children or ungroup/);
   });
 
+  it("rejects rotating a table or chart, which PowerPoint draws unrotated", () => {
+    for (const element of [{ type: "table", name: "t" }, { type: "chart", name: "c", kind: "bar", categories: ["a"], series: [{ name: "s", values: [1] }] }]) {
+      const added = applyOps(newDeck(), [{ op: "add", slide: 0, element: { ...element, rotation: 30 } }]);
+      expect(added.ok).toBe(false);
+      if (!added.ok) expect(added.message).toMatch(/tables and charts cannot be rotated/);
+      const d = ok(newDeck(), [{ op: "add", slide: 0, element }]).deck;
+      const r = applyOps(d, [{ op: "update", target: element.name, props: { rotation: 15 } }]);
+      expect(r.ok).toBe(false);
+    }
+  });
+
   it("names are unique across the whole slide tree", () => {
     const d = ok(four(), [{ op: "group", targets: ["a", "b"], name: "g" }]).deck;
     for (const op of [

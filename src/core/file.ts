@@ -36,6 +36,17 @@ function unzipDeck(bytes: Uint8Array): Record<string, Uint8Array> {
   return unzipSync(bytes, { filter: (f) => ENTRY.test(f.name) });
 }
 
+// Decks saved before tables and charts lost rotation open unrotated, as PowerPoint showed them.
+function unrotateFrames(raw: any): unknown {
+  const fix = (els: unknown) => Array.isArray(els) && els.forEach((e) => {
+    if (!e || typeof e !== "object") return;
+    if (e.type === "table" || e.type === "chart") delete e.rotation;
+    fix(e.children);
+  });
+  if (Array.isArray(raw?.slides)) raw.slides.forEach((s: any) => fix(s?.elements));
+  return raw;
+}
+
 export async function decodeDeck(bytes: Uint8Array): Promise<Deck> {
   let files: Record<string, Uint8Array>;
   try {
@@ -46,7 +57,7 @@ export async function decodeDeck(bytes: Uint8Array): Promise<Deck> {
   }
   const json = files["deck.json"];
   if (!json) throw new Error("not a .colabo file: deck.json missing");
-  const r = DeckSchema.safeParse(JSON.parse(strFromU8(json)));
+  const r = DeckSchema.safeParse(unrotateFrames(JSON.parse(strFromU8(json))));
   if (!r.success) {
     const issue = r.error.issues[0];
     throw new Error(`invalid deck: ${issue.path.join(".")}: ${issue.message}`);

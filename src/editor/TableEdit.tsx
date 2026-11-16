@@ -45,11 +45,10 @@ export function TableEdit({slide,view}:{slide:Slide;view:View}) {
     e.preventDefault();e.stopPropagation();
     cancelResize.current?.();
     const g=startTableResize(table,axis,index);
-    const angle=(table.rotation??0)*Math.PI/180;
     let x=e.clientX,y=e.clientY;
     const move=(ev:PointerEvent)=>{
       const dx=(ev.clientX-x)/view.zoom,dy=(ev.clientY-y)/view.zoom;
-      const d=axis==="columns"?dx*Math.cos(angle)+dy*Math.sin(angle):-dx*Math.sin(angle)+dy*Math.cos(angle);
+      const d=axis==="columns"?dx:dy;
       if(!g.move(d,ev.shiftKey)) return cancel();
       x=ev.clientX;y=ev.clientY;
     };
@@ -60,7 +59,7 @@ export function TableEdit({slide,view}:{slide:Slide;view:View}) {
     cancelResize.current=cancel;
     window.addEventListener("pointermove",move);window.addEventListener("pointerup",up);window.addEventListener("pointercancel",cancel);window.addEventListener("keydown",key,true);
   };
-  return <div data-table-edit={table.id} style={{position:"absolute",left:table.x,top:table.y,width:table.w,height:table.h,transform:table.rotation?`rotate(${table.rotation}deg)`:undefined,pointerEvents:"none"}}>
+  return <div data-table-edit={table.id} style={{position:"absolute",left:table.x,top:table.y,width:table.w,height:table.h,pointerEvents:"none"}}>
     <div style={{position:"absolute",left,top,width,height,boxSizing:"border-box",outline:`${1/view.zoom}px solid var(--select)`,background:editing?undefined:"var(--select-soft)"}}/>
     {!editing && (["columns","rows"] as const).flatMap((axis)=>table[axis].map((_,i)=>{
       const pos=table[axis].slice(0,i+1).reduce((a,b)=>a+b,0),column=axis==="columns";

@@ -795,7 +795,7 @@ export function Canvas() {
             {frame && transformable && (
               // One element: its own rotated box. Several: their union, unrotated, with no rotation zones.
               <div className={one ? "frame" : "sel"} style={boxStyle(view, frame)}>
-                {one && !isLine(one) && one.type !== "group" &&
+                {one && !isLine(one) && !["group", "table", "chart"].includes(one.type) &&
                   ROTATE_CORNERS.map((h) => {
                     const d = handleDir(h);
                     return (

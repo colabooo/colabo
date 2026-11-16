@@ -130,6 +130,32 @@ it("restores startup recovery before editing without clearing it", async () => {
   expect(calls("recovery_clear")).toHaveLength(0);
 });
 
+it("tells the AI bridge it is waiting for the user while a startup recovery prompt is open", async () => {
+  stop?.();
+  for (const bytes of [(await codec.encodeRecovery(newDeck(), null)).buffer, new Uint8Array([1,2,3]).buffer]) {
+    const answer = deferred<boolean>();
+    vi.mocked(invoke).mockClear(); vi.mocked(invoke).mockResolvedValueOnce(bytes);
+    vi.mocked(ask).mockReturnValueOnce(answer.promise);
+    const done = initializeRecovery();
+    await vi.waitFor(() => expect(ask).toHaveBeenCalled());
+    expect(calls("ai_waiting")).toEqual([["ai_waiting", {waiting: true}]]);
+    answer.resolve(false); await done;
+    expect(calls("ai_waiting")).toEqual([["ai_waiting", {waiting: true}], ["ai_waiting", {waiting: false}]]);
+    vi.mocked(ask).mockClear();
+  }
+});
+
+it("still asks about recovery when the AI bridge cannot be told", async () => {
+  stop?.();
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "ai_waiting") throw new Error("no bridge");
+    return command === "recovery_read" ? (await codec.encodeRecovery(newDeck(), "/kept.colabo")).buffer : null;
+  });
+  await initializeRecovery();
+  expect(ask).toHaveBeenCalledWith("Recover unsaved changes?", expect.anything());
+  expect(getState().filePath).toBe("/kept.colabo");
+});
+
 it("awaits explicit startup discard before allowing editing", async () => {
   stop?.(); const cleared = deferred<void>();
   const bytes = await codec.encodeRecovery(newDeck(), null);

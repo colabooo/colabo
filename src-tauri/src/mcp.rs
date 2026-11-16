@@ -188,7 +188,7 @@ fn try_call(tool: &str, args: &Value, client: Option<&str>) -> Result<Value, Fai
     let resp = match resp {
         Ok(r) => r,
         Err(ureq::Error::Status(401, _)) => return Err(Fail::Retry("unauthorized (stale session file?)".into())),
-        Err(ureq::Error::Status(503, _)) => return Err(Fail::Retry("app_starting".into())),
+        Err(ureq::Error::Status(503, r)) => return Err(Fail::Retry(not_ready_reason(&r.into_string().unwrap_or_default()))),
         Err(ureq::Error::Status(_, r)) => r,
         Err(e @ ureq::Error::Transport(_)) => return Err(classify(e.kind(), e.to_string())),
     };
@@ -223,7 +223,19 @@ fn call_app(tool: &str, args: &Value, client: Option<&str>) -> Value {
     }
 }
 
+/// The app's own reason for not taking calls yet; anything unreadable counts as still starting.
+fn not_ready_reason(body: &str) -> String {
+    serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| v["error"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| "app_starting".into())
+}
+
 fn unreachable(reason: &str) -> Value {
+    // The app is up and says why; asking whether it is installed would mislead the agent.
+    if reason.starts_with("app_waiting_for_user") {
+        return json!({ "ok": false, "error": reason });
+    }
     let error = format!("app_unreachable: {reason}. Is the Colabo app installed and allowed to start?");
     json!({ "ok": false, "error": error })
 }
@@ -246,6 +258,24 @@ mod tests {
 
     fn no_call(_: &str, _: &Value, _: Option<&str>) -> Value {
         panic!("bridge must not be called")
+    }
+
+    #[test]
+    fn giving_up_passes_a_waiting_app_reason_through() {
+        let waiting = "app_waiting_for_user: answer the dialog";
+        assert_eq!(unreachable(waiting)["error"], waiting);
+        assert_eq!(
+            unreachable("app_starting")["error"],
+            "app_unreachable: app_starting. Is the Colabo app installed and allowed to start?"
+        );
+    }
+
+    #[test]
+    fn not_ready_reason_comes_from_the_app_body() {
+        assert_eq!(not_ready_reason(r#"{"ok":false,"error":"app_waiting_for_user: x"}"#), "app_waiting_for_user: x");
+        assert_eq!(not_ready_reason(r#"{"ok":false,"error":"app_starting"}"#), "app_starting");
+        // An unreadable body (an older or broken app) still means "not ready yet".
+        assert_eq!(not_ready_reason("<html>"), "app_starting");
     }
 
     #[test]

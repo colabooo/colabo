@@ -13,9 +13,22 @@ use tiny_http::{Header, Request, Response, Server};
 pub struct Bridge {
     pending: Mutex<HashMap<String, Sender<Value>>>,
     ready: AtomicBool,
+    /// The app shows a startup dialog (unsaved-change recovery) and calls wait for the user's answer.
+    waiting: AtomicBool,
 }
 
 impl Bridge {
+    /// Why tool calls cannot run yet, or None once the editor listens.
+    fn unavailable(&self) -> Option<&'static str> {
+        if self.ready.load(Ordering::SeqCst) {
+            None
+        } else if self.waiting.load(Ordering::SeqCst) {
+            Some("app_waiting_for_user: Colabo is showing a dialog asking whether to recover unsaved changes. Ask the user to answer it in the Colabo window, then retry")
+        } else {
+            Some("app_starting")
+        }
+    }
+
     /// A (re)loading webview has lost its listener, so calls still waiting would only time out.
     fn drain(&self) {
         for (_, tx) in self.pending.lock().unwrap().drain() {
@@ -113,8 +126,8 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     let mut payload = request_payload(tool, args, body.get("client"));
 
     let bridge = app.state::<Bridge>();
-    if !bridge.ready.load(Ordering::SeqCst) {
-        return fail(503, "app_starting");
+    if let Some(reason) = bridge.unavailable() {
+        return fail(503, reason);
     }
     let rid = new_token();
     let (tx, rx) = channel();
@@ -153,6 +166,11 @@ pub fn ai_not_ready(bridge: State<Bridge>) {
 }
 
 #[tauri::command]
+pub fn ai_waiting(bridge: State<Bridge>, waiting: bool) {
+    bridge.waiting.store(waiting, Ordering::SeqCst);
+}
+
+#[tauri::command]
 pub fn ai_respond(bridge: State<Bridge>, rid: String, result: Value) {
     if let Some(tx) = bridge.pending.lock().unwrap().get(&rid) {
         let _ = tx.send(result);
@@ -171,6 +189,17 @@ mod tests {
         bridge.drain();
         assert_eq!(rx.recv().unwrap()["error"], "app_reloaded: the app reloaded; retry the call");
         assert!(bridge.pending.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn unavailable_says_why_until_ready() {
+        let bridge = Bridge::default();
+        assert_eq!(bridge.unavailable(), Some("app_starting"));
+        bridge.waiting.store(true, Ordering::SeqCst);
+        assert!(bridge.unavailable().unwrap().starts_with("app_waiting_for_user: "));
+        bridge.waiting.store(false, Ordering::SeqCst);
+        bridge.ready.store(true, Ordering::SeqCst);
+        assert_eq!(bridge.unavailable(), None);
     }
 
     #[test]

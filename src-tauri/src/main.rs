@@ -71,6 +71,7 @@ fn main() {
             lifecycle::finish_close,
             bridge::ai_ready,
             bridge::ai_not_ready,
+            bridge::ai_waiting,
             bridge::ai_respond,
             set_menu_lang
         ])

@@ -29,6 +29,18 @@ export async function clearRecovery(): Promise<void> {
   paused = null;
 }
 
+// While a startup prompt waits on the user, AI calls are answered "waiting for the user" rather than
+// "starting", so the agent can ask the user to answer it. Telling the bridge is best effort.
+async function askUser(message: string): Promise<boolean> {
+  const tell = (waiting: boolean) => invoke("ai_waiting", { waiting }).catch(console.error);
+  await tell(true);
+  try {
+    return await ask(message, { title: "Colabo", kind: "warning" });
+  } finally {
+    await tell(false);
+  }
+}
+
 export async function initializeRecovery(): Promise<void> {
   if (!inTauri()) return;
   paused = null;
@@ -38,11 +50,11 @@ export async function initializeRecovery(): Promise<void> {
     recovered = bytes === null ? null : await decodeRecovery(new Uint8Array(bytes));
   } catch (e) {
     paused = t("recoveryPaused", { message: message(e) });
-    if (await ask(`${paused}\n\n${t("discardStoredRecoveryAsk")}`, { title: "Colabo", kind: "warning" })) await clearRecovery();
+    if (await askUser(`${paused}\n\n${t("discardStoredRecoveryAsk")}`)) await clearRecovery();
     return;
   }
   if (!recovered) return;
-  if (await ask(t("recoverUnsaved"), { title: "Colabo", kind: "warning" })) restoreDeck(recovered.deck, recovered.filePath);
+  if (await askUser(t("recoverUnsaved"))) restoreDeck(recovered.deck, recovered.filePath);
   else await clearRecovery();
 }
 

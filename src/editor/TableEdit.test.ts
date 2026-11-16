@@ -54,6 +54,14 @@ it('previews a boundary resize without history and commits one undo for the gest
  act(()=>g.end());expect(table().columns).toEqual([130,100,100]);expect(table().w).toBe(330);expect(getState().history.past).toHaveLength(1);
  act(()=>undo());expect(table().w).toBe(300);
 });
+it('Esc in an Inspector field only blurs it; the cell selection stays',()=>{
+ act(()=>{select([table().id]);setTableCell({id:table().id,row:0,col:0,endRow:0,endCol:0});});
+ const size=document.querySelector<HTMLInputElement>('[aria-label="Font size"]')!;size.focus();
+ act(()=>size.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
+ expect(document.activeElement).not.toBe(size);expect(getState().tableCell).not.toBe(null);
+ act(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
+ expect(getState().tableCell).toBe(null);
+});
 it('creates the requested centered table and exposes cell styles and structural controls',()=>{
  const button=document.querySelector<HTMLButtonElement>('[aria-label="Insert table"]')!;act(()=>button.click());
  const t=getState().deck.slides[0].elements.at(-1)!;expect(t).toMatchObject({type:'table',x:280,y:240,w:720,h:240});

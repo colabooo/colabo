@@ -25,7 +25,9 @@ export function TableEdit({slide,view}:{slide:Slide;view:View}) {
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{
       // While the follow frame shows, App's Esc stops following first; the next Esc clears the cell.
-      if(e.key!=="Escape" || getState().editing || getState().dragging.length || !getState().tableCell || followVisible(getState().ai)) return;
+      // An Inspector field's own Esc (restore and blur) runs later in bubbling; this capture handler must not take it.
+      const field=e.target instanceof Element && e.target.closest("input,select,textarea") && !e.target.closest(".canvas");
+      if(e.key!=="Escape" || field || getState().editing || getState().dragging.length || !getState().tableCell || followVisible(getState().ai)) return;
       e.preventDefault();e.stopImmediatePropagation();setTableCell(null);
     };
     window.addEventListener("keydown",key,true);

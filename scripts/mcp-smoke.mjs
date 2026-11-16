@@ -200,6 +200,15 @@ step("remove native interaction fixtures", !removedFixture.isError);
 step("native interaction cleanup restores original slide", same(await slideJSON(), JSON.parse(beforeInvalid)));
 await pointerStep("restore Slides tab", { action: "click", x: 32, y: 69 });
 
+const chartAdd = await call("apply", { label: "Smoke chart", ops: [
+  { op: "add", slide: 0, element: { type: "chart", name: "smoke-chart", kind: "bar", x: 600, y: 300, w: 480, h: 280, categories: ["A", "B"], series: [{ name: "S", values: [2, 5] }] } },
+] });
+step("apply adds a chart", !chartAdd.isError && text(await call("outline")).includes('chart:bar "smoke-chart"'), text(chartAdd));
+const chartBad = await call("apply", { label: "Reject bad chart", ops: [{ op: "update", target: "smoke-chart", props: { series: [{ name: "S", values: [1] }] } }] });
+step("apply rejects mismatched chart data", chartBad.isError && text(chartBad).includes("series 'S' has 1 values but there are 2 categories"), text(chartBad));
+const chartRender = await call("render", { slide: 0 });
+step("render a slide with a chart", !chartRender.isError && chartRender.content?.some((c) => c.type === "image"));
+
 const anim = await call("apply", { label: "Smoke motion", ops: [{ op: "setAnimations", slide: 0, animations: [{ target: "title", kind: "entrance", effect: "fade" }] }] });
 step("apply setAnimations", !anim.isError, text(anim).split("\n")[0]);
 
@@ -224,8 +233,8 @@ const after = text(await call("outline"));
 step("outline shows 2 slides and the morph", (after.match(/^Slide \d+ /gm) ?? []).length === 2 && after.includes("transition: morph"), after);
 
 const gridBefore = [await slideJSON(0), await slideJSON(1)];
-// app.css/Toolbar.tsx: 343px toolbar, last32px button centered150.5px right.
-await pointerStep("open native Grid view", { action: "click", x: 200 + canvasWidth / 2 + 150, y: viewport.height - 34 });
+// app.css/Toolbar.tsx: 379px toolbar, last 32px button centred 168.5px right.
+await pointerStep("open native Grid view", { action: "click", x: 200 + canvasWidth / 2 + 168, y: viewport.height - 34 });
 const gridZoom = Math.min((canvasWidth - 80) / 2640, (canvasHeight - 80) / 720);
 const gridPoint = (x, y) => ({ x: 200 + (canvasWidth - 2640 * gridZoom) / 2 + x * gridZoom, y: 44 + (canvasHeight - 720 * gridZoom) / 2 + y * gridZoom });
 const gridReorder = await call("pointer", { action: "drag", from: gridPoint(640, 360), to: gridPoint(2000, 360) });
@@ -246,6 +255,7 @@ for (const [format, sig] of Object.entries(magic)) {
     const parts=unzipSync(readFileSync(path));
     const media=Object.keys(parts).filter(p=>p.startsWith("ppt/media/"));
     step("PPTX includes shared image media",media.length===1 && strFromU8(parts["ppt/slides/slide1.xml"]).includes("<p:pic>"),media.join(", "));
+    step("PPTX includes the native chart and its workbook", Object.keys(parts).includes("ppt/charts/chart1.xml") && Object.keys(parts).includes("ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx"));
   }
   const again = await call("export", { format, path });
   rmSync(path, { force: true });

@@ -132,3 +132,50 @@ it("reports missing image bytes without fetching blob URLs or changing the live 
   expect(document.querySelector(".app img")!.getAttribute("src")).toBe("blob:missing");
   expect(document.querySelector("[data-capture-exclude]")).toBeNull();
 });
+
+// The bundled web font is ~2 MB: its embed CSS is built once, not by html-to-image on every capture.
+const withFonts = (families: string[]) => {
+  const faces = families.map((family) => ({ family }));
+  Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve(), [Symbol.iterator]: () => faces[Symbol.iterator]() } });
+};
+it("builds the web font embed CSS once and passes it to every capture until the fonts change", async () => {
+  captureMocks(); withFonts(["FontA"]);
+  const embed = vi.spyOn(htmlToImage, "getFontEmbedCSS").mockResolvedValue("@font-face{font-family:FontA}");
+  const deck = newDeck();
+  await captureSlide(deck.slides[0], deck.theme);
+  await captureSlide(deck.slides[0], deck.theme);
+  document.body.innerHTML = '<div class="app">editor</div>';
+  await captureViewport();
+  expect(embed).toHaveBeenCalledTimes(1);
+  expect((embed.mock.calls[0][0] as HTMLElement).style.fontFamily).toContain("FontA");
+  const calls = vi.mocked(htmlToImage.toSvg).mock.calls;
+  expect(calls).toHaveLength(3);
+  for (const [, opts] of calls) expect(opts).toMatchObject({ fontEmbedCSS: "@font-face{font-family:FontA}" });
+  withFonts(["FontA", "FontB"]);
+  embed.mockResolvedValue("@font-face{font-family:FontA}@font-face{font-family:FontB}");
+  await captureSlide(deck.slides[0], deck.theme);
+  expect(embed).toHaveBeenCalledTimes(2);
+  expect(calls[3][1]).toMatchObject({ fontEmbedCSS: "@font-face{font-family:FontA}@font-face{font-family:FontB}" });
+});
+it("lets html-to-image embed fonts itself when building the CSS failed, and retries next time", async () => {
+  captureMocks(); withFonts(["FontC"]);
+  const embed = vi.spyOn(htmlToImage, "getFontEmbedCSS").mockRejectedValueOnce(Error("offline")).mockResolvedValue("css-c");
+  const deck = newDeck();
+  await captureSlide(deck.slides[0], deck.theme);
+  expect(vi.mocked(htmlToImage.toSvg).mock.calls[0][1]?.fontEmbedCSS).toBeUndefined();
+  await captureSlide(deck.slides[0], deck.theme);
+  expect(embed).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(htmlToImage.toSvg).mock.calls[1][1]).toMatchObject({ fontEmbedCSS: "css-c" });
+});
+it("encodes each image asset as a data URL once across captures", async () => {
+  captureMocks();
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:local-image");
+  const read = vi.spyOn(FileReader.prototype, "readAsDataURL");
+  const assetId = await putAsset(WIDE_PNG), deck = newDeck();
+  deck.slides[0].elements = [{ type: "image", id: "photo", name: "photo", assetId, fit: "contain", x: 10, y: 20, w: 160, h: 80 }];
+  await captureSlide(deck.slides[0], deck.theme);
+  await captureSlide(deck.slides[0], deck.theme);
+  expect(read).toHaveBeenCalledTimes(1);
+  for (const [node] of vi.mocked(htmlToImage.toSvg).mock.calls)
+    expect(node.querySelector("img")!.src).toBe(`data:image/png;base64,${btoa(String.fromCharCode(...WIDE_PNG))}`);
+});

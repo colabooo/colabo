@@ -69,6 +69,12 @@ describe("chart helpers", () => {
     expect(removeSeries(c, 0)).toBeNull();
     expect(setValue(c, 0, 1, 7)).toEqual({ series: [{ name: "Series 1", values: [1, 7, 3] }] });
   });
+  it("returns null when an edit would leave a pie invalid", () => {
+    const pie = (values: number[]) => chart({ kind: "pie", series: [{ name: "a", values }] });
+    expect(withKind(chart({ series: [{ name: "a", values: [0, 0, 0] }] }), "pie")).toBeNull();
+    expect(setValue(pie([1, 2, 3]), 0, 1, -1)).toBeNull();
+    expect(removeCategory(pie([0, 5, 0]), 1)).toBeNull();
+  });
   it("switching to pie keeps one series, clears bar/pie-only flags", () => {
     const two = chart({ horizontal: true, series: [{ name: "a", values: [1, -2, 3] }, { name: "b", values: [4, 5, 6] }] });
     expect(withKind(two, "pie")).toEqual({ kind: "pie", horizontal: null, donut: null, series: [{ name: "a", values: [1, 0, 3] }] });

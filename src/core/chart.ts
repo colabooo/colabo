@@ -1,4 +1,4 @@
-import type { ChartEl, ChartKind, Color, Theme } from "./model";
+import { ChartElSchema, type ChartEl, type ChartKind, type Color, type Theme } from "./model";
 
 export type Scale = { min: number; max: number; step: number };
 const fix = (v: number) => Number(v.toPrecision(12));
@@ -40,19 +40,26 @@ export function newChart(): Omit<ChartEl, "id" | "name" | "x" | "y"> {
 // Editing helpers: each returns `update` props, or null when the edit would leave the chart invalid.
 type Props = Record<string, unknown>;
 const mapSeries = (c: ChartEl, f: (s: ChartEl["series"][number], j: number) => ChartEl["series"][number]) => ({ series: c.series.map(f) });
-
-export function withKind(c: ChartEl, kind: ChartKind): Props {
-  const first = c.series[0];
-  return { kind, horizontal: null, donut: null, ...(kind === "pie" && { series: [{ ...first, values: first.values.map((v) => Math.max(0, v)) }] }) };
+/** Merges props the way `update` does (null deletes a key) and keeps them only if the result is still a valid chart. */
+function valid(c: ChartEl, props: Props): Props | null {
+  const merged: Props = { ...c, ...props };
+  for (const [k, v] of Object.entries(props)) if (v === null) delete merged[k];
+  return ChartElSchema.safeParse(merged).success ? props : null;
 }
-export const renameCategory = (c: ChartEl, i: number, name: string): Props => ({ categories: c.categories.map((x, k) => (k === i ? name : x)) });
-export const setValue = (c: ChartEl, j: number, i: number, v: number): Props => mapSeries(c, (s, k) => (k === j ? { ...s, values: s.values.map((x, n) => (n === i ? v : x)) } : s));
-export const addCategory = (c: ChartEl): Props => ({ categories: [...c.categories, `Category ${c.categories.length + 1}`], ...mapSeries(c, (s) => ({ ...s, values: [...s.values, 0] })) });
-export const removeCategory = (c: ChartEl, i: number): Props | null =>
-  c.categories.length < 2 ? null : { categories: c.categories.filter((_, k) => k !== i), ...mapSeries(c, (s) => ({ ...s, values: s.values.filter((_, k) => k !== i) })) };
-export const renameSeries = (c: ChartEl, j: number, name: string): Props => mapSeries(c, (s, k) => (k === j ? { ...s, name } : s));
-export const setSeriesColor = (c: ChartEl, j: number, color: Color | undefined): Props =>
-  mapSeries(c, (s, k) => { if (k !== j) return s; const { color: _old, ...rest } = s; return color ? { ...rest, color } : rest; });
-export const addSeries = (c: ChartEl): Props | null =>
-  c.kind === "pie" ? null : { series: [...c.series, { name: `Series ${c.series.length + 1}`, values: c.categories.map(() => 0) }] };
-export const removeSeries = (c: ChartEl, j: number): Props | null => (c.series.length < 2 ? null : { series: c.series.filter((_, k) => k !== j) });
+
+export function withKind(c: ChartEl, kind: ChartKind): Props | null {
+  const first = c.series[0];
+  return valid(c, { kind, horizontal: null, donut: null, ...(kind === "pie" && { series: [{ ...first, values: first.values.map((v) => Math.max(0, v)) }] }) });
+}
+export const renameCategory = (c: ChartEl, i: number, name: string) => valid(c, { categories: c.categories.map((x, k) => (k === i ? name : x)) });
+export const setValue = (c: ChartEl, j: number, i: number, v: number) =>
+  valid(c, mapSeries(c, (s, k) => (k === j ? { ...s, values: s.values.map((x, n) => (n === i ? v : x)) } : s)));
+export const addCategory = (c: ChartEl) =>
+  valid(c, { categories: [...c.categories, `Category ${c.categories.length + 1}`], ...mapSeries(c, (s) => ({ ...s, values: [...s.values, 0] })) });
+export const removeCategory = (c: ChartEl, i: number) =>
+  valid(c, { categories: c.categories.filter((_, k) => k !== i), ...mapSeries(c, (s) => ({ ...s, values: s.values.filter((_, k) => k !== i) })) });
+export const renameSeries = (c: ChartEl, j: number, name: string) => valid(c, mapSeries(c, (s, k) => (k === j ? { ...s, name } : s)));
+export const setSeriesColor = (c: ChartEl, j: number, color: Color | undefined) =>
+  valid(c, mapSeries(c, (s, k) => { if (k !== j) return s; const { color: _old, ...rest } = s; return color ? { ...rest, color } : rest; }));
+export const addSeries = (c: ChartEl) => valid(c, { series: [...c.series, { name: `Series ${c.series.length + 1}`, values: c.categories.map(() => 0) }] });
+export const removeSeries = (c: ChartEl, j: number) => valid(c, { series: c.series.filter((_, k) => k !== j) });

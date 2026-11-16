@@ -85,7 +85,11 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
 // Deck paths stay restricted here; image reads have their own extension + magic checks.
 const isDeckPath = (path: string) => path.toLowerCase().endsWith(".colabo");
 // A relative path would resolve against the app's working directory, which the agent cannot see.
-const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path);
+const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/])/.test(path);
+// \\host\share, \\?\, \\.\ (and their slash spellings) reach the network or raw devices; Windows reads both slashes alike.
+const pathError = (tool: string, path: string) =>
+  /^[\\/]{2}/.test(path) ? err(`${tool}: network and device paths are not allowed; use a local absolute path`)
+  : !isAbsolute(path) ? err(`${tool}: path must be absolute`) : null;
 
 // A slide by 0-based index or by id.
 function findSlide(ref: unknown) {
@@ -97,7 +101,8 @@ function findSlide(ref: unknown) {
 async function exportTool({ format, path, steps, slide: ref, overwrite }: any): Promise<ToolResult> {
   if (!["pptx", "pdf", "png"].includes(format)) return err("export: format must be pptx, pdf or png");
   if (typeof path !== "string" || !path.toLowerCase().endsWith(`.${format}`)) return err(`export: path must end with .${format}`);
-  if (!isAbsolute(path)) return err("export: path must be absolute");
+  const bad = pathError("export", path);
+  if (bad) return bad;
   const { deck, slide: current } = getState();
   let s: Slide | undefined;
   if (format === "png" && !(s = findSlide(ref ?? current))) return err(`slide not found: ${ref ?? current}`);
@@ -128,7 +133,8 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     case "deck_open": {
       if (typeof args.path !== "string") return err("deck_open: pass path");
       if (!isDeckPath(args.path)) return err("deck_open: path must end with .colabo");
-      if (!isAbsolute(args.path)) return err("deck_open: path must be absolute");
+      const bad = pathError("deck_open", args.path);
+      if (bad) return bad;
       const blocked = replaceBlocked();
       if (blocked) return blocked;
       const before = getState();
@@ -144,7 +150,8 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       const path: string | null = args.path ?? getState().filePath;
       if (!path) return err("no file path: pass path");
       if (!isDeckPath(path)) return err("deck_save: path must end with .colabo");
-      if (!isAbsolute(path)) return err("deck_save: path must be absolute");
+      const bad = pathError("deck_save", path);
+      if (bad) return bad;
       const { deck, documentGeneration, filePath } = getState();
       if (path !== filePath && args.overwrite !== true && await pathExists(path)) return err(`deck_save: ${path} exists; pass overwrite: true to replace it`);
       if (getState().documentGeneration !== documentGeneration) return err("interrupted: the document changed while saving; retry");

@@ -416,11 +416,14 @@ describe("handleTool", () => {
       it(tool, async () => {
         for (const path of [`a.${ext}`, `./a.${ext}`, `../x/a.${ext}`, `~/a.${ext}`, `C:a.${ext}`])
           expect(await handleTool(tool, { ...extra, path })).toEqual({ ok: false, error: `${tool}: path must be absolute` });
+        for (const path of [`\\\\server\\share\\a.${ext}`, `\\\\?\\C:\\a.${ext}`, `\\\\.\\C:\\a.${ext}`, `//server/share/a.${ext}`, `/\\server\\a.${ext}`])
+          expect(await handleTool(tool, { ...extra, path })).toEqual({ ok: false, error: `${tool}: network and device paths are not allowed; use a local absolute path` });
         expect(readDeckFile).not.toHaveBeenCalled();
         expect(writeDeckFile).not.toHaveBeenCalled();
         expect(writeBytes).not.toHaveBeenCalled();
+        expect(pathExists).not.toHaveBeenCalled();
         vi.mocked(readDeckFile).mockResolvedValue(newDeck());
-        for (const path of [`/tmp/a.${ext}`, `C:\\x\\a.${ext}`, `d:/x/a.${ext}`, `\\\\server\\share\\a.${ext}`])
+        for (const path of [`/tmp/a.${ext}`, `C:\\x\\a.${ext}`, `d:/x/a.${ext}`])
           expect((await handleTool(tool, { ...extra, path })).ok).toBe(true);
       });
   });

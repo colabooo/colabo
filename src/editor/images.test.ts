@@ -23,6 +23,10 @@ it("checks extension and absolute path before reading; checks magic before decod
   await expect(readImagePath("/tmp/x.jpg")).rejects.toThrow("not an image: /tmp/x.jpg");
   expect(createImageBitmap).not.toHaveBeenCalled();
 });
+it.each(["\\\\server\\share\\x.png", "\\\\?\\C:\\x.png", "\\\\.\\C:\\x.png", "//server/share/x.png", "/\\server\\x.png"])("refuses network and device path %s before reading", async (path) => {
+  await expect(readImagePath(path)).rejects.toThrow("network and device paths are not allowed; use a local absolute path");
+  expect(invoke).not.toHaveBeenCalled();
+});
 it("decodes before registration and leaves no asset after decode failure", async () => {
   vi.mocked(createImageBitmap).mockRejectedValueOnce(Error("bad pixels"));
   await expect(importImage(WIDE_PNG)).rejects.toThrow("bad pixels");

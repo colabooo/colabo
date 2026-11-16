@@ -1,9 +1,12 @@
 import { t } from "../i18n";
 import { invoke } from "@tauri-apps/api/core";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, message as tell } from "@tauri-apps/plugin-dialog";
 import { inTauri } from "../env";
+import type { Deck } from "../core/model";
+import { applyOps } from "../core/ops";
 import { decodeRecovery, encodeRecovery, type Recovered } from "./recovery";
-import { getState, restoreDeck, subscribe } from "./store";
+import { getState, restoreDeck, subscribe, type State } from "./store";
+import { onPendingEdit, pendingEdit } from "./pending-edit";
 
 let revision = 0;
 let completed = -1;
@@ -14,32 +17,51 @@ let storage: Promise<unknown> = Promise.resolve();
 let paused: string | null = null;
 export const isRecoveryPaused = () => paused !== null;
 const cancelTimer = () => { clearTimeout(timer); timer = undefined; };
-const message = (e: unknown) => t("recoveryError", { error: e instanceof Error ? e.message : String(e) });
+const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
+const message = (e: unknown) => t("recoveryError", { error: errorText(e) });
 
 // Native storage is serialized too; this queue orders clear against already-started writes.
-function store(operation: () => Promise<unknown>) {
+function store<T>(operation: () => Promise<T>) {
   const result = storage.then(operation);
   storage = result.catch(() => {});
   return result;
 }
 
-export async function clearRecovery(): Promise<void> {
+// Cancels pending snapshots, then replaces the stored draft through `operation` (clear or set aside).
+async function replaceStored<T>(operation: () => Promise<T>): Promise<T | null> {
   ++revision; completed = -1; pending = false; active = null; cancelTimer();
-  if (inTauri()) await store(() => invoke("recovery_clear"));
+  const result = inTauri() ? await store(operation) : null;
   paused = null;
+  return result;
+}
+
+export async function clearRecovery(): Promise<void> {
+  await replaceStored(() => invoke("recovery_clear"));
+}
+
+// Renames the stored draft to `<kind>-<time>.zip` (the newest 3 per kind are kept); returns that name.
+const setAside = (kind: "discarded" | "draft-unreadable") =>
+  replaceStored(() => invoke<string | null>("recovery_set_aside", { kind }));
+
+/** "Don't Save": keep the latest work as a discarded copy that can be recovered by hand, not deleted. */
+export async function discardRecovery(): Promise<void> {
+  if (paused) return; // the stored draft is one this version cannot read; leave it alone
+  await flushRecovery();
+  await setAside("discarded");
 }
 
 // While a startup prompt waits on the user, AI calls are answered "waiting for the user" rather than
 // "starting", so the agent can ask the user to answer it. Telling the bridge is best effort.
-async function askUser(message: string): Promise<boolean> {
-  const tell = (waiting: boolean) => invoke("ai_waiting", { waiting }).catch(console.error);
-  await tell(true);
+async function waitOnUser<T>(prompt: () => Promise<T>): Promise<T> {
+  const tellBridge = (waiting: boolean) => invoke("ai_waiting", { waiting }).catch(console.error);
+  await tellBridge(true);
   try {
-    return await ask(message, { title: "Colabo", kind: "warning" });
+    return await prompt();
   } finally {
-    await tell(false);
+    await tellBridge(false);
   }
 }
+const askUser = (text: string) => waitOnUser(() => ask(text, { title: "Colabo", kind: "warning" }));
 
 export async function initializeRecovery(): Promise<void> {
   if (!inTauri()) return;
@@ -49,13 +71,34 @@ export async function initializeRecovery(): Promise<void> {
     const bytes = await invoke<ArrayBuffer | null>("recovery_read");
     recovered = bytes === null ? null : await decodeRecovery(new Uint8Array(bytes));
   } catch (e) {
-    paused = t("recoveryPaused", { message: message(e) });
-    if (await askUser(`${paused}\n\n${t("discardStoredRecoveryAsk")}`)) await clearRecovery();
+    // Moved aside, the unreadable draft stays for a later version or by hand, and recovery goes on.
+    let kept: string | null;
+    try { kept = await setAside("draft-unreadable"); }
+    catch {
+      paused = t("recoveryPaused", { message: message(e) });
+      if (await askUser(`${paused}\n\n${t("discardStoredRecoveryAsk")}`)) await clearRecovery();
+      return;
+    }
+    if (kept) await waitOnUser(() => tell(t("recoveryUnreadableKept", { error: errorText(e), name: kept }), { title: "Colabo", kind: "warning" }));
+    else console.error(e);
     return;
   }
   if (!recovered) return;
   if (await askUser(t("recoverUnsaved"))) restoreDeck(recovered.deck, recovered.filePath);
-  else await clearRecovery();
+  else await setAside("discarded");
+}
+
+// The deck with the open editor's uncommitted text applied, for recovery only.
+function withPendingEdit(s: State): Deck {
+  const edit = s.editing ? pendingEdit() : null;
+  if (!edit) return s.deck;
+  const cell = s.tableCell?.id === s.editing ? s.tableCell : null;
+  const props = { paragraphs: edit.paragraphs };
+  const op = edit.id === s.editing ? { op: "update", target: s.editing, props }
+    : cell && edit.id === `${cell.id}:${cell.row}:${cell.col}` ? { op: "updateCell", target: cell.id, row: cell.row, col: cell.col, props }
+    : null;
+  const r = op && applyOps(s.deck, [op]);
+  return r && r.ok ? r.deck : s.deck;
 }
 
 export function flushRecovery(): Promise<void> {
@@ -70,8 +113,8 @@ export function flushRecovery(): Promise<void> {
       pending = false;
       const generation = revision;
       if (completed === generation) continue;
-      const { deck, filePath, dirty } = getState();
-      const bytes = dirty ? await encodeRecovery(deck, filePath) : null;
+      const s = getState(), deck = withPendingEdit(s);
+      const bytes = s.dirty || deck !== s.deck ? await encodeRecovery(deck, s.filePath) : null;
       if (active !== task || generation !== revision) continue;
       await store(async () => {
         if (active !== task || generation !== revision) return;
@@ -104,6 +147,11 @@ export function startRecovery(onError: (message: string | null) => void): () => 
     previous = next;
     if (changed) schedule();
   });
+  // Typing keeps an already-running delay instead of restarting it, so a long burst is still snapshotted.
+  const offEdit = onPendingEdit(() => {
+    ++revision; pending = true;
+    if (!paused && !timer) timer = setTimeout(persist, 500);
+  });
   if (previous.dirty) schedule();
-  return () => { off(); cancelTimer(); ++revision; pending = false; active = null; };
+  return () => { off(); offEdit(); cancelTimer(); ++revision; pending = false; active = null; };
 }

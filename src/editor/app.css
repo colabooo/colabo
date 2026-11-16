@@ -93,10 +93,14 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .topbar .spacer { flex: 1; }
 .topbar button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 28px; flex: none; border-color: var(--border); }
 .topbar .primary, .topbar .primary:hover { color: var(--on-select); background: var(--select-fill); border-color: var(--select-fill); }
-.notifications { position: absolute; top: 52px; right: 252px; z-index: 20; width: min(480px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; }
+/* Right-aligned with the canvas, under its zoom box (.canvas-meta: 44px top bar + 12px + 36px tall), and no
+   wider than the canvas column (200px slide list + 240px inspector + gutters). */
+.notifications { position: absolute; top: 100px; right: 252px; z-index: 20; width: min(480px, calc(100vw - 464px)); display: flex; flex-direction: column; gap: 8px; }
 .notifications:empty { display: none; }
 .notifications > span { padding: 10px 12px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); overflow-wrap: anywhere; }
-.topbar .error { color: var(--danger); }
+.topbar .error { position: relative; padding-right: 36px; color: var(--danger); }
+.topbar .error > .notice-text { margin-right: 8px; }
+.topbar .error .dismiss { position: absolute; top: 6px; right: 6px; width: 24px; min-height: 24px; padding: 0; border-color: transparent; color: var(--text-dim); font-size: 16px; line-height: 1; }
 .topbar .status { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--text-dim); }
 .topbar .status small { color: var(--warning); }
 .menu { position: relative; }
@@ -418,6 +422,7 @@ label.swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
 }
 @media (max-width: 900px) {
   .app { grid-template: "top top" 44px "center insp" minmax(0, 1fr) "list insp" 180px / minmax(0, 1fr) 240px; }
+  .notifications { width: min(480px, calc(100vw - 264px)); } /* the slide list moved under the canvas */
   .left { padding-top: 8px; border-top: 1px solid var(--border); border-right: 0; }
   .left > .tabs { margin-bottom: 0; padding-bottom: 2px; }
   .slides { flex-direction: row; align-items: flex-start; overflow-x: auto; gap: 8px; }

@@ -1,6 +1,6 @@
 import { Icon } from "./Icon";
 import { t } from "../i18n";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { startPresenting } from "../present/Presenter";
 import { ExportMenu, type Status } from "./ExportMenu";
 import { useStore } from "./store";
@@ -8,7 +8,28 @@ import { AvatarStack } from "./AvatarStack";
 import { useMenu } from "./useMenu";
 import { shortcutLabel } from "../env";
 
-type Props = { error: string | null; recoveryError: string | null; onDiscardRecovery: () => void; onSave: () => void; onSaveAs: () => void; onOpen: () => void; run: (f: () => Promise<void>) => void };
+type Props = { error: string | null; recoveryError: string | null; onDismissError?: () => void; onDismissRecoveryError?: () => void; onDiscardRecovery: () => void; onSave: () => void; onSaveAs: () => void; onOpen: () => void; run: (f: () => Promise<void>) => void };
+
+// Some messages are also returned to agents, which read English (readImagePath, fontWarning); the user
+// sees them in the UI language. Anything else is shown as is.
+export function localizeNotice(message: string): string {
+  const notImage = /^not an image: (.*)$/s.exec(message);
+  if (notImage) return t("notAnImage", { path: notImage[1] });
+  if (message.startsWith("invalid image")) return t("invalidImage");
+  const fonts = /^Fonts not embedded: (.*)\. PCs without them will substitute another font\.$/s.exec(message);
+  if (fonts) return t("fontsNotEmbedded", { fonts: fonts[1] });
+  return message;
+}
+
+function ErrorCard({ text, onDismiss, children }: { text: string; onDismiss?: () => void; children?: ReactNode }) {
+  return (
+    <span className="error" role="alert">
+      <span className="notice-text" title={text}>{text}</span>
+      {children}
+      {onDismiss && <button className="dismiss" aria-label={t("dismiss")} title={t("dismiss")} onClick={onDismiss}>×</button>}
+    </span>
+  );
+}
 
 function FileMenu({ onOpen, onSave, onSaveAs, onExport }: { onOpen: () => void; onSave: () => void; onSaveAs: () => void; onExport: () => void }) {
   const { open, setOpen, close, wrapper, trigger, list } = useMenu();
@@ -34,7 +55,7 @@ function FileMenu({ onOpen, onSave, onSaveAs, onExport }: { onOpen: () => void; 
   );
 }
 
-export function TopBar({ error, recoveryError, onDiscardRecovery, onSave, onSaveAs, onOpen, run }: Props) {
+export function TopBar({ error, recoveryError, onDismissError, onDismissRecoveryError, onDiscardRecovery, onSave, onSaveAs, onOpen, run }: Props) {
   const [status, setStatus] = useState<Status>(null);
   const bar = useRef<HTMLDivElement>(null);
   const filePath = useStore((s) => s.filePath);
@@ -49,12 +70,12 @@ export function TopBar({ error, recoveryError, onDiscardRecovery, onSave, onSave
         <span className="save-state" role="status">{dirty ? t("unsavedChanges") : filePath ? t("saved") : t("notSavedYet")}</span>
       </div>
       <div className="notifications" aria-live="polite">
-      {error && <span className="error" role="alert" title={error}>{error}</span>}
-      {recoveryError && <span className="error" role="alert" title={recoveryError}>{recoveryError} <button data-native-action onClick={onDiscardRecovery}>{t("discardStoredRecovery")}</button></span>}
+      {error && <ErrorCard text={localizeNotice(error)} onDismiss={onDismissError} />}
+      {recoveryError && <ErrorCard text={recoveryError} onDismiss={onDismissRecoveryError}><button data-native-action onClick={onDiscardRecovery}>{t("discardStoredRecovery")}</button></ErrorCard>}
       {status && (
-        <span className="status" role="status" title={status.warning ?? undefined}>
+        <span className="status" role="status" title={status.warning ? localizeNotice(status.warning) : undefined}>
           {status.text}
-          {status.warning && <small>{status.warning}</small>}
+          {status.warning && <small>{localizeNotice(status.warning)}</small>}
         </span>
       )}
       </div>

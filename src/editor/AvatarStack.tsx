@@ -28,7 +28,7 @@ export function AvatarStack() {
 
   return (
     <div className="avatars">
-      <button className={`avatar ai ${state}`} aria-label={t("followAgent", { name })} title={t("followAgent", { name })}
+      <button className={`avatar ai ${state}`} aria-label={t(ai.paused ? "followAgentPaused" : "followAgent", { name })} title={t(ai.paused ? "followAgentPaused" : "followAgent", { name })}
         aria-pressed={ai.follow} onClick={() => setAi({ follow: !ai.follow })}>
         {initial(name)}
         {ai.paused && <span className="avatar-badge" aria-hidden="true">❚❚</span>}

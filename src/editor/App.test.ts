@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { Canvas } from "./Canvas";
@@ -11,12 +11,16 @@ import { readDeckFile, writeDeckFile } from "./fileio";
 import { commit, getState, select, setAi, setDeck, setEditing } from "./store";
 import { newDeck } from "../core/model";
 import { flushRecovery } from "./recovery-lifecycle";
+import { Editable } from "../render/SlideView";
+import { setLang } from "../i18n";
+import { fontWarning } from "../export/fonts";
+import { localizeNotice } from "./TopBar";
 
 const native = vi.hoisted(() => ({ close: null as null | ((e: {preventDefault: () => void}) => Promise<void>) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({onCloseRequested: async (fn: typeof native.close) => {native.close=fn;return () => {};}}) }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ask: vi.fn(), open: vi.fn(), save: vi.fn()}));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ask: vi.fn(), message: vi.fn(), open: vi.fn(), save: vi.fn()}));
 vi.mock("./fileio", () => ({readDeckFile: vi.fn(), writeDeckFile: vi.fn()}));
 vi.mock("./Canvas", () => ({Canvas: vi.fn(() => null)}));
 vi.mock("./Inspector", () => ({Inspector: () => null}));
@@ -31,7 +35,7 @@ const add = () => act(() => {expect(commit([{op:"add",slide:0,element:{type:"tex
 const key = (key: string) => act(async () => {window.dispatchEvent(new KeyboardEvent("keydown", {key,code:`Key${key.toUpperCase()}`,ctrlKey:true,bubbles:true}));});
 beforeEach(async () => {
   vi.clearAllMocks(); vi.mocked(Canvas).mockReturnValue(createElement("div")); Object.assign(window, {__TAURI_INTERNALS__:{}});
-  vi.mocked(invoke).mockResolvedValue(null); vi.mocked(ask).mockResolvedValue(true);
+  vi.mocked(invoke).mockResolvedValue(null); vi.mocked(ask).mockResolvedValue(true); vi.mocked(message).mockResolvedValue("Don't Save");
   vi.mocked(readDeckFile).mockResolvedValue(newDeck()); vi.mocked(writeDeckFile).mockResolvedValue();
   setDeck(newDeck(),null); setEditing(null);
   host=document.body.appendChild(document.createElement("div"));
@@ -59,18 +63,18 @@ it("does not replace a document when editing starts during the open dialog", asy
   await act(async () => dialog.resolve("/next.colabo")); expect(getState().deck).toBe(deck);
 });
 
-it("discards recovery only after confirming open and awaits clear before replacement", async () => {
+it("sets recovery aside only after confirming open and awaits it before replacement", async () => {
   add(); await flushRecovery(); const old=getState().deck, clearing=deferred<void>();
   vi.mocked(open).mockResolvedValue("/next.colabo");
-  vi.mocked(invoke).mockImplementation(async command => command === "recovery_clear" ? clearing.promise : null);
+  vi.mocked(invoke).mockImplementation(async command => command === "recovery_set_aside" ? clearing.promise : null);
   await key("o"); expect(getState().deck).toBe(old);
   await act(async () => clearing.resolve());
   expect(getState().filePath).toBe("/next.colabo"); expect(getState().dirty).toBe(false);
 });
 
-it("keeps edits made while the explicit discard clear is pending", async () => {
+it("keeps edits made while the explicit discard is pending", async () => {
   add(); const clearing=deferred<void>(); vi.mocked(open).mockResolvedValue("/next.colabo");
-  vi.mocked(invoke).mockImplementation(async command => command === "recovery_clear" ? clearing.promise : null);
+  vi.mocked(invoke).mockImplementation(async command => command === "recovery_set_aside" ? clearing.promise : null);
   await key("o"); add(); const deck=getState().deck;
   await act(async () => clearing.resolve());
   expect(getState().deck).toBe(deck); expect(getState().dirty).toBe(true);
@@ -116,15 +120,17 @@ it("a late save never marks a replacement saved and an older save retains newer 
 });
 
 it("prevents native close synchronously and preserves recovery when canceled", async () => {
-  add(); await flushRecovery(); vi.mocked(invoke).mockClear(); vi.mocked(ask).mockResolvedValue(false);
+  add(); await flushRecovery(); vi.mocked(invoke).mockClear(); vi.mocked(message).mockResolvedValue("Cancel");
   const preventDefault=vi.fn(); const closing=native.close!({preventDefault});
   expect(preventDefault).toHaveBeenCalledOnce(); await act(async () => closing);
   expect(invoke).not.toHaveBeenCalledWith("finish_close"); expect(invoke).not.toHaveBeenCalledWith("recovery_clear");
+  expect(vi.mocked(invoke).mock.calls.some(([name])=>name==="recovery_set_aside")).toBe(false);
+  expect(writeDeckFile).not.toHaveBeenCalled();
 });
 
 it("awaits confirmed close/discard storage before completing native exit", async () => {
   add(); const clearing=deferred<void>();
-  vi.mocked(invoke).mockImplementation(async command => command === "recovery_clear" ? clearing.promise : null);
+  vi.mocked(invoke).mockImplementation(async command => command === "recovery_set_aside" ? clearing.promise : null);
   const closing=native.close!({preventDefault:vi.fn()});
   await act(async () => {await Promise.resolve();}); expect(invoke).not.toHaveBeenCalledWith("finish_close");
   await act(async () => {clearing.resolve();await closing;}); expect(invoke).toHaveBeenCalledWith("finish_close");
@@ -157,17 +163,58 @@ it("awaits the latest snapshot before a reload shortcut navigates", async () => 
   await act(async()=>written.resolve()); expect(reload).toHaveBeenCalledOnce();
 });
 
+const names = () => vi.mocked(invoke).mock.calls.map(([name]) => name);
+
 it("does not recreate discarded recovery when destruction emits beforeunload", async () => {
   add(); vi.mocked(invoke).mockImplementation(async command => { if (command === "finish_close") window.dispatchEvent(new Event("beforeunload")); return null; });
   await act(async()=>native.close!({preventDefault:vi.fn()}));
-  expect(invoke).toHaveBeenCalledWith("recovery_clear");
-  expect(vi.mocked(invoke).mock.calls.some(([name])=>name==="recovery_write")).toBe(false);
+  // The latest work is written once, then set aside; nothing is written after that.
+  expect(names().filter(name => name.startsWith("recovery_") && name !== "recovery_read")).toEqual(["recovery_write", "recovery_set_aside"]);
+  expect(invoke).toHaveBeenCalledWith("recovery_set_aside", {kind: "discarded"});
+  expect(invoke).not.toHaveBeenCalledWith("recovery_clear");
+});
+
+it("asks Save / Don't Save / Cancel with Save as the first (default) button", async () => {
+  act(() => setDeck(newDeck(), "C:\\decks\\pitch.colabo")); add(); vi.mocked(message).mockResolvedValue("Cancel");
+  await act(async()=>native.close!({preventDefault:vi.fn()}));
+  expect(message).toHaveBeenCalledWith("Save changes to pitch.colabo?", expect.objectContaining({buttons: {yes: "Save", no: "Don't Save", cancel: "Cancel"}}));
+});
+
+it("Save in the close prompt saves (Save As when untitled), then closes", async () => {
+  add(); vi.mocked(message).mockResolvedValue("Save"); vi.mocked(save).mockResolvedValue("/new.colabo");
+  await act(async()=>native.close!({preventDefault:vi.fn()}));
+  expect(save).toHaveBeenCalledOnce(); expect(writeDeckFile).toHaveBeenCalledWith("/new.colabo", getState().deck);
+  expect(getState()).toMatchObject({filePath: "/new.colabo", dirty: false});
+  expect(invoke).toHaveBeenCalledWith("finish_close");
+  expect(names()).not.toContain("recovery_set_aside");
+});
+
+it("Save in the close prompt keeps the window open when the save is canceled or fails", async () => {
+  add(); vi.mocked(message).mockResolvedValue("Save"); vi.mocked(save).mockResolvedValue(null);
+  await act(async()=>native.close!({preventDefault:vi.fn()}));
+  expect(writeDeckFile).not.toHaveBeenCalled(); expect(invoke).not.toHaveBeenCalledWith("finish_close");
+  vi.mocked(save).mockResolvedValue("/x.colabo"); vi.mocked(writeDeckFile).mockRejectedValueOnce(new Error("disk full"));
+  await act(async()=>native.close!({preventDefault:vi.fn()}));
+  expect(invoke).not.toHaveBeenCalledWith("finish_close"); expect(getState().dirty).toBe(true);
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("disk full");
+  expect(names()).not.toContain("recovery_set_aside"); expect(names()).not.toContain("recovery_clear");
+});
+
+it("Save in the open prompt saves before choosing the next deck", async () => {
+  act(() => setDeck(newDeck(), "/orig.colabo")); add(); const edited=getState().deck;
+  vi.mocked(message).mockResolvedValue("Save"); vi.mocked(open).mockResolvedValue("/next.colabo");
+  await key("o");
+  expect(writeDeckFile).toHaveBeenCalledWith("/orig.colabo", edited);
+  expect(vi.mocked(writeDeckFile).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(open).mock.invocationCallOrder[0]);
+  expect(getState()).toMatchObject({filePath: "/next.colabo", dirty: false});
+  expect(names()).not.toContain("recovery_set_aside");
 });
 
 it("keeps corrupt recovery and its visible warning through open, save, and close until explicit stored discard", async () => {
   const {initializeRecovery,clearRecovery}=await import("./recovery-lifecycle");
   act(()=>root.unmount());
-  vi.mocked(invoke).mockResolvedValue(new Uint8Array([1,2,3]).buffer);
+  // Recovery pauses only when the unreadable draft cannot be moved aside.
+  vi.mocked(invoke).mockImplementation(async command => { if (command === "recovery_set_aside") throw new Error("locked"); return new Uint8Array([1,2,3]).buffer; });
   vi.mocked(ask).mockResolvedValue(false);
   await initializeRecovery();
   await act(async()=>{root=createRoot(host);root.render(createElement(App));});
@@ -190,15 +237,15 @@ it("routes native app Quit through the same decision without duplicate prompts",
   const callback=vi.mocked(listen).mock.calls.find(([name])=>name==="app-close-requested")?.[1];
   expect(callback).toBeTypeOf("function");
   add(); await flushRecovery(); vi.mocked(invoke).mockClear();
-  const decision=deferred<boolean>(); vi.mocked(ask).mockReturnValueOnce(decision.promise);
+  const decision=deferred<string>(); vi.mocked(message).mockReturnValueOnce(decision.promise);
   await act(async()=>{callback!({event:"app-close-requested",id:1,payload:null});});
   await act(async()=>{callback!({event:"app-close-requested",id:2,payload:null});await native.close!({preventDefault:vi.fn()});});
-  expect(ask).toHaveBeenCalledOnce(); expect(invoke).not.toHaveBeenCalledWith("finish_close");
-  await act(async()=>decision.resolve(false));
-  expect(invoke).not.toHaveBeenCalledWith("recovery_clear"); expect(getState().dirty).toBe(true);
-  vi.mocked(ask).mockResolvedValue(true);
+  expect(message).toHaveBeenCalledOnce(); expect(invoke).not.toHaveBeenCalledWith("finish_close");
+  await act(async()=>decision.resolve("Cancel"));
+  expect(names()).not.toContain("recovery_set_aside"); expect(getState().dirty).toBe(true);
+  vi.mocked(message).mockResolvedValue("Don't Save");
   await act(async()=>{callback!({event:"app-close-requested",id:3,payload:null});});
-  expect(invoke).toHaveBeenCalledWith("recovery_clear"); expect(invoke).toHaveBeenCalledWith("finish_close");
+  expect(invoke).toHaveBeenCalledWith("recovery_set_aside", {kind: "discarded"}); expect(invoke).toHaveBeenCalledWith("finish_close");
 });
 
 it("commits focused text before the app Quit decision", async () => {
@@ -206,21 +253,21 @@ it("commits focused text before the app Quit decision", async () => {
   expect(callback).toBeTypeOf("function");
   const input=host.appendChild(document.createElement("input")); input.focus();
   input.addEventListener("blur",()=>{commit([{op:"add",slide:0,element:{type:"text"}}]);});
-  vi.mocked(ask).mockResolvedValue(false);
+  vi.mocked(message).mockResolvedValue("Cancel");
   await act(async()=>{callback!({event:"app-close-requested",id:1,payload:null});});
-  expect(getState().dirty).toBe(true); expect(ask).toHaveBeenCalledWith("Discard unsaved changes?",expect.anything());
+  expect(getState().dirty).toBe(true); expect(message).toHaveBeenCalledWith("Save changes to Untitled?",expect.anything());
   expect(invoke).not.toHaveBeenCalledWith("finish_close");
 });
 
-it("restores a dirty snapshot if the final native close fails after clear", async () => {
+it("restores a dirty snapshot if the final native close fails after the discard", async () => {
   add(); const deck=getState().deck;
   vi.mocked(invoke).mockImplementation(async command=>{if(command==="finish_close") throw new Error("close unavailable");return null;});
   await act(async()=>native.close!({preventDefault:vi.fn()}));
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("close unavailable");
   const {decodeRecovery}=await import("./recovery");
-  const writes=vi.mocked(invoke).mock.calls.filter(([name])=>name==="recovery_write");
-  expect(writes).toHaveLength(1);
-  expect((await decodeRecovery(writes[0][1] as Uint8Array)).deck).toEqual(deck);
+  const calls=vi.mocked(invoke).mock.calls, last=names().lastIndexOf("recovery_write");
+  expect(last).toBeGreaterThan(calls.findIndex(([name])=>name==="recovery_set_aside"));
+  expect((await decodeRecovery(calls[last][1] as Uint8Array)).deck).toEqual(deck);
 });
 
 
@@ -228,8 +275,26 @@ it("ignores late duplicate exit events after approval while native termination f
   add(); const callback=vi.mocked(listen).mock.calls.find(([name])=>name==="app-close-requested")![1];
   await act(async()=>native.close!({preventDefault:vi.fn()}));
   await act(async()=>{callback({event:"app-close-requested",id:2,payload:null});});
-  expect(ask).toHaveBeenCalledOnce();
+  expect(message).toHaveBeenCalledOnce();
   expect(vi.mocked(invoke).mock.calls.filter(([name])=>name==="finish_close")).toHaveLength(1);
+});
+
+it("Ctrl+S while editing a text commits the edit, then saves it", async () => {
+  vi.mocked(save).mockResolvedValue("/typed.colabo"); add();
+  const id=getState().deck.slides[0].elements[0].id;
+  const editorHost=document.body.appendChild(document.createElement("div")), editorRoot=createRoot(editorHost);
+  const onCommit=(target: string, paragraphs: unknown) => { commit([{op:"update",target,props:{paragraphs}}]); setEditing(null); };
+  act(() => setEditing(id));
+  act(() => editorRoot.render(createElement(Editable, {id, ps: [], theme: getState().deck.theme, onCommit: onCommit as never})));
+  const editor=editorHost.querySelector<HTMLElement>("[contenteditable]")!;
+  expect(document.activeElement).toBe(editor);
+  editor.querySelector("span")!.textContent="typed, not yet committed";
+  await act(async () => {editor.dispatchEvent(new KeyboardEvent("keydown", {key:"s",code:"KeyS",ctrlKey:true,bubbles:true,cancelable:true}));});
+  const written=vi.mocked(writeDeckFile).mock.calls.at(-1)!;
+  expect(written[0]).toBe("/typed.colabo");
+  expect(written[1].slides[0].elements[0].paragraphs).toEqual([{runs:[{text:"typed, not yet committed"}]}]);
+  expect(getState()).toMatchObject({editing: null, dirty: false});
+  act(() => editorRoot.unmount()); editorHost.remove();
 });
 
 it("keeps save and recovery available after a render error and recovers on undo", async () => {
@@ -305,4 +370,38 @@ it("routes the native Save As menu item to one save-as dialog", async () => {
   expect(save).toHaveBeenCalledOnce();
   expect(save).toHaveBeenCalledWith(expect.objectContaining({defaultPath:"/orig.colabo"}));
   expect(writeDeckFile).toHaveBeenCalledOnce(); expect(writeDeckFile).toHaveBeenCalledWith("/copy.colabo", getState().deck);
+});
+
+const imageError = (detail: string) => act(async () => {window.dispatchEvent(new CustomEvent("image-error", {detail}));});
+const alertCard = () => host.querySelector<HTMLElement>('[role="alert"]');
+
+it("an error card closes from its button and hides itself after 8 s", async () => {
+  await imageError("not an image: C:\\x.txt");
+  expect(alertCard()!.textContent).toContain("Not an image: C:\\x.txt");
+  await act(async () => alertCard()!.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click());
+  expect(alertCard()).toBeNull();
+  vi.useFakeTimers();
+  try {
+    await imageError("invalid image: dimensions do not match decoded pixels");
+    expect(alertCard()!.textContent).toContain("This image is damaged or not supported");
+    await act(async () => {vi.advanceTimersByTime(7999);}); expect(alertCard()).not.toBeNull();
+    await act(async () => {vi.advanceTimersByTime(1);}); expect(alertCard()).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+it("shows image errors in Korean while keeping them English for agents", async () => {
+  setLang("ko");
+  try {
+    await imageError("not an image: /tmp/a.txt");
+    expect(alertCard()!.textContent).toContain("이미지 파일이 아니에요: /tmp/a.txt");
+    expect(alertCard()!.querySelector('button[aria-label="닫기"]')).not.toBeNull();
+  } finally { setLang("en"); }
+});
+
+it("translates the export font warning where it is shown", () => {
+  const deck = newDeck(); deck.theme.fonts.body = "Pretendard";
+  setLang("ko");
+  try { expect(localizeNotice(fontWarning(deck)!)).toBe("포함하지 못한 글꼴: Pretendard. 이 글꼴이 없는 PC에서는 다른 글꼴로 바뀌어요."); }
+  finally { setLang("en"); }
+  expect(localizeNotice(fontWarning(deck)!)).toBe(fontWarning(deck));
 });

@@ -27,6 +27,8 @@ it("shows the agent's first letter and its state", () => {
   expect(ai.classList.contains("working")).toBe(true); expect(ai.classList.contains("idle")).toBe(false);
   act(() => setAi({ paused: true }));
   expect(ai.classList.contains("paused")).toBe(true);
+  // The pause badge is hidden from assistive tech, so the name says it.
+  expect(ai.getAttribute("aria-label")).toBe("Follow Claude (paused)");
 });
 
 it("toggles follow from the avatar", () => {

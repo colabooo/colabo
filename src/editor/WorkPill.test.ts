@@ -40,7 +40,7 @@ it("falls back to a working label and hides while presenting", () => {
   act(() => setPresenting(true)); expect(pill()).toBeNull();
 });
 
-it("offers undo for 2s after a batch is done, only while its step is the latest", () => {
+it("offers undo for 6s after a batch is done, only while its step is the latest", () => {
   act(() => setAi({ job: { label: "Restyle", slide: 0, done: 2, total: 3 } }));
   addRect();
   const history = getState().history;
@@ -51,7 +51,8 @@ it("offers undo for 2s after a batch is done, only while its step is the latest"
   act(() => undo.click());
   expect(getState().history).not.toBe(history);
   expect(undo.disabled).toBe(true);
-  act(() => { vi.advanceTimersByTime(2000); });
+  act(() => { vi.advanceTimersByTime(5999); }); expect(pill()).not.toBeNull();
+  act(() => { vi.advanceTimersByTime(1); });
   expect(pill()).toBeNull();
 });
 
@@ -63,7 +64,7 @@ it("disables undo after another commit and shows the stop reason", () => {
   expect(btn("Undo")!.disabled).toBe(true);
   act(() => setAi({ lastJob: { label: "Restyle", changes: 1, outcome: "interrupted", history, at: 3 } }));
   expect(pill()!.textContent).toContain("Stopped · you edited the deck");
-  act(() => { vi.advanceTimersByTime(1999); }); expect(pill()).not.toBeNull();
+  act(() => { vi.advanceTimersByTime(5999); }); expect(pill()).not.toBeNull();
   act(() => setAi({ job: { label: "Next", slide: 0, done: 0, total: 1 } }));
   expect(pill()!.textContent).toContain("Next");
 });
@@ -72,4 +73,32 @@ it("uses the singular for one change", () => {
   act(() => setAi({ job: null, lastJob: { label: "Restyle", changes: 1, outcome: "done", history: null, at: 7 } }));
   expect(pill()!.textContent).toContain("Done · 1 change");
   expect(pill()!.textContent).not.toContain("1 changes");
+});
+
+const finish = (at: number) => act(() => setAi({ job: null, lastJob: { label: "Restyle", changes: 2, outcome: "done", history: null, at } }));
+
+it("stays while hovered and for 6s after the pointer leaves", () => {
+  finish(10);
+  act(() => { pill()!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+  act(() => { vi.advanceTimersByTime(20000); }); expect(pill()).not.toBeNull();
+  act(() => { pill()!.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body })); });
+  act(() => { vi.advanceTimersByTime(5999); }); expect(pill()).not.toBeNull();
+  act(() => { vi.advanceTimersByTime(1); }); expect(pill()).toBeNull();
+});
+
+it("stays while a control in it has keyboard focus", () => {
+  addRect();
+  act(() => setAi({ job: null, lastJob: { label: "Restyle", changes: 1, outcome: "done", history: getState().history, at: 11 } }));
+  act(() => btn("Undo")!.focus()); expect(document.activeElement).toBe(btn("Undo"));
+  act(() => { vi.advanceTimersByTime(20000); }); expect(pill()).not.toBeNull();
+  act(() => btn("Undo")!.blur());
+  act(() => { vi.advanceTimersByTime(6000); }); expect(pill()).toBeNull();
+});
+
+it("shows Paused with Resume while the AI is paused, and Resume resumes it", () => {
+  act(() => setAi({ paused: true, lastJob: { label: "Restyle", changes: 1, outcome: "paused", history: null, at: 12 } }));
+  act(() => { vi.advanceTimersByTime(60000); });
+  expect(pill()!.textContent).toContain("Paused");
+  act(() => btn("Resume")!.click());
+  expect(getState().ai.paused).toBe(false);
 });

@@ -427,7 +427,8 @@ label.swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
   .add-slide-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @media (max-width: 760px) {
-  .save-state { display: none; }
+  /* Visually hidden, still announced: the dot alone is aria-hidden. */
+  .save-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   .avatar.working::after { animation: none; }

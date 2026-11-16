@@ -280,7 +280,7 @@ export const ko: Record<keyof typeof en, string> = {
   slideHint: "개체를 선택해 모양을 바꾸거나, 캔버스 아래 도구로 새 개체를 추가해 보세요.",
   background: "배경",
   mixed: "여러 값",
-  colorPicker: "{name} 색 선택기",
+  colorPicker: "{name} 선택기",
   colorToken: "{name} 테마 색",
   transition: "전환",
   effect: "효과",

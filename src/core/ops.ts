@@ -20,6 +20,7 @@ import {
   type Element,
   type From,
   type GroupEl,
+  type Slide,
 } from "./model";
 import { newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
@@ -254,10 +255,21 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): El
   return el;
 }
 
-function apply(deck: Deck, op: Op, created: string[]) {
+/** The deck being built by one applyOps call: its shell and slide list are already copies; a slide is
+ * deep-copied the first time an op writes to it (`own`), so untouched slides stay shared with the input. */
+type Draft = { deck: Deck; owned: Set<Slide> };
+
+function own(d: Draft, si: number): Slide {
+  let s = d.deck.slides[si];
+  if (!d.owned.has(s)) d.owned.add((s = d.deck.slides[si] = structuredClone(s)));
+  return s;
+}
+
+function apply(d: Draft, op: Op, created: string[]) {
+  const deck = d.deck;
   switch (op.op) {
     case "add": {
-      const slide = deck.slides[slideIndex(deck, op.slide)];
+      const slide = own(d, slideIndex(deck, op.slide));
       let elements = slide.elements;
       if (op.parent !== undefined) {
         const p = findPath(slide, op.parent) ?? fail(`no element '${op.parent}' on slide ${deck.slides.indexOf(slide)} [${slide.id}]`);
@@ -273,7 +285,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
     }
     case "update": {
       const { slideIndex: si, path } = locate(deck, op.target, op.slide);
-      const slide = deck.slides[si];
+      const slide = own(d, si);
       const elements = siblingsOf(slide, path);
       const ei = path.at(-1)!;
       const el = elements[ei];
@@ -299,20 +311,22 @@ function apply(deck: Deck, op: Op, created: string[]) {
     }
     case "updateCell": {
       const { slideIndex: si, path } = locate(deck, op.target, op.slide);
-      const el = getAt(deck.slides[si], path);
+      const slide = own(d, si);
+      const el = getAt(slide, path);
       if (el.type !== "table") return fail(`element '${op.target}' is not a table`);
       const a = anchorAt(el, op.row, op.col);
       if (!a || a.row !== op.row || a.col !== op.col) fail("updateCell needs a visible cell within the table");
-      const cells = structuredClone(el.cells);
+      const cells = el.cells.slice();
+      cells[op.row] = cells[op.row].slice();
       cells[op.row][op.col] = { ...cells[op.row][op.col], ...op.props };
       const next = validateElement({ ...el, cells }, `table '${op.target}'`);
       checkElementColors(deck, next, ["cells"]);
-      siblingsOf(deck.slides[si], path)[path.at(-1)!] = next;
+      siblingsOf(slide, path)[path.at(-1)!] = next;
       break;
     }
     case "delete": {
       const { slideIndex: si, path } = locate(deck, op.target, op.slide);
-      const slide = deck.slides[si];
+      const slide = own(d, si);
       siblingsOf(slide, path).splice(path.at(-1)!, 1);
       // A group left empty goes too, with its animations.
       slide.elements = normalize(slide.elements);
@@ -322,7 +336,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
     }
     case "reorder": {
       const { slideIndex: si, path } = locate(deck, op.target, op.slide);
-      const elements = siblingsOf(deck.slides[si], path);
+      const elements = siblingsOf(own(d, si), path);
       checkIndex(op.index, elements.length - 1);
       elements.splice(op.index, 0, ...elements.splice(path.at(-1)!, 1));
       break;
@@ -334,7 +348,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
       const parentKey = (p: Path) => p.slice(0, -1).join(".");
       if (hits.some((h) => parentKey(h.path) !== parentKey(hits[0].path)))
         fail("group: targets must have the same parent (all top-level, or all in the same group)");
-      const slide = deck.slides[si];
+      const slide = own(d, si);
       const elements = siblingsOf(slide, hits[0].path);
       const idx = [...new Set(hits.map((h) => h.path.at(-1)!))].sort((a, b) => a - b);
       if (idx.length !== hits.length) fail("group: a target is listed twice");
@@ -358,7 +372,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
     }
     case "ungroup": {
       const { slideIndex: si, path } = locate(deck, op.target, op.slide);
-      const slide = deck.slides[si];
+      const slide = own(d, si);
       const elements = siblingsOf(slide, path);
       const g = elements[path.at(-1)!];
       if (g.type !== "group") fail(`element '${op.target}' is not a group`);
@@ -375,6 +389,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
       const index = op.index ?? deck.slides.length;
       checkIndex(index, deck.slides.length);
       deck.slides.splice(index, 0, s);
+      d.owned.add(s);
       created.push(s.id);
       break;
     }
@@ -390,6 +405,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
       const index = op.index ?? si + 1;
       checkIndex(index, deck.slides.length);
       deck.slides.splice(index, 0, copy);
+      d.owned.add(copy);
       created.push(copy.id);
       break;
     }
@@ -402,7 +418,10 @@ function apply(deck: Deck, op: Op, created: string[]) {
     case "updateSlide": {
       const si = slideIndex(deck, op.slide);
       checkColor(deck, op.props.background);
-      deck.slides[si] = parseOrFail(SlideSchema, { ...deck.slides[si], ...op.props }, `slide ${si}`);
+      // Parsed from a private copy, so the result shares nothing with the input deck.
+      const copy = own(d, si);
+      d.owned.delete(copy);
+      d.owned.add((deck.slides[si] = parseOrFail(SlideSchema, { ...copy, ...op.props }, `slide ${si}`)));
       break;
     }
     case "moveSlide": {
@@ -413,7 +432,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
     }
     case "setAnimations": {
       const si = slideIndex(deck, op.slide);
-      const slide = deck.slides[si];
+      const slide = own(d, si);
       const existing = new Set(slide.animations.map((a) => a.id));
       slide.animations = op.animations.map((a, i) => {
         const label = `animations[${i}]`;
@@ -447,7 +466,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
       const t = op.transition;
       const from = t.from ?? (DEFAULT_FROM.transition as Partial<Record<string, From>>)[t.effect];
       const duration = t.duration ?? { none: 0, morph: 700 }[t.effect as string] ?? 400;
-      deck.slides[slideIndex(deck, op.slide)].transition = parseOrFail(
+      own(d, slideIndex(deck, op.slide)).transition = parseOrFail(
         TransitionSchema,
         { effect: t.effect, duration, ...(from && { from }) },
         "transition",
@@ -455,8 +474,7 @@ function apply(deck: Deck, op: Op, created: string[]) {
       break;
     }
     case "setTheme": {
-      Object.assign(deck.theme.colors, op.theme.colors);
-      Object.assign(deck.theme.fonts, op.theme.fonts);
+      deck.theme = { colors: { ...deck.theme.colors, ...op.theme.colors }, fonts: { ...deck.theme.fonts, ...op.theme.fonts } };
       break;
     }
   }
@@ -464,18 +482,19 @@ function apply(deck: Deck, op: Op, created: string[]) {
 
 export function applyOps(deck: Deck, ops: unknown[]): ApplyResult {
   if (!Array.isArray(ops)) return { ok: false, index: -1, message: "ops must be an array" };
-  const next = structuredClone(deck);
+  // Copy-on-write: unchanged slides keep their identity (history snapshots share them, thumbnails skip them).
+  const draft: Draft = { deck: { ...deck, slides: [...deck.slides] }, owned: new Set() };
   const created: string[] = [];
   for (const [index, raw] of ops.entries()) {
     const parsed = OpSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, index, message: opError(raw, parsed.error) };
     try {
-      apply(next, parsed.data, created);
-      for (const s of next.slides) s.elements = normalize(s.elements);
+      apply(draft, parsed.data, created);
+      for (const s of draft.owned) s.elements = normalize(s.elements);
     } catch (e) {
       if (e instanceof OpError) return { ok: false, index, message: e.message };
       throw e;
     }
   }
-  return { ok: true, deck: next, created };
+  return { ok: true, deck: draft.deck, created };
 }

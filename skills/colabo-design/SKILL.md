@@ -17,6 +17,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 
 ## Type
 - One font family (the theme's), at most two weights. Sizes from a small scale: 96 / 56 / 36 / 24 / 18. Body text never below 18.
+- The app draws all text in `fonts.body` unless a run sets `font`. `fonts.heading` only reaches the exported PPTX theme, so a different title face needs `font` on the title's runs.
 - Title as a sentence that states the point, not a label. Sentence case, no trailing period, no title case.
 - At most ~30 words on a slide. Detail goes in notes.
 - Bullets only for genuinely parallel items, 3–5 of them, no sub-bullets. No emoji as bullets or decoration.

@@ -16,6 +16,7 @@ describe("theme tokens", () => {
       const v = block(theme);
       for (const bg of ["--bg-panel", "--bg-canvas", "--bg-field"]) expect(contrastRatio(v["--text"], v[bg])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(v["--text-dim"], v["--bg-panel"])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(v["--text-dim"], v["--bg-canvas"])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(v["--select"], v["--bg-panel"])).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(v["--ai"], v["--bg-panel"])).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(v["--pill-fg"], v["--pill-bg"])).toBeGreaterThanOrEqual(4.5);

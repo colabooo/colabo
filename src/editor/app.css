@@ -9,7 +9,7 @@
 * { box-sizing: border-box; }
 :root[data-theme="light"] {
   --bg-canvas: #ececec; --bg-panel: #ffffff; --bg-field: #f5f5f5; --bg-hover: #f0f0f0; --bg-active: #e6e6e6;
-  --border: #e6e6e6; --text: #1e1e1e; --text-dim: #6e6e6e;
+  --border: #e6e6e6; --text: #1e1e1e; --text-dim: #666666;
   --select: #0b98ff; --select-soft: #0b98ff1f; --select-fill: #0a6fc2; --on-select: #ffffff;
   --ai: #f24e1e; --ai-fill: #c4380e; --danger: #d92c0a; --warning: #945400;
   --pill-bg: #1e1e1e; --pill-fg: #ffffff; --shadow: 0 2px 8px rgb(0 0 0 / 0.10);

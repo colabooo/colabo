@@ -21,6 +21,7 @@ describe("theme tokens", () => {
       expect(contrastRatio(v["--pill-fg"], v["--pill-bg"])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(v["--on-select"], v["--select"])).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(v["--on-select"], v["--select-fill"])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(v["--on-select"], v["--ai-fill"])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(v["--stage-text"], v["--stage"])).toBeGreaterThanOrEqual(4.5);
     });
   }

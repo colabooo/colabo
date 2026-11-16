@@ -8,21 +8,21 @@
 }
 * { box-sizing: border-box; }
 :root[data-theme="light"] {
-  --bg-canvas: #f5f5f5; --bg-panel: #ffffff; --bg-field: #f5f5f5; --bg-hover: #f0f0f0; --bg-active: #e6e6e6;
+  --bg-canvas: #ececec; --bg-panel: #ffffff; --bg-field: #f5f5f5; --bg-hover: #f0f0f0; --bg-active: #e6e6e6;
   --border: #e6e6e6; --text: #1e1e1e; --text-dim: #6e6e6e;
   --select: #0b98ff; --select-soft: #0b98ff1f; --select-fill: #0a6fc2; --on-select: #ffffff;
-  --ai: #f24e1e; --danger: #d92c0a; --warning: #945400;
+  --ai: #f24e1e; --ai-fill: #c4380e; --danger: #d92c0a; --warning: #945400;
   --pill-bg: #1e1e1e; --pill-fg: #ffffff; --shadow: 0 2px 8px rgb(0 0 0 / 0.10);
-  --stage: #000000; --stage-text: #a1a1aa;
+  --stage: #000000; --stage-text: #a1a1aa; --handle-bg: #ffffff;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
   --bg-canvas: #1e1e1e; --bg-panel: #2c2c2c; --bg-field: #383838; --bg-hover: #383838; --bg-active: #444444;
   --border: #444444; --text: #ffffff; --text-dim: #a6a6a6;
   --select: #0c8ce9; --select-soft: #0c8ce933; --select-fill: #0a6fc2; --on-select: #ffffff;
-  --ai: #ff7a45; --danger: #ff6b4a; --warning: #f5b14c;
+  --ai: #ff7a45; --ai-fill: #c4380e; --danger: #ff6b4a; --warning: #f5b14c;
   --pill-bg: #ffffff; --pill-fg: #1e1e1e; --shadow: 0 2px 8px rgb(0 0 0 / 0.45);
-  --stage: #000000; --stage-text: #a1a1aa;
+  --stage: #000000; --stage-text: #a1a1aa; --handle-bg: #ffffff;
   color-scheme: dark;
 }
 html, body, #root { margin: 0; height: 100%; }
@@ -122,11 +122,11 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
   min-height: 0;
   display: grid;
   place-items: center;
-  background: var(--ai);
+  background: var(--ai-fill);
   color: var(--on-select);
   font-weight: 600;
 }
-.avatar:hover { background: var(--ai); }
+.avatar:hover { background: var(--ai-fill); }
 .avatar.following { outline: 1px solid var(--ai); outline-offset: 2px; }
 .avatar:focus-visible { outline: 2px solid var(--select); outline-offset: 3px; }
 
@@ -208,7 +208,7 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .ai-cursor { position: absolute; left: 0; top: 0; pointer-events: none; }
 .ai-cursor svg { display: block; }
 .ai-tags { position: absolute; left: 14px; top: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-.ai-name, .ai-bubble { background: var(--ai); color: var(--on-select); white-space: nowrap; }
+.ai-name, .ai-bubble { background: var(--ai-fill); color: var(--on-select); white-space: nowrap; }
 .ai-name { padding: 1px 6px; border-radius: 8px; font-weight: 600; }
 .ai-bubble { padding: 4px 8px; border-radius: 2px 10px 10px 10px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
 .frame { position: absolute; left: 0; top: 0; }
@@ -218,7 +218,7 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
   width: 8px;
   height: 8px;
   margin: -4px;
-  background: var(--bg-panel);
+  background: var(--handle-bg);
   border: 1px solid var(--select);
   pointer-events: auto;
 }

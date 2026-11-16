@@ -6,12 +6,15 @@ import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/f
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { flushRecovery } from "../editor/recovery-lifecycle";
-import { enqueue, handleTool } from "./bridge";
+import { agentName, enqueue, handleTool, startBridge } from "./bridge";
+import { listen } from "@tauri-apps/api/event";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { pointer } from "./pointer";
 import { captureSlide, captureViewport } from "./capture";
 
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => {}) }));
 vi.mock("../editor/recovery-lifecycle", () => ({ flushRecovery: vi.fn(async () => {}) }));
 vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn(), writeBytes: vi.fn(), pathExists: vi.fn(async () => false) }));
 vi.mock("../export/pptx/package", () => ({ exportPptx: vi.fn(() => new Uint8Array([80, 75])) }));
@@ -628,4 +631,37 @@ it("does not save the old document if it changes during the overwrite check", as
   finish(false);
   expect(await saving).toEqual({ok:false,error:expect.stringContaining("interrupted")});
   expect(writeDeckFile).not.toHaveBeenCalled();
+});
+
+describe("agent name", () => {
+  it.each([
+    ["claude-code", "Claude"],
+    ["Claude Desktop", "Claude"],
+    ["codex-mcp-client", "Codex"],
+    ["CODEX", "Codex"],
+    ["cursor", "AI"],
+    ["", null],
+    [undefined, null],
+  ])("%s -> %s", (client, name) => expect(agentName(client)).toBe(name));
+
+  it("the ai-request listener sets the agent from the payload's client, keeping a known name when absent", async () => {
+    (window as any).__TAURI_INTERNALS__ = {};
+    try {
+      await startBridge();
+    } finally {
+      delete (window as any).__TAURI_INTERNALS__;
+    }
+    const handler = vi.mocked(listen).mock.calls[0][1] as (e: { payload: unknown }) => void;
+    setAi({ agent: { name: null } });
+    handler({ payload: { rid: "r1", tool: "outline", args: {}, client: "codex" } });
+    expect(getState().ai.agent.name).toBe("Codex");
+    handler({ payload: { rid: "r2", tool: "outline", args: {} } });
+    expect(getState().ai.agent.name).toBe("Codex");
+  });
+
+  it("opening a deck keeps the agent", () => {
+    setAi({ agent: { name: "Claude" } });
+    setDeck(newDeck(), null);
+    expect(getState().ai.agent.name).toBe("Claude");
+  });
 });

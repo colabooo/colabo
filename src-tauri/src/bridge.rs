@@ -110,6 +110,11 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
         Some(_) => return fail(400, "bad_request: 'args' must be an object"),
     };
 
+    let mut payload = json!({ "tool": tool, "args": args });
+    if let Some(c) = body.get("client").and_then(Value::as_str) {
+        payload["client"] = json!(c); // a non-string client is dropped, not refused
+    }
+
     let bridge = app.state::<Bridge>();
     if !bridge.ready.load(Ordering::SeqCst) {
         return fail(503, "app_starting");
@@ -117,7 +122,8 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     let rid = new_token();
     let (tx, rx) = channel();
     bridge.pending.lock().unwrap().insert(rid.clone(), tx);
-    let result = match app.emit("ai-request", json!({ "rid": rid, "tool": tool, "args": args })) {
+    payload["rid"] = json!(rid);
+    let result = match app.emit("ai-request", payload) {
         Err(e) => fail(500, format!("emit failed: {e}")),
         Ok(()) => match rx.recv_timeout(Duration::from_secs(120)) {
             Ok(v) => (200, v),

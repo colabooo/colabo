@@ -9,7 +9,7 @@ import { fontWarning } from "../export/fonts";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { flushRecovery } from "../editor/recovery-lifecycle";
-import { getState, markSaved, setDeck } from "../editor/store";
+import { getState, markSaved, setAi, setDeck } from "../editor/store";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { hiddenAt, stepCount } from "../motion/timeline";
@@ -227,9 +227,18 @@ export function enqueue(tool: string, args: unknown): Promise<ToolResult> {
   return run;
 }
 
+/** Display name for an MCP client name; null when the client gave none. */
+export function agentName(client: string | undefined): string | null {
+  const c = client?.toLowerCase();
+  if (!c) return null;
+  return c.startsWith("claude") ? "Claude" : c.startsWith("codex") ? "Codex" : "AI";
+}
+
 export async function startBridge() {
   if (!("__TAURI_INTERNALS__" in window)) return;
-  await listen<{ rid: string; tool: string; args: unknown }>("ai-request", ({ payload: { rid, tool, args } }) => {
+  await listen<{ rid: string; tool: string; args: unknown; client?: string }>("ai-request", ({ payload: { rid, tool, args, client } }) => {
+    const name = agentName(client);
+    if (name && name !== getState().ai.agent.name) setAi({ agent: { name } });
     enqueue(tool, args)
       .then((result) => invoke("ai_respond", { rid, result }))
       .catch(console.error);

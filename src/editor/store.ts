@@ -19,6 +19,8 @@ export type AiState = {
   // `slide` is a slide id, so inserting or moving slides keeps the cursor on its slide.
   cursor: { space?: "viewport"; x: number; y: number; slide: string; label: string; at: number } | null;
   selection: string[];
+  // Display name from the MCP client ("Claude", "Codex", "AI"); null until a client names itself.
+  agent: { name: string | null };
 };
 export type TableCell = {id:string;row:number;col:number;endRow:number;endCol:number};
 export type State = {
@@ -56,7 +58,7 @@ let state: State = {
   tableCell: null,
   dragging: [],
   preview: null,
-  ai: { paused: false, speed: "watch", follow: true, cursor: null, selection: [] },
+  ai: { paused: false, speed: "watch", follow: true, cursor: null, selection: [], agent: { name: null } },
   filePath: null,
   dirty: false,
   imagesBusy: false,

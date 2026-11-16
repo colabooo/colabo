@@ -93,18 +93,22 @@ fn map_result(r: &Value) -> Value {
     json!({ "content": content })
 }
 
-/// One JSON-RPC message in, at most one response out. `call(tool, args)` returns a bridge ToolResult.
-fn dispatch(msg: &Value, call: impl FnOnce(&str, &Value) -> Value) -> Option<Value> {
+/// One JSON-RPC message in, at most one response out. `call(tool, args, client)` returns a bridge ToolResult.
+/// `client` is the MCP client's name, remembered from initialize.
+fn dispatch(msg: &Value, client: &mut Option<String>, call: impl FnOnce(&str, &Value, Option<&str>) -> Value) -> Option<Value> {
     let id = msg.get("id")?.clone();
     let method = msg.get("method")?.as_str().unwrap_or(""); // no method: a client response, ignore it
     let params = &msg["params"];
     let result = match method {
-        "initialize" => json!({
-            "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
-            "capabilities": { "tools": {} },
-            "serverInfo": { "name": "colabo", "version": env!("CARGO_PKG_VERSION") },
-            "instructions": INSTRUCTIONS,
-        }),
+        "initialize" => {
+            *client = params["clientInfo"]["name"].as_str().map(String::from);
+            json!({
+                "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": "colabo", "version": env!("CARGO_PKG_VERSION") },
+                "instructions": INSTRUCTIONS,
+            })
+        }
         "ping" => json!({}),
         "tools/list" => json!({ "tools": tools() }),
         "tools/call" => {
@@ -112,7 +116,7 @@ fn dispatch(msg: &Value, call: impl FnOnce(&str, &Value) -> Value) -> Option<Val
                 Value::Null => json!({}),
                 v => v.clone(),
             };
-            map_result(&call(params["name"].as_str().unwrap_or(""), &args))
+            map_result(&call(params["name"].as_str().unwrap_or(""), &args, client.as_deref()))
         }
         m => {
             let error = json!({ "code": -32601, "message": format!("method not found: {m}") });
@@ -124,13 +128,14 @@ fn dispatch(msg: &Value, call: impl FnOnce(&str, &Value) -> Value) -> Option<Val
 
 pub fn run() {
     let mut out = std::io::stdout().lock();
+    let mut client = None;
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
             continue;
         }
         let response = match serde_json::from_str::<Value>(&line) {
-            Ok(msg) => dispatch(&msg, call_app),
+            Ok(msg) => dispatch(&msg, &mut client, call_app),
             Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("parse error: {e}") } })),
         };
         if let Some(r) = response {
@@ -157,7 +162,16 @@ fn classify(kind: ureq::ErrorKind, reason: String) -> Fail {
     }
 }
 
-fn try_call(tool: &str, args: &Value) -> Result<Value, Fail> {
+/// An older app ignores the extra `client` field.
+fn call_body(tool: &str, args: &Value, client: Option<&str>) -> Value {
+    let mut body = json!({ "tool": tool, "args": args });
+    if let Some(c) = client {
+        body["client"] = json!(c);
+    }
+    body
+}
+
+fn try_call(tool: &str, args: &Value, client: Option<&str>) -> Result<Value, Fail> {
     let path = dirs::home_dir().ok_or(Fail::Down("no home directory".into()))?.join(".colabo/session.json");
     let raw = std::fs::read_to_string(&path).map_err(|e| Fail::Down(format!("no session file ({e})")))?;
     // Retry rather than fail: the app may be writing the file right now.
@@ -170,7 +184,7 @@ fn try_call(tool: &str, args: &Value) -> Result<Value, Fail> {
         .timeout(Duration::from_secs(130))
         .set("Authorization", &format!("Bearer {token}"))
         .set("Content-Type", "application/json")
-        .send_string(&json!({ "tool": tool, "args": args }).to_string());
+        .send_string(&call_body(tool, args, client).to_string());
     let resp = match resp {
         Ok(r) => r,
         Err(ureq::Error::Status(401, _)) => return Err(Fail::Retry("unauthorized (stale session file?)".into())),
@@ -184,11 +198,11 @@ fn try_call(tool: &str, args: &Value) -> Result<Value, Fail> {
 }
 
 /// Forwards one tool call to the running app, starting the app if it is not up.
-fn call_app(tool: &str, args: &Value) -> Value {
+fn call_app(tool: &str, args: &Value, client: Option<&str>) -> Value {
     let deadline = Instant::now() + Duration::from_secs(15);
     let mut launched = false;
     loop {
-        let reason = match try_call(tool, args) {
+        let reason = match try_call(tool, args, client) {
             Ok(v) => return v,
             Err(Fail::Retry(r)) => r,
             Err(Fail::Final(r)) => return unreachable(&r),
@@ -230,14 +244,14 @@ fn launch() -> std::io::Result<()> {
 mod tests {
     use super::*;
 
-    fn no_call(_: &str, _: &Value) -> Value {
+    fn no_call(_: &str, _: &Value, _: Option<&str>) -> Value {
         panic!("bridge must not be called")
     }
 
     #[test]
     fn initialize_echoes_protocol_version() {
         let msg = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}});
-        let r = dispatch(&msg, no_call).unwrap();
+        let r = dispatch(&msg, &mut None, no_call).unwrap();
         assert_eq!(r["id"], 1);
         assert_eq!(r["result"]["protocolVersion"], "2024-11-05");
         assert!(r["result"]["capabilities"]["tools"].is_object());
@@ -252,12 +266,12 @@ mod tests {
     #[test]
     fn notification_gets_no_response() {
         let msg = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
-        assert!(dispatch(&msg, no_call).is_none());
+        assert!(dispatch(&msg, &mut None, no_call).is_none());
     }
 
     #[test]
     fn tools_list_has_eleven_tools() {
-        let r = dispatch(&json!({"jsonrpc":"2.0","id":"a","method":"tools/list"}), no_call).unwrap();
+        let r = dispatch(&json!({"jsonrpc":"2.0","id":"a","method":"tools/list"}), &mut None, no_call).unwrap();
         let tools = r["result"]["tools"].as_array().unwrap();
         assert_eq!(tools.len(), 11);
         let mut names: Vec<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
@@ -332,7 +346,7 @@ mod tests {
 
     #[test]
     fn client_response_gets_no_response() {
-        assert!(dispatch(&json!({"jsonrpc":"2.0","id":7,"result":{}}), no_call).is_none());
+        assert!(dispatch(&json!({"jsonrpc":"2.0","id":7,"result":{}}), &mut None, no_call).is_none());
     }
 
     #[test]
@@ -346,13 +360,13 @@ mod tests {
 
     #[test]
     fn ping_returns_empty_object() {
-        let r = dispatch(&json!({"jsonrpc":"2.0","id":2,"method":"ping"}), no_call).unwrap();
+        let r = dispatch(&json!({"jsonrpc":"2.0","id":2,"method":"ping"}), &mut None, no_call).unwrap();
         assert_eq!(r["result"], json!({}));
     }
 
     #[test]
     fn unknown_method_is_method_not_found() {
-        let r = dispatch(&json!({"jsonrpc":"2.0","id":3,"method":"nope"}), no_call).unwrap();
+        let r = dispatch(&json!({"jsonrpc":"2.0","id":3,"method":"nope"}), &mut None, no_call).unwrap();
         assert_eq!(r["error"]["code"], -32601);
         assert_eq!(r["id"], 3);
     }
@@ -360,13 +374,35 @@ mod tests {
     #[test]
     fn tools_call_forwards_name_and_arguments() {
         let msg = json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"slide_get","arguments":{"slide":0}}});
-        let r = dispatch(&msg, |tool, args| {
+        let r = dispatch(&msg, &mut None, |tool, args, client| {
             assert_eq!(tool, "slide_get");
             assert_eq!(args, &json!({"slide":0}));
+            assert_eq!(client, None);
             json!({"ok":true,"text":"hi"})
         })
         .unwrap();
         assert_eq!(r["result"]["content"][0]["text"], "hi");
+    }
+
+    #[test]
+    fn tools_call_carries_the_client_name_from_initialize() {
+        let mut client = None;
+        let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"claude-code","version":"1"}}});
+        dispatch(&init, &mut client, no_call).unwrap();
+        let call = json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"outline"}});
+        let mut seen = None;
+        dispatch(&call, &mut client, |_, _, c| {
+            seen = c.map(String::from);
+            json!({"ok":true,"text":""})
+        })
+        .unwrap();
+        assert_eq!(seen.as_deref(), Some("claude-code"));
+    }
+
+    #[test]
+    fn call_body_has_client_only_when_known() {
+        assert_eq!(call_body("outline", &json!({}), Some("codex")), json!({"tool":"outline","args":{},"client":"codex"}));
+        assert_eq!(call_body("outline", &json!({}), None), json!({"tool":"outline","args":{}}));
     }
 
     #[test]

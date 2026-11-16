@@ -16,6 +16,7 @@ import { hiddenAt, stepCount } from "../motion/timeline";
 import { pointer } from "./pointer";
 import { captureSlide, captureViewport } from "./capture";
 import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
+import { remember, rememberApplied, staleError } from "./seen";
 
 export type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
 
@@ -75,6 +76,8 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   if (s.imagesBusy) return err("op[0]: user_editing: an image import is in progress; retry shortly");
   const busy = busyError(ops) ?? lockError(ops);
   if (busy) return err(`op[${busy.index}]: ${busy.message}`);
+  const stale = staleError(ops);
+  if (stale) return err(`op[${stale.index}]: ${stale.message}`);
   const prev = s.deck;
   try { ops = await prepareImageOps(prev, ops); }
   catch (e) { return err(e instanceof Error ? e.message : String(e)); }
@@ -82,13 +85,17 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   const theme = JSON.stringify(prev.theme);
   const before = new Map(prev.slides.map((s) => [s.id, JSON.stringify(s)]));
   const r = await play(ops, label);
-  if (!r.ok) return err(`op[${r.index}]: ${r.message}`);
+  if (!r.ok) {
+    if (r.index > 0) rememberApplied(prev, ops.slice(0, r.index));
+    return err(`op[${r.index}]: ${r.message}`);
+  }
   const { deck } = getState();
   const created = r.created.length ? r.created.join(", ") : "none";
   // Only touched slides are listed: a full outline of a big deck is tens of KB per apply.
   const ids = prev.slides.map((s) => s.id);
   const changed = deck.slides.filter((s) => before.get(s.id) !== JSON.stringify(s));
   const shown = new Set([...changed.map((s) => s.id), ...movedSlides(ids, deck.slides.map((s) => s.id))]);
+  remember(deck.slides.filter((s) => shown.has(s.id)));
   const deleted = ids.filter((id) => !deck.slides.some((s) => s.id === id));
   const n = deck.slides.length;
   const summary = `Deck: ${n} slide${n === 1 ? "" : "s"}${shown.size < n ? "; unchanged slides omitted — call outline to see all" : ""}${deleted.length ? `; deleted: ${deleted.join(", ")}` : ""}`;
@@ -150,6 +157,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       const blocked = replaceBlocked();
       if (blocked) return blocked;
       setDeck(newDeck(), null);
+      remember(getState().deck.slides);
       return ok("New deck created.\n" + outline(getState().deck));
     }
     case "deck_open": {
@@ -165,6 +173,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       if (late) return late;
       if (getState().documentGeneration !== before.documentGeneration || getState().deck !== before.deck) return err("interrupted: the document changed while opening; retry");
       setDeck(deck, args.path);
+      remember(getState().deck.slides);
       return ok(outline(getState().deck));
     }
     case "deck_save": {
@@ -189,10 +198,12 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     }
     case "outline": {
       const s = getState();
+      remember(s.deck.slides);
       return ok(`${viewLine(s.deck, s)}\n${outline(s.deck)}`);
     }
     case "slide_get": {
       const s = findSlide(args.slide);
+      if (s) remember([s]);
       return s ? ok(JSON.stringify(s, null, 2)) : err(`slide not found: ${args.slide}`);
     }
     case "apply":

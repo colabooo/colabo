@@ -10,5 +10,6 @@ export default defineConfig({
     // Generated HTML must not reload the editor and discard its in-memory deck.
     watch: { ignored: ["**/.superpowers/export-check/**", "**/graphify-out/**", "**/src-tauri/target/**", "**/src-tauri/gen/**"] },
   },
-  test: { include: ["src/**/*.test.ts"] },
+  // Vitest blanks CSS by default; theme.test.ts reads app.css?raw to check the tokens.
+  test: { include: ["src/**/*.test.ts"], css: { include: [/app\.css/] } },
 });

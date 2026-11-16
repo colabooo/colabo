@@ -7,7 +7,24 @@
   src: url("pretendard/dist/web/variable/woff2/PretendardVariable.woff2") format("woff2-variations");
 }
 * { box-sizing: border-box; }
-:root { --ai: #f97316; --accent: #0d99ff; --action: #086fc1; --border: #e4e4e7; --muted: #62626d; --panel: #fafafa; }
+:root[data-theme="light"] {
+  --bg-canvas: #f5f5f5; --bg-panel: #ffffff; --bg-field: #f5f5f5; --bg-hover: #f0f0f0; --bg-active: #e6e6e6;
+  --border: #e6e6e6; --text: #1e1e1e; --text-dim: #6e6e6e;
+  --select: #0b98ff; --select-soft: #0b98ff1f; --on-select: #ffffff;
+  --ai: #f24e1e; --danger: #d92c0a; --warning: #945400;
+  --pill-bg: #1e1e1e; --pill-fg: #ffffff; --shadow: 0 2px 8px rgb(0 0 0 / 0.10);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg-canvas: #1e1e1e; --bg-panel: #2c2c2c; --bg-field: #383838; --bg-hover: #383838; --bg-active: #444444;
+  --border: #444444; --text: #ffffff; --text-dim: #a6a6a6;
+  --select: #0c8ce9; --select-soft: #0c8ce933; --on-select: #ffffff;
+  --ai: #ff7a45; --danger: #ff6b4a; --warning: #f5b14c;
+  --pill-bg: #ffffff; --pill-fg: #1e1e1e; --shadow: 0 2px 8px rgb(0 0 0 / 0.45);
+  color-scheme: dark;
+}
+/* Transitional aliases; Task 3 replaces every use and removes them. */
+:root { --accent: var(--select); --action: var(--select); --muted: var(--text-dim); --panel: var(--bg-panel); }
 html, body, #root { margin: 0; height: 100%; }
 body {
   font: 12px system-ui, -apple-system, sans-serif;

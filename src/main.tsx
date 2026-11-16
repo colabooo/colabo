@@ -2,9 +2,11 @@ import { createRoot } from "react-dom/client";
 import { startBridge } from "./ai/bridge";
 import { App } from "./editor/App";
 import { initializeRecovery } from "./editor/recovery-lifecycle";
+import { initTheme } from "./editor/theme";
 import { lang, t } from "./i18n";
 
 document.documentElement.lang = lang;
+initTheme();
 
 const root = createRoot(document.getElementById("root")!);
 async function start() {

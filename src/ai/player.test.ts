@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck, type Deck } from "../core/model";
 import { applyOps } from "../core/ops";
-import { commit, getState, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide, undo } from "../editor/store";
+import { commit, getState, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide, subscribe, undo } from "../editor/store";
 import { PAUSED, PRESENTING, play } from "./player";
 
 const strip = (d: Deck) => d.slides.map((s) => s.elements.map(({ id: _id, ...rest }) => rest));
@@ -179,6 +179,66 @@ describe("play", () => {
     const sid = getState().deck.slides[0].id;
     commit([{ op: "addSlide", index: 0 }]);
     expect(getState().ai.cursor?.slide).toBe(sid);
+  });
+
+  describe("job progress and outcome", () => {
+    it("watch: job counts up op by op, then clears into lastJob", async () => {
+      setAi({ speed: "watch", job: null, lastJob: null });
+      const seen: number[] = [];
+      const off = subscribe(() => {
+        const { job } = getState().ai;
+        if (job && job.total === 3 && job.label === "label" && seen.at(-1) !== job.done) seen.push(job.done);
+      });
+      const p = play(batch, "label");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(getState().ai.job).toMatchObject({ label: "label", slide: 0, total: 3 });
+      await vi.runAllTimersAsync();
+      await p;
+      off();
+      expect(seen).toEqual([0, 1, 2, 3]);
+      const { ai, history } = getState();
+      expect(ai.job).toBeNull();
+      expect(ai.lastJob).toMatchObject({ label: "label", changes: 3, outcome: "done" });
+      expect(ai.lastJob!.history).toBe(history);
+    });
+
+    it("a user commit before op 2 ends the job as interrupted after 1 change", async () => {
+      setAi({ lastJob: null });
+      const p = play(batch, "label");
+      await vi.advanceTimersByTimeAsync(80); // op 1 applied
+      commit([{ op: "addSlide" }]);
+      await vi.runAllTimersAsync();
+      await p;
+      expect(getState().ai.job).toBeNull();
+      expect(getState().ai.lastJob).toMatchObject({ outcome: "interrupted", changes: 1 });
+    });
+
+    it("pause midway ends the job as paused", async () => {
+      const p = play(batch, "label");
+      await vi.advanceTimersByTimeAsync(80);
+      setAi({ paused: true });
+      await vi.runAllTimersAsync();
+      await p;
+      expect(getState().ai.lastJob).toMatchObject({ outcome: "paused", changes: 1 });
+    });
+
+    it("instant: no job, lastJob records every op", async () => {
+      setAi({ speed: "instant", job: null, lastJob: null });
+      const jobs: unknown[] = [];
+      const off = subscribe(() => void (getState().ai.job && jobs.push(getState().ai.job)));
+      await play(batch, "label");
+      off();
+      expect(jobs).toEqual([]);
+      expect(getState().ai.lastJob).toMatchObject({ label: "label", changes: batch.length, outcome: "done", history: getState().history });
+    });
+
+    it("a refused batch leaves lastJob alone", async () => {
+      const last = { label: "old", changes: 1, outcome: "done" as const, history: null, at: 1 };
+      setAi({ paused: true, lastJob: last });
+      await run(batch);
+      expect(getState().ai.lastJob).toBe(last);
+      expect(getState().ai.job).toBeNull();
+    });
   });
 
   describe("interruptions after step 1 stop the batch", () => {

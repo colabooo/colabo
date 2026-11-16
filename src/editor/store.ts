@@ -21,7 +21,13 @@ export type AiState = {
   selection: string[];
   // Display name from the MCP client ("Claude", "Codex", "AI"); null until a client names itself.
   agent: { name: string | null };
+  // The apply batch being played; `slide` is the 0-based index of the slide the current op is on.
+  job: { label: string; slide: number; done: number; total: number } | null;
+  // How the last batch that changed anything ended. `history` is the history right after it, so the UI
+  // can tell whether its undo step is still the latest; `changes` counts the ops applied.
+  lastJob: { label: string; changes: number; outcome: JobOutcome; history: unknown; at: number } | null;
 };
+export type JobOutcome = "done" | "interrupted" | "paused" | "editing" | "failed";
 export type TableCell = {id:string;row:number;col:number;endRow:number;endCol:number};
 export type State = {
   deck: Deck;
@@ -58,7 +64,7 @@ let state: State = {
   tableCell: null,
   dragging: [],
   preview: null,
-  ai: { paused: false, speed: "watch", follow: true, cursor: null, selection: [], agent: { name: null } },
+  ai: { paused: false, speed: "watch", follow: true, cursor: null, selection: [], agent: { name: null }, job: null, lastJob: null },
   filePath: null,
   dirty: false,
   imagesBusy: false,

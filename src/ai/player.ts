@@ -1,6 +1,6 @@
 import { applyOps, findElement, type ApplyResult, type Op, type SlideRef } from "../core/ops";
 import { chainOf, getAt, walk } from "../core/tree";
-import { commit, getState, pushHistory, setAi, setSlide } from "../editor/store";
+import { commit, getState, pushHistory, setAi, setSlide, type JobOutcome } from "../editor/store";
 
 export const STEP_MS = { watch: 250, fast: 80, instant: 0 };
 
@@ -106,6 +106,7 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
   if (busy) return { ok: false, ...busy };
   const dry = applyOps(getState().deck, ops);
   if (!dry.ok) return dry;
+  if (!ops.length) return { ok: true, deck: getState().deck, created: [] }; // nothing to play or record
   // Two waits per op; keep the whole playback well inside the bridge's 120 s timeout.
   const ms = Math.min(STEP_MS[getState().ai.speed], 60000 / (2 * ops.length));
 
@@ -121,38 +122,63 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
       const el = last?.op === "add" || last?.op === "group" ? r.created.at(-1) : last && targetsOf(last).length ? touched.at(-1) : undefined;
       const withEl = r.deck.slides.findIndex((s) => walk(s.elements).some((n) => n.el.id === el));
       if (last) follow(landedOn(last) ?? (el ? withEl : last.op === "updateSlide" ? slideAt(last.slide) : -1));
+      finished(label, ops.length, "done");
     }
     return r;
   }
 
-  // Any undo/redo/edit by the user replaces this reference; per-op commits with history:false keep it.
-  let history = getState().history;
-  const created: string[] = [];
-  for (const [i, op] of (ops as Op[]).entries()) {
-    follow(slideOf(op));
-    // Resolve names to ids up front: an update may rename the element.
-    // A group op glides over each target, then lands on the new group.
-    const ids = targetsOf(op).map((t) => locate(t, slideRef(op))?.el.id);
-    for (const t of ids.slice(0, -1)) if (t) await point(t, label, ms / 2);
-    let id = ids.at(-1);
-    if (id) await point(id, label, ms);
-    const s = getState();
-    const stop = s.history !== history ? INTERRUPTED : s.imagesBusy ? "user_editing: an image import is in progress; retry shortly" : s.presenting ? PRESENTING : s.ai.paused ? PAUSED : busyError([op])?.message;
-    if (stop) return stopAt(i, stop);
-    const r = commit([op], { history: false });
-    if (!r.ok) return stopAt(i, r.message);
-    // The batch becomes one undo step only once something changed.
-    if (i === 0) {
-      pushHistory(s.deck);
-      history = getState().history;
+  let done = 0;
+  let outcome: JobOutcome = "failed"; // a throw ends the job as failed
+  let slide = getState().slide;
+  const progress = (at = -1) => {
+    if (at >= 0) slide = at;
+    setAi({ job: { label, slide, done, total: ops.length } });
+  };
+  progress(slideOf(ops[0] as Op));
+  try {
+    // Any undo/redo/edit by the user replaces this reference; per-op commits with history:false keep it.
+    let history = getState().history;
+    const created: string[] = [];
+    for (const [i, op] of (ops as Op[]).entries()) {
+      const at = slideOf(op);
+      follow(at);
+      if (at >= 0 && at !== slide) progress(at);
+      // Resolve names to ids up front: an update may rename the element.
+      // A group op glides over each target, then lands on the new group.
+      const ids = targetsOf(op).map((t) => locate(t, slideRef(op))?.el.id);
+      for (const t of ids.slice(0, -1)) if (t) await point(t, label, ms / 2);
+      let id = ids.at(-1);
+      if (id) await point(id, label, ms);
+      const s = getState();
+      const stop = s.history !== history ? INTERRUPTED : s.imagesBusy ? "user_editing: an image import is in progress; retry shortly" : s.presenting ? PRESENTING : s.ai.paused ? PAUSED : busyError([op])?.message;
+      if (stop) {
+        outcome = stop === INTERRUPTED ? "interrupted" : stop === PAUSED ? "paused" : stop.startsWith("user_editing") ? "editing" : "failed";
+        return stopAt(i, stop);
+      }
+      const r = commit([op], { history: false });
+      if (!r.ok) return stopAt(i, r.message);
+      // The batch becomes one undo step only once something changed.
+      if (i === 0) {
+        pushHistory(s.deck);
+        history = getState().history;
+      }
+      created.push(...r.created);
+      done++;
+      const landed = landedOn(op);
+      progress(landed);
+      if (landed !== undefined) follow(landed);
+      if (op.op === "add" || op.op === "group") id = r.created[0];
+      if (id) await point(id, label, ms);
     }
-    created.push(...r.created);
-    const landed = landedOn(op);
-    if (landed !== undefined) follow(landed);
-    if (op.op === "add" || op.op === "group") id = r.created[0];
-    if (id) await point(id, label, ms);
+    outcome = "done";
+    return { ok: true, deck: getState().deck, created };
+  } finally {
+    finished(label, done, outcome);
   }
-  return { ok: true, deck: getState().deck, created };
+}
+
+function finished(label: string, changes: number, outcome: JobOutcome) {
+  setAi({ job: null, lastJob: { label, changes, outcome, history: getState().history, at: Date.now() } });
 }
 
 const targetsOf = (op: Op): string[] => (op.op === "group" ? op.targets : "target" in op ? [op.target] : []);

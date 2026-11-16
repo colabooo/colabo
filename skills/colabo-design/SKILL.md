@@ -26,7 +26,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 - Choose the accent from the subject (a bank: deep green or navy-teal; a food brand: tomato; a climate topic: moss). Not purple, not indigo, not a purple-to-blue gradient — those read as "made by AI".
 - Do not use the accent for large background areas or for every heading.
 - Check contrast: text must pass WCAG AA against what is behind it.
-- Charts: no 3D, no dual axes, no decorative gridlines or backgrounds. Colour the one series (or slice) the slide is about `accent1` and the rest `muted`. Pies: 5 slices or fewer; group the rest into "Other".
+- Charts: no 3D, no dual axes, no decorative gridlines or backgrounds. Bar and line: colour the one series the slide is about `accent1` and the rest `muted`. Pie slice colours are automatic (first slice `accent1`, then any `accent2`/`accent3` the theme sets, then shades of `muted`), so put the slice the slide is about first. Pies: 5 slices or fewer; group the rest into "Other".
 
 ## Shapes and decoration
 - Square or slightly rounded corners (radius ≤ 8) consistently across the deck. No pill shapes for everything.

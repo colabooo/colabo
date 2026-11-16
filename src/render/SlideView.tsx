@@ -4,6 +4,7 @@ import { anchors } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
 import { fromDom, toDom } from "../editor/richtext";
+import { Chart } from "./Chart";
 
 type Props = {
   slide: Slide;
@@ -179,6 +180,11 @@ function ElementView({ el, theme, editingId, hidden, onTextCommit, cellEditing, 
       </div>
     </div>;
   }
+  if (el.type === "chart") return (
+    <div data-el-id={el.id} style={outer}>
+      <div data-anim-for={el.id} style={{ position: "absolute", inset: 0 }}><Chart el={el} theme={theme} /></div>
+    </div>
+  );
   if (el.type === "table") return (
     <div data-el-id={el.id} style={outer}>
       <div data-anim-for={el.id} style={{position:"absolute",inset:0,display:"grid",gridTemplateColumns:el.columns.map((v)=>`${v}px`).join(" "),gridTemplateRows:el.rows.map((v)=>`${v}px`).join(" "),whiteSpace:"pre-wrap",lineHeight:1.2,color:resolveColor(theme,"text"),fontFamily:family(theme.fonts.body)}}>

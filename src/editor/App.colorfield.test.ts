@@ -58,3 +58,15 @@ it("Escape in a table's cell-fill popover closes it and keeps the cell selection
   expect(document.querySelector('[role="dialog"][aria-label="Cell fill"]')).toBeNull();
   expect(getState().tableCell).toEqual(cell);
 });
+
+it("Escape in the file menu closes it and keeps the table cell selection", () => {
+  const d = newDeck(), table = newTable(2, 2, 200, 100); table.id = "table";
+  act(() => { d.slides[0].elements = [table]; setDeck(d, null); select(["table"]); });
+  const cell = { id: "table", row: 1, col: 0, endRow: 1, endCol: 0 };
+  act(() => setTableCell(cell));
+  act(() => document.querySelector<HTMLButtonElement>('[aria-label="File menu"]')!.click());
+  expect(document.activeElement?.getAttribute("role")).toBe("menuitem");
+  key("Escape");
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  expect(getState().tableCell).toEqual(cell);
+});

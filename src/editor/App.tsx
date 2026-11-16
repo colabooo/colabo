@@ -2,9 +2,9 @@ import { imageError, insertImageFiles } from "./images";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
 import { inTauri, isMac, shortcutKey, typing } from "../env";
-import { clearRecovery, flushRecovery, isRecoveryPaused, startRecovery } from "./recovery-lifecycle";
+import { clearRecovery, discardRecovery, flushRecovery, isRecoveryPaused, startRecovery } from "./recovery-lifecycle";
 import { RenderBoundary } from "./RenderBoundary";
 import { Canvas } from "./Canvas";
 import { readDeckFile, writeDeckFile } from "./fileio";
@@ -25,17 +25,22 @@ import "./app.css";
 
 const filters = [{ name: "Colabo", extensions: ["colabo"] }];
 
-async function saveDeck({ as = false } = {}) {
-  if (!inTauri()) return console.warn("save: not running in Tauri");
+// Leaving a text being edited or a typed-in field commits it (they commit on blur).
+const commitTyping = () => { if (typing(document.activeElement)) (document.activeElement as HTMLElement).blur(); };
+
+/** True once the deck is written and marked saved. */
+async function saveDeck({ as = false } = {}): Promise<boolean> {
+  if (!inTauri()) { console.warn("save: not running in Tauri"); return false; }
+  commitTyping();
   const { filePath, documentGeneration } = getState();
   const path = (as ? null : filePath) ?? (await save({ filters, defaultPath: filePath ?? undefined }));
-  if (!path || getState().documentGeneration !== documentGeneration) return;
+  if (!path || getState().documentGeneration !== documentGeneration) return false;
   const deck = getState().deck;
   await writeDeckFile(path, deck);
-  if (getState().documentGeneration === documentGeneration) {
-    markSaved(path, deck);
-    await flushRecovery();
-  }
+  if (getState().documentGeneration !== documentGeneration) return false;
+  markSaved(path, deck);
+  await flushRecovery();
+  return true;
 }
 
 // macOS: Cmd+Z / Cmd+Shift+Z / Cmd+A / Cmd+Shift+S belong to the app menu (src-tauri/src/menu.rs) and never reach keydown.
@@ -105,18 +110,39 @@ const unchanged = (before: State) => {
   const now = getState();
   return now.documentGeneration === before.documentGeneration && now.deck === before.deck && now.dirty === before.dirty && now.filePath === before.filePath && !now.editing && !now.dragging.length && !now.imagesBusy && !now.preview;
 };
-const confirmDiscard = async (before: State) =>
-  (!before.dirty || await ask(t("discardUnsaved"), { title: "Colabo", kind: "warning" })) && unchanged(before);
+// Before closing or opening another deck. Save is the default button; Esc or the window's X cancels.
+async function askSave(s: State): Promise<"save" | "discard" | "cancel"> {
+  const buttons = { yes: t("save"), no: t("dontSave"), cancel: t("cancel") };
+  const name = s.filePath?.split(/[\\/]/).pop() ?? t("untitled");
+  const r = await message(t("saveChangesAsk", { name }), { title: "Colabo", kind: "warning", buttons });
+  return r === buttons.yes || r === "Yes" ? "save" : r === buttons.no || r === "No" ? "discard" : "cancel";
+}
+
+// Asks about unsaved changes and saves if chosen. Returns the state to continue from with whether the
+// user chose to discard its changes, or null to stop.
+async function resolveUnsaved(): Promise<{ before: State; discard: boolean } | null> {
+  const before = getState();
+  if (!before.dirty) return { before, discard: false };
+  const choice = await askSave(before);
+  if (choice === "cancel" || !unchanged(before)) return null;
+  if (choice === "discard") return { before, discard: true };
+  if (!(await saveDeck())) return null;
+  const saved = getState();
+  // Changes made during the write are still unsaved; the user decides again on the next attempt.
+  return !saved.dirty && saved.documentGeneration === before.documentGeneration && unchanged(saved) ? { before: saved, discard: false } : null;
+}
 
 async function openDeck() {
   if (!inTauri()) return console.warn("open: not running in Tauri");
-  const before = getState();
-  if (!(await confirmDiscard(before))) return;
+  const decided = await resolveUnsaved();
+  if (!decided) return;
+  const { before, discard } = decided;
   const path = await open({ filters });
   if (typeof path !== "string" || !unchanged(before)) return;
   const deck = await readDeckFile(path);
   if (!unchanged(before)) return;
-  if (!isRecoveryPaused()) await clearRecovery();
+  if (discard) await discardRecovery();
+  else if (!isRecoveryPaused()) await clearRecovery();
   if (!unchanged(before)) { await flushRecovery(); return; }
   setDeck(deck, path);
 }
@@ -126,7 +152,7 @@ export function App() {
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const presenting = useStore((s) => s.presenting);
   const deck = useStore((s) => s.deck);
-  const run = (f: () => Promise<void>) => {
+  const run = (f: () => Promise<unknown>) => {
     setError(null);
     f().catch((e) => {
       console.error(e);
@@ -162,9 +188,8 @@ export function App() {
       };
       const bracket = e.code === "BracketRight" ? "forward" : e.code === "BracketLeft" ? "backward" : null;
       if (mod && e.key === "Enter") startPresenting();
-      else if (mod && (k === "z" || k === "a" || (k === "s" && e.shiftKey)) && MENU_KEYS && e.metaKey) return; // the menu has them
+      else if (mod && (k === "z" || k === "a") && MENU_KEYS && e.metaKey) return; // the menu has them
       else if (mod && k === "z") editCommand(e.shiftKey ? "redo" : "undo");
-      else if (mod && k === "s") run(() => saveDeck({ as: e.shiftKey }));
       else if (mod && k === "o") run(openDeck);
       else if (getState().mode === "grid") return; // grid view has its own keys (GridView)
       else if (mod && k === "a") editCommand("selectAll");
@@ -208,12 +233,23 @@ export function App() {
       else return;
       e.preventDefault();
     }
+    // Save also works while typing (a text being edited stops its keys from bubbling), so it is caught on the
+    // way down; saveDeck commits the open text or field first.
+    function onSaveKey(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || shortcutKey(e) !== "s" || getState().presenting) return;
+      if (MENU_KEYS && e.metaKey && e.shiftKey) return; // the menu has Save As
+      e.preventDefault();
+      e.stopPropagation();
+      run(() => saveDeck({ as: e.shiftKey }));
+    }
+    window.addEventListener("keydown", onSaveKey, true);
     window.addEventListener("keydown", onKey);
     const clip = ["copy", "cut", "paste"] as const;
     for (const t of clip) document.addEventListener(t, onClipboard);
     for (const t of clip) document.addEventListener("before" + t, onBeforeClipboard);
     const unlisten = inTauri() ? listen<EditCommand | "saveAs">("menu", (e) => (e.payload === "saveAs" ? run(() => saveDeck({ as: true })) : editCommand(e.payload))) : null;
     return () => {
+      window.removeEventListener("keydown", onSaveKey, true);
       window.removeEventListener("keydown", onKey);
       for (const t of clip) document.removeEventListener(t, onClipboard);
       for (const t of clip) document.removeEventListener("before" + t, onBeforeClipboard);
@@ -242,9 +278,12 @@ export function App() {
       closing = true;
       try {
         (document.activeElement as HTMLElement | null)?.blur();
-        const before = getState();
-        if (!(await confirmDiscard(before))) return;
-        if (!isRecoveryPaused()) await clearRecovery();
+        // A failed save is an ordinary save error: the window stays open with the work in memory.
+        const decided = await resolveUnsaved().catch((e) => { setError(String(e instanceof Error ? e.message : e)); return null; });
+        if (!decided) return;
+        const { before, discard } = decided;
+        if (discard) await discardRecovery();
+        else if (!isRecoveryPaused()) await clearRecovery();
         if (!unchanged(before)) { await flushRecovery(); return; }
         discarded = true;
         await invoke("finish_close");

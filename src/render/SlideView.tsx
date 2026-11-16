@@ -4,6 +4,7 @@ import { anchors } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
 import { fromDom, toDom } from "../editor/richtext";
+import { notePendingEdit, registerPendingEdit } from "../editor/pending-edit";
 import { Chart } from "./Chart";
 
 type Props = {
@@ -66,9 +67,15 @@ export function Editable({ id, ps, theme, onCommit, defaultSize = 24, onTab, can
       const next = fromDom(el);
       latest.current?.(id, JSON.stringify(next) === initial ? ps : next);
     };
+    // Crash recovery reads the uncommitted text; nothing is committed until the edit ends.
+    const unregister = registerPendingEdit(() => {
+      if (done || (canCommit && !canCommit())) return null;
+      const next = fromDom(el);
+      return JSON.stringify(next) === initial ? null : { id, paragraphs: next };
+    });
     el.focus();
     getSelection()?.selectAllChildren(el);
-    return () => finish.current();
+    return () => { finish.current(); unregister(); };
   }, []);
   return (
     <div
@@ -77,6 +84,7 @@ export function Editable({ id, ps, theme, onCommit, defaultSize = 24, onTab, can
       suppressContentEditableWarning
       style={{ outline: "none", minHeight: "1.2em", fontSize: defaultSize }}
       onPointerDown={(e) => e.stopPropagation()}
+      onInput={notePendingEdit}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Tab" && onTab) { e.preventDefault(); finish.current(); onTab(e.shiftKey); return; }

@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask, message } from "@tauri-apps/plugin-dialog";
 import { newDeck } from "../core/model";
-import { commit, getState, markSaved, select, setAi, setDeck, setView, undo } from "./store";
+import { commit, getState, markSaved, select, setAi, setDeck, setEditing, setTableCell, setView, undo } from "./store";
 import * as codec from "./recovery";
-import { clearRecovery, flushRecovery, initializeRecovery, startRecovery } from "./recovery-lifecycle";
+import { clearRecovery, discardRecovery, flushRecovery, initializeRecovery, startRecovery } from "./recovery-lifecycle";
+import { notePendingEdit, registerPendingEdit } from "./pending-edit";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn(), message: vi.fn() }));
 vi.mock("./recovery", { spy: true });
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
@@ -132,17 +133,19 @@ it("restores startup recovery before editing without clearing it", async () => {
 
 it("tells the AI bridge it is waiting for the user while a startup recovery prompt is open", async () => {
   stop?.();
-  for (const bytes of [(await codec.encodeRecovery(newDeck(), null)).buffer, new Uint8Array([1,2,3]).buffer]) {
-    const answer = deferred<boolean>();
-    vi.mocked(invoke).mockClear(); vi.mocked(invoke).mockResolvedValueOnce(bytes);
-    vi.mocked(ask).mockReturnValueOnce(answer.promise);
+  for (const [bytes, dialog] of [[(await codec.encodeRecovery(newDeck(), null)).buffer, ask], [new Uint8Array([1,2,3]).buffer, message]] as const) {
+    const answer = deferred<never>();
+    vi.mocked(invoke).mockClear();
+    vi.mocked(invoke).mockImplementation(async command => command === "recovery_read" ? bytes : command === "recovery_set_aside" ? "draft-unreadable-1.zip" : null);
+    vi.mocked(dialog).mockReturnValueOnce(answer.promise);
     const done = initializeRecovery();
-    await vi.waitFor(() => expect(ask).toHaveBeenCalled());
+    await vi.waitFor(() => expect(dialog).toHaveBeenCalled());
     expect(calls("ai_waiting")).toEqual([["ai_waiting", {waiting: true}]]);
-    answer.resolve(false); await done;
+    answer.resolve(false as never); await done;
     expect(calls("ai_waiting")).toEqual([["ai_waiting", {waiting: true}], ["ai_waiting", {waiting: false}]]);
-    vi.mocked(ask).mockClear();
+    vi.mocked(dialog).mockClear();
   }
+  vi.mocked(invoke).mockResolvedValue(null);
 });
 
 it("still asks about recovery when the AI bridge cannot be told", async () => {
@@ -156,20 +159,79 @@ it("still asks about recovery when the AI bridge cannot be told", async () => {
   expect(getState().filePath).toBe("/kept.colabo");
 });
 
-it("awaits explicit startup discard before allowing editing", async () => {
-  stop?.(); const cleared = deferred<void>();
+it("sets a declined startup draft aside as a discarded copy before allowing editing", async () => {
+  stop?.(); const moved = deferred<string>();
   const bytes = await codec.encodeRecovery(newDeck(), null);
   vi.mocked(ask).mockResolvedValue(false);
-  vi.mocked(invoke).mockImplementation(async command => command === "recovery_read" ? bytes.buffer : cleared.promise);
+  vi.mocked(invoke).mockImplementation(async command => command === "recovery_read" ? bytes.buffer : command === "recovery_set_aside" ? moved.promise : null);
   let done = false; const initialized = initializeRecovery().then(() => { done = true; });
   await vi.advanceTimersByTimeAsync(0); expect(done).toBe(false);
-  cleared.resolve(); await initialized;
-  expect(calls("recovery_clear")).toHaveLength(1);
+  moved.resolve("discarded-1.zip"); await initialized;
+  expect(calls("recovery_set_aside")).toEqual([["recovery_set_aside", {kind: "discarded"}]]);
+  expect(calls("recovery_clear")).toHaveLength(0);
   expect(getState().dirty).toBe(false);
 });
 
-it("preserves corrupt recovery until explicit discard, and reports why recovery is paused", async () => {
-  stop?.(); vi.mocked(invoke).mockResolvedValue(new Uint8Array([1,2,3]).buffer);
+it("sets an unreadable startup draft aside, says where it was kept, and keeps recovering", async () => {
+  stop?.();
+  vi.mocked(invoke).mockImplementation(async command =>
+    command === "recovery_read" ? new Uint8Array([1,2,3]).buffer : command === "recovery_set_aside" ? "draft-unreadable-7.zip" : null);
+  await initializeRecovery(); stop = startRecovery(error);
+  expect(calls("recovery_set_aside")).toEqual([["recovery_set_aside", {kind: "draft-unreadable"}]]);
+  expect(message).toHaveBeenCalledWith(expect.stringContaining("draft-unreadable-7.zip"), expect.anything());
+  expect(ask).not.toHaveBeenCalled();
+  expect(calls("ai_waiting")).toEqual([["ai_waiting", {waiting: true}], ["ai_waiting", {waiting: false}]]);
+  add(); await vi.advanceTimersByTimeAsync(500);
+  expect((await latest()).deck).toEqual(getState().deck);
+  expect(error).not.toHaveBeenCalledWith(expect.any(String));
+});
+
+it("discarding flushes the latest edit into the discarded copy instead of deleting it", async () => {
+  add(); // not yet written: still inside the 500 ms debounce
+  await discardRecovery();
+  const order = vi.mocked(invoke).mock.calls.map(([name]) => name).filter(name => name !== "recovery_read");
+  expect(order).toEqual(["recovery_write", "recovery_set_aside"]);
+  expect(calls("recovery_set_aside")[0][1]).toEqual({kind: "discarded"});
+  expect((await latest()).deck).toEqual(getState().deck);
+  expect(calls("recovery_clear")).toHaveLength(0);
+});
+
+it("snapshots text typed into an open editor, even in a clean document, without committing it", async () => {
+  setDeck(newDeck(), "/clean.colabo"); add(); const id = getState().selection[0] ?? getState().deck.slides[0].elements[0].id;
+  markSaved("/clean.colabo", getState().deck); await flushRecovery(); vi.mocked(invoke).mockClear();
+  setEditing(id);
+  const typed = [{runs: [{text: "half a sentence"}]}];
+  let text: typeof typed | null = typed;
+  const unregister = registerPendingEdit(() => text && {id, paragraphs: text});
+  // Typing continuously still snapshots within the delay, rather than waiting for a pause.
+  for (let i = 0; i < 6; i++) { notePendingEdit(); await vi.advanceTimersByTimeAsync(100); }
+  expect(calls("recovery_write")).toHaveLength(1);
+  const snapshot = (await latest()).deck.slides[0].elements.find(e => e.id === id);
+  expect(snapshot?.paragraphs).toEqual(typed);
+  expect(getState().dirty).toBe(false);
+  expect(getState().history.past).toHaveLength(1); // only the add; the typing is not a commit
+  text = null; setEditing(null); unregister();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(calls("recovery_clear")).toHaveLength(1);
+});
+
+it("snapshots an open table cell's text into that cell", async () => {
+  expect(commit([{op:"add",slide:0,element:{type:"table"}}]).ok).toBe(true);
+  const table = getState().deck.slides[0].elements[0] as Extract<ReturnType<typeof newDeck>["slides"][number]["elements"][number], {type: "table"}>;
+  setTableCell({id: table.id, row: 1, col: 0, endRow: 1, endCol: 0}); setEditing(table.id);
+  const unregister = registerPendingEdit(() => ({id: `${table.id}:1:0`, paragraphs: [{runs: [{text: "cell"}]}]}));
+  notePendingEdit(); await vi.advanceTimersByTimeAsync(500);
+  const saved = (await latest()).deck.slides[0].elements[0] as typeof table;
+  expect(saved.cells[1][0].paragraphs).toEqual([{runs: [{text: "cell"}]}]);
+  unregister(); setEditing(null);
+});
+
+it("preserves corrupt recovery until explicit discard when it cannot be set aside, and reports why recovery is paused", async () => {
+  stop?.();
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === "recovery_set_aside") throw new Error("access denied");
+    return command === "recovery_read" ? new Uint8Array([1,2,3]).buffer : null;
+  });
   vi.mocked(ask).mockResolvedValue(false);
   await initializeRecovery(); stop = startRecovery(error);
   add(); await vi.advanceTimersByTimeAsync(500); await flushRecovery();

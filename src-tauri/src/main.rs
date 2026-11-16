@@ -68,6 +68,7 @@ fn main() {
             recovery::recovery_read,
             recovery::recovery_write,
             recovery::recovery_clear,
+            recovery::recovery_set_aside,
             lifecycle::finish_close,
             bridge::ai_ready,
             bridge::ai_not_ready,

@@ -109,6 +109,61 @@ impl RecoveryStore {
     }
 }
 
+/// Kinds of set-aside drafts; each keeps its newest few copies.
+const SET_ASIDE_KINDS: [&str; 2] = ["discarded", "draft-unreadable"];
+const SET_ASIDE_KEEP: usize = 3;
+
+impl RecoveryStore {
+    /// Renames the draft to `<kind>-<unix ms>.zip` instead of deleting it, so a discard the user regrets
+    /// (or a draft this version cannot read) can still be recovered by hand. Returns the new file name,
+    /// or None when there is no draft. Only the newest SET_ASIDE_KEEP copies of a kind are kept.
+    fn set_aside(&self, kind: &str) -> io::Result<Option<String>> {
+        if !SET_ASIDE_KINDS.contains(&kind) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("unknown recovery kind: {kind}"),
+            ));
+        }
+        let _operation = self
+            .operations
+            .lock()
+            .map_err(|_| io::Error::other("recovery operation lock poisoned"))?;
+        let mut stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis());
+        let mut name = format!("{kind}-{stamp}.zip");
+        while self.root.join(&name).exists() {
+            stamp += 1;
+            name = format!("{kind}-{stamp}.zip");
+        }
+        match fs::rename(self.root.join("draft.zip"), self.root.join(&name)) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        }
+        // Pruning is best effort: a copy that cannot be removed now goes on a later set-aside.
+        let mut copies: Vec<(u128, PathBuf)> = fs::read_dir(&self.root)?
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                let stamp = path
+                    .file_name()?
+                    .to_str()?
+                    .strip_prefix(kind)?
+                    .strip_prefix('-')?
+                    .strip_suffix(".zip")?
+                    .parse()
+                    .ok()?;
+                Some((stamp, path))
+            })
+            .collect();
+        copies.sort_by(|a, b| b.0.cmp(&a.0));
+        for (_, old) in copies.iter().skip(SET_ASIDE_KEEP) {
+            let _ = fs::remove_file(old);
+        }
+        Ok(Some(name))
+    }
+}
+
 #[tauri::command]
 pub fn recovery_read(store: tauri::State<'_, RecoveryStore>) -> Result<Response, String> {
     store
@@ -131,6 +186,14 @@ pub fn recovery_write(request: Request<'_>, store: tauri::State<'_, RecoveryStor
 #[tauri::command]
 pub fn recovery_clear(store: tauri::State<'_, RecoveryStore>) -> Result<(), String> {
     store.clear().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn recovery_set_aside(
+    kind: String,
+    store: tauri::State<'_, RecoveryStore>,
+) -> Result<Option<String>, String> {
+    store.set_aside(&kind).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -277,6 +340,36 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn set_aside_keeps_the_newest_three_copies_per_kind() {
+        let root = TempRoot::new();
+        let store = RecoveryStore::open(root.0.clone()).unwrap();
+        assert_eq!(store.set_aside("discarded").unwrap(), None);
+        let mut names = Vec::new();
+        for i in 0..5u8 {
+            store.write(&[i]).unwrap();
+            names.push(store.set_aside("discarded").unwrap().unwrap());
+            assert_eq!(store.read().unwrap(), None);
+        }
+        store.write(b"unreadable").unwrap();
+        let unreadable = store.set_aside("draft-unreadable").unwrap().unwrap();
+        assert!(unreadable.starts_with("draft-unreadable-") && unreadable.ends_with(".zip"));
+        assert_eq!(
+            std::fs::read(store.root.join(&unreadable)).unwrap(),
+            b"unreadable"
+        );
+        for (i, name) in names.iter().enumerate() {
+            assert!(name.starts_with("discarded-") && name.ends_with(".zip"));
+            let kept = std::fs::read(store.root.join(name));
+            if i < 2 {
+                assert!(kept.is_err(), "{name} should be pruned");
+            } else {
+                assert_eq!(kept.unwrap(), vec![i as u8]);
+            }
+        }
+        assert!(store.set_aside("../draft").is_err());
     }
 
     #[cfg(unix)]

@@ -85,7 +85,6 @@ export const en = {
   collapseLayer: "Collapse {name}",
   expandLayer: "Expand {name}",
   renameLayer: "Rename {name}",
-  discardUnsaved: "Discard unsaved changes?",
   discardStoredRecoveryAsk: "Discard the stored recovery?",
   closeRecoveryFailed: "{message}; recovery failed: {error}",
   renderFailed: "Could not display this deck. You can still save it or open another file.",
@@ -229,6 +228,10 @@ export const en = {
   recoveryPaused: "{message}. Automatic recovery is paused to preserve this file. Discard the stored recovery to resume.",
   recoverUnsaved: "Recover unsaved changes?",
   recoveryMissingMember: "invalid recovery: missing archive member",
+  saveChangesAsk: "Save changes to {name}?",
+  dontSave: "Don't Save",
+  cancel: "Cancel",
+  recoveryUnreadableKept: "Could not read the stored recovery ({error}). It was kept as {name} in the app data recovery folder, and automatic recovery continues.",
 };
 export const ko: Record<keyof typeof en, string> = {
   checkingRecovery: "저장하지 않은 변경을 확인하는 중…",
@@ -316,7 +319,6 @@ export const ko: Record<keyof typeof en, string> = {
   collapseLayer: "{name} 접기",
   expandLayer: "{name} 펼치기",
   renameLayer: "{name} 이름 바꾸기",
-  discardUnsaved: "저장하지 않은 변경을 버릴까요?",
   discardStoredRecoveryAsk: "저장된 복구본을 버릴까요?",
   closeRecoveryFailed: "{message}; 복구 저장에 실패했어요: {error}",
   renderFailed: "이 프레젠테이션을 표시할 수 없어요. 저장하거나 다른 파일을 열 수는 있어요.",
@@ -460,6 +462,10 @@ export const ko: Record<keyof typeof en, string> = {
   recoveryPaused: "{message}. 이 파일을 보존하려고 자동 복구를 멈췄어요. 다시 시작하려면 저장된 복구본을 버려 주세요.",
   recoverUnsaved: "저장하지 않은 변경을 복구할까요?",
   recoveryMissingMember: "복구 파일이 올바르지 않아요: 압축 항목이 빠졌어요",
+  saveChangesAsk: "{name}의 변경 사항을 저장할까요?",
+  dontSave: "저장 안 함",
+  cancel: "취소",
+  recoveryUnreadableKept: "저장된 복구본을 읽지 못했어요 ({error}). 앱 데이터의 복구 폴더에 {name} 파일로 보관했고, 자동 복구는 계속돼요.",
 };
 export type Key = keyof typeof en;
 

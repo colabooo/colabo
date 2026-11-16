@@ -27,8 +27,8 @@ function Cartesian({ el, colors, tone, bottom }: { el: ChartEl; colors: string[]
   const horiz = el.kind === "bar" && !!el.horizontal;
   const top = PAD + (el.labels && !horiz ? LABEL_H : 0);
   const left = PAD + Math.max(...(horiz ? el.categories : ticks.map(fmtValue)).map(textW)) + PAD;
-  const right = el.w - PAD - (el.labels && horiz ? LABEL_W : 0);
-  const base = bottom - CAT_H;
+  const right = Math.max(left, el.w - PAD - (el.labels && horiz ? LABEL_W : 0));
+  const base = Math.max(top, bottom - CAT_H); // clamp: tiny boxes give an empty plot, never negative sizes
   const n = el.categories.length, k = el.series.length;
   const span = horiz ? right - left : base - top;
   const pos = (v: number) => { const d = ((v - s.min) / (s.max - s.min)) * span; return horiz ? left + d : base - d; };

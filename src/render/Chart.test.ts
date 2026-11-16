@@ -32,7 +32,14 @@ describe("chart render", () => {
   });
   it("hides the legend for a single series and writes value labels on request", () => {
     expect(html(chart())).not.toContain("data-legend");
-    expect(html(chart({ labels: true }))).toContain(">3</text>");
+    const series = [{ name: "a", values: [1.5, 2, 3] }];
+    expect(html(chart({ series, labels: true }))).toContain(">1.5</text>");
+    expect(html(chart({ series }))).not.toContain(">1.5</text>");
+  });
+  it("never emits negative or NaN sizes in tiny boxes", () => {
+    for (const c of [chart({ w: 20, h: 20 }), chart({ horizontal: true, h: 30 }), chart({ kind: "line", w: 20, h: 20 })]) {
+      expect(html(c)).not.toMatch(/(width|height)="-|NaN/);
+    }
   });
   it("uses the theme body font and resolved series colours", () => {
     const h = html(chart());

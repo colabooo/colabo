@@ -21,4 +21,12 @@ describe("PPTX tables", () => {
     expect(xml).toContain('Merged &amp; native');
     expect(xml).not.toContain('tableStyleId');
   });
+  it("gives an empty cell paragraph the cell's 18px line, as the app draws it", () => {
+    const d=newDeck(); const t=newTable(1,1,240,80);
+    t.cells[0][0].paragraphs=[{runs:[]}];
+    d.slides[0].elements=[t];
+    const xml=slideXml(d.slides[0],d.theme);
+    expect(xml).toContain('<a:spcPts val="1620"/>'); // 1.2 × 18px = 21.6px = 16.2pt
+    expect(xml).not.toContain('<a:spcPts val="2160"/>');
+  });
 });

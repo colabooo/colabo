@@ -28,9 +28,8 @@ function rPr(r: Run, theme: Theme, opacity: number, tag = "a:rPr") {
 
 function paragraph(p: Paragraph, theme: Theme, opacity: number, align: "left" | "center") {
   // CSS line-height 1.2 is 1.2 × font size; PowerPoint's spcPct is relative to the font's own
-  // line metrics, so exact points are the faithful mapping.
-  // ponytail: ignores the CSS strut (the paragraph's inherited 12px × 1.2 minimum line box), so runs
-  // under 12px export tighter than SlideView; take max(run sizes, strut) if tiny text ever matters.
+  // line metrics, so exact points are the faithful mapping. SlideView sizes each paragraph to the
+  // same largest run, so its line box matches.
   const lineH = 1.2 * Math.max(...p.runs.map((r) => r.size ?? DEFAULT_SIZE), p.runs.length ? 0 : DEFAULT_SIZE);
   const pPr = el("a:pPr", { algn: ALGN[p.align ?? align] }, [el("a:lnSpc", {}, [el("a:spcPts", { val: spcPts(lineH) })])]);
   const runs = p.runs

@@ -284,7 +284,7 @@ fn not_ready_reason(body: &str) -> String {
 
 fn unreachable(reason: &str) -> Value {
     // The app is up and says why; asking whether it is installed would mislead the agent.
-    if reason.starts_with("app_waiting_for_user") {
+    if reason.starts_with("app_waiting_for_user") || reason.starts_with("app_busy") {
         return json!({ "ok": false, "error": reason });
     }
     let error = format!("app_unreachable: {reason}. Is the Colabo app installed and allowed to start?");
@@ -315,6 +315,8 @@ mod tests {
     fn giving_up_passes_a_waiting_app_reason_through() {
         let waiting = "app_waiting_for_user: answer the dialog";
         assert_eq!(unreachable(waiting)["error"], waiting);
+        let busy = "app_busy: too many tool calls in flight; retry when one finishes";
+        assert_eq!(unreachable(busy)["error"], busy);
         assert_eq!(
             unreachable("app_starting")["error"],
             "app_unreachable: app_starting. Is the Colabo app installed and allowed to start?"

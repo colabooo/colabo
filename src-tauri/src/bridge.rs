@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -40,6 +40,25 @@ impl Bridge {
 
 fn new_token() -> String {
     uuid::Uuid::new_v4().simple().to_string()
+}
+
+/// Authenticated calls handled at once; each holds a thread for up to two minutes while the editor answers.
+/// Counted only after the token check, so unauthenticated connections cannot use up the slots.
+const MAX_IN_FLIGHT: usize = 8;
+static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
+
+struct Slot(&'static AtomicUsize);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn acquire(in_flight: &'static AtomicUsize, max: usize) -> Option<Slot> {
+    // Counted first; a refused slot is dropped here, which gives the count back.
+    let slot = Slot(in_flight);
+    (in_flight.fetch_add(1, Ordering::SeqCst) < max).then_some(slot)
 }
 
 pub fn start(app: AppHandle) -> Result<(), Box<dyn std::error::Error>> {
@@ -133,6 +152,9 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     if !authed {
         return fail(401, "unauthorized");
     }
+    let Some(_slot) = acquire(&IN_FLIGHT, MAX_IN_FLIGHT) else {
+        return fail(503, "app_busy: too many tool calls in flight; retry when one finishes");
+    };
 
     let mut raw = Vec::new();
     if let Err(e) = req.as_reader().take(MAX_BODY + 1).read_to_end(&mut raw) {
@@ -211,6 +233,17 @@ pub fn ai_respond(bridge: State<Bridge>, rid: String, result: Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn in_flight_calls_are_capped_until_one_finishes() {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let mut slots: Vec<_> = (0..3).map(|_| acquire(&COUNT, 3).unwrap()).collect();
+        assert!(acquire(&COUNT, 3).is_none());
+        slots.pop();
+        assert!(acquire(&COUNT, 3).is_some());
+        drop(slots);
+        assert_eq!(COUNT.load(Ordering::SeqCst), 0);
+    }
 
     #[test]
     fn drain_answers_every_pending_call() {

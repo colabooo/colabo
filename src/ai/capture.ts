@@ -10,6 +10,7 @@ export type CaptureOpts = {
   pixelRatio?: number; // canvas = 1280×720 × pixelRatio
   format?: "png" | "jpeg";
   quality?: number; // jpeg only
+  collect?: (slide: HTMLElement) => void; // reads the rendered slide once the image is taken; may change its DOM
 };
 
 // Base64 image (no data: prefix) of the slide at 1280×720 logical size, rendered off screen.
@@ -19,12 +20,14 @@ export const captureSlide = (slide: Slide, theme: Theme, opts: CaptureOpts = {})
 export const toBytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 
 // html-to-image's toPng waits on a bare rAF (see nextFrame), so we only take its SVG and rasterize it ourselves.
-const capture = (slide: Slide, theme: Theme, { hidden, pixelRatio = 1, format = "png", quality = 0.92 }: CaptureOpts) =>
+const capture = (slide: Slide, theme: Theme, { hidden, pixelRatio = 1, format = "png", quality = 0.92, collect }: CaptureOpts) =>
   withOffscreenSlide(
     slide,
     theme,
     async (node) => {
-      return rasterize(node, SLIDE_W, SLIDE_H, pixelRatio, format, quality, format === "jpeg" ? resolveColor(theme, slide.background) : undefined);
+      const image = await rasterize(node, SLIDE_W, SLIDE_H, pixelRatio, format, quality, format === "jpeg" ? resolveColor(theme, slide.background) : undefined);
+      collect?.(node);
+      return image;
     },
     hidden,
   );

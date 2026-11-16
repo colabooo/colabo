@@ -4,11 +4,12 @@ import { startBridge } from "./ai/bridge";
 import { App } from "./editor/App";
 import { initializeRecovery } from "./editor/recovery-lifecycle";
 import { initTheme } from "./editor/theme";
-import { inTauri } from "./env";
+import { inTauri, keepAltRelease } from "./env";
 import { lang, t } from "./i18n";
 
 document.documentElement.lang = lang;
 initTheme();
+keepAltRelease();
 if (inTauri()) invoke("set_menu_lang", { lang }).catch(console.error); // the native menu follows the page
 
 const root = createRoot(document.getElementById("root")!);

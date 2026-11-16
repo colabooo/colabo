@@ -10,3 +10,11 @@ export const shortcutLabel = (key: string, shift = false) =>
 // otherwise the physical key (Hangul input types "ㅊ" for C, Option types "≈" for X).
 export const shortcutKey = (e: { key: string; code: string }) =>
   /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.startsWith("Key") ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
+// Windows: releasing a lone Alt puts a window without a menu bar into system-menu mode. That swallows the next
+// key and stalls the native event loop (agent calls time out) until a key or click. Alt is only a modifier here
+// (measure, duplicate), so the page keeps its release. Only the Alt release is held back; other keys are untouched.
+export function keepAltRelease(target: Window = window) {
+  const up = (e: KeyboardEvent) => { if (e.key === "Alt") e.preventDefault(); };
+  target.addEventListener("keyup", up);
+  return () => target.removeEventListener("keyup", up);
+}

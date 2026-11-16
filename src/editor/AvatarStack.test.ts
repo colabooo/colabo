@@ -57,3 +57,25 @@ it("sets the theme from the me menu", () => {
   expect(document.documentElement.dataset.theme).toBe("dark");
   click(me); expect(item("Dark").getAttribute("aria-checked")).toBe("true");
 });
+
+it("moves through the agent menu with the keyboard and returns focus on Escape", () => {
+  const trigger = q('[aria-label="Agent menu"]');
+  const press = (key: string) => act(() => {
+    const el = document.activeElement as HTMLElement;
+    const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    // happy-dom has no native button activation: Enter clicks the button unless a handler took the key, as in browsers.
+    if (el.dispatchEvent(e) && key === "Enter") el.click();
+  });
+  const focused = () => document.activeElement!.textContent;
+  click(trigger);
+  expect(focused()).toContain("Follow AI");
+  press("ArrowDown"); expect(focused()).toContain("Pause AI");
+  press("ArrowDown"); expect(focused()).toContain("Watch");
+  press("ArrowDown"); expect(focused()).toContain("Fast");
+  press("Enter");
+  expect(getState().ai.speed).toBe("fast");
+  expect(document.activeElement).toBe(trigger);
+  click(trigger); expect(focused()).toContain("Follow AI");
+  press("Escape");
+  expect(q('[role="menu"]')).toBeNull(); expect(document.activeElement).toBe(trigger);
+});

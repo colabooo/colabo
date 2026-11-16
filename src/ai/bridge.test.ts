@@ -160,6 +160,14 @@ describe("handleTool", () => {
     expect(getState().deck).toBe(before);
   });
 
+  it("a locked target -> locked, deck unchanged", async () => {
+    commit([{ op: "add", slide: 0, element: { type: "text", name: "Title", locked: true } }]);
+    const before = getState().deck;
+    const r = await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "update", target: "Title", props: { x: 10 } }], label: "x" });
+    expect(r).toEqual({ ok: false, error: "op[1]: locked: 'Title' is locked by the user; leave it as is or ask the user to unlock it" });
+    expect(getState().deck).toBe(before);
+  });
+
   it("deck_save without path", async () => {
     expect(await handleTool("deck_save", {})).toEqual({ ok: false, error: "no file path: pass path" });
   });

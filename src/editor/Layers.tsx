@@ -5,6 +5,7 @@ import { chainOf } from "../core/tree";
 import { dropIndex, layerRows, rangeIds, type Row } from "./layertree";
 import { t } from "../i18n";
 import { Icon, type IconName } from "./Icon";
+import { lockOps } from "./lock";
 import { commit, getState, select, setDragging, setHoverTarget, setScope, useStore } from "./store";
 
 const kindOf = (el: Element) => (el.type === "shape" ? el.geometry : el.type);
@@ -254,6 +255,20 @@ export function Layers() {
                   {el.name}
                 </span>
               )}
+              <button
+                className={`layer-lock${el.locked ? " on" : ""}`}
+                tabIndex={tabStop === el.id ? 0 : -1}
+                aria-label={t("lockLayer", { name: el.name })}
+                aria-pressed={!!el.locked}
+                title={t(el.locked ? "unlock" : "lock")}
+                onKeyDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (current()) commit(lockOps([el]));
+                }}
+              >
+                <Icon name={el.locked ? "lock" : "unlock"} />
+              </button>
             </div>
             {error?.id === el.id && <div className="layer-error" role="alert">{error.message}</div>}
           </li>

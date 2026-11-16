@@ -11,7 +11,7 @@ import { Toolbar } from "./Toolbar";
 import { TopBar } from "./TopBar";
 import { Text } from "./design/Text";
 import type { Element } from "../core/model";
-import { commit, getState, markSaved, setDeck, setMode, setTool } from "./store";
+import { commit, getState, markSaved, select, setDeck, setMode, setTool } from "./store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: ReturnType<typeof createRoot>, host: HTMLDivElement;
@@ -45,6 +45,17 @@ it("provides named tools and exposes selected and disabled states", () => {
   expect(getState().tool).toBe("R"); expect(rectangle.getAttribute("aria-pressed")).toBe("true");
   act(() => setMode("grid")); expect(rectangle.disabled).toBe(true);
   expect(host.querySelector('[aria-label="Grid view"]')?.getAttribute("aria-pressed")).toBe("true");
+});
+
+it("locks and unlocks the selection from the Inspector, one undo step each", () => {
+  commit([{ op: "add", slide: 0, element: { type: "shape", name: "a" } }, { op: "add", slide: 0, element: { type: "shape", name: "b", locked: true } }]);
+  act(() => select(getState().deck.slides[0].elements.map((e) => e.id)));
+  mount(createElement(Inspector));
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label^="Lock"]')!.click());
+  expect(getState().deck.slides[0].elements.map((e) => e.locked)).toEqual([true, true]);
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label^="Unlock"]')!.click());
+  expect(getState().deck.slides[0].elements.map((e) => e.locked)).toEqual([undefined, undefined]);
+  expect(getState().history.past).toHaveLength(3);
 });
 
 it("supports arrow navigation and tab panel relationships in the Inspector", () => {

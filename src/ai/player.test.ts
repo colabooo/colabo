@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck, type Deck } from "../core/model";
 import { applyOps } from "../core/ops";
 import { commit, getState, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide, subscribe, undo } from "../editor/store";
-import { PAUSED, PRESENTING, play } from "./player";
+import { lockError, PAUSED, PRESENTING, play } from "./player";
 
 const strip = (d: Deck) => d.slides.map((s) => s.elements.map(({ id: _id, ...rest }) => rest));
 
@@ -344,5 +344,88 @@ describe("groups", () => {
     expect(await run(add)).toMatchObject({ ok: false, message: expect.stringMatching(/^user_editing: .*'B'/) });
     setDragging([]);
     expect((await run(add)).ok).toBe(true);
+  });
+});
+
+describe("locked elements", () => {
+  const locked = (name: string) => `locked: '${name}' is locked by the user; leave it as is or ask the user to unlock it`;
+  beforeEach(() => {
+    commit([
+      { op: "add", slide: 0, element: { type: "shape", name: "A", x: 0, y: 0, w: 100, h: 100, locked: true } },
+      { op: "add", slide: 0, element: { type: "shape", name: "B", x: 200, y: 0, w: 100, h: 100 } },
+      { op: "add", slide: 0, element: { type: "shape", name: "C", x: 400, y: 0, w: 100, h: 100 } },
+      { op: "add", slide: 0, element: { type: "table", name: "T", x: 0, y: 300, locked: true } },
+      { op: "addSlide" },
+    ]);
+  });
+
+  it.each<[string, unknown, string]>([
+    ["update", { op: "update", target: "A", props: { x: 5 } }, "A"],
+    ["unlock", { op: "update", target: "A", props: { locked: false } }, "A"],
+    ["delete", { op: "delete", target: "A" }, "A"],
+    ["reorder", { op: "reorder", target: "A", index: 2 }, "A"],
+    ["group", { op: "group", targets: ["B", "A"] }, "A"],
+    ["updateCell", { op: "updateCell", target: "T", row: 0, col: 0, props: { fill: "accent1" } }, "T"],
+    ["deleteSlide", { op: "deleteSlide", slide: 0 }, "A"],
+  ])("refuses %s before anything changes", async (_, op, name) => {
+    const before = getState().deck;
+    const r = await run([{ op: "update", target: "B", props: { x: 210 } }, op]);
+    expect(r).toEqual({ ok: false, index: 1, message: locked(name) });
+    expect(getState().deck).toBe(before);
+    expect(getState().history.past).toHaveLength(1);
+  });
+
+  it("allows locking, adding locked elements, animating and duplicating", async () => {
+    const r = await run([
+      { op: "update", target: "B", props: { locked: true } },
+      { op: "update", target: "A", props: { locked: true } },
+      { op: "add", slide: 0, element: { type: "shape", name: "D", locked: true } },
+      { op: "setAnimations", slide: 0, animations: [{ target: "A", kind: "entrance", effect: "fade" }] },
+      { op: "duplicateSlide", slide: 0 },
+      { op: "updateSlide", slide: 0, props: { background: "surface" } },
+    ]);
+    expect(r.ok).toBe(true);
+    expect(getState().deck.slides[0].elements.find((e) => e.name === "B")?.locked).toBe(true);
+  });
+
+  it("refuses a later op on an element the same batch locked, also instantly and after a rename", async () => {
+    setAi({ speed: "instant" });
+    const before = getState().deck;
+    expect(await play([{ op: "update", target: "B", props: { locked: true } }, { op: "update", target: "B", props: { x: 1 } }], "l")).toEqual({ ok: false, index: 1, message: locked("B") });
+    expect(await play([{ op: "update", target: "B", props: { name: "Z", locked: true } }, { op: "delete", target: "Z" }], "l")).toEqual({ ok: false, index: 1, message: locked("Z") });
+    expect(getState().deck).toBe(before);
+  });
+
+  it("protects everything inside a locked group, and a group holding a locked element", async () => {
+    commit([{ op: "group", targets: ["B", "C"], name: "g" }, { op: "update", target: "g", props: { locked: true } }]);
+    for (const op of [
+      { op: "update", target: "B", props: { x: 5 } },
+      { op: "ungroup", target: "g" },
+      { op: "add", slide: 0, parent: "g", element: { type: "shape" } },
+      { op: "update", target: "B", props: { locked: false } },
+    ])
+      expect(await run([op])).toEqual({ ok: false, index: 0, message: locked("g") });
+    commit([{ op: "update", target: "g", props: { locked: false } }, { op: "update", target: "C", props: { locked: true } }]);
+    expect(await run([{ op: "update", target: "g", props: { x: 5 } }])).toEqual({ ok: false, index: 0, message: locked("C") });
+    expect(await run([{ op: "delete", target: "g" }])).toEqual({ ok: false, index: 0, message: locked("C") });
+    expect((await run([{ op: "update", target: "B", props: { x: 5 } }])).ok).toBe(true);
+  });
+
+  it("a lock the user makes mid-playback stops the batch, and the retry is refused", async () => {
+    const p = play([{ op: "update", target: "B", props: { x: 300 } }, { op: "update", target: "C", props: { x: 300 } }], "label");
+    await vi.advanceTimersByTimeAsync(80); // op 0 applied
+    commit([{ op: "update", target: "C", props: { locked: true } }]);
+    await vi.runAllTimersAsync();
+    expect(await p).toMatchObject({ ok: false, index: 1, message: expect.stringMatching(/^interrupted:/) });
+    expect(getState().deck.slides[0].elements.find((e) => e.name === "C")?.x).toBe(400);
+    expect(await run([{ op: "update", target: "C", props: { x: 300 } }])).toEqual({ ok: false, index: 0, message: locked("C") });
+  });
+
+  it("lockError checks against the given deck", () => {
+    const op = { op: "update", target: "B", props: { x: 1 } };
+    const r = applyOps(getState().deck, [{ op: "update", target: "B", props: { locked: true } }]);
+    if (!r.ok) throw new Error();
+    expect(lockError([op])).toBeNull();
+    expect(lockError([op], r.deck)).toEqual({ index: 0, message: locked("B") });
   });
 });

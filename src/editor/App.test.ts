@@ -398,6 +398,18 @@ it("shows image errors in Korean while keeping them English for agents", async (
   } finally { setLang("en"); }
 });
 
+it("Ctrl/Cmd+Shift+L locks the selection if any of it is unlocked, else unlocks it, one undo step each", async () => {
+  add(); add();
+  const els = () => getState().deck.slides[0].elements;
+  act(() => { commit([{op:"update",target:els()[0].id,props:{locked:true}}]); select(els().map(e => e.id)); });
+  const lockKey = (mod: "ctrlKey" | "metaKey") => act(async () => {window.dispatchEvent(new KeyboardEvent("keydown", {key:"L",code:"KeyL",shiftKey:true,[mod]:true,bubbles:true}));});
+  await lockKey("ctrlKey");
+  expect(els().map(e => e.locked)).toEqual([true, true]);
+  await lockKey("metaKey");
+  expect(els().map(e => e.locked)).toEqual([undefined, undefined]);
+  expect(getState().history.past).toHaveLength(5);
+});
+
 it("translates the export font warning where it is shown", () => {
   const deck = newDeck(); deck.theme.fonts.body = "Pretendard";
   setLang("ko");

@@ -273,3 +273,38 @@ describe("layer kind icons", () => {
     expect(row("a").querySelector("svg.icon")).not.toBeNull();
   });
 });
+
+describe("layer lock", () => {
+  const lock = (name: string) => row(name).querySelector<HTMLButtonElement>("button.layer-lock")!;
+  it("toggles the row's lock as one undo step each, without changing the selection", () => {
+    click("d");
+    const b = lock("a");
+    expect(b.getAttribute("aria-label")).toBe("Lock a");
+    expect(b.getAttribute("aria-pressed")).toBe("false");
+    act(() => b.click());
+    expect(getState().deck.slides[0].elements[0].locked).toBe(true);
+    expect(lock("a").getAttribute("aria-pressed")).toBe("true");
+    expect(lock("a").title).toBe("Unlock");
+    expect(getState().selection).toEqual(["d"]);
+    act(() => lock("a").click());
+    expect(getState().deck.slides[0].elements[0].locked).toBeUndefined();
+    expect(getState().history.past).toHaveLength(2);
+    act(() => undo());
+    expect(getState().deck.slides[0].elements[0].locked).toBe(true);
+  });
+
+  it("keeps keys on the button away from the row and the canvas shortcuts", () => {
+    const outer = vi.fn();
+    window.addEventListener("keydown", outer);
+    key(lock("g"), "Enter");
+    window.removeEventListener("keydown", outer);
+    expect(outer).not.toHaveBeenCalled();
+    expect(getState().selection).toEqual([]);
+  });
+
+  it("puts the tab-stop row's lock in the tab order and keeps the others out", () => {
+    click("a");
+    expect(lock("a").tabIndex).toBe(0);
+    expect(lock("d").tabIndex).toBe(-1);
+  });
+});

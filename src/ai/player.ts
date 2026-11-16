@@ -1,3 +1,4 @@
+import type { Deck, Element } from "../core/model";
 import { applyOps, findElement, type ApplyResult, type Op, type SlideRef } from "../core/ops";
 import { chainOf, getAt, walk } from "../core/tree";
 import { commit, getState, pushHistory, setAi, setSlide, type JobOutcome } from "../editor/store";
@@ -33,6 +34,45 @@ export function busyError(ops: unknown[]): { index: number; message: string } | 
       const near = [...chainOf(s, el.id), ...walk([el]).map((n) => n.el)].find((e) => busy(e.id));
       if (near) return { index, message: editingMsg(near.name) };
     }
+  }
+  return null;
+}
+
+const lockedMsg = (name: string) => `locked: '${name}' is locked by the user; leave it as is or ask the user to unlock it`;
+
+// The locked element an AI op would change: its target with ancestors (a locked group keeps its children) and
+// descendants (a group carries them), or the group it adds into. Locking (props exactly {locked:true}) is allowed.
+function lockedBy(deck: Deck, op: unknown): Element | undefined {
+  const { op: kind, target, targets, parent, slide, props } = (op ?? {}) as { op?: unknown; target?: unknown; targets?: unknown; parent?: unknown; slide?: unknown; props?: unknown };
+  if (kind === "deleteSlide") {
+    const s = typeof slide === "number" ? deck.slides[slide] : deck.slides.find((x) => x.id === slide);
+    return s && walk(s.elements).find((n) => n.el.locked)?.el;
+  }
+  if (kind === "update" && JSON.stringify(props) === '{"locked":true}') return;
+  const at = (t: unknown) => {
+    const hit = typeof t === "string" ? findElement(deck, t, slide as SlideRef | undefined) : "";
+    if (typeof hit === "string") return null; // applyOps reports it
+    const s = deck.slides[hit.slideIndex];
+    const el = getAt(s, hit.path);
+    return { chain: chainOf(s, el.id), el };
+  };
+  for (const t of Array.isArray(targets) ? targets : [target]) {
+    const hit = at(t);
+    const el = hit && [...hit.chain, ...walk([hit.el]).map((n) => n.el)].find((e) => e.locked);
+    if (el) return el;
+  }
+  return at(parent)?.chain.find((e) => e.locked);
+}
+
+// The first op that would change a locked element, each checked against the deck the ops before it leave,
+// so a batch cannot lock (or rename) an element and then change it. Core applyOps stays unrestricted for the user.
+export function lockError(ops: unknown[], deck = getState().deck): { index: number; message: string } | null {
+  for (const [index, op] of ops.entries()) {
+    const el = lockedBy(deck, op);
+    if (el) return { index, message: lockedMsg(el.name) };
+    if (index === ops.length - 1) break;
+    const r = applyOps(deck, [op]);
+    if (r.ok) deck = r.deck; // an invalid op is reported by applyOps
   }
   return null;
 }
@@ -102,7 +142,7 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
   if (getState().imagesBusy) return stopAt(0, "user_editing: an image import is in progress; retry shortly");
   if (getState().presenting) return stopAt(0, PRESENTING);
   if (getState().ai.paused) return stopAt(0, PAUSED);
-  const busy = busyError(ops);
+  const busy = busyError(ops) ?? lockError(ops);
   if (busy) return { ok: false, ...busy };
   const dry = applyOps(getState().deck, ops);
   if (!dry.ok) return dry;
@@ -151,7 +191,7 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
       let id = ids.at(-1);
       if (id) await point(id, label, ms);
       const s = getState();
-      const stop = s.history !== history ? INTERRUPTED : s.imagesBusy ? "user_editing: an image import is in progress; retry shortly" : s.presenting ? PRESENTING : s.ai.paused ? PAUSED : busyError([op])?.message;
+      const stop = s.history !== history ? INTERRUPTED : s.imagesBusy ? "user_editing: an image import is in progress; retry shortly" : s.presenting ? PRESENTING : s.ai.paused ? PAUSED : (busyError([op]) ?? lockError([op]))?.message;
       if (stop) {
         outcome = stop === INTERRUPTED ? "interrupted" : stop === PAUSED ? "paused" : stop.startsWith("user_editing") ? "editing" : "failed";
         return stopAt(i, stop);

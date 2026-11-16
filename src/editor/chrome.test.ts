@@ -9,6 +9,8 @@ import { ExportMenu } from "./ExportMenu";
 import { Field } from "./Field";
 import { Toolbar } from "./Toolbar";
 import { TopBar } from "./TopBar";
+import { Text } from "./design/Text";
+import type { Element } from "../core/model";
 import { commit, getState, markSaved, setDeck, setMode, setTool } from "./store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -111,4 +113,16 @@ it("cancels an Inspector field edit on Escape without applying it", () => {
   const input = host.querySelector("input")!; input.focus(); input.value = "500";
   key(input, "Escape");
   expect(input.value).toBe("100"); expect(apply).not.toHaveBeenCalled(); expect(document.activeElement).not.toBe(input);
+});
+
+it("shows the theme body font as the font field's placeholder while runs follow the theme", () => {
+  const deck = newDeck(); deck.theme.fonts.body = "Noto Sans";
+  const el = (font?: string): Element => ({ id: "t", name: "t", type: "text", x: 0, y: 0, w: 1, h: 1, paragraphs: [{ runs: [{ text: "x", ...(font && { font }) }] }] });
+  mount(createElement(Text, { els: [el()], theme: deck.theme }));
+  const field = host.querySelector<HTMLInputElement>('input[aria-label="Font"]')!;
+  expect(field.value).toBe(""); expect(field.placeholder).toBe("Noto Sans");
+  mount(createElement(Text, { els: [el("Inter")], theme: deck.theme }));
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="Font"]')!.value).toBe("Inter");
+  mount(createElement(Text, { els: [el(), { ...el("Inter"), id: "u" }], theme: deck.theme }));
+  expect(host.querySelector<HTMLInputElement>('input[aria-label="Font"]')!.placeholder).toBe("Mixed");
 });

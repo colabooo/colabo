@@ -54,12 +54,12 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
   return (
     <>
       <SectionHead title={t("toolText")} />
-      {/* Empty follows the theme body font. */}
+      {/* Empty follows the theme body font, shown as the placeholder. */}
       <Field
         label="Aa"
         aria={t("font")}
         value={font.value}
-        placeholder={font.placeholder}
+        placeholder={font.placeholder ?? theme.fonts.body}
         apply={(v) => setRuns((r) => (v ? { ...r, font: v } : without(r, "font")))}
       />
       <div className="grid2">

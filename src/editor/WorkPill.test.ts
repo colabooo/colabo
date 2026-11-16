@@ -67,3 +67,9 @@ it("disables undo after another commit and shows the stop reason", () => {
   act(() => setAi({ job: { label: "Next", slide: 0, done: 0, total: 1 } }));
   expect(pill()!.textContent).toContain("Next");
 });
+
+it("uses the singular for one change", () => {
+  act(() => setAi({ job: null, lastJob: { label: "Restyle", changes: 1, outcome: "done", history: null, at: 7 } }));
+  expect(pill()!.textContent).toContain("Done · 1 change");
+  expect(pill()!.textContent).not.toContain("1 changes");
+});

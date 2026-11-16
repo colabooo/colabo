@@ -31,7 +31,7 @@ export function WorkPill() {
         <button aria-label={t("pauseAgent")} title={t("pauseAgent")} onClick={() => setAi({ paused: true })}><Icon name="pause" /></button>
         {!ai.follow && <button aria-label={t("followAgent", { name })} title={t("followAgent", { name })} onClick={() => setAi({ follow: true })}><Icon name="follow" /></button>}
       </> : ended!.outcome === "done" ? <>
-        <span>{t("pillDone", { n: ended!.changes })}</span>
+        <span>{ended!.changes === 1 ? t("pillDoneOne") : t("pillDone", { n: ended!.changes })}</span>
         <button className="work-pill-text" aria-label={t("undo")} disabled={ended!.history === null || history !== ended!.history} onClick={undo}>{t("undo")}</button>
       </> : <span>{t("pillStopped", { reason: t(`stopReason.${ended!.outcome}` as Key) })}</span>}
     </div>

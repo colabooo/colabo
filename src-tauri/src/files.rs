@@ -12,14 +12,11 @@ const WRITE_EXTENSIONS: &[&str] = &["colabo", "pptx", "pdf", "png"];
 const EXISTS_EXTENSIONS: &[&str] = &["colabo", "pptx", "pdf", "png", "jpg", "jpeg", "gif", "webp"];
 const MAX_READ: u64 = 512 * 1024 * 1024;
 
-/// An absolute local path with an allowed extension; network shares, device namespaces and
-/// relative paths are refused before touching the file system.
+/// An absolute path with an allowed extension; device namespaces and relative paths are refused
+/// before touching the file system. Network shares stay allowed here because the user may pick a
+/// deck on one in a file dialog; agent-supplied paths refuse them earlier (src/ai/bridge.ts).
 fn checked_path<'a>(path: &'a str, extensions: &[&str]) -> Result<&'a Path, String> {
     let fail = |why: String| Err(format!("{path}: {why}"));
-    let separator = |b: Option<&u8>| matches!(b, Some(b'/' | b'\\'));
-    if separator(path.as_bytes().first()) && separator(path.as_bytes().get(1)) {
-        return fail("network and device paths are not allowed".into());
-    }
     if path.contains('\0') {
         return fail("invalid path".into());
     }
@@ -30,9 +27,9 @@ fn checked_path<'a>(path: &'a str, extensions: &[&str]) -> Result<&'a Path, Stri
     #[cfg(windows)]
     {
         use std::path::{Component, Prefix};
-        let drive = matches!(p.components().next(), Some(Component::Prefix(pre)) if matches!(pre.kind(), Prefix::Disk(_)));
-        if !drive {
-            return fail("network and device paths are not allowed".into());
+        let plain = matches!(p.components().next(), Some(Component::Prefix(pre)) if matches!(pre.kind(), Prefix::Disk(_) | Prefix::UNC(..)));
+        if !plain {
+            return fail("device paths are not allowed".into());
         }
         // A colon past the drive names an alternate data stream (file.txt:hidden.png).
         if path[2..].contains(':') {
@@ -258,9 +255,13 @@ mod tests {
         std::fs::write(&text, b"x").unwrap();
         let error = |p: &str| read_file(p.into()).err().expect(p);
         assert!(error("deck.colabo").contains("path must be absolute"));
-        for p in [r"\\server\share\deck.colabo", r"\\?\C:\deck.colabo", r"\\.\C:\deck.colabo", "//server/share/deck.colabo"] {
-            assert!(error(p).contains("network and device paths are not allowed"), "{p}");
+        #[cfg(windows)]
+        for p in [r"\\?\C:\deck.colabo", r"\\.\C:\deck.colabo", r"\\?\UNC\server\share\deck.colabo"] {
+            assert!(error(p).contains("device paths are not allowed"), "{p}");
         }
+        // A share the user picked in a dialog passes the check.
+        #[cfg(windows)]
+        assert!(checked_path(r"\\server\share\deck.colabo", READ_EXTENSIONS).is_ok());
         assert!(error(&text.display().to_string()).contains("file type is not allowed"));
         std::fs::remove_dir_all(dir).unwrap();
     }

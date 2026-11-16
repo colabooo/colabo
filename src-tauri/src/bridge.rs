@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -42,23 +42,6 @@ fn new_token() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
 
-/// Calls handled at once; each holds a thread for up to two minutes while the editor answers.
-const MAX_IN_FLIGHT: usize = 8;
-
-struct Slot(Arc<AtomicUsize>);
-
-impl Drop for Slot {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
-fn acquire(in_flight: &Arc<AtomicUsize>, max: usize) -> Option<Slot> {
-    // Counted first; a refused slot is dropped here, which gives the count back.
-    let slot = Slot(in_flight.clone());
-    (in_flight.fetch_add(1, Ordering::SeqCst) < max).then_some(slot)
-}
-
 pub fn start(app: AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::http("127.0.0.1:0").map_err(|e| e.to_string())?;
     let port = server.server_addr().to_ip().ok_or("bridge: no ip address")?.port();
@@ -67,17 +50,9 @@ pub fn start(app: AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Bridge::default());
 
     std::thread::spawn(move || {
-        let in_flight = Arc::new(AtomicUsize::new(0));
         for req in server.incoming_requests() {
-            let Some(slot) = acquire(&in_flight, MAX_IN_FLIGHT) else {
-                respond(req, fail(503, "app_busy: too many tool calls in flight; retry when one finishes"));
-                continue;
-            };
             let (app, token) = (app.clone(), token.clone());
-            std::thread::spawn(move || {
-                let _slot = slot;
-                handle(&app, &token, req)
-            });
+            std::thread::spawn(move || handle(&app, &token, req));
         }
     });
     Ok(())
@@ -258,16 +233,6 @@ mod tests {
         assert_eq!(bridge.unavailable(), None);
     }
 
-    #[test]
-    fn in_flight_calls_are_capped_until_one_finishes() {
-        let in_flight = Arc::new(AtomicUsize::new(0));
-        let mut slots: Vec<_> = (0..3).map(|_| acquire(&in_flight, 3).unwrap()).collect();
-        assert!(acquire(&in_flight, 3).is_none());
-        slots.pop();
-        assert!(acquire(&in_flight, 3).is_some());
-        drop(slots);
-        assert_eq!(in_flight.load(Ordering::SeqCst), 0);
-    }
 
     #[test]
     fn exit_removes_only_this_process_session_file() {

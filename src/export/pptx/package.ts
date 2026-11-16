@@ -6,7 +6,9 @@ import { strToU8, zipSync } from "fflate";
 import { getAsset, imageExt } from "../../core/assets";
 import { referencedAssets } from "../../core/file";
 import { walk } from "../../core/tree";
-import type { Deck } from "../../core/model";
+import { chartWorkbook } from "./xlsx";
+import { chartXml } from "./chart";
+import type { ChartEl, Deck, Element } from "../../core/model";
 import { CLR_MAP, NS, XML_DECL, el } from "./xml";
 import { themeXml } from "./theme";
 import { groupHeader, slideXml } from "./slide";
@@ -40,6 +42,10 @@ export function morphIds(deck: Deck): Set<string>[] {
   });
   return ids;
 }
+
+/** Charts in z-order with the opacity of their groups multiplied in (DrawingML groups have none). */
+const chartsOf = (els: Element[], alpha = 1): [ChartEl, number][] =>
+  els.flatMap((e): [ChartEl, number][] => e.type === "group" ? chartsOf(e.children, alpha * (e.opacity ?? 1)) : e.type === "chart" ? [[e, alpha * (e.opacity ?? 1)]] : []);
 
 export function exportPptx(deck: Deck): Uint8Array {
   const media: Record<string, Uint8Array> = {};
@@ -153,18 +159,27 @@ export function exportPptx(deck: Deck): Uint8Array {
   );
   add("ppt/slideLayouts/_rels/slideLayout1.xml.rels", "", rels([["slideMaster", "../slideMasters/slideMaster1.xml"]]));
 
+  let chartN = 0;
   const morph = morphIds(deck);
   deck.slides.forEach((s, i) => {
     const k = i + 1;
     const notes = s.notes.trim() ? s.notes : "";
     const imageIds = [...new Set(walk(s.elements).flatMap(({el}) => el.type === "image" ? [el.assetId] : []))];
-    const images = new Map(imageIds.map((id,j) => [id, `rId${j+(notes?3:2)}`]));
-    add(`ppt/slides/slide${k}.xml`, PML + "slide+xml", slideXml(s, deck.theme, morph[i], images));
+    const first = notes ? 3 : 2;
+    const images = new Map(imageIds.map((id,j) => [id, `rId${j+first}`]));
+    const charts = chartsOf(s.elements).map(([c, alpha]) => ({ c, alpha, n: ++chartN }));
+    const chartRels = new Map(charts.map(({ c }, j) => [c.id, `rId${imageIds.length + j + first}`]));
+    add(`ppt/slides/slide${k}.xml`, PML + "slide+xml", slideXml(s, deck.theme, morph[i], images, chartRels));
     add(
       `ppt/slides/_rels/slide${k}.xml.rels`,
       "",
-      rels([["slideLayout", "../slideLayouts/slideLayout1.xml"], ...(notes ? [["notesSlide", `../notesSlides/notesSlide${k}.xml`] as [string, string]] : []), ...imageIds.map((id): [string,string] => ["image", `../media/${mediaNames.get(id)}`])]),
+      rels([["slideLayout", "../slideLayouts/slideLayout1.xml"], ...(notes ? [["notesSlide", `../notesSlides/notesSlide${k}.xml`] as [string, string]] : []), ...imageIds.map((id): [string,string] => ["image", `../media/${mediaNames.get(id)}`]), ...charts.map(({ n }): [string, string] => ["chart", `../charts/chart${n}.xml`])]),
     );
+    for (const { c, alpha, n } of charts) {
+      add(`ppt/charts/chart${n}.xml`, "application/vnd.openxmlformats-officedocument.drawingml.chart+xml", chartXml(c, deck.theme, alpha));
+      add(`ppt/charts/_rels/chart${n}.xml.rels`, "", rels([["package", `../embeddings/Microsoft_Excel_Worksheet${n}.xlsx`]]));
+      media[`ppt/embeddings/Microsoft_Excel_Worksheet${n}.xlsx`] = chartWorkbook(c);
+    }
     if (!notes) return;
     add(`ppt/notesSlides/notesSlide${k}.xml`, PML + "notesSlide+xml", notesSlideXml(notes));
     add(
@@ -189,6 +204,7 @@ export function exportPptx(deck: Deck): Uint8Array {
       el("Default", { Extension: "rels", ContentType: "application/vnd.openxmlformats-package.relationships+xml" }),
       el("Default", { Extension: "xml", ContentType: "application/xml" }),
       ...[...mimeTypes].map(([Extension, ContentType]) => el("Default", { Extension, ContentType })),
+      ...(chartN ? [el("Default", { Extension: "xlsx", ContentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })] : []),
       ...parts.filter(([, type]) => type).map(([path, type]) => el("Override", { PartName: `/${path}`, ContentType: type })),
     ]);
   return zipSync({ "[Content_Types].xml": strToU8(contentTypes), ...media, ...Object.fromEntries(parts.map(([p, , xml]) => [p, strToU8(xml)])) });

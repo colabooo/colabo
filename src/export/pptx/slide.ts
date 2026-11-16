@@ -1,4 +1,5 @@
 import { tableXml } from "./table";
+import { chartFrame } from "./chart";
 import { imageContentBox, imageSourceRect } from "../../core/image";
 import { getAsset } from "../../core/assets";
 // Slide part: ECMA-376 Part 1, 19.3.1.38 (p:sld), shapes 19.3.1.43 (p:sp) and 19.3.1.19 (p:cxnSp),
@@ -90,7 +91,7 @@ export const splitsText = (e: Element) =>
 /** p:sp / p:cxnSp / p:grpSp parts for one element; `nextId` hands out shape ids in z-order and records which
  * shapes (and whether they hold text) the element became, for animation targets. `child` emits a group's
  * children (their own ids and targets) under the group's opacity, which DrawingML groups lack. */
-function element(e: Element, nextId: (text: boolean) => number, theme: Theme, name: string, alpha: number, child: (c: Element, alpha: number) => string[], images: ReadonlyMap<string, string>): string[] {
+function element(e: Element, nextId: (text: boolean) => number, theme: Theme, name: string, alpha: number, child: (c: Element, alpha: number) => string[], images: ReadonlyMap<string, string>, charts: ReadonlyMap<string, string>): string[] {
   const op = (e.opacity ?? 1) * alpha;
   if (e.type === "group") {
     // Children keep slide coordinates: the child space (chOff/chExt) is the group's own box.
@@ -116,6 +117,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
     ])];
   }
   if (e.type === "table") return [tableXml(e, nextId(false), name, theme, op)];
+  if (e.type === "chart") return [chartFrame(e, nextId(false), name, charts.get(e.id)!)];
   const ps = e.paragraphs ?? [];
   const centred = () => txBody(ps, theme, op, "ctr", "center");
   // PowerPoint lays ellipse/triangle text into the inscribed text rectangle, not the full box SlideView
@@ -156,14 +158,14 @@ export const groupHeader = () => [
 ];
 
 /** `morph`: ids of elements paired across a morph transition, written as "!!name" so PowerPoint pairs them. */
-export function slideXml(slide: Slide, theme: Theme, morph: ReadonlySet<string> = new Set(), images: ReadonlyMap<string, string> = new Map()): string {
+export function slideXml(slide: Slide, theme: Theme, morph: ReadonlySet<string> = new Set(), images: ReadonlyMap<string, string> = new Map(), charts: ReadonlyMap<string, string> = new Map()): string {
   let id = 1;
   const targets: Targets = new Map();
   const emit = (e: Element, name: string, alpha: number): string[] => {
     const mine: { spid: number; text: boolean }[] = [];
     targets.set(e.id, mine);
     const nextId = (text: boolean) => (mine.push({ spid: ++id, text }), id);
-    return element(e, nextId, theme, name, alpha, (c, a) => emit(c, c.name, a), images);
+    return element(e, nextId, theme, name, alpha, (c, a) => emit(c, c.name, a), images, charts);
   };
   const shapes = slide.elements.flatMap((e) => emit(e, morph.has(e.id) ? `!!${e.name}` : e.name, 1));
   const transition = transitionXml(slide.transition);

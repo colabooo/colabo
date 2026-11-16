@@ -8,7 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Canvas } from "./Canvas";
 import { App } from "./App";
 import { readDeckFile, writeDeckFile } from "./fileio";
-import { commit, getState, setDeck, setEditing } from "./store";
+import { commit, getState, select, setAi, setDeck, setEditing } from "./store";
 import { newDeck } from "../core/model";
 import { flushRecovery } from "./recovery-lifecycle";
 
@@ -228,4 +228,15 @@ it("keeps save and recovery available after a render error and recovers on undo"
   await act(async () => undo.click());
   expect(host.querySelector('[role="alert"]')).toBeNull();
   expect(getState().deck.slides[0].elements).toHaveLength(0);
+});
+
+it("Escape stops following while the follow frame shows, otherwise clears the selection", async () => {
+  add(); const id = getState().deck.slides[0].elements[0].id;
+  const esc = () => act(async () => {window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape",bubbles:true}));});
+  act(() => {select([id]); setAi({follow:true,job:{label:"",slide:0,done:0,total:1}});});
+  await esc();
+  expect(getState().ai.follow).toBe(false); expect(getState().selection).toEqual([id]);
+  await esc();
+  expect(getState().selection).toEqual([]);
+  act(() => setAi({job:null}));
 });

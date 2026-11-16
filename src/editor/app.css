@@ -185,7 +185,7 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 }
 .thumb { display: flex; align-items: flex-start; gap: 8px; padding: 6px 4px; border: 0; width: 100%; flex: none; text-align: left; background: transparent; }
 .thumb-number { width: 10px; flex: none; color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; }
-.thumb-preview { display: block; flex: 1; min-width: 0; aspect-ratio: 16 / 9; outline: 1px solid var(--border); border-radius: 2px; overflow: hidden; pointer-events: none; }
+.thumb-preview { position: relative; display: block; flex: 1; min-width: 0; aspect-ratio: 16 / 9; outline: 1px solid var(--border); border-radius: 2px; overflow: hidden; pointer-events: none; }
 .thumb.current { background: var(--select-soft); }
 .thumb.current .thumb-preview { outline: 2px solid var(--select); }
 .thumb.current .thumb-number { color: var(--text); font-weight: 600; }
@@ -239,10 +239,10 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .ai-cursor-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .ai-cursor { position: absolute; left: 0; top: 0; pointer-events: none; }
 .ai-cursor svg { display: block; }
-.ai-tags { position: absolute; left: 14px; top: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-.ai-name, .ai-bubble { background: var(--ai-fill); color: var(--on-select); white-space: nowrap; }
-.ai-name { padding: 1px 6px; border-radius: 8px; font-weight: 600; }
-.ai-bubble { padding: 4px 8px; border-radius: 2px 10px 10px 10px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.ai-name { position: absolute; left: 14px; top: 14px; padding: 1px 6px; border-radius: 8px; background: var(--ai-fill); color: var(--on-select); font-weight: 600; white-space: nowrap; }
+.follow-frame { position: absolute; inset: 0; border: 2px solid var(--ai); pointer-events: none; }
+.follow-tag { position: absolute; top: 0; left: 50%; transform: translateX(-50%); padding: 2px 10px 3px; border-radius: 0 0 6px 6px; background: var(--ai-fill); color: var(--on-select); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.thumb-ai { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--ai); box-shadow: 0 0 0 1.5px var(--on-select); pointer-events: auto; }
 .frame { position: absolute; left: 0; top: 0; }
 .marquee { position: absolute; left: 0; top: 0; outline: 1px solid var(--select); background: var(--select-soft); }
 .handle {

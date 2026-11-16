@@ -14,6 +14,8 @@ function addSlide() {
 function Slides() {
   const deck = useStore((s) => s.deck);
   const current = useStore((s) => s.slide);
+  const job = useStore((s) => s.ai.job);
+  const name = useStore((s) => s.ai.agent.name) ?? "AI";
   const list = useRef<HTMLDivElement>(null);
   // Thumbnails take the preview slot's width (whatever the panel and scrollbar leave), so they never overflow.
   const [scale, setScale] = useState(0.12);
@@ -32,8 +34,11 @@ function Slides() {
   useEffect(() => { list.current?.querySelector(".current")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [current]);
   return (
     <div className="slides" ref={list}>
-      {deck.slides.map((s, i) => (
-        <button key={s.id} className={`thumb${i === current ? " current" : ""}`} aria-label={t("slideN", { n: i + 1 })} aria-current={i === current ? "page" : undefined} tabIndex={i === current ? 0 : -1} onClick={() => setSlide(i)}
+      {deck.slides.map((s, i) => {
+        // The canvas shows the cursor on the current slide, so only another slide gets the dot.
+        const here = job?.slide === i && i !== current ? t("agentHere", { name }) : null;
+        return (
+        <button key={s.id} className={`thumb${i === current ? " current" : ""}`} aria-label={here ? `${t("slideN", { n: i + 1 })}, ${here}` : t("slideN", { n: i + 1 })} aria-current={i === current ? "page" : undefined} tabIndex={i === current ? 0 : -1} onClick={() => setSlide(i)}
           onKeyDown={(e) => {
             if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
             e.preventDefault(); e.stopPropagation();
@@ -42,9 +47,10 @@ function Slides() {
             list.current?.querySelectorAll<HTMLButtonElement>(".thumb")[next]?.focus();
           }}>
           <span className="thumb-number">{i + 1}</span>
-          <span className="thumb-preview" aria-hidden="true"><SlideView slide={s} theme={deck.theme} scale={scale} /></span>
+          <span className="thumb-preview" aria-hidden="true"><SlideView slide={s} theme={deck.theme} scale={scale} />{here && <span className="thumb-ai" title={here} />}</span>
         </button>
-      ))}
+        );
+      })}
       <button className="add-slide" onClick={addSlide}><Icon name="plus" />{t("addSlide")}</button>
     </div>
   );

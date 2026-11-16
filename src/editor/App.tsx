@@ -14,9 +14,10 @@ import { SlideList } from "./SlideList";
 import { TopBar } from "./TopBar";
 import { Toolbar } from "./Toolbar";
 import { WorkPill } from "./WorkPill";
+import { FollowFrame, followVisible } from "./FollowFrame";
 import { listen } from "@tauri-apps/api/event";
 import { copy, copyOps, MIME, OFFSET, pasteOps, zOrderOps } from "./clipboard";
-import { commit, getState, markSaved, redo, select, setDeck, setEditing, setScope, setTool, undo, useStore, type State, type Tool } from "./store";
+import { commit, getState, markSaved, redo, select, setAi, setDeck, setEditing, setScope, setTool, undo, useStore, type State, type Tool } from "./store";
 import { chainOf, walk } from "../core/tree";
 import type { GroupEl, Slide } from "../core/model";
 import { t } from "../i18n";
@@ -144,6 +145,12 @@ export function App() {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (getState().presenting || typing(e.target) || getState().editing) return;
+      // While the follow frame shows, Esc stops following before anything else.
+      if (e.key === "Escape" && followVisible(getState().ai)) {
+        setAi({ follow: false });
+        e.preventDefault();
+        return;
+      }
       const mod = e.metaKey || e.ctrlKey;
       const k = shortcutKey(e);
       const { selection, deck, slide: si, scope } = getState();
@@ -273,6 +280,7 @@ export function App() {
         <SlideList />
         <div className="center">
           <Canvas />
+          <FollowFrame />
           <Toolbar />
           <WorkPill />
         </div>

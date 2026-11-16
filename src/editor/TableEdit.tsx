@@ -3,6 +3,7 @@ import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react
 import type { Slide, TableEl } from "../core/model";
 import { anchorAt, cellBox } from "../core/table";
 import { chainOf, walk } from "../core/tree";
+import { followVisible } from "./FollowFrame";
 import { startScrub } from "./Scrub";
 import { getState, setTableCell, useStore } from "./store";
 import type { View } from "./viewport";
@@ -23,7 +24,8 @@ export function TableEdit({slide,view}:{slide:Slide;view:View}) {
   const table=cell && walk(slide.elements).find((n)=>n.el.id===cell.id)?.el;
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{
-      if(e.key!=="Escape" || getState().editing || getState().dragging.length || !getState().tableCell) return;
+      // While the follow frame shows, App's Esc stops following first; the next Esc clears the cell.
+      if(e.key!=="Escape" || getState().editing || getState().dragging.length || !getState().tableCell || followVisible(getState().ai)) return;
       e.preventDefault();e.stopImmediatePropagation();setTableCell(null);
     };
     window.addEventListener("keydown",key,true);

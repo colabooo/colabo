@@ -331,14 +331,25 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .inspector-hint { margin: 0 0 8px; color: var(--text-dim); line-height: 1.6; }
 .inspector input, .inspector select { min-height: 28px; }
 .inspector .color-field > span { font-size: 11px; }
-.inspector .color-field select { width: 64px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .grid2 > .wide { grid-column: 1 / -1; }
 .field { display: flex; align-items: center; gap: 6px; }
 .field > span { min-width: 20px; flex: none; color: var(--text-dim); }
 .scrub { display: block; cursor: ew-resize; }
-.color-field > .field { flex: 1; min-width: 0; }
-.color-field select { width: 72px; flex: none; padding: 0 2px 0 6px; }
+.color-field { position: relative; }
+.color-trigger { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--bg-field); text-align: left; }
+.color-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.color-pop {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 10;
+  display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 200px; padding: 4px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); box-shadow: var(--shadow);
+}
+.color-pop [role="listbox"] { display: flex; flex-direction: column; }
+.color-pop [role="option"] { display: flex; align-items: center; gap: 8px; text-align: left; white-space: nowrap; }
+.color-pop [role="option"][aria-selected="true"] { background: var(--bg-active); }
+.color-pop-row { display: flex; align-items: center; gap: 6px; padding: 4px 4px 0 8px; border-top: 1px solid var(--border); }
+.color-pop-row > .field { flex: 1; min-width: 0; }
+.color-remove { text-align: left; }
 label.swatch { position: relative; overflow: hidden; cursor: pointer; }
 label.swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .flags { display: flex; gap: 2px; }
@@ -408,4 +419,7 @@ label.swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
 .chart-data th, .chart-data td { padding: 1px; font-weight: normal; vertical-align: top; }
 .chart-data .field input { width: 100%; min-width: 0; }
 .chart-data .chart-remove { width: 24px; }
+/* Series columns are narrow: the swatch alone, the name stays in aria-label. */
+.chart-data .color-trigger { justify-content: center; }
+.chart-data .color-trigger > span { display: none; }
 .chart-data .chart-remove button { padding: 0; width: 20px; height: 20px; min-height: 0; }

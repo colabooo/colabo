@@ -101,7 +101,14 @@ export const en = {
   background: "Background",
   mixed: "Mixed",
   colorPicker: "{name} picker",
-  colorToken: "{name} token",
+  colorHex: "{name} hex",
+  removeColor: "Remove colour",
+  none: "None",
+  "token.bg": "Background",
+  "token.text": "Text",
+  "token.surface": "Surface",
+  "token.muted": "Muted",
+  "token.accent": "Accent {n}",
   transition: "Transition",
   effect: "Effect",
   from: "From",
@@ -315,7 +322,14 @@ export const ko: Record<keyof typeof en, string> = {
   background: "배경",
   mixed: "여러 값",
   colorPicker: "{name} 선택기",
-  colorToken: "{name} 테마 색",
+  colorHex: "{name} hex",
+  removeColor: "색 지우기",
+  none: "없음",
+  "token.bg": "배경",
+  "token.text": "글자",
+  "token.surface": "면",
+  "token.muted": "흐림",
+  "token.accent": "강조 {n}",
   transition: "전환",
   effect: "효과",
   from: "방향",
@@ -436,4 +450,11 @@ export function setLang(l: "ko" | "en") { lang = l; }
 export function t(key: Key, vars?: Record<string, string | number>): string {
   const s = (lang === "ko" ? ko : en)[key];
   return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
+}
+
+/** Display name of a theme colour token; the stored value stays the token. */
+export function tokenName(token: string): string {
+  const accent = /^accent(\d+)$/.exec(token);
+  if (accent) return t("token.accent", { n: accent[1] });
+  return ["bg", "text", "surface", "muted"].includes(token) ? t(`token.${token}` as Key) : token;
 }

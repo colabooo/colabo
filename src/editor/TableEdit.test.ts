@@ -68,7 +68,8 @@ it('applies current cell text styles through Inspector without changing other ce
  expect(table().cells[0][0].paragraphs[0].runs[0]).toEqual({text:'style me',bold:true});
  expect(table().cells[1][0].paragraphs).toEqual([]);
  const size=document.querySelector<HTMLInputElement>('[aria-label="Font size"]')!;expect(size.value).toBe('18');
- act(()=>{const fill=document.querySelector<HTMLSelectElement>('[aria-label="Cell fill token"]')!;fill.value='accent1';fill.dispatchEvent(new Event('change',{bubbles:true}));});
+ act(()=>document.querySelector<HTMLButtonElement>('button[aria-label="Cell fill"]')!.click());
+ act(()=>[...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find((o)=>o.textContent==='Accent 1')!.click());
  expect(table().cells[0][0].fill).toBe('accent1');
 });
 it('uses local pointer deltas for rotated table boundaries at any zoom and cancels with Esc',()=>{

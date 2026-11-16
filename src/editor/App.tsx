@@ -168,6 +168,13 @@ export function App() {
     return () => window.removeEventListener("image-error", onImageError);
   }, []);
 
+  // An action's error hides itself like the export status; recovery problems stay until fixed or dismissed.
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), 8000);
+    return () => clearTimeout(timer);
+  }, [error]);
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (getState().presenting || typing(e.target) || getState().editing) return;
@@ -314,7 +321,7 @@ export function App() {
 
   return (
     <div className="app">
-      <TopBar error={error} recoveryError={recoveryError} onDiscardRecovery={discardStoredRecovery} onOpen={() => run(openDeck)} onSave={() => run(saveDeck)} onSaveAs={() => run(() => saveDeck({ as: true }))} run={run} />
+      <TopBar error={error} recoveryError={recoveryError} onDismissError={() => setError(null)} onDismissRecoveryError={() => setRecoveryError(null)} onDiscardRecovery={discardStoredRecovery} onOpen={() => run(openDeck)} onSave={() => run(saveDeck)} onSaveAs={() => run(() => saveDeck({ as: true }))} run={run} />
       <RenderBoundary resetKey={deck} onUndo={undo}>
         <SlideList />
         <div className="center">

@@ -232,10 +232,14 @@ export const en = {
   dontSave: "Don't Save",
   cancel: "Cancel",
   recoveryUnreadableKept: "Could not read the stored recovery ({error}). It was kept as {name} in the app data recovery folder, and automatic recovery continues.",
+  dismiss: "Dismiss",
   pillPaused: "Paused",
   resumeAi: "Resume",
   followAgentPaused: "Follow {name} (paused)",
   duration: "Duration",
+  notAnImage: "Not an image: {path}",
+  invalidImage: "This image is damaged or not supported",
+  fontsNotEmbedded: "Fonts not embedded: {fonts}. PCs without them will substitute another font.",
 };
 export const ko: Record<keyof typeof en, string> = {
   checkingRecovery: "저장하지 않은 변경을 확인하는 중…",
@@ -470,10 +474,14 @@ export const ko: Record<keyof typeof en, string> = {
   dontSave: "저장 안 함",
   cancel: "취소",
   recoveryUnreadableKept: "저장된 복구본을 읽지 못했어요 ({error}). 앱 데이터의 복구 폴더에 {name} 파일로 보관했고, 자동 복구는 계속돼요.",
+  dismiss: "닫기",
   pillPaused: "일시정지했어요",
   resumeAi: "다시 시작",
   followAgentPaused: "{name} 따라가기 (일시정지됨)",
   duration: "재생 시간",
+  notAnImage: "이미지 파일이 아니에요: {path}",
+  invalidImage: "손상됐거나 지원하지 않는 이미지예요",
+  fontsNotEmbedded: "포함하지 못한 글꼴: {fonts}. 이 글꼴이 없는 PC에서는 다른 글꼴로 바뀌어요.",
 };
 export type Key = keyof typeof en;
 

@@ -12,6 +12,9 @@ import { commit, getState, select, setAi, setDeck, setEditing } from "./store";
 import { newDeck } from "../core/model";
 import { flushRecovery } from "./recovery-lifecycle";
 import { Editable } from "../render/SlideView";
+import { setLang } from "../i18n";
+import { fontWarning } from "../export/fonts";
+import { localizeNotice } from "./TopBar";
 
 const native = vi.hoisted(() => ({ close: null as null | ((e: {preventDefault: () => void}) => Promise<void>) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
@@ -367,4 +370,38 @@ it("routes the native Save As menu item to one save-as dialog", async () => {
   expect(save).toHaveBeenCalledOnce();
   expect(save).toHaveBeenCalledWith(expect.objectContaining({defaultPath:"/orig.colabo"}));
   expect(writeDeckFile).toHaveBeenCalledOnce(); expect(writeDeckFile).toHaveBeenCalledWith("/copy.colabo", getState().deck);
+});
+
+const imageError = (detail: string) => act(async () => {window.dispatchEvent(new CustomEvent("image-error", {detail}));});
+const alertCard = () => host.querySelector<HTMLElement>('[role="alert"]');
+
+it("an error card closes from its button and hides itself after 8 s", async () => {
+  await imageError("not an image: C:\\x.txt");
+  expect(alertCard()!.textContent).toContain("Not an image: C:\\x.txt");
+  await act(async () => alertCard()!.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click());
+  expect(alertCard()).toBeNull();
+  vi.useFakeTimers();
+  try {
+    await imageError("invalid image: dimensions do not match decoded pixels");
+    expect(alertCard()!.textContent).toContain("This image is damaged or not supported");
+    await act(async () => {vi.advanceTimersByTime(7999);}); expect(alertCard()).not.toBeNull();
+    await act(async () => {vi.advanceTimersByTime(1);}); expect(alertCard()).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+it("shows image errors in Korean while keeping them English for agents", async () => {
+  setLang("ko");
+  try {
+    await imageError("not an image: /tmp/a.txt");
+    expect(alertCard()!.textContent).toContain("이미지 파일이 아니에요: /tmp/a.txt");
+    expect(alertCard()!.querySelector('button[aria-label="닫기"]')).not.toBeNull();
+  } finally { setLang("en"); }
+});
+
+it("translates the export font warning where it is shown", () => {
+  const deck = newDeck(); deck.theme.fonts.body = "Pretendard";
+  setLang("ko");
+  try { expect(localizeNotice(fontWarning(deck)!)).toBe("포함하지 못한 글꼴: Pretendard. 이 글꼴이 없는 PC에서는 다른 글꼴로 바뀌어요."); }
+  finally { setLang("en"); }
+  expect(localizeNotice(fontWarning(deck)!)).toBe(fontWarning(deck));
 });

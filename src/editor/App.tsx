@@ -13,6 +13,7 @@ import { Presenter, startPresenting } from "../present/Presenter";
 import { SlideList } from "./SlideList";
 import { TopBar } from "./TopBar";
 import { Toolbar } from "./Toolbar";
+import { WorkPill } from "./WorkPill";
 import { listen } from "@tauri-apps/api/event";
 import { copy, copyOps, MIME, OFFSET, pasteOps, zOrderOps } from "./clipboard";
 import { commit, getState, markSaved, redo, select, setDeck, setEditing, setScope, setTool, undo, useStore, type State, type Tool } from "./store";
@@ -273,6 +274,7 @@ export function App() {
         <div className="center">
           <Canvas />
           <Toolbar />
+          <WorkPill />
         </div>
         <Inspector />
         {presenting && <Presenter />}

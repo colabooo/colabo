@@ -18,6 +18,9 @@ const paths = {
   chevron: "m6 8 4 4 4-4",
   stop: "M5 5h10v10H5Z",
   opacity: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0",
+  triangle: "M10 3 17 16H3Z",
+  roundRect: "M6 4h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3",
+  group: "M3 5h5l2 2h7v9H3Z",
   follow: "M2 10s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6ZM12.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0",
 } as const;
 export type IconName = keyof typeof paths;

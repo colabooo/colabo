@@ -131,6 +131,18 @@ function HoverOutline({ elements, view }: { elements: Element[]; view: View }) {
   return <div className="hover-sel" style={boxStyle(view, el)} />;
 }
 
+// Centred on an empty slide; clicks pass through to the canvas.
+function EmptyHint({ view }: { view: View }) {
+  const name = useStore((s) => s.ai.agent.name);
+  const [before, after] = t("emptyHintInstall").split("colabo install");
+  return (
+    <div className="empty-hint" style={boxStyle(view, SLIDE)}>
+      <p>{t("emptyHint")}</p>
+      <p>{name ? t("emptyHintAgent", { name }) : <>{before}<code>colabo install</code>{after}</>}</p>
+    </div>
+  );
+}
+
 export function Canvas() {
   const deck = useStore((s) => s.deck);
   const documentGeneration = useStore((s) => s.documentGeneration);
@@ -140,6 +152,7 @@ export function Canvas() {
   const tableCell = useStore((s) => s.tableCell);
   const aiSelection = useStore((s) => s.ai.selection);
   const previewing = useStore((s) => s.previewing);
+  const presenting = useStore((s) => s.presenting);
   const view = useStore((s) => s.view);
   const mode = useStore((s) => s.mode);
   const cursor = useStore((s) => s.ai.cursor);
@@ -818,15 +831,18 @@ export function Canvas() {
             {!preview && !rubber && <Measure wrap={wrap} elements={shownAll} view={view} />}
           </>
         )}
+        {single && !presenting && tool === "V" && !slide.elements.length && <EmptyHint view={view} />}
         <AiCursor view={view} grid={!single} />
       </div>
     </div>
-    <div className="canvas-info">{single ? t("slideOf", { n: slideIndex + 1, total: deck.slides.length }) : t("slideCount", { n: deck.slides.length })}</div>
-    <div className="zoom-controls" role="group" aria-label={t("canvasZoom")}>
-      <button aria-label={t("zoomOut")} title={t("zoomOutTitle")} disabled={view.zoom <= MIN_ZOOM} onClick={() => zoomBy(0.5)}><Icon name="minus" /></button>
-      <button className="zoom-level" aria-label={t("actualSize")} title={t("actualSizeTitle")} onClick={() => zoomBy(1 / view.zoom)}>{Math.round(view.zoom * 100)}%</button>
-      <button aria-label={t("zoomIn")} title={t("zoomInTitle")} disabled={view.zoom >= MAX_ZOOM} onClick={() => zoomBy(2)}><Icon name="plus" /></button>
-      <button aria-label={t("fitToScreen")} title={t("fitToScreenTitle")} onClick={() => fitTo(whole())}><Icon name="fit" /></button>
+    <div className="canvas-meta">
+      <span className="canvas-info">{single ? t("slideOf", { n: slideIndex + 1, total: deck.slides.length }) : t("slideCount", { n: deck.slides.length })}</span>
+      <div className="zoom-controls" role="group" aria-label={t("canvasZoom")}>
+        <button aria-label={t("zoomOut")} title={t("zoomOutTitle")} disabled={view.zoom <= MIN_ZOOM} onClick={() => zoomBy(0.5)}><Icon name="minus" /></button>
+        <button className="zoom-level" aria-label={t("actualSize")} title={t("actualSizeTitle")} onClick={() => zoomBy(1 / view.zoom)}>{Math.round(view.zoom * 100)}%</button>
+        <button aria-label={t("zoomIn")} title={t("zoomInTitle")} disabled={view.zoom >= MAX_ZOOM} onClick={() => zoomBy(2)}><Icon name="plus" /></button>
+        <button aria-label={t("fitToScreen")} title={t("fitToScreenTitle")} onClick={() => fitTo(whole())}><Icon name="fit" /></button>
+      </div>
     </div>
     </>
   );

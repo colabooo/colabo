@@ -6,7 +6,7 @@ import { newDeck } from "../core/model";
 import * as assets from "../core/assets";
 import { WIDE_PNG } from "../core/fixtures/images";
 import { Canvas } from "./Canvas";
-import { getState, setDeck, setMode, setView } from "./store";
+import { commit, getState, setAi, setDeck, setMode, setTool, setView } from "./store";
 import * as webview from "@tauri-apps/api/webview";
 import * as windowApi from "@tauri-apps/api/window";
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
@@ -163,4 +163,20 @@ it("keeps Space available to focused buttons while preserving canvas panning", (
   act(() => document.body.dispatchEvent(down)); expect(down.defaultPrevented).toBe(true);
   expect(host.querySelector('.canvas')?.classList.contains('grab')).toBe(true);
   act(() => window.dispatchEvent(new KeyboardEvent("keyup", {key:" ",code:"Space"})));
+});
+
+it("hints on an empty slide until it gets an element, naming a connected agent", () => {
+  setDeck(newDeck(), null); setMode("single"); setTool("V"); setAi({ agent: { name: null } }); mount();
+  const hint = () => host.querySelector(".empty-hint")?.textContent ?? null;
+  expect(hint()).toContain("Add something with the tools below");
+  expect(hint()).toContain("colabo install");
+  act(() => setAi({ agent: { name: "Claude" } }));
+  expect(hint()).toContain("Claude is connected");
+  expect(hint()).not.toContain("colabo install");
+  act(() => setTool("R")); expect(hint()).toBeNull();
+  act(() => setTool("V")); act(() => setMode("grid")); expect(hint()).toBeNull();
+  act(() => setMode("single")); expect(hint()).not.toBeNull();
+  act(() => { commit([{ op: "add", slide: 0, element: { type: "shape", geometry: "rect", x: 0, y: 0, w: 10, h: 10 } }]); });
+  expect(hint()).toBeNull();
+  setAi({ agent: { name: null } });
 });

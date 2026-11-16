@@ -261,3 +261,15 @@ it("cancels a reorder on lost pointer capture", () => {
   drag(row("d"), "drop");
   expect(getState().history.past).toHaveLength(0); expect(getState().dragging).toEqual([]);
 });
+
+describe("layer kind icons", () => {
+  it("marks each row with its element kind and draws an icon", () => {
+    const d = deck();
+    d.slides[0].elements.push({ id: "t", name: "t", type: "shape", geometry: "triangle", x: 0, y: 0, w: 10, h: 10 });
+    act(() => setDeck(d, null));
+    expect(row("a").dataset.kind).toBe("rect");
+    expect(row("g").dataset.kind).toBe("group");
+    expect(row("t").dataset.kind).toBe("triangle");
+    expect(row("a").querySelector("svg.icon")).not.toBeNull();
+  });
+});

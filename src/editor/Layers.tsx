@@ -1,10 +1,17 @@
 import { dragWithPointer, virtualRef, type VirtualGesture } from "../ai/pointer";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import type { Deck } from "../core/model";
+import type { Deck, Element } from "../core/model";
 import { chainOf } from "../core/tree";
 import { dropIndex, layerRows, rangeIds, type Row } from "./layertree";
 import { t } from "../i18n";
+import { Icon, type IconName } from "./Icon";
 import { commit, getState, select, setDragging, setHoverTarget, setScope, useStore } from "./store";
+
+const kindOf = (el: Element) => (el.type === "shape" ? el.geometry : el.type);
+const KIND_ICON: Record<ReturnType<typeof kindOf>, IconName> = {
+  text: "text", rect: "rectangle", roundRect: "roundRect", ellipse: "ellipse", triangle: "triangle", line: "line",
+  image: "image", table: "table", chart: "chart", group: "group",
+};
 
 type Gesture = { kind: "rename" | "drag"; deck: Deck; slide: string; row: Row; ids: string[] };
 
@@ -183,6 +190,7 @@ export function Layers() {
               aria-expanded={el.type === "group" ? open : undefined}
               aria-label={el.name}
               data-layer-id={el.id}
+              data-kind={kindOf(el)}
               tabIndex={tabStop === el.id ? 0 : -1}
               onFocus={() => setFocused(el.id)}
               onKeyDown={(e) => onKey(e, r)}
@@ -216,6 +224,7 @@ export function Layers() {
               ) : (
                 <span className="disclosure" />
               )}
+              <span className="layer-kind"><Icon name={KIND_ICON[kindOf(el)]} /></span>
               {renaming === el.id ? (
                 <input
                   aria-label={t("renameLayer", { name: el.name })}

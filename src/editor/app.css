@@ -184,7 +184,7 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
   padding: 6px 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 .thumb { display: flex; align-items: flex-start; gap: 8px; padding: 6px 4px; border: 0; width: 100%; flex: none; text-align: left; background: transparent; }
 .thumb-number { width: 10px; flex: none; color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -199,6 +199,9 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .layer:hover { background: var(--bg-hover); }
 .layer.selected { background: var(--select-soft); }
 .layer .disclosure { width: 16px; flex: none; padding: 0; border: none; background: none; color: var(--text-dim); min-height: 0; }
+.layer-kind { display: grid; place-items: center; width: 16px; flex: none; margin-right: 4px; color: var(--text-dim); }
+.layer-kind .icon { width: 14px; height: 14px; }
+.layer.selected .layer-kind { color: var(--text); }
 .layer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer input { flex: 1; min-height: 0; padding: 2px 4px; }
 .layer-error { padding: 0 4px 4px 22px; color: var(--danger); font-size: 11px; }
@@ -217,6 +220,9 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .plane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .stage { position: relative; box-shadow: var(--shadow); }
 .overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.empty-hint { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center; color: var(--text-dim); font-size: 13px; line-height: 1.5; }
+.empty-hint p { margin: 0; max-width: 46ch; text-wrap: balance; word-break: keep-all; }
+.empty-hint code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .sel, .ai-sel, .hover-sel { position: absolute; left: 0; top: 0; }
 .canvas.smooth :is(.plane, .sel, .frame, .ai-sel, .hover-sel, .ai-cursor-layer) { transition: transform 200ms ease-out; }
 .sel { outline: 1px solid var(--select); }
@@ -281,8 +287,9 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 }
 .toolbar button { display: grid; place-items: center; border-color: transparent; width: 32px; height: 32px; padding: 0; }
 .toolbar button.active { background: var(--select-fill); color: var(--on-select); }
-.canvas-info { position: absolute; top: 20px; left: 20px; color: var(--text-dim); font-size: 11px; pointer-events: none; }
-.zoom-controls { position: absolute; top: 12px; right: 12px; display: flex; padding: 3px; gap: 2px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
+.canvas-meta { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; padding: 3px; gap: 2px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
+.canvas-info { padding: 0 8px; color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.zoom-controls { display: flex; gap: 2px; }
 .zoom-controls button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; }
 .zoom-controls .zoom-level { width: 48px; font-variant-numeric: tabular-nums; }
 .work-pill {
@@ -419,7 +426,6 @@ label.swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
   .thumb { width: 180px; }
   .add-slide { margin-top: 6px; white-space: nowrap; }
   .notifications { top: 88px; right: 12px; }
-  .canvas-info { left: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .avatar.working::after { animation: none; }

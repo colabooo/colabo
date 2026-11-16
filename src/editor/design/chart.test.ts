@@ -1,9 +1,12 @@
-import { createElement } from "react";
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { newDeck, type ChartEl } from "../../core/model";
-import { addCategory, setValue } from "../../core/chart";
-import { getState, setDeck, undo } from "../store";
+import { addCategory, removeCategory, setValue } from "../../core/chart";
+import { Inspector } from "../Inspector";
+import { commit, getState, setDeck, undo } from "../store";
 import { updateEach } from "../Scrub";
 import { Chart, insertChart } from "./Chart";
 
@@ -42,5 +45,42 @@ describe("chart editing", () => {
     insertChart();
     const theme = getState().deck.theme;
     expect(renderToStaticMarkup(createElement(Chart, { els: [only(), { ...only(), id: "x" }], theme }))).toBe("");
+    const shape = { id: "s", name: "s", type: "shape", x: 0, y: 0, w: 10, h: 10 } as never;
+    expect(renderToStaticMarkup(createElement(Chart, { els: [shape], theme }))).toBe("");
+  });
+});
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+describe("chart data grid in the DOM", () => {
+  let root: ReturnType<typeof createRoot>;
+  const cell = (aria: string) => document.querySelector<HTMLInputElement>(`[aria-label="${aria}"]`)!;
+  const key = (i: HTMLInputElement, k: string) => act(() => { i.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })); });
+  const type = (i: HTMLInputElement, text: string) => act(() => { i.focus(); i.value = text; });
+  beforeEach(() => {
+    setDeck(newDeck(), null);
+    insertChart();
+    const host = document.body.appendChild(document.createElement("div"));
+    act(() => (root = createRoot(host)).render(createElement(Inspector)));
+  });
+  afterEach(() => act(() => root.unmount()));
+
+  it("drops a pending value when the agent changes the chart's categories", () => {
+    type(cell("Series 1 Category 2"), "99");
+    act(() => { commit([{ op: "update", target: only().id, props: removeCategory(only(), 0) }]); });
+    expect(only().series[0].values).toEqual([2, 3]);
+    const now = cell("Series 1 Category 2"); // the field that used to be Category 3
+    key(now, "Enter");
+    act(() => now.blur());
+    expect(only().series[0].values).toEqual([2, 3]);
+  });
+
+  it("ignores a non-number value and steps with the arrow keys", () => {
+    const i = cell("Series 1 Category 1");
+    type(i, "abc");
+    key(i, "Enter");
+    expect(only().series[0].values).toEqual([1, 2, 3]);
+    act(() => i.focus());
+    key(i, "ArrowUp");
+    expect(only().series[0].values).toEqual([2, 2, 3]);
   });
 });

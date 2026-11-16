@@ -21,6 +21,10 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
   const c = els[0] as ChartEl;
   const set = (p: Record<string, unknown> | null) => !!p && updateEach(els, () => p);
   const colors = chartColors(c, theme);
+  // Keys include the grid's shape so an agent's structural change remounts the fields and drops pending text
+  // instead of applying it to whatever category or series now sits at that index.
+  // ponytail: only a count change is detected; a same-count remove+add in one apply reuses the fields. Stable ids would fix that.
+  const shape = `${c.categories.length}x${c.series.length}`;
   return (
     <>
       <h3>Chart</h3>
@@ -36,7 +40,7 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
           <tr>
             <th />
             {c.series.map((s, j) => (
-              <th key={j}>
+              <th key={`${shape}:${j}`}>
                 <Field label="" aria={`Series ${j + 1} name`} value={s.name} apply={(v) => set(renameSeries(c, j, v))} />
                 {c.kind !== "pie" && <ColorField name={`Series ${j + 1} colour`} values={[s.color ?? colors[j]]} theme={theme} apply={(v) => set(setSeriesColor(c, j, v || undefined))} />}
                 {c.series.length > 1 && <button aria-label={`Remove series ${j + 1}`} onClick={() => set(removeSeries(c, j))}><Icon name="minus" /></button>}
@@ -47,7 +51,7 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
         </thead>
         <tbody>
           {c.categories.map((cat, i) => (
-            <tr key={i}>
+            <tr key={`${shape}:${i}`}>
               <th><Field label="" aria={`Category ${i + 1}`} value={cat} apply={(v) => set(renameCategory(c, i, v))} /></th>
               {c.series.map((s, j) => (
                 <td key={j}>

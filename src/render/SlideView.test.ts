@@ -64,6 +64,15 @@ it("renders table anchors as a pixel grid with cell measurement ids and 18px tex
   expect(html).toContain('grid-row:1 / span 2');
   expect(html).not.toContain(`data-text-for="${t.id}:1:1"`);
 });
+it("lets the rows of the table being typed in grow with its text until the commit fits them", () => {
+  const t=newTable(2,1,100,100), deck=newDeck(), slide={...deck.slides[0],elements:[t]};
+  const grid=(html:string)=>html.match(new RegExp(`data-anim-for="${t.id}" style="([^"]*)"`))![1];
+  const typing=grid(renderToStaticMarkup(createElement(SlideView,{slide,theme:deck.theme,cellEditing:{id:t.id,row:0,col:0}})));
+  expect(typing).toContain('grid-template-rows:minmax(50px, auto) minmax(50px, auto)');
+  expect(typing).not.toContain('bottom'); // the grid's height follows its rows
+  const shown=grid(render(t));
+  expect(shown).toContain('grid-template-rows:50px 50px'); expect(shown).toContain('bottom:0');
+});
 
 // PPTX export spaces lines exactly 1.2 × the paragraph's largest run (default size when it has none), so each
 // paragraph's own font size (its CSS strut) must be that size, not the container's inherited one.

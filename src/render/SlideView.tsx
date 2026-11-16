@@ -197,9 +197,12 @@ function ElementView({ el, theme, editingId, hidden, onTextCommit, cellEditing, 
       <div data-anim-for={el.id} style={{ position: "absolute", inset: 0 }}><Chart el={el} theme={theme} /></div>
     </div>
   );
+  // While a cell is typed in, its rows grow with the text (rows are minimums, as in PowerPoint) and the grid's height
+  // follows them (a fixed height leaves no free space to grow into); the commit then fits the model.
+  const typing = cellEditing?.id === el.id;
   if (el.type === "table") return (
     <div data-el-id={el.id} style={outer}>
-      <div data-anim-for={el.id} style={{position:"absolute",inset:0,display:"grid",gridTemplateColumns:el.columns.map((v)=>`${v}px`).join(" "),gridTemplateRows:el.rows.map((v)=>`${v}px`).join(" "),whiteSpace:"pre-wrap",lineHeight:1.2,color:resolveColor(theme,"text"),fontFamily:family(theme.fonts.body)}}>
+      <div data-anim-for={el.id} style={{position:"absolute",left:0,top:0,right:0,bottom:typing?undefined:0,display:"grid",gridTemplateColumns:el.columns.map((v)=>`${v}px`).join(" "),gridTemplateRows:el.rows.map((v)=>typing?`minmax(${v}px, auto)`:`${v}px`).join(" "),whiteSpace:"pre-wrap",lineHeight:1.2,color:resolveColor(theme,"text"),fontFamily:family(theme.fonts.body)}}>
         {anchors(el).map(({row,col,cell}) => {
           const key = `${el.id}:${row}:${col}`, stroke=el.stroke??{color:"muted",width:1};
           const edit = cellEditing?.id===el.id && cellEditing.row===row && cellEditing.col===col;

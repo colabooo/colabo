@@ -4,11 +4,14 @@ import { startBridge } from "./ai/bridge";
 import { App } from "./editor/App";
 import { initializeRecovery } from "./editor/recovery-lifecycle";
 import { initTheme } from "./editor/theme";
+import { setTextHeight } from "./editor/store";
+import { cellTextHeight } from "./lint/measure";
 import { inTauri, keepAltRelease } from "./env";
 import { lang, t } from "./i18n";
 
 document.documentElement.lang = lang;
 initTheme();
+setTextHeight(cellTextHeight); // table rows grow to fit their text on commit
 keepAltRelease();
 if (inTauri()) invoke("set_menu_lang", { lang }).catch(console.error); // the native menu follows the page
 

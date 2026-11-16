@@ -1,8 +1,26 @@
-import type { Element, Slide, Theme } from "../core/model";
+import type { Element, Paragraph, Slide, Theme } from "../core/model";
 import { anchors, cellBox } from "../core/table";
 import { leaves } from "../core/tree";
 import { paragraphsToText } from "../core/text";
 import { withOffscreenSlide, withTimeout } from "../render/offscreen";
+import { toDom } from "../editor/richtext";
+
+let probe: HTMLDivElement | null = null;
+// Height of cell text as a table cell lays it out (18px, line-height 1.2, wrapping as SlideView); the editor DOM
+// sizes lines as SlideView's paragraphs do. Synchronous, so a commit can grow rows in its own undo step;
+// a font still loading measures with its fallback.
+export function cellTextHeight(ps: Paragraph[], width: number, theme: Theme): number {
+  if (!probe?.isConnected) {
+    probe = document.createElement("div");
+    probe.setAttribute("aria-hidden", "true");
+    Object.assign(probe.style, { position: "fixed", left: "-20000px", top: "0", visibility: "hidden", pointerEvents: "none", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: "1.2", fontSize: "18px" });
+    document.body.appendChild(probe);
+  }
+  probe.style.width = `${width}px`;
+  probe.style.fontFamily = `${theme.fonts.body}, sans-serif`;
+  probe.replaceChildren(toDom(ps, theme));
+  return probe.getBoundingClientRect().height;
+}
 
 // Ids of elements whose laid-out text is taller than their box (by more than 1px).
 // The text holder is a flex item with min-height:auto, so it never shrinks below its content.

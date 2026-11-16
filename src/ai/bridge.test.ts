@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, getState, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide } from "../editor/store";
+import { commit, getState, select, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide } from "../editor/store";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
@@ -46,6 +46,19 @@ describe("handleTool", () => {
   it("outline", async () => {
     const r = await handleTool("outline", {});
     expect(r).toEqual({ ok: true, text: expect.stringContaining("Slide 1 [") });
+  });
+
+  it("outline starts with what the user is viewing, selecting and editing", async () => {
+    commit([{ op: "addSlide" }]);
+    commit([{ op: "add", slide: 1, element: { type: "text", name: "title" } }, { op: "add", slide: 1, element: { type: "text", name: "body" } }]);
+    setSlide(1);
+    const { deck } = getState();
+    const [t, b] = deck.slides[1].elements;
+    select([t.id, b.id]);
+    setEditing(b.id);
+    const r = await handleTool("outline", {});
+    expect(r.ok && r.text!.split("\n")[0]).toBe(`Viewing: slide 2 [${deck.slides[1].id}]; selected: "title" [${t.id}], "body" [${b.id}]; editing: "body" [${b.id}]`);
+    expect(r.ok && r.text!.split("\n")[1]).toBe(`Slide 1 [${deck.slides[0].id}] bg=bg`);
   });
 
   it("slide_get by index, id, unknown", async () => {

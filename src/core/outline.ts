@@ -1,4 +1,5 @@
 import type { Animation, Deck, Element, Paragraph, Slide } from "./model";
+import { walk } from "./tree";
 
 const MAX = 80;
 
@@ -9,10 +10,10 @@ function text(ps: Paragraph[]): string {
 
 function lines(e: Element, pad = "  "): string[] {
   const r = Math.round;
-  const box = `"${e.name}" [${e.id}] (${r(e.x)},${r(e.y)} ${r(e.w)}×${r(e.h)})`;
+  const box = `"${e.name}" [${e.id}] (${r(e.x)},${r(e.y)} ${r(e.w)}×${r(e.h)})${e.locked ? " locked" : ""}`;
   if (e.type === "group") return [`${pad}group ${box}`, ...e.children.flatMap((c) => lines(c, pad + "  "))];
   if (e.type === "text") return [`${pad}text ${box}: ${text(e.paragraphs) || '""'}`];
-  if (e.type === "image") return [`${pad}image ${box} fit=${e.fit}`];
+  if (e.type === "image") return [`${pad}image ${box} fit=${e.fit} asset=${e.assetId}`];
   if (e.type === "table") return [`${pad}table ${box} ${e.rows.length}×${e.columns.length}: ${text(e.cells[0].flatMap((c) => c.paragraphs))}`];
   if (e.type === "chart") {
     const cats = e.categories.join(", ");
@@ -27,6 +28,20 @@ function anim(s: Slide, a: Animation, i: number): string {
   const name = s.elements.find((e) => e.id === a.target)?.name ?? a.target;
   const timing = [a.trigger, ...(a.delay > 0 ? [`+${a.delay}ms`] : []), `${a.duration}ms`].join(", ");
   return `  anim ${i + 1}: "${name}" ${a.kind} ${a.effect}${a.from ? ` from ${a.from}` : ""} (${timing})`;
+}
+
+/** What the user is looking at, so the agent can resolve "this slide" or "the selected box". */
+export function viewLine(deck: Deck, view: { slide: number; selection: string[]; editing: string | null }): string {
+  const s = deck.slides[view.slide];
+  const all = deck.slides.flatMap((x) => walk(x.elements).map((n) => n.el));
+  const names = (ids: string[]) => ids.flatMap((id) => all.filter((e) => e.id === id).map((e) => `"${e.name}" [${e.id}]`)).join(", ");
+  const selected = names(view.selection);
+  const editing = view.editing ? names([view.editing]) : "";
+  return [
+    `Viewing: slide ${view.slide + 1}${s ? ` [${s.id}]` : ""}`,
+    ...(selected ? [`selected: ${selected}`] : []),
+    ...(editing ? [`editing: ${editing}`] : []),
+  ].join("; ");
 }
 
 export function outline(deck: Deck): string {

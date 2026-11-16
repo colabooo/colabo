@@ -25,14 +25,15 @@ The user is watching the Colabo window while you work. Every `apply` is animated
 - Names are unique across the whole slide, groups and their children included. When you `add` a whole group, children whose names are taken are renamed (`card` → `card-2`); read the outline for the names you got.
 - Keep batches small (≤ 15 ops). Big batches are hard for the user to follow and to undo.
 - If a call fails with `user_editing`, the user is working on that element — do something else and come back. With `paused_by_user`, stop and wait for them. With `interrupted`, read `outline` again before continuing.
-- Do not delete or rewrite things the user made unless they asked.
+- Do not delete or rewrite things the user made unless they asked. Elements marked `locked` in the outline were locked by the user; leave them in place.
+- The outline's first line (`Viewing: slide 3 [s_x]; selected: ...; editing: ...`) tells you what "this slide" or "this box" means when the user says it.
 - Put long explanations in slide `notes` (`updateSlide`), not on the slide.
 
 ## Images
 
 - Add an image with `{"op":"add","slide":0,"element":{"type":"image","name":"photo","path":"/absolute/photo.png","x":80,"y":120,"w":640,"h":360,"fit":"cover"}}`. Paths must be absolute and end in `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`, with matching image bytes. SVG is rejected; WebP is converted to PNG. This is an image-only read channel.
 - Without dimensions, images keep their source ratio within 640px. Set `fit` to `cover` (default), `contain` or `fill`. Optional `crop:{l,t,r,b}` uses fractions (0–1), and opposite sides must sum to less than 1.
-- Replace an image with `update` props `{"path":"/absolute/new.jpg"}`. Its box, fit, rotation, opacity and crop stay in place. Use the returned `assetId` to reuse an imported image; image bytes are stored separately in `.colabo` and shared in PPTX.
+- Replace an image with `update` props `{"path":"/absolute/new.jpg"}`. Its box, fit, rotation, opacity and crop stay in place. To reuse an imported image, pass the `asset=` id from its outline line as `assetId`; image bytes are stored separately in `.colabo` and shared in PPTX.
 - Render after adding or replacing images, then export the requested format. The toolbar, canvas file drop and system image paste are also available to the user; the Inspector provides Fit, percentage crop fields and Replace.
 
 ### Tables

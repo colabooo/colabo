@@ -57,7 +57,7 @@ fn tools() -> Value {
         tool("deck_new", "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user).", json!({}), &[]),
         tool("deck_open", "Open a .colabo file.", json!({ "path": { "type": "string", "description": "Absolute path ending in .colabo" } }), &["path"]),
         tool("deck_save", "Save the deck to a .colabo file. path is required the first time. Once the document has a path, saving to a different path writes a copy; the user's document keeps its own path. Replacing another existing file requires overwrite: true, which replaces it permanently; pass it only with the user's explicit OK.", json!({ "path": { "type": "string", "description": "Absolute local path ending in .colabo" }, "overwrite": { "type": "boolean", "description": "Permanently replace an existing file other than the current deck; only with the user's explicit OK" } }), &[]),
-        tool("outline", "Compact text listing of every slide and element (ids, names, boxes, text). Cheap; call it before editing.", json!({}), &[]),
+        tool("outline", "Compact text listing of every slide and element (ids, names, boxes, text, locked, image asset ids). The first line says which slide the user is viewing and what they have selected or are editing — use it for \"this slide\" or \"the selected box\". Cheap; call it before editing.", json!({}), &[]),
         tool("slide_get", "Full JSON of one slide. slide = slide id or 0-based index.", json!({ "slide": slide_ref }), &["slide"]),
         tool("apply", "Apply a batch of edit ops to the deck, animated with your cursor.", json!({
             "ops": { "type": "array", "items": { "type": "object" }, "description": APPLY_OPS },

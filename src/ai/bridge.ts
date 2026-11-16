@@ -2,7 +2,7 @@ import { prepareImageOps } from "./images";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { newDeck, type Deck, type Slide } from "../core/model";
-import { outline } from "../core/outline";
+import { outline, viewLine } from "../core/outline";
 import { walk } from "../core/tree";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { fontWarning } from "../export/fonts";
@@ -165,8 +165,10 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       }
       return ok(`Saved to ${path}`);
     }
-    case "outline":
-      return ok(outline(getState().deck));
+    case "outline": {
+      const s = getState();
+      return ok(`${viewLine(s.deck, s)}\n${outline(s.deck)}`);
+    }
     case "slide_get": {
       const s = findSlide(args.slide);
       return s ? ok(JSON.stringify(s, null, 2)) : err(`slide not found: ${args.slide}`);

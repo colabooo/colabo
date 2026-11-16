@@ -97,12 +97,35 @@ export const TableElSchema = z.strictObject({
   }));
 });
 export type TableEl = z.infer<typeof TableElSchema> & { paragraphs?: undefined };
+export const ChartSeriesSchema = z.strictObject({ name: z.string(), values: z.array(z.number()), color: Color.optional() });
+export type ChartKind = "bar" | "line" | "pie";
+export const ChartElSchema = z.strictObject({
+  ...base, type: z.literal("chart"),
+  kind: z.enum(["bar", "line", "pie"]),
+  horizontal: z.boolean().optional(),
+  donut: z.boolean().optional(),
+  categories: z.array(z.string()).min(1, "a chart needs at least one category"),
+  series: z.array(ChartSeriesSchema).min(1, "a chart needs at least one series"),
+  legend: z.boolean().optional(),
+  labels: z.boolean().optional(),
+}).superRefine((c, ctx) => {
+  const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+  for (const s of c.series)
+    if (s.values.length !== c.categories.length) issue(`series '${s.name}' has ${s.values.length} values but there are ${c.categories.length} categories`);
+  if (c.horizontal && c.kind !== "bar") issue("horizontal applies only to bar charts");
+  if (c.donut && c.kind !== "pie") issue("donut applies only to pie charts");
+  if (c.kind === "pie") {
+    if (c.series.length !== 1) issue(`a pie chart takes exactly one series (got ${c.series.length})`);
+    else if (c.series[0].values.some((v) => v < 0) || !(c.series[0].values.reduce((a, b) => a + b, 0) > 0)) issue("pie values must be ≥ 0 and add up to more than 0");
+  }
+});
+export type ChartEl = z.infer<typeof ChartElSchema> & { paragraphs?: undefined };
 
 type Base = { id: string; name: string; x: number; y: number; w: number; h: number; rotation?: number; opacity?: number; locked?: boolean };
 /** Children use slide coordinates; x·y·w·h are the union of the children's unrotated boxes (core keeps it so). */
 // paragraphs?: undefined lets `el.paragraphs ?? []` read any element.
 export type GroupEl = Base & { type: "group"; children: Element[]; paragraphs?: undefined };
-export type Element = TextEl | ShapeEl | ImageEl | TableEl | GroupEl;
+export type Element = TextEl | ShapeEl | ImageEl | TableEl | ChartEl | GroupEl;
 
 // ponytail: groups never rotate; a rotated group needs children stored relative to the group to stay consistent.
 export const GroupElSchema = z
@@ -114,7 +137,7 @@ export const GroupElSchema = z
   .superRefine((g, ctx) => {
     if (g.rotation) ctx.addIssue({ code: "custom", path: ["rotation"], message: "groups cannot be rotated; rotate the children or ungroup" });
   });
-export const ElementSchema: z.ZodType<Element> = z.discriminatedUnion("type", [TextElSchema, ShapeElSchema, ImageElSchema, TableElSchema, GroupElSchema]);
+export const ElementSchema: z.ZodType<Element> = z.discriminatedUnion("type", [TextElSchema, ShapeElSchema, ImageElSchema, TableElSchema, ChartElSchema, GroupElSchema]);
 
 export const FromSchema = z.enum(["left", "right", "top", "bottom"]);
 export type From = z.infer<typeof FromSchema>;

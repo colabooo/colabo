@@ -14,6 +14,10 @@ function lines(e: Element, pad = "  "): string[] {
   if (e.type === "text") return [`${pad}text ${box}: ${text(e.paragraphs) || '""'}`];
   if (e.type === "image") return [`${pad}image ${box} fit=${e.fit}`];
   if (e.type === "table") return [`${pad}table ${box} ${e.rows.length}×${e.columns.length}: ${text(e.cells[0].flatMap((c) => c.paragraphs))}`];
+  if (e.type === "chart") {
+    const cats = e.categories.join(", ");
+    return [`${pad}chart:${e.kind} ${box} ${e.categories.length}×${e.series.length}: ${cats.length > MAX ? cats.slice(0, MAX) + "…" : cats}`];
+  }
   const t = text(e.paragraphs ?? []);
   const sh = e.shadow && ` shadow=${e.shadow.color} ${e.shadow.x},${e.shadow.y} blur ${e.shadow.blur}`;
   return [`${pad}shape:${e.geometry} ${box}${e.fill ? ` fill=${e.fill}` : ""}${sh || ""}${t ? `: ${t}` : ""}`];

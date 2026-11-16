@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { ChartElSchema, newDeck, type ChartEl } from "./model";
+import { addCategory, addSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
+import { applyOps } from "./ops";
+import { outline } from "./outline";
+
+const chart = (over: Partial<ChartEl> = {}): ChartEl => ({ id: "c", name: "c", x: 0, y: 0, ...newChart(), ...over } as ChartEl);
+const issue = (c: unknown) => { const r = ChartElSchema.safeParse(c); return r.success ? "" : r.error.issues[0].message; };
+
+describe("chart model", () => {
+  it("accepts the default chart", () => expect(issue(chart())).toBe(""));
+  it("rejects series whose length differs from the categories", () =>
+    expect(issue(chart({ series: [{ name: "Sales", values: [1, 2] }] }))).toBe("series 'Sales' has 2 values but there are 3 categories"));
+  it("takes exactly one non-negative pie series", () => {
+    expect(issue(chart({ kind: "pie", series: [{ name: "a", values: [1, 2, 3] }, { name: "b", values: [1, 2, 3] }] }))).toBe("a pie chart takes exactly one series (got 2)");
+    expect(issue(chart({ kind: "pie", series: [{ name: "a", values: [1, -2, 3] }] }))).toBe("pie values must be ≥ 0 and add up to more than 0");
+    expect(issue(chart({ kind: "pie", series: [{ name: "a", values: [0, 0, 0] }] }))).toBe("pie values must be ≥ 0 and add up to more than 0");
+  });
+  it("keeps horizontal to bars and donut to pies", () => {
+    expect(issue(chart({ kind: "line", horizontal: true }))).toBe("horizontal applies only to bar charts");
+    expect(issue(chart({ donut: true }))).toBe("donut applies only to pie charts");
+  });
+  it("adds through apply with defaults and checks series colours against the theme", () => {
+    const r = applyOps(newDeck(), [{ op: "add", slide: 0, element: { type: "chart" } }]);
+    expect(r.ok && r.deck.slides[0].elements[0]).toMatchObject({ type: "chart", kind: "bar", w: 640, h: 360, name: "chart-1" });
+    const bad = applyOps(newDeck(), [{ op: "add", slide: 0, element: { type: "chart", series: [{ name: "s", values: [1, 2, 3], color: "accent9" }] } }]);
+    expect(!bad.ok && bad.message).toContain("colour 'accent9' is not a theme token");
+  });
+  it("outlines as kind, size and categories", () => {
+    const d = newDeck();
+    d.slides[0].elements = [chart()];
+    expect(outline(d)).toContain('chart:bar "c" [c] (0,0 640×360) 3×1: Category 1, Category 2, Category 3');
+  });
+});
+
+describe("niceScale", () => {
+  it("always includes zero with a 1·2·5 step", () => {
+    expect(niceScale([0, 0])).toEqual({ min: 0, max: 1, step: 0.2 });
+    expect(niceScale([1, 2, 3])).toEqual({ min: 0, max: 3, step: 1 });
+    expect(niceScale([12, 47, 33])).toEqual({ min: 0, max: 50, step: 10 });
+    expect(niceScale([-20, 35])).toEqual({ min: -20, max: 40, step: 20 });
+    expect(niceScale([0.12, 0.34])).toEqual({ min: 0, max: 0.4, step: 0.1 });
+    expect(niceScale([-5, -1])).toEqual({ min: -5, max: 0, step: 1 });
+  });
+  it("lists ticks without float noise", () => {
+    expect(scaleTicks({ min: 0, max: 0.4, step: 0.1 })).toEqual([0, 0.1, 0.2, 0.3, 0.4]);
+    expect(fmtValue(0.1 + 0.2)).toBe("0.3");
+  });
+});
+
+describe("chart helpers", () => {
+  const theme = newDeck().theme; // accent1, muted only
+  it("colours series from the accents, then muted; pies colour slices", () => {
+    expect(chartColors(chart({ series: [{ name: "a", values: [1, 2, 3], color: "#ff0000" }, { name: "b", values: [1, 2, 3] }] }), theme)).toEqual(["#ff0000", "muted"]);
+    expect(chartColors(chart({ kind: "pie" }), { ...theme, colors: { ...theme.colors, accent2: "#111111" } })).toEqual(["accent1", "accent2", "muted"]);
+  });
+  it("shows the legend for pies and multi-series charts unless set", () => {
+    expect(legendShown(chart())).toBe(false);
+    expect(legendShown(chart({ kind: "pie" }))).toBe(true);
+    expect(legendShown(chart({ legend: true }))).toBe(true);
+  });
+  it("splits a pie clockwise from 12 o'clock", () =>
+    expect(pieSlices([1, 1, 2])).toEqual([{ start: 0, end: 90 }, { start: 90, end: 180 }, { start: 180, end: 360 }]));
+  it("edits data as update props that keep every series the category length", () => {
+    const c = chart();
+    expect(addCategory(c)).toEqual({ categories: [...c.categories, "Category 4"], series: [{ name: "Series 1", values: [1, 2, 3, 0] }] });
+    expect(removeCategory(chart({ categories: ["a"], series: [{ name: "s", values: [1] }] }), 0)).toBeNull();
+    expect(addSeries(c)!.series).toEqual([...c.series, { name: "Series 2", values: [0, 0, 0] }]);
+    expect(removeSeries(c, 0)).toBeNull();
+    expect(setValue(c, 0, 1, 7)).toEqual({ series: [{ name: "Series 1", values: [1, 7, 3] }] });
+  });
+  it("switching to pie keeps one series, clears bar/pie-only flags", () => {
+    const two = chart({ horizontal: true, series: [{ name: "a", values: [1, -2, 3] }, { name: "b", values: [4, 5, 6] }] });
+    expect(withKind(two, "pie")).toEqual({ kind: "pie", horizontal: null, donut: null, series: [{ name: "a", values: [1, 0, 3] }] });
+    expect(withKind(two, "line")).toEqual({ kind: "line", horizontal: null, donut: null });
+  });
+});

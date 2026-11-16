@@ -16,9 +16,13 @@ const paths = {
   pause: "M7 4v12M13 4v12",
   folder: "M2 6V4h6l2 2h8v10H2Z",
   chevron: "m6 8 4 4 4-4",
+  stop: "M5 5h10v10H5Z",
+  opacity: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0",
   follow: "M2 10s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6ZM12.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0",
 } as const;
 export type IconName = keyof typeof paths;
+// Solid parts drawn over the outline (opacity: the circle's right half).
+const fills: Partial<Record<IconName, string>> = { opacity: "M10 3a7 7 0 0 1 0 14Z" };
 export function Icon({ name }: { name: IconName }) {
-  return <svg className="icon" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={paths[name]} /></svg>;
+  return <svg className="icon" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={paths[name]} />{fills[name] && <path d={fills[name]} fill="currentColor" stroke="none" />}</svg>;
 }

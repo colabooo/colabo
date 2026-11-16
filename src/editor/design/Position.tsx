@@ -1,6 +1,8 @@
 import { t } from "../../i18n";
 import type { Element } from "../../core/model";
+import { Icon } from "../Icon";
 import { Num } from "../Scrub";
+import { SectionHead } from "../SectionHead";
 
 const isLine = (el: Element) => el.type === "shape" && el.geometry === "line";
 /** Degrees in -180..180. */
@@ -20,7 +22,7 @@ export function Position({ els }: { els: Element[] }) {
   const round = els.every((el) => el.type === "shape" && el.geometry === "roundRect");
   return (
     <>
-      <h3>{t("position")}</h3>
+      <SectionHead title={t("position")} />
       <div className="grid2">
         {(["x", "y", "w", "h"] as const).map(box)}
         {els.every((el) => el.type !== "group") && <Num label="↻" name={t("rotation")} els={els} get={(el) => el.rotation ?? 0} set={(el, f) => ({ rotation: Math.round(normDeg(f(el.rotation ?? 0)) * 10) / 10 })} />}
@@ -41,10 +43,10 @@ export function Position({ els }: { els: Element[] }) {
 export function Layer({ els }: { els: Element[] }) {
   return (
     <>
-      <h3>{t("layer")}</h3>
+      <SectionHead title={t("layer")} />
       <div className="grid2">
         <Num
-          label="%"
+          label={<Icon name="opacity" />}
           name={t("opacity")}
           els={els}
           get={(el) => Math.round((el.opacity ?? 1) * 100)}

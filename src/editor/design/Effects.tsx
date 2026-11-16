@@ -2,11 +2,12 @@ import { t } from "../../i18n";
 import type { Element, ShapeEl, Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
 import { Num, updateEach } from "../Scrub";
+import { SectionHead } from "../SectionHead";
 
 const DEFAULT = { color: "#00000040", blur: 8, x: 0, y: 4 };
 type Key = "x" | "y" | "blur";
 
-/** Shape shadow. Blank fields mean no shadow; entering any value adds one with the defaults for the rest. */
+/** Shape shadow: `+` adds the default one, `−` removes it from every shape. */
 export function Effects({ els, theme }: { els: Element[]; theme: Theme }) {
   if (!els.every((el) => el.type === "shape")) return null;
   const shadow = (el: Element) => (el as ShapeEl).shadow;
@@ -23,9 +24,14 @@ export function Effects({ els, theme }: { els: Element[]; theme: Theme }) {
       }}
     />
   );
+  const has = els.some((el) => shadow(el));
+  const head = has
+    ? { onRemove: () => updateEach(els, () => ({ shadow: null })), removeLabel: t("removeEffect") }
+    : { onAdd: () => updateEach(els, () => ({ shadow: DEFAULT })), addLabel: t("addEffect") };
   return (
     <>
-      <h3>{t("effects")}</h3>
+      <SectionHead title={t("effects")} {...head} />
+      {has && <>
       <ColorField
         name={t("shadow")}
         theme={theme}
@@ -37,6 +43,7 @@ export function Effects({ els, theme }: { els: Element[]; theme: Theme }) {
         {num("y", "Y", t("shadowY"))}
         {num("blur", "B", t("shadowBlur"))}
       </div>
+      </>}
     </>
   );
 }

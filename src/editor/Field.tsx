@@ -3,8 +3,9 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 /** Uncontrolled input that commits on blur/Enter; `apply` returns false to reset the shown value.
  * An outside change (the AI) shows at once unless the user has typed into the field; then their text
- * stays until they leave it. `step`: ↑/↓ apply "+1"/"+-1" (Shift: 10). */
-export function Field({ label, value, apply, swatch, placeholder, step, aria }: {
+ * stays until they leave it. `step`: ↑/↓ apply "+1"/"+-1" (Shift: 10). `num`: the label sits inside
+ * one grey box with the input (Figma's number field) and is passed through as is, not wrapped. */
+export function Field({ label, value, apply, swatch, placeholder, step, aria, num }: {
   label: ReactNode;
   value: string;
   apply: (v: string) => boolean;
@@ -12,6 +13,7 @@ export function Field({ label, value, apply, swatch, placeholder, step, aria }: 
   placeholder?: string;
   step?: boolean;
   aria?: string;
+  num?: boolean;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const action = useRef(apply);
@@ -41,8 +43,8 @@ export function Field({ label, value, apply, swatch, placeholder, step, aria }: 
     },
   }), [apply, value]);
   return (
-    <label className="field">
-      {label !== "" && <span>{label}</span>}
+    <label className={num ? "field num" : "field"}>
+      {num ? label : label !== "" && <span>{label}</span>}
       {swatch && <i className="swatch" style={{ background: swatch }} />}
       <input
         ref={ref}

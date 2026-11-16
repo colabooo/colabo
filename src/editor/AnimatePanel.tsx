@@ -4,6 +4,7 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
 import { DEFAULT_FROM, EFFECTS_BY_KIND, type Animation, type Effect, type From, type Slide, type Transition } from "../core/model";
 import { clampMs, clickLabels, hasFrom, move, toInputs, transitionHasFrom, withRow, withTransition, type AnimInput } from "./animations";
 import { Field, named, Select } from "./Field";
+import { IconButton, SectionHead } from "./SectionHead";
 import { commit, getState, setDragging, setHoverTarget, setPreviewing, useStore } from "./store";
 
 const FROMS: From[] = ["left", "right", "top", "bottom"];
@@ -33,7 +34,7 @@ function TransitionRow({ slide }: { slide: Slide }) {
   };
   return (
     <>
-      <h3>{t("transition")}</h3>
+      <SectionHead title={t("transition")} />
       <div className="grid2 anim-fields">
         <Select label={t("effect")} value={tr.effect} options={named(TRANSITIONS, (v) => t(`effect.${v}`))} onChange={(effect) => set({ effect })} />
         <Field label="ms" value={String(tr.duration)} apply={(v) => { const d = clampMs(v, MAX_MS); return d !== null && d !== tr.duration && set({ duration: d }); }} />
@@ -83,6 +84,7 @@ export function AnimatePanel() {
     return i >= 0 && i !== to && to >= 0 && to < n && edit(id, (rs) => move(rs, i, to));
   };
   const target = selection.length === 1 ? slide.elements.find((e) => e.id === selection[0]) : undefined;
+  const add = () => target && save([...toInputs(current() ?? slide), { target: target.id, kind: "entrance", effect: "fade", trigger: "onClick" }]);
 
   function onRowKey(e: KeyboardEvent<HTMLLIElement>, id: string) {
     if (e.target !== e.currentTarget || !e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
@@ -114,12 +116,10 @@ export function AnimatePanel() {
   return (
     <>
       <TransitionRow key={slide.id} slide={slide} />
-      <div className="anim-head">
-        <h3>{t("animations")}</h3>
-        <button disabled={!slide.animations.length && !previewing} onClick={() => setPreviewing(!getState().previewing)}>
-          {previewing ? t("stopPreview") : t("previewAnimations")}
-        </button>
-      </div>
+      <SectionHead title={t("animations")}>
+        <IconButton icon={previewing ? "stop" : "play"} label={previewing ? t("stopPreview") : t("previewAnimations")} disabled={!slide.animations.length && !previewing} onClick={() => setPreviewing(!getState().previewing)} />
+        <IconButton icon="plus" label={t("addAnimation")} disabled={!target} onClick={add} />
+      </SectionHead>
       {rows.length ? (
         <ol className="anims" ref={list}>
           {rows.map((a, i) => {
@@ -168,9 +168,6 @@ export function AnimatePanel() {
       ) : (
         <p className="empty">{t("noAnimations")}</p>
       )}
-      <button disabled={!target} onClick={() => target && save([...toInputs(current() ?? slide), { target: target.id, kind: "entrance", effect: "fade", trigger: "onClick" }])}>
-        {t("addAnimation")}
-      </button>
     </>
   );
 }

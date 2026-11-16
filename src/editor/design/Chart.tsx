@@ -1,9 +1,9 @@
 import { t } from "../../i18n";
+import { IconButton, SectionHead } from "../SectionHead";
 import { addCategory, addSeries, chartColors, fmtValue, legendShown, newChart, removeCategory, removeSeries, renameCategory, renameSeries, setSeriesColor, setValue, withKind } from "../../core/chart";
 import type { ChartEl, ChartKind, Element, Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
 import { Field, named, Select } from "../Field";
-import { Icon } from "../Icon";
 import { evalExpr } from "../mixed";
 import { updateEach } from "../Scrub";
 import { commit, getState, select, setTool } from "../store";
@@ -28,7 +28,7 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
   const shape = `${c.categories.length}x${c.series.length}`;
   return (
     <>
-      <h3>{t("chart")}</h3>
+      <SectionHead title={t("chart")} />
       <Select label={t("chartTypeLabel")} name={t("chartType")} value={c.kind} options={named<ChartKind>(["bar", "line", "pie"], (k) => t(`chart.${k}`))} onChange={(k) => set(withKind(c, k))} />
       <div className="chart-flags">
         {c.kind === "bar" && <Check label={t("horizontal")} on={!!c.horizontal} toggle={() => set({ horizontal: c.horizontal ? null : true })} />}
@@ -44,7 +44,7 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
               <th key={`${shape}:${j}`}>
                 <Field label="" aria={t("seriesName", { n: j + 1 })} value={s.name} apply={(v) => set(renameSeries(c, j, v))} />
                 {c.kind !== "pie" && <ColorField name={t("seriesColour", { n: j + 1 })} values={[s.color ?? colors[j]]} theme={theme} apply={(v) => set(setSeriesColor(c, j, v || undefined))} />}
-                {c.series.length > 1 && <button aria-label={t("removeSeries", { n: j + 1 })} onClick={() => set(removeSeries(c, j))}><Icon name="minus" /></button>}
+                {c.series.length > 1 && <IconButton icon="minus" label={t("removeSeries", { n: j + 1 })} onClick={() => set(removeSeries(c, j))} />}
               </th>
             ))}
             {c.categories.length > 1 && <th className="chart-remove" />}
@@ -60,7 +60,7 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
                     apply={(v) => { const n = evalExpr(v, s.values[i]); return n !== null && Number.isFinite(n) && set(setValue(c, j, i, n)); }} />
                 </td>
               ))}
-              {c.categories.length > 1 && <td className="chart-remove"><button aria-label={t("removeCategory", { n: i + 1 })} onClick={() => set(removeCategory(c, i))}><Icon name="minus" /></button></td>}
+              {c.categories.length > 1 && <td className="chart-remove"><IconButton icon="minus" label={t("removeCategory", { n: i + 1 })} onClick={() => set(removeCategory(c, i))} /></td>}
             </tr>
           ))}
         </tbody>

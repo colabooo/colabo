@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import { SectionHead } from "../SectionHead";
 import type { Element, ImageEl } from "../../core/model";
 import { named, Select } from "../Field";
 import { chooseImages, imageError } from "../images";
@@ -14,7 +15,7 @@ export function Image({els}:{els:Element[]}) {
   const images=els as ImageEl[], fit=mixed(images.map(e=>e.fit));
   // shortcut: numeric crop fields only; add a Figma-style crop mode when direct crop manipulation is needed.
   return <>
-    <h3>{t("image")}</h3>
+    <SectionHead title={t("image")} />
     <Select label={t("fit")} name={t("imageFit")} value={fit===MIXED?"":fit??""} options={named(["cover","contain","fill"] as const,v=>t(`fit.${v}`))} placeholder={t("mixed")} onChange={fit=>updateEach(els,()=>({fit}))}/>
     <div className="grid2">
       {(["l","t","r","b"] as const).map(k=><Num key={k} label={k.toUpperCase()+"%"} name={t(`crop.${k}`)} els={els}

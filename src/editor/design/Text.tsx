@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import { SectionHead } from "../SectionHead";
 import type { Element, Paragraph, Run, Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
 import { Field, named, Select } from "../Field";
@@ -52,7 +53,7 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
   const valign = els.every((el) => el.type === "text" || el.type === "table") ? mixed(els.map((el) => el.type === "table" ? currentCell(el)?.verticalAlign??"top" : el.type === "text" ? el.verticalAlign??"top" : "top")) : null;
   return (
     <>
-      <h3>{t("toolText")}</h3>
+      <SectionHead title={t("toolText")} />
       {/* Empty follows the theme body font. */}
       <Field
         label="Aa"

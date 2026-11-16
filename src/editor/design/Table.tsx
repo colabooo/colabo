@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import { SectionHead } from "../SectionHead";
 import { useState } from "react";
 import type { Cell, Element, TableEl, Theme } from "../../core/model";
 import { anchors, anchorAt, deleteCol, deleteRow, insertCol, insertRow, merge, tableProps, unmerge } from "../../core/table";
@@ -30,7 +31,7 @@ export function Table({els,theme}:{els:Element[];theme:Theme}) {
   };
   const picked=anchors(table).filter((a)=>a.row>=r0&&a.row<=r1&&a.col>=c0&&a.col<=c1);
   return <>
-    <h3>{t("table")}</h3>
+    <SectionHead title={t("table")} />
     <div className="grid2">
       <button disabled={!c} onClick={()=>action((e)=>insertRow(e,c!.row+1))}>{t("addRow")}</button>
       <button disabled={!c||table.rows.length===1} onClick={()=>action((e)=>deleteRow(e,c!.row))}>{t("deleteRow")}</button>

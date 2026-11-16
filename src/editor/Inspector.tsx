@@ -12,6 +12,7 @@ import { Layer, Position } from "./design/Position";
 import { Stroke } from "./design/Stroke";
 import { Table } from "./design/Table";
 import { Text } from "./design/Text";
+import { SectionHead } from "./SectionHead";
 import { commit, useStore } from "./store";
 
 // Section order (design §6). A section returns null when the selection has nothing for it;
@@ -52,7 +53,7 @@ function DesignPanel() {
     <ElementPanel els={els} theme={deck.theme} />
   ) : (
     <Fragment key={slide.id}>
-      <h3>{t("slide")}</h3>
+      <SectionHead title={t("slide")} />
       <p className="inspector-hint">{t("slideHint")}</p>
       <ColorField
         label={t("background")}

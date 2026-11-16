@@ -164,15 +164,18 @@ step("resize changes only expected fixture dimensions", same((await slideJSON())
 
 // Interior points from the fixed 240px Inspector/two-column fields; model checks
 // fail explicitly if a platform's font metrics or layout no longer fit this fixture.
-await pointerStep("activate Inspector X field", { action: "click", x: viewport.width - 165, y: 210 });
+// Measured at 1440×900 with this text fixture selected: the X box (.num) spans y172–200, its
+// scrub label x W-226..W-202 and its input x W-202..W-124.5 (W = viewport width; the panel is
+// the last 240px). Click the input at (W-165, 186); the scrub starts on the label's centre (W-214).
+await pointerStep("activate Inspector X field", { action: "click", x: viewport.width - 165, y: 186 });
 await pointerStep("type Inspector X expression", { action: "type", text: "610" });
 expectedFixture.x = 610;
 step("Inspector field commits only fixture X", same((await slideJSON()).elements, expectedElements));
-await pointerStep("reactivate Inspector X field", { action: "click", x: viewport.width - 165, y: 210 });
+await pointerStep("reactivate Inspector X field", { action: "click", x: viewport.width - 165, y: 186 });
 const invalidNumber = await call("pointer", { action: "type", text: "1/0" });
 step("Inspector rejects invalid numeric expression", invalidNumber.isError && text(invalidNumber).startsWith("invalid_value:"), text(invalidNumber));
 step("invalid Inspector expression leaves elements unchanged", same((await slideJSON()).elements, expectedElements));
-await pointerStep("scrub Inspector X by twenty CSS pixels", { action: "drag", from: { x: viewport.width - 223, y: 210 }, to: { x: viewport.width - 203, y: 210 } });
+await pointerStep("scrub Inspector X by twenty CSS pixels", { action: "drag", from: { x: viewport.width - 214, y: 186 }, to: { x: viewport.width - 194, y: 186 } });
 expectedFixture.x = 630;
 step("Inspector scrub commits only fixture X delta", same((await slideJSON()).elements, expectedElements));
 await viewportShot();

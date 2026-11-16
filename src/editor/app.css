@@ -322,10 +322,16 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
   flex-direction: column;
   gap: 8px;
 }
-.inspector h3 { margin: 16px 0 8px; font-size: 11px; line-height: 16px; font-weight: 600; }
-.inspector h3:first-child { margin-top: 0; }
-/* Section divider; the selection title already has its own rule below it. */
-.inspector h3:not(:first-child):not(.selection-title + h3), .anim-head { padding-top: 16px; border-top: 1px solid var(--border); }
+.inspector h3 { margin: 0; font-size: 11px; line-height: 16px; font-weight: 600; }
+/* Section title row: 12px above and below a 1px divider (4px margin + the panel's 8px gap above);
+ * the first section and the one under the selection title (which has its own rule) have none. */
+.section-head { display: flex; align-items: center; gap: 2px; min-height: 24px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--border); }
+.section-head h3 { flex: 1; min-width: 0; }
+.section-head:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.selection-title + .section-head { margin-top: 0; padding-top: 4px; border-top: 0; }
+.icon-btn { display: grid; place-items: center; flex: none; width: 24px; height: 24px; min-height: 0; padding: 0; color: var(--text-dim); }
+.icon-btn:hover:not(:disabled) { color: var(--text); }
+.icon-btn .icon { width: 16px; height: 16px; }
 .inspector .selection-title { padding-bottom: 12px; border-bottom: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inspector-panel { display: flex; flex-direction: column; gap: 8px; }
 .inspector-hint { margin: 0 0 8px; color: var(--text-dim); line-height: 1.6; }
@@ -336,6 +342,13 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .field { display: flex; align-items: center; gap: 6px; }
 .field > span { min-width: 20px; flex: none; color: var(--text-dim); }
 .scrub { display: block; cursor: ew-resize; }
+/* Number field: one grey box holding the scrub label and a borderless input. */
+.field.num { gap: 0; height: 28px; background: var(--bg-field); border: 1px solid transparent; border-radius: 5px; }
+.field.num:hover:not(:focus-within) { border-color: var(--border); }
+.field.num:focus-within { border-color: var(--select); }
+.field.num > .scrub { display: flex; align-items: center; justify-content: center; flex: none; width: 24px; align-self: stretch; color: var(--text-dim); font-size: 11px; }
+.field.num > .scrub .icon { width: 14px; height: 14px; }
+.inspector .field.num > input { min-height: 0; height: 100%; padding: 0 6px 0 0; border: 0; background: transparent; }
 .color-field { position: relative; }
 .color-trigger { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--bg-field); text-align: left; }
 .color-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -363,8 +376,6 @@ label.swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
 .tabs button { border-color: transparent; color: var(--text-dim); padding: 0 8px; font-size: 11px; font-weight: 500; }
 .tabs button.active, .tabs button.active:hover { color: var(--text); background: transparent; font-weight: 600; }
 .inspector { overflow-y: auto; }
-.anim-head { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
-.anim-head h3 { margin: 0; }
 .anims { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .anim { border: 1px solid var(--border); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
 .anim:hover { border-color: var(--select); }
@@ -417,8 +428,8 @@ label.swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
 .chart-data { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .chart-data th, .chart-data td { padding: 1px; font-weight: normal; vertical-align: top; }
 .chart-data .field input { width: 100%; min-width: 0; }
-.chart-data .chart-remove { width: 24px; }
+.chart-data .chart-remove { width: 26px; vertical-align: middle; }
 /* Series columns are narrow: the swatch alone, the name stays in aria-label. */
 .chart-data .color-trigger { justify-content: center; }
 .chart-data .color-trigger > span { display: none; }
-.chart-data .chart-remove button { padding: 0; width: 20px; height: 20px; min-height: 0; }
+

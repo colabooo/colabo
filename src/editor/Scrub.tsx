@@ -1,6 +1,6 @@
 import { t } from "../i18n";
 import { ownPhysicalGesture, virtualRef } from "../ai/pointer";
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { Element } from "../core/model";
 import { chainOf, walk } from "../core/tree";
 import { Field } from "./Field";
@@ -110,7 +110,7 @@ export function startScrub(els: readonly Element[], set: SetNum) {
   };
 }
 
-function Scrub({ label, els, set }: { label: string; els: readonly Element[]; set: SetNum }) {
+function Scrub({ label, els, set }: { label: ReactNode; els: readonly Element[]; set: SetNum }) {
   const cancelPhysical = useRef<(() => void) | undefined>(undefined);
   useEffect(() => () => cancelPhysical.current?.(), []);
   function onPointerDown(e: ReactPointerEvent) {
@@ -152,16 +152,16 @@ function Scrub({ label, els, set }: { label: string; els: readonly Element[]; se
       const g = startScrub(els, set);
       let x = at.x;
       return { move: (p) => { g.move(p.x - x, false); x = p.x; }, end: () => g.end(), cancel: g.cancel };
-    } })} className="scrub" onPointerDown={onPointerDown} onClick={(e) => e.preventDefault()}>
+    } })} className="scrub" aria-hidden="true" onPointerDown={onPointerDown} onClick={(e) => e.preventDefault()}>
       {label}
     </span>
   );
 }
 
 /** Number field over the selection: scrub label, expressions (`+10`, `*2`, `(640-20)/2`), ↑/↓, Mixed. */
-export function Num({ label, name = label, els, get, set }: {
-  label: string;
-  name?: string; // accessible name when the label is a symbol
+export function Num({ label, name = typeof label === "string" ? label : "", els, get, set }: {
+  label: ReactNode;
+  name?: string; // accessible name when the label is a symbol or an icon
   els: readonly Element[];
   get: (el: Element) => number | undefined | typeof MIXED;
   set: SetNum;
@@ -175,5 +175,5 @@ export function Num({ label, name = label, els, get, set }: {
         return v;
       }),
     );
-  return <Field label={<Scrub label={label} els={els} set={set} />} aria={name} value={s.value} placeholder={s.placeholder} apply={apply} step />;
+  return <Field label={<Scrub label={label} els={els} set={set} />} aria={name} value={s.value} placeholder={s.placeholder} apply={apply} step num />;
 }

@@ -78,17 +78,18 @@ export const named = <T extends string>(values: readonly T[], name: (v: T) => st
   Object.fromEntries(values.map((v) => [v, name(v)])) as Record<T, string>;
 
 /** `value` "" shows `placeholder` (e.g. Mixed) until a choice is made. */
-export function Select<T extends string>({ label, name, value, options, onChange, placeholder }: {
+export function Select<T extends string>({ label, name, value, options, onChange, placeholder, wide }: {
   label: string;
   name?: string; // accessible name when the label is a symbol
   value: T | "";
   options: Record<T, string>; // value → display name; see named()
   onChange: (v: T) => void;
   placeholder?: string;
+  wide?: boolean; // spans both columns of a .grid2
 }) {
   const entries = Object.entries(options) as [T, string][];
   return (
-    <label className="field">
+    <label className={wide ? "field wide" : "field"}>
       <span>{label}</span>
       <select aria-label={name} value={value} onChange={(e) => onChange(e.currentTarget.value as T)}>
         {value === "" && (

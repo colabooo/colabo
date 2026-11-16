@@ -146,12 +146,12 @@ export function AnimatePanel() {
                   </button>
                 </div>
                 <div className="grid2 anim-fields">
+                  <Select wide label={t("start")} value={a.trigger} options={named(TRIGGERS, (v) => t(`trigger.${v}`))} onChange={(trigger) => patch(id, { trigger })} />
                   <Select label={t("kind")} value={a.kind} options={named(KINDS, (v) => t(`kind.${v}`))} onChange={(kind) => patch(id, { kind })} />
                   <Select label={t("effect")} value={a.effect} options={named(effects, (v) => t(`effect.${v}`))} onChange={(effect) => patch(id, { effect })} />
                   {hasFrom(a.effect) && (
                     <Select label={t("from")} value={a.from ?? DEFAULT_FROM.animation[a.effect as "fly" | "wipe"]} options={named(FROMS, (v) => t(`from.${v}`))} onChange={(from) => patch(id, { from })} />
                   )}
-                  <Select label={t("start")} value={a.trigger} options={named(TRIGGERS, (v) => t(`trigger.${v}`))} onChange={(trigger) => patch(id, { trigger })} />
                   <Field label={t("delay")} value={String(a.delay)} apply={(v) => { const d = clampMs(v); return d !== null && d !== a.delay && patch(id, { delay: d }); }} />
                   <Field label="ms" value={String(a.duration)} apply={(v) => { const d = clampMs(v, MAX_MS); return d !== null && d !== a.duration && patch(id, { duration: d }); }} />
                 </div>

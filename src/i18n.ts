@@ -232,6 +232,7 @@ export const en = {
   dontSave: "Don't Save",
   cancel: "Cancel",
   recoveryUnreadableKept: "Could not read the stored recovery ({error}). It was kept as {name} in the app data recovery folder, and automatic recovery continues.",
+  duration: "Duration",
 };
 export const ko: Record<keyof typeof en, string> = {
   checkingRecovery: "저장하지 않은 변경을 확인하는 중…",
@@ -466,6 +467,7 @@ export const ko: Record<keyof typeof en, string> = {
   dontSave: "저장 안 함",
   cancel: "취소",
   recoveryUnreadableKept: "저장된 복구본을 읽지 못했어요 ({error}). 앱 데이터의 복구 폴더에 {name} 파일로 보관했고, 자동 복구는 계속돼요.",
+  duration: "재생 시간",
 };
 export type Key = keyof typeof en;
 

@@ -12,6 +12,8 @@ const KINDS = ["entrance", "emphasis", "exit"] as const;
 const TRIGGERS = ["onClick", "withPrevious", "afterPrevious"] as const;
 const TRANSITIONS: Transition["effect"][] = ["none", "fade", "push", "wipe", "morph"];
 const MAX_MS = 10000;
+// Timing fields name what they set and their unit ("Duration (ms)").
+const msLabel = (key: "duration" | "delay") => `${t(key)} (ms)`;
 
 /** Effect display name; exits use their own wording where the generic one describes arriving. */
 const effectName = (kind: Animation["kind"], v: Effect) => {
@@ -37,7 +39,7 @@ function TransitionRow({ slide }: { slide: Slide }) {
       <SectionHead title={t("transition")} />
       <div className="grid2 anim-fields">
         <Select label={t("effect")} value={tr.effect} options={named(TRANSITIONS, (v) => t(`effect.${v}`))} onChange={(effect) => set({ effect })} />
-        <Field label="ms" value={String(tr.duration)} apply={(v) => { const d = clampMs(v, MAX_MS); return d !== null && d !== tr.duration && set({ duration: d }); }} />
+        <Field label={msLabel("duration")} value={String(tr.duration)} apply={(v) => { const d = clampMs(v, MAX_MS); return d !== null && d !== tr.duration && set({ duration: d }); }} />
         {transitionHasFrom(tr.effect) && (
           <Select label={t("from")} value={tr.from ?? DEFAULT_FROM.transition[tr.effect as "push" | "wipe"]} options={named(FROMS, (v) => t(`from.${v}`))} onChange={(from) => set({ from })} />
         )}
@@ -158,8 +160,8 @@ export function AnimatePanel() {
                   {hasFrom(a.effect) && (
                     <Select label={t("from")} value={a.from ?? DEFAULT_FROM.animation[a.effect as "fly" | "wipe"]} options={named(FROMS, (v) => t(`from.${v}`))} onChange={(from) => patch(id, { from })} />
                   )}
-                  <Field label={t("delay")} value={String(a.delay)} apply={(v) => { const d = clampMs(v); return d !== null && d !== a.delay && patch(id, { delay: d }); }} />
-                  <Field label="ms" value={String(a.duration)} apply={(v) => { const d = clampMs(v, MAX_MS); return d !== null && d !== a.duration && patch(id, { duration: d }); }} />
+                  <Field label={msLabel("delay")} value={String(a.delay)} apply={(v) => { const d = clampMs(v); return d !== null && d !== a.delay && patch(id, { delay: d }); }} />
+                  <Field label={msLabel("duration")} value={String(a.duration)} apply={(v) => { const d = clampMs(v, MAX_MS); return d !== null && d !== a.duration && patch(id, { duration: d }); }} />
                 </div>
               </li>
             );

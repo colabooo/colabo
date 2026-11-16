@@ -5,6 +5,8 @@ import { newDeck, type ChartEl, type Deck } from "../../core/model";
 import { chartWorkbook } from "./xlsx";
 import { chartXml } from "./chart";
 import { exportPptx } from "./package";
+import { putAsset } from "../../core/assets";
+import { WIDE_PNG } from "../../core/fixtures/images";
 
 const chart = (over: Partial<ChartEl> = {}) => ({ id: "c1", name: "Revenue", x: 320, y: 180, ...newChart(), ...over }) as ChartEl;
 const theme = newDeck().theme;
@@ -34,6 +36,10 @@ describe("chart part", () => {
   });
   it("writes horizontal bars top-down, lines without markers, pies and donuts with slice colours", () => {
     expect(chartXml(chart({ horizontal: true }), theme, 1)).toMatch(/<c:barDir val="bar"\/>[\s\S]*<c:catAx>[\s\S]*<c:orientation val="maxMin"\/>/);
+    const horiz = chartXml(chart({ horizontal: true }), theme, 1);
+    expect(horiz).toMatch(/<c:catAx>[\s\S]*<c:crosses val="autoZero"\/>[\s\S]*<\/c:catAx>/);
+    expect(horiz).toMatch(/<c:valAx>[\s\S]*<c:crossAx val="1"\/><c:crosses val="max"\/>[\s\S]*<\/c:valAx>/);
+    expect(chartXml(chart(), theme, 1)).not.toContain('<c:crosses val="max"/>');
     expect(chartXml(chart({ kind: "line" }), theme, 1)).toContain('<c:marker><c:symbol val="none"/></c:marker>');
     const pie = chartXml(chart({ kind: "pie" }), theme, 1);
     expect(pie).toContain("<c:pieChart>");
@@ -58,6 +64,24 @@ describe("chart package", () => {
     const types = strFromU8(parts["[Content_Types].xml"]);
     expect(types).toContain('<Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>');
     expect(types).toContain('<Override PartName="/ppt/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>');
+  });
+  it("numbers chart relationships after notes and images and multiplies in group opacity", async () => {
+    const assetId = await putAsset(WIDE_PNG);
+    const d = newDeck();
+    d.slides[0].notes = "notes";
+    d.slides[0].elements = [
+      { id: "i", name: "photo", type: "image", assetId, fit: "fill", x: 0, y: 0, w: 100, h: 100 },
+      { id: "g", name: "Group", type: "group", x: 320, y: 180, w: 640, h: 360, opacity: 0.5, children: [chart()] },
+    ];
+    const parts = unzipSync(exportPptx(d));
+    const rels = strFromU8(parts["ppt/slides/_rels/slide1.xml.rels"]);
+    expect(rels).toContain('Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide"');
+    expect(rels).toContain('Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"');
+    expect(rels).toContain('Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"');
+    expect(strFromU8(parts["ppt/slides/slide1.xml"])).toContain('r:id="rId4"/>');
+    const part = strFromU8(parts["ppt/charts/chart1.xml"]);
+    expect(part).toContain('<a:alpha val="50000"/>');
+    expect(part).not.toMatch(/<a:solidFill><a:(srgbClr|schemeClr) val="\w+"\/><\/a:solidFill>/);
   });
   it("adds no chart parts or xlsx type to a deck without charts", () => {
     const parts = unzipSync(exportPptx(newDeck()));

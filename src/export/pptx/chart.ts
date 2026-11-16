@@ -66,7 +66,8 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number): string {
     const grid = el("c:majorGridlines", {}, [el("c:spPr", {}, [el("a:ln", { w: lnW(1) }, [solidFill(color(theme, "muted", 0.2 * opacity))])])]);
     const valAx = el("c:valAx", {}, [v("c:axId", 2), el("c:scaling", {}, [v("c:orientation", "minMax"), v("c:max", s.max), v("c:min", s.min)]), v("c:delete", 0), v("c:axPos", horiz ? "b" : "l"),
       grid, el("c:numFmt", { formatCode: "General", sourceLinked: 1 }), v("c:majorTickMark", "none"), v("c:minorTickMark", "none"), v("c:tickLblPos", "nextTo"), noLine, axisText,
-      v("c:crossAx", 1), v("c:crosses", "autoZero"), v("c:crossBetween", "between"), v("c:majorUnit", s.step)]);
+      v("c:crossAx", 1), v("c:crosses", horiz ? "max" : "autoZero"), v("c:crossBetween", "between"), v("c:majorUnit", s.step)]);
+    // maxMin puts the first category at the top; crossing at max keeps the value axis at the bottom as in the app.
     plot = [chartEl, catAx, valAx];
   }
   const legend = legendShown(c) && el("c:legend", {}, [v("c:legendPos", "b"), v("c:overlay", 0), txPr(theme, "muted", opacity)]);

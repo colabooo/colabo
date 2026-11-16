@@ -2,7 +2,7 @@
 // §9.3, core properties §11) and the part set PowerPoint writes for a blank 16:9 deck. Part skeletons:
 // presentation 19.2.1.26, presProps 19.2.1.27, viewProps 19.2.2.18, slideMaster 19.3.1.42,
 // slideLayout 19.3.1.39, tableStyles 20.1.4.2.27, extended properties Part 1 §22.2.
-import { strToU8, zipSync } from "fflate";
+import { strToU8, zipSync, type Zippable } from "fflate";
 import { getAsset, imageExt } from "../../core/assets";
 import { referencedAssets } from "../../core/file";
 import { walk } from "../../core/tree";
@@ -207,5 +207,7 @@ export function exportPptx(deck: Deck): Uint8Array {
       ...(chartN ? [el("Default", { Extension: "xlsx", ContentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })] : []),
       ...parts.filter(([, type]) => type).map(([path, type]) => el("Override", { PartName: `/${path}`, ContentType: type })),
     ]);
-  return zipSync({ "[Content_Types].xml": strToU8(contentTypes), ...media, ...Object.fromEntries(parts.map(([p, , xml]) => [p, strToU8(xml)])) });
+  // Images and embedded workbooks are compressed already: stored, so export does not deflate them again.
+  const stored: Zippable = Object.fromEntries(Object.entries(media).map(([p, bytes]) => [p, [bytes, { level: 0 }]]));
+  return zipSync({ "[Content_Types].xml": strToU8(contentTypes), ...stored, ...Object.fromEntries(parts.map(([p, , xml]) => [p, strToU8(xml)])) });
 }

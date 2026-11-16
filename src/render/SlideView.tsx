@@ -33,9 +33,13 @@ const runStyle = (r: Run, theme: Theme, defaultSize: number): CSSProperties => (
   fontFamily: family(r.font ?? theme.fonts.body),
 });
 
+// The paragraph's own size is its line strut: line-height 1.2 of the largest run (the default with no runs), as
+// PPTX export spaces lines. Inherited from the container instead, small runs would get a taller line.
+const paragraphSize = (p: Paragraph, defaultSize: number) => Math.max(...p.runs.map((r) => r.size ?? defaultSize), p.runs.length ? 0 : defaultSize);
+
 export function Paragraphs({ ps, theme, defaultSize = 24 }: { ps: Paragraph[]; theme: Theme; defaultSize?: number }) {
   return ps.map((p, i) => (
-    <p key={i} style={{ margin: 0, textAlign: p.align }}>
+    <p key={i} style={{ margin: 0, textAlign: p.align, fontSize: paragraphSize(p, defaultSize) }}>
       {p.runs.map((r, j) => (
         <span key={j} style={runStyle(r, theme, defaultSize)}>
           {r.text}
@@ -208,6 +212,8 @@ function ElementView({ el, theme, editingId, hidden, onTextCommit, cellEditing, 
     justifyContent: isText ? justify[el.verticalAlign ?? "top"] : "center",
     textAlign: isText ? undefined : "center",
     whiteSpace: "pre-wrap",
+    // A word wider than the box breaks inside it, as in PowerPoint and table cells (editor DOM inherits it).
+    overflowWrap: "anywhere",
     lineHeight: 1.2,
     color: resolveColor(theme, "text"),
     fontFamily: family(theme.fonts.body),

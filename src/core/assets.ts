@@ -22,6 +22,8 @@ export function imageMime(bytes: Uint8Array): ImageMime | "image/webp" {
   throw new Error("not an image: expected PNG, JPEG, GIF or WebP (SVG is not supported)");
 }
 
+const MAX_PIXELS = 100e6;
+
 /** Read dimensions without a DOM, so archive loading and tests use the same validation as imports. */
 export function inspectImage(bytes: Uint8Array): Omit<Asset, "bytes"> {
   const mime = imageMime(bytes);
@@ -64,6 +66,8 @@ export function inspectImage(bytes: Uint8Array): Omit<Asset, "bytes"> {
     }
   } else return bad(); // WebP is converted to PNG by the DOM importer.
   if (!width || !height || width > 65535 || height > 65535) return bad();
+  // A few KB can declare a huge canvas; decoding it (render, capture, export) would take 4 bytes per pixel.
+  if (width * height > MAX_PIXELS) throw new Error(`image too large: ${width} × ${height} px is over ${MAX_PIXELS / 1e6} megapixels`);
   return { mime, width, height };
 }
 

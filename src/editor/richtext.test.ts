@@ -100,3 +100,26 @@ it("replaces a cross-paragraph logical range while preserving surrounding run st
   ]);
   expect(replaceTextRange(ps, theme, 0, 14, "")).toEqual([{ align: "center", runs: [{ text: "", bold: true }] }]);
 });
+
+// The editor's paragraph blocks carry the same line box as SlideView's <p> (largest run), so entering
+// edit mode does not make small text jump; the block size never leaks into runs that had none.
+describe("toDom paragraph size", () => {
+  const blocks = (ps: Paragraph[]) => {
+    const root = document.createElement("div");
+    root.append(toDom(ps, theme));
+    return [...root.children].map((b) => (b as HTMLElement).style.fontSize);
+  };
+
+  it("sizes a block to its largest run when every run has a size", () => {
+    expect(blocks([{ runs: [{ text: "a", size: 10 }, { text: "b", size: 14 }] }])).toEqual(["14px"]);
+  });
+
+  it("leaves the block at the editor's default size when a run has none or the paragraph is empty", () => {
+    expect(blocks([{ runs: [{ text: "a" }, { text: "b", size: 8 }] }, { runs: [] }, { runs: [{ text: "" }] }])).toEqual(["", "", ""]);
+  });
+
+  it("round-trips without giving the block size to the runs", () => {
+    const ps: Paragraph[] = [{ runs: [{ text: "a", size: 10 }, { text: "b", size: 14 }] }, { runs: [{ text: "c" }] }];
+    expect(roundTrip(ps)).toEqual(ps);
+  });
+});

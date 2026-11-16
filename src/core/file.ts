@@ -13,11 +13,35 @@ export function encodeDeck(deck: Deck): Uint8Array {
   return zipSync(files);
 }
 
+// Only the entries encodeDeck writes are unpacked (asset ids are "img_" + 16 hex of the content hash).
+const ENTRY = /^(?:deck\.json|assets\/img_[0-9a-f]{16}\.(?:png|jpeg|gif))$/;
+const MB = 1024 * 1024;
+const MAX_ENTRY = 200 * MB, MAX_TOTAL = 1024 * MB;
+class TooLarge extends Error {}
+
+/** A zip bomb guard: fflate allocates each entry's declared size and inflates into it, so every wanted
+ * entry's declared size is checked (each, and in total) before anything is inflated; others are never read. */
+function unzipDeck(bytes: Uint8Array): Record<string, Uint8Array> {
+  const over = (what: string, size: number, limit: number) => new TooLarge(`file too large: ${what} unpacks to ${Math.round(size / MB)} MB, over the ${limit / MB} MB limit`);
+  let total = 0;
+  unzipSync(bytes, {
+    filter: (f) => {
+      if (!ENTRY.test(f.name)) return false;
+      if (f.originalSize > MAX_ENTRY) throw over(f.name, f.originalSize, MAX_ENTRY);
+      total += f.originalSize;
+      return false; // sizes only on this pass
+    },
+  });
+  if (total > MAX_TOTAL) throw over("the deck", total, MAX_TOTAL);
+  return unzipSync(bytes, { filter: (f) => ENTRY.test(f.name) });
+}
+
 export async function decodeDeck(bytes: Uint8Array): Promise<Deck> {
   let files: Record<string, Uint8Array>;
   try {
-    files = unzipSync(bytes);
+    files = unzipDeck(bytes);
   } catch (e) {
+    if (e instanceof TooLarge) throw e;
     throw new Error(`not a .colabo file: ${(e as Error).message}`);
   }
   const json = files["deck.json"];

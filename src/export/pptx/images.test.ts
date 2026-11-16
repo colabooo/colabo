@@ -4,6 +4,7 @@ import { imageContentBox, imageSourceRect } from "../../core/image";
 import { putAsset } from "../../core/assets";
 import { WIDE_PNG, TALL_PNG, WIDE_JPEG, WIDE_GIF } from "../../core/fixtures/images";
 import { newDeck, type ImageEl } from "../../core/model";
+import { newChart } from "../../core/chart";
 import { exportPptx } from "./package";
 
 it("cover crops the long axis; contain pads the short axis with negative srcRect", () => {
@@ -41,6 +42,24 @@ it("preserves JPEG and GIF bytes with their own media types", async () => {
   expect(files["ppt/media/image2.gif"]).toEqual(WIDE_GIF);
   expect(types).toContain('Extension="jpeg" ContentType="image/jpeg"');
   expect(types).toContain('Extension="gif" ContentType="image/gif"');
+});
+// Compression method (0 stored, 8 deflate) of each entry, from the zip's local file headers.
+const methods = (zip: Uint8Array) => {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength), out: Record<string, number> = {};
+  for (let at = 0; view.getUint32(at, true) === 0x04034b50; ) {
+    const n = view.getUint16(at + 26, true), extra = view.getUint16(at + 28, true);
+    out[strFromU8(zip.subarray(at + 30, at + 30 + n))] = view.getUint16(at + 8, true);
+    at += 30 + n + extra + view.getUint32(at + 18, true);
+  }
+  return out;
+};
+it("stores already-compressed media and workbooks without deflating them again; XML is deflated", async () => {
+  const assetId = await putAsset(WIDE_JPEG), deck = newDeck();
+  deck.slides[0].elements = [{ type: "image", id: "i", name: "photo", assetId, fit: "fill", x: 0, y: 0, w: 160, h: 80 }, { ...newChart(), id: "c", name: "chart", x: 0, y: 200 }];
+  const m = methods(exportPptx(deck));
+  expect(m["ppt/media/image1.jpeg"]).toBe(0);
+  expect(m["ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx"]).toBe(0);
+  expect(m["ppt/slides/slide1.xml"]).toBe(8);
 });
 it("keeps cropped contain pixels clipped while centering the smaller picture", async () => {
   const crop={l:0.5,t:0,r:0,b:0};

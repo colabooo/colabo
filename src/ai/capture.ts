@@ -1,4 +1,4 @@
-import { toSvg } from "html-to-image";
+import { getFontEmbedCSS, toSvg } from "html-to-image";
 import { getAsset } from "../core/assets";
 import { resolveColor, SLIDE_H, SLIDE_W, type Slide, type Theme } from "../core/model";
 import { nextFrame, withOffscreenSlide, withTimeout } from "../render/offscreen";
@@ -29,21 +29,60 @@ const capture = (slide: Slide, theme: Theme, { hidden, pixelRatio = 1, format = 
     hidden,
   );
 
-async function rasterize(node: HTMLElement, width: number, height: number, pixelRatio = 1, format: "png" | "jpeg" = "png", quality = 0.92, background?: string) {
-  // Inline stored bytes: WebKit cannot rasterize blob URLs, and CSP blocks fetching them.
-  await Promise.all(Array.from(node.querySelectorAll("img")).map(async (img) => {
-    if (!img.src.startsWith("blob:")) return;
-    const asset = getAsset(img.dataset.assetId ?? "");
-    if (!asset) throw Error(`no image asset '${img.dataset.assetId ?? ""}'`);
+// Web font embed CSS (the bundled Pretendard is ~2 MB of base64): html-to-image would re-read every
+// stylesheet and rebuild it on each capture. Built once for all loaded font faces, as the app's body font
+// already put Pretendard into every capture; rebuilt when the set of faces or stylesheets changes.
+let fontCss: { key: string; css: Promise<string | undefined> } | null = null;
+function fontEmbedCSS(): Promise<string | undefined> {
+  const fonts = (document as { fonts?: Iterable<FontFace> }).fonts;
+  const families = fonts && Symbol.iterator in fonts ? [...new Set(Array.from(fonts, (f) => f.family))] : [];
+  if (!families.length) return Promise.resolve(undefined); // nothing known: html-to-image finds them itself
+  const key = `${document.styleSheets.length}|${families.join("|")}`;
+  if (fontCss?.key !== key) {
+    // getFontEmbedCSS embeds the @font-face rules of the families its node uses; this probe uses them all.
+    const probe = document.createElement("div");
+    probe.style.fontFamily = families.map((f) => JSON.stringify(f.replace(/^["']|["']$/g, ""))).join(", ");
+    const entry: NonNullable<typeof fontCss> = {
+      key,
+      css: getFontEmbedCSS(probe).catch(() => {
+        if (fontCss === entry) fontCss = null; // try again next capture
+        return undefined;
+      }),
+    };
+    fontCss = entry;
+  }
+  return fontCss.css;
+}
+
+// Asset ids are content hashes, so an id's data URL never changes; entries for removed assets are dropped.
+const dataUrls = new Map<string, Promise<string>>();
+function assetDataUrl(id: string): Promise<string> {
+  for (const k of dataUrls.keys()) if (!getAsset(k)) dataUrls.delete(k);
+  const asset = getAsset(id);
+  if (!asset) return Promise.reject(Error(`no image asset '${id}'`));
+  let url = dataUrls.get(id);
+  if (!url) {
     const blob = new Blob([new Uint8Array(asset.bytes)], { type: asset.mime });
-    img.src = await new Promise<string>((resolve, reject) => {
+    url = new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error);
       reader.readAsDataURL(blob);
     });
+    dataUrls.set(id, url);
+    url.catch(() => dataUrls.delete(id));
+  }
+  return url;
+}
+
+async function rasterize(node: HTMLElement, width: number, height: number, pixelRatio = 1, format: "png" | "jpeg" = "png", quality = 0.92, background?: string) {
+  // Inline stored bytes: WebKit cannot rasterize blob URLs, and CSP blocks fetching them.
+  await Promise.all(Array.from(node.querySelectorAll("img")).map(async (img) => {
+    if (!img.src.startsWith("blob:")) return;
+    img.src = await assetDataUrl(img.dataset.assetId ?? "");
     await img.decode();
   }));
-  const svg = await toSvg(node, { width, height, cacheBust: true, filter: node => !(node instanceof HTMLElement && node.hasAttribute("data-capture-exclude")) });
+  const fontEmbed = await fontEmbedCSS();
+  const svg = await toSvg(node, { width, height, cacheBust: true, ...(fontEmbed !== undefined && { fontEmbedCSS: fontEmbed }), filter: node => !(node instanceof HTMLElement && node.hasAttribute("data-capture-exclude")) });
   const img = new Image();
   img.src = svg;
   await img.decode();

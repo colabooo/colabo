@@ -32,3 +32,17 @@ it("publishes none of a hash-mismatched archive batch and never overwrites exist
   expect(getAsset("img_b712af5bff862eeb")).toBeUndefined();
   expect(getAsset(tall)).toBe(old);
 });
+
+it("rejects images over 100 megapixels before anything decodes them", async () => {
+  // A GIF header is enough for inspectImage: 12000 × 12000 = 144 MP.
+  const gif = new Uint8Array(20);
+  gif.set(strBytes("GIF89a"));
+  new DataView(gif.buffer).setUint16(6, 12000, true);
+  new DataView(gif.buffer).setUint16(8, 12000, true);
+  gif[19] = 59;
+  expect(() => inspectImage(gif)).toThrow("image too large: 12000 × 12000 px is over 100 megapixels");
+  await expect(putAsset(gif)).rejects.toThrow("image too large");
+  new DataView(gif.buffer).setUint16(8, 8000, true); // 96 MP
+  expect(inspectImage(gif)).toEqual({ mime: "image/gif", width: 12000, height: 8000 });
+});
+const strBytes = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));

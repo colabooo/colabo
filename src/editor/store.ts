@@ -102,9 +102,9 @@ function withDeck(deck: Deck): Partial<State> {
   const viewed = state.deck.slides[state.slide]?.id;
   const slide = deck.slides.findIndex((s) => s.id === viewed);
   // The preview plays the slide as it was; any change to what it plays stops it, like Stop.
-  // applyOps clones the whole deck, so compare content, not references.
+  // applyOps keeps untouched slides by reference; a touched one may still play the same, so compare content.
   const played = (s: Deck["slides"][number] | undefined) => s && JSON.stringify([s.elements, s.animations]);
-  const same = state.previewing && slide >= 0 && played(deck.slides[slide]) === played(state.deck.slides[state.slide]);
+  const same = state.previewing && slide >= 0 && (deck.slides[slide] === state.deck.slides[state.slide] || played(deck.slides[slide]) === played(state.deck.slides[state.slide]));
   const si = slide >= 0 ? slide : Math.min(state.slide, deck.slides.length - 1);
   const scoped = state.scope && walk(deck.slides[si].elements).some((n) => n.el.id === state.scope && n.el.type === "group");
   const table = state.tableCell && walk(deck.slides[si].elements).find((n)=>n.el.id===state.tableCell!.id)?.el;

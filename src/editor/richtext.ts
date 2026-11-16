@@ -8,6 +8,10 @@ export function toDom(ps: Paragraph[], theme: Theme): DocumentFragment {
   const frag = document.createDocumentFragment();
   for (const p of ps) {
     const block = document.createElement("div");
+    // The block's size is its line strut, as SlideView's <p>: the largest run when every run has a size.
+    // With an unsized run the editor's default (inherited) is already one of the run sizes, so no strut is taller.
+    // fromDom reads sizes from the nearest span's data-size first, so this never becomes a run's size.
+    if (p.runs.length && p.runs.every((r) => r.size !== undefined)) block.style.fontSize = `${Math.max(...p.runs.map((r) => r.size!))}px`;
     if (p.align) {
       block.dataset.align = p.align;
       block.style.textAlign = p.align;

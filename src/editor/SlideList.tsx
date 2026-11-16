@@ -1,7 +1,7 @@
 import { Icon } from "./Icon";
 import { t } from "../i18n";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { SLIDE_W } from "../core/model";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { SLIDE_W, type Slide, type Theme } from "../core/model";
 import { SlideView } from "../render/SlideView";
 import { Layers } from "./Layers";
 import { commit, getState, setSlide, useStore } from "./store";
@@ -11,11 +11,35 @@ function addSlide() {
   if (commit([{ op: "addSlide", index: i }]).ok) setSlide(i);
 }
 
+// applyOps keeps untouched slides by reference, so a commit or a slide switch repaints only changed previews.
+const Preview = memo(SlideView);
+
+type ThumbProps = { slide: Slide; theme: Theme; index: number; current: boolean; scale: number; list: RefObject<HTMLDivElement | null> };
+
+const Thumb = memo(function Thumb({ slide, theme, index: i, current, scale, list }: ThumbProps) {
+  // The canvas shows the cursor on the current slide, so only another slide gets the dot. Selected as a
+  // string, so a running job's progress re-renders only the thumbnails the agent enters or leaves.
+  const name = useStore((s) => (s.ai.job?.slide === i && i !== s.slide ? (s.ai.agent.name ?? "AI") : null));
+  const here = name === null ? null : t("agentHere", { name });
+  return (
+    <button className={`thumb${current ? " current" : ""}`} aria-label={here ? `${t("slideN", { n: i + 1 })}, ${here}` : t("slideN", { n: i + 1 })} aria-current={current ? "page" : undefined} tabIndex={current ? 0 : -1} onClick={() => setSlide(i)}
+      onKeyDown={(e) => {
+        if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+        e.preventDefault(); e.stopPropagation();
+        const last = getState().deck.slides.length - 1;
+        const next = e.key === "Home" ? 0 : e.key === "End" ? last : Math.max(0, Math.min(last, i + (e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1)));
+        setSlide(next);
+        list.current?.querySelectorAll<HTMLButtonElement>(".thumb")[next]?.focus();
+      }}>
+      <span className="thumb-number">{i + 1}</span>
+      <span className="thumb-preview" aria-hidden="true"><Preview slide={slide} theme={theme} scale={scale} />{here && <span className="thumb-ai" title={here} />}</span>
+    </button>
+  );
+});
+
 function Slides() {
   const deck = useStore((s) => s.deck);
   const current = useStore((s) => s.slide);
-  const job = useStore((s) => s.ai.job);
-  const name = useStore((s) => s.ai.agent.name) ?? "AI";
   const list = useRef<HTMLDivElement>(null);
   // Thumbnails take the preview slot's width (whatever the panel and scrollbar leave), so they never overflow.
   const [scale, setScale] = useState(0.12);
@@ -34,23 +58,9 @@ function Slides() {
   useEffect(() => { list.current?.querySelector(".current")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [current]);
   return (
     <div className="slides" ref={list}>
-      {deck.slides.map((s, i) => {
-        // The canvas shows the cursor on the current slide, so only another slide gets the dot.
-        const here = job?.slide === i && i !== current ? t("agentHere", { name }) : null;
-        return (
-        <button key={s.id} className={`thumb${i === current ? " current" : ""}`} aria-label={here ? `${t("slideN", { n: i + 1 })}, ${here}` : t("slideN", { n: i + 1 })} aria-current={i === current ? "page" : undefined} tabIndex={i === current ? 0 : -1} onClick={() => setSlide(i)}
-          onKeyDown={(e) => {
-            if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-            e.preventDefault(); e.stopPropagation();
-            const next = e.key === "Home" ? 0 : e.key === "End" ? deck.slides.length - 1 : Math.max(0, Math.min(deck.slides.length - 1, i + (e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1)));
-            setSlide(next);
-            list.current?.querySelectorAll<HTMLButtonElement>(".thumb")[next]?.focus();
-          }}>
-          <span className="thumb-number">{i + 1}</span>
-          <span className="thumb-preview" aria-hidden="true"><SlideView slide={s} theme={deck.theme} scale={scale} />{here && <span className="thumb-ai" title={here} />}</span>
-        </button>
-        );
-      })}
+      {deck.slides.map((s, i) => (
+        <Thumb key={s.id} slide={s} theme={deck.theme} index={i} current={i === current} scale={scale} list={list} />
+      ))}
       <button className="add-slide" aria-label={t("addSlide")} title={t("addSlide")} onClick={addSlide}><Icon name="plus" /><span className="add-slide-label">{t("addSlide")}</span></button>
     </div>
   );

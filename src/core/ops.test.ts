@@ -719,3 +719,28 @@ it.each([
 ])("rejects negative visual dimensions: %j", element => {
   expect(applyOps(newDeck(), [{op:"add",slide:0,element}]).ok).toBe(false);
 });
+
+describe("style keys outside paragraphs", () => {
+  const HINT = 'text and its style live in paragraphs[].runs[] — e.g. {"paragraphs":[{"runs":[{"text":"…","size":48,"color":"accent1"}]}]}';
+  const base = () => ok(newDeck(), [
+    { op: "add", slide: 0, element: { type: "text", name: "t" } },
+    { op: "add", slide: 0, element: { type: "shape", name: "s" } },
+  ]).deck;
+
+  it.each(["size", "color", "bold", "font", "align", "text", "fontSize"])("update %s on text and shape points at runs", (key) => {
+    for (const target of ["t", "s"]) {
+      const r = applyOps(base(), [{ op: "update", target, props: { [key]: 1 } }]);
+      expect(r).toMatchObject({ ok: false, message: `element '${target}' has no prop '${key}'; ${HINT}` });
+    }
+  });
+
+  it("add with text points at runs", () => {
+    const r = applyOps(newDeck(), [{ op: "add", slide: 0, element: { type: "text", text: "hi" } }]);
+    expect(r).toMatchObject({ ok: false, message: `new text element has no prop 'text'; ${HINT}` });
+  });
+
+  it("other typos keep the did-you-mean hint", () => {
+    const r = applyOps(base(), [{ op: "update", target: "s", props: { fil: "accent1" } }]);
+    expect(r).toMatchObject({ ok: false, message: "element 's' has no prop 'fil' (did you mean 'fill'?)" });
+  });
+});

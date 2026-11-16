@@ -80,8 +80,8 @@ export function ExportMenu({ run, setStatus }: { run: (f: () => Promise<void>) =
   };
 
   return (
-    <div className="menu" {...wrapper}>
-      <button {...trigger} disabled={busy}>
+    <div className="menu export-menu" {...wrapper}>
+      <button className="primary" {...trigger} disabled={busy}>
         {t("export")} <Icon name="chevron" />
       </button>
       {open && (

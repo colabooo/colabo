@@ -84,6 +84,28 @@ it("save-as cancels if a different document replaces the original during its dia
   expect(writeDeckFile).not.toHaveBeenCalled(); expect(getState().filePath).toBeNull(); expect(getState().dirty).toBe(true);
 });
 
+it("Ctrl+Shift+S always asks for a path, then saves there and flushes recovery", async () => {
+  vi.mocked(save).mockResolvedValue("/copy.colabo");
+  act(() => setDeck(newDeck(), "/orig.colabo")); add();
+  await act(async () => {window.dispatchEvent(new KeyboardEvent("keydown", {key:"S",code:"KeyS",ctrlKey:true,shiftKey:true,bubbles:true}));});
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({defaultPath:"/orig.colabo"}));
+  expect(writeDeckFile).toHaveBeenCalledWith("/copy.colabo", getState().deck);
+  expect(getState().filePath).toBe("/copy.colabo"); expect(getState().dirty).toBe(false);
+  vi.mocked(save).mockClear(); await key("s");
+  expect(save).not.toHaveBeenCalled(); expect(writeDeckFile).toHaveBeenLastCalledWith("/copy.colabo", getState().deck);
+});
+
+it("save-as from the file menu keeps the document guard when the deck is replaced during its dialog", async () => {
+  const dialog=deferred<string>(); vi.mocked(save).mockReturnValueOnce(dialog.promise);
+  act(() => setDeck(newDeck(), "/orig.colabo")); add();
+  await act(async () => (host.querySelector('[aria-label="File menu"]') as HTMLButtonElement).click());
+  const item = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(b => b.textContent?.startsWith("Save as"))!;
+  await act(async () => item.click());
+  act(() => setDeck(newDeck(),null));
+  await act(async () => dialog.resolve("/copy.colabo"));
+  expect(writeDeckFile).not.toHaveBeenCalled(); expect(getState().filePath).toBeNull();
+});
+
 it("a late save never marks a replacement saved and an older save retains newer recovery", async () => {
   const writing=deferred<void>(); vi.mocked(save).mockResolvedValue("/old.colabo");
   vi.mocked(writeDeckFile).mockReturnValueOnce(writing.promise);
@@ -221,7 +243,8 @@ it("keeps save and recovery available after a render error and recovers on undo"
   try { await act(async () => root.render(createElement(App))); } catch (e) { failure = e; }
   expect(failure).toBeUndefined();
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not display");
-  expect(host.textContent).toContain("Save");
+  await act(async () => (host.querySelector('[aria-label="File menu"]') as HTMLButtonElement).click());
+  expect([...host.querySelectorAll('[role="menuitem"]')].map(b => b.querySelector(".label")?.textContent)).toContain("Save");
   await flushRecovery();
   expect(vi.mocked(invoke).mock.calls.some(([name]) => name === "recovery_write")).toBe(true);
   const undo = Array.from(host.querySelectorAll("button")).find(button => button.textContent === "Undo last edit")!;

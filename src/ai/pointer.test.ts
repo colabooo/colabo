@@ -200,12 +200,17 @@ it("uses the real scrub adapter and commits once", async () => {
 });
 it("blocks actual native-dialog buttons before invoking their callbacks", async () => {
   const save = vi.fn(), discard = vi.fn();
-  mount(createElement(TopBar, { error: null, recoveryError: "test", onSave: save, onOpen: vi.fn(), onDiscardRecovery: discard, run: vi.fn() }));
-  for (const name of ["Save", "Discard stored recovery"]) {
-    hit = [...host.querySelectorAll("button")].find(n => n.textContent === name)!;
+  mount(createElement(TopBar, { error: null, recoveryError: "test", onSave: save, onSaveAs: save, onOpen: save, onDiscardRecovery: discard, run: vi.fn() }));
+  hit = [...host.querySelectorAll("button")].find(n => n.textContent === "Discard stored recovery")!;
+  await expect(click()).rejects.toThrow("unsupported_target");
+  hit = host.querySelector('[aria-label="File menu"]')!;
+  await click();
+  const fileItems = [...host.querySelectorAll<HTMLElement>('.file-menu [role="menuitem"]')];
+  for (const item of fileItems.slice(0, 3)) {
+    hit = item;
     await expect(click()).rejects.toThrow("unsupported_target");
   }
-  hit = [...host.querySelectorAll("button")].find(n => n.textContent?.includes("Export"))!;
+  hit = [...host.querySelectorAll("button")].find(n => n.textContent?.includes("Export") && n.getAttribute("aria-haspopup"))!;
   await click();
   hit = host.querySelector('[role="menuitem"]')!;
   await expect(click()).rejects.toThrow("unsupported_target");

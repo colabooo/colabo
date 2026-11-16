@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
-import { inTauri, shortcutKey, typing } from "../env";
+import { inTauri, isMac, shortcutKey, typing } from "../env";
 import { clearRecovery, flushRecovery, isRecoveryPaused, startRecovery } from "./recovery-lifecycle";
 import { RenderBoundary } from "./RenderBoundary";
 import { Canvas } from "./Canvas";
@@ -25,10 +25,10 @@ import "./app.css";
 
 const filters = [{ name: "Colabo", extensions: ["colabo"] }];
 
-async function saveDeck() {
+async function saveDeck({ as = false } = {}) {
   if (!inTauri()) return console.warn("save: not running in Tauri");
   const { filePath, documentGeneration } = getState();
-  const path = filePath ?? (await save({ filters }));
+  const path = (as ? null : filePath) ?? (await save({ filters, defaultPath: filePath ?? undefined }));
   if (!path || getState().documentGeneration !== documentGeneration) return;
   const deck = getState().deck;
   await writeDeckFile(path, deck);
@@ -39,7 +39,7 @@ async function saveDeck() {
 }
 
 // macOS: Cmd+Z / Cmd+Shift+Z / Cmd+A belong to the app menu (src-tauri/src/menu.rs) and never reach keydown.
-const MENU_KEYS = inTauri() && /Mac/.test(navigator.platform);
+const MENU_KEYS = inTauri() && isMac();
 
 // The entered group's children, or the slide's top level.
 const scopeList = (slide: Slide, scope: string | null) =>
@@ -164,7 +164,7 @@ export function App() {
       if (mod && e.key === "Enter") startPresenting();
       else if (mod && (k === "z" || k === "a") && MENU_KEYS && e.metaKey) return; // the menu has them
       else if (mod && k === "z") editCommand(e.shiftKey ? "redo" : "undo");
-      else if (mod && k === "s") run(saveDeck);
+      else if (mod && k === "s") run(() => saveDeck({ as: e.shiftKey }));
       else if (mod && k === "o") run(openDeck);
       else if (getState().mode === "grid") return; // grid view has its own keys (GridView)
       else if (mod && k === "a") editCommand("selectAll");
@@ -275,7 +275,7 @@ export function App() {
 
   return (
     <div className="app">
-      <TopBar error={error} recoveryError={recoveryError} onDiscardRecovery={discardStoredRecovery} onOpen={() => run(openDeck)} onSave={() => run(saveDeck)} run={run} />
+      <TopBar error={error} recoveryError={recoveryError} onDiscardRecovery={discardStoredRecovery} onOpen={() => run(openDeck)} onSave={() => run(saveDeck)} onSaveAs={() => run(() => saveDeck({ as: true }))} run={run} />
       <RenderBoundary resetKey={deck} onUndo={undo}>
         <SlideList />
         <div className="center">

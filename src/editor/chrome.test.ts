@@ -57,15 +57,40 @@ it("supports arrow navigation and tab panel relationships in the Inspector", () 
 });
 
 it("distinguishes unsaved documents, edits, and completed saves", () => {
-  mount(createElement(TopBar, { error: null, recoveryError: null, onSave: vi.fn(), onOpen: vi.fn(), onDiscardRecovery: vi.fn(), run: vi.fn() }));
+  mount(createElement(TopBar, { error: null, recoveryError: null, onSave: vi.fn(), onSaveAs: vi.fn(), onOpen: vi.fn(), onDiscardRecovery: vi.fn(), run: vi.fn() }));
   expect(host.querySelector('[role="status"]')?.textContent).toBe("Not saved yet");
   act(() => { commit([{op:"add",slide:0,element:{type:"text"}}]); });
   expect(host.querySelector('[role="status"]')?.textContent).toBe("Unsaved changes");
+  expect(host.querySelector(".document-info")?.textContent).toContain("●Unsaved changes");
   act(() => markSaved("/saved.colabo", getState().deck));
   expect(host.querySelector('[role="status"]')?.textContent).toBe("Saved");
+  expect(host.querySelector(".document-info")?.textContent).not.toContain("●");
+  expect(host.querySelector(".title")?.getAttribute("title")).toBe("/saved.colabo");
   const agentMenu = host.querySelector<HTMLButtonElement>('[aria-label="Agent menu"]')!;
   act(() => agentMenu.click());
   expect(host.querySelector('[role="group"][aria-label="Agent playback speed"]')?.querySelectorAll('[role="menuitemradio"]')).toHaveLength(3);
+});
+
+it("keeps file actions in the file menu with shortcut hints, not as top bar buttons", () => {
+  const onOpen = vi.fn(), onSave = vi.fn(), onSaveAs = vi.fn();
+  mount(createElement(TopBar, { error: null, recoveryError: null, onSave, onSaveAs, onOpen, onDiscardRecovery: vi.fn(), run: vi.fn() }));
+  const labels = () => [...host.querySelectorAll("button")].map((b) => b.textContent);
+  expect(labels()).not.toContain("Open");
+  expect(labels()).not.toContain("Save");
+  const trigger = host.querySelector<HTMLButtonElement>('[aria-label="File menu"]')!;
+  act(() => trigger.click());
+  const items = [...host.querySelectorAll<HTMLButtonElement>('.file-menu [role="menuitem"]')];
+  expect(items.map((b) => b.querySelector(".label")?.textContent)).toEqual(["Open…", "Save", "Save as…", "Export…"]);
+  expect(items.map((b) => b.querySelector(".shortcut")?.textContent ?? "")).toEqual(["Ctrl+O", "Ctrl+S", "Ctrl+Shift+S", ""]);
+  expect(document.activeElement).toBe(items[0]);
+  act(() => items[2].click()); expect(onSaveAs).toHaveBeenCalledOnce();
+  expect(host.querySelector(".file-menu [role='menu']")).toBeNull();
+  act(() => trigger.click());
+  act(() => host.querySelectorAll<HTMLButtonElement>('.file-menu [role="menuitem"]')[3].click());
+  expect(host.querySelector(".file-menu [role='menu']")).toBeNull();
+  const exportItems = host.querySelectorAll<HTMLButtonElement>('.export-menu [role="menuitem"]');
+  expect(exportItems.length).toBeGreaterThan(0); expect(document.activeElement).toBe(exportItems[0]);
+  expect(onOpen).not.toHaveBeenCalled(); expect(onSave).not.toHaveBeenCalled();
 });
 
 it("opens the export menu with focused items and supports arrows, Home, End and Escape", () => {

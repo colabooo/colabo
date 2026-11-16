@@ -14,7 +14,7 @@ const paths = {
   fit: "M7 3H3v4M13 3h4v4M3 13v4h4M17 13v4h-4",
   play: "m6 3 10 7-10 7Z",
   pause: "M7 4v12M13 4v12",
-  folder: "M2 6V4h6l2 2h8v10H2Z",
+  menu: "M3 5h14M3 10h14M3 15h14",
   chevron: "m6 8 4 4 4-4",
   stop: "M5 5h10v10H5Z",
   opacity: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0",

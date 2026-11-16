@@ -82,10 +82,13 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
   padding: 0 12px;
   border-bottom: 1px solid var(--border);
 }
-.document-info { display: flex; flex-direction: column; gap: 2px; min-width: 80px; max-width: 300px; }
-.topbar .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.save-state { font-size: 10px; color: var(--text-dim); white-space: nowrap; }
-.save-state.dirty { color: var(--warning); }
+.document-info { display: flex; align-items: baseline; gap: 6px; min-width: 80px; max-width: 420px; }
+.topbar .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.save-state { font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+.dirty-dot { font-size: 8px; color: var(--text-dim); margin-right: -2px; }
+.topbar .file-menu > button { width: 28px; padding: 0; border-color: transparent; }
+.file-menu .menu-list { left: 0; right: auto; }
+.menu-list .shortcut { margin-left: auto; padding-left: 24px; color: var(--text-dim); }
 .topbar .spacer { flex: 1; }
 .topbar button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 28px; flex: none; border-color: var(--border); }
 .topbar .primary, .topbar .primary:hover { color: var(--on-select); background: var(--select-fill); border-color: var(--select-fill); }

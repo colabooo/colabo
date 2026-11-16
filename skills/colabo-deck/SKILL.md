@@ -26,6 +26,7 @@ The user is watching the Colabo window while you work. Every `apply` is animated
 - Keep batches small (≤ 15 ops). Big batches are hard for the user to follow and to undo.
 - If a call fails with `user_editing`, the user is working on that element — do something else and come back. With `paused_by_user`, stop and wait for them. With `interrupted`, read `outline` again before continuing.
 - Do not delete or rewrite things the user made unless they asked. Elements marked `locked` in the outline were locked by the user; leave them in place.
+- `apply` refuses with `locked` any op that changes, moves, reorders, regroups or deletes a locked element or anything inside a locked group (and `deleteSlide` of a slide holding one). You may lock (`"locked":true`) but never unlock; ask the user to unlock it. Animations on a locked element are fine.
 - The outline's first line (`Viewing: slide 3 [s_x]; selected: ...; editing: ...`) tells you what "this slide" or "this box" means when the user says it.
 - Put long explanations in slide `notes` (`updateSlide`), not on the slide.
 

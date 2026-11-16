@@ -15,7 +15,7 @@ import { lintDeck } from "../lint/rules";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { pointer } from "./pointer";
 import { captureSlide, captureViewport } from "./capture";
-import { busyError, PAUSED, PRESENTING, play } from "./player";
+import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
 
 export type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
 
@@ -73,7 +73,7 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   if (s.presenting) return err(`op[0]: ${PRESENTING}`);
   if (s.ai.paused) return err(`op[0]: ${PAUSED}`);
   if (s.imagesBusy) return err("op[0]: user_editing: an image import is in progress; retry shortly");
-  const busy = busyError(ops);
+  const busy = busyError(ops) ?? lockError(ops);
   if (busy) return err(`op[${busy.index}]: ${busy.message}`);
   const prev = s.deck;
   try { ops = await prepareImageOps(prev, ops); }

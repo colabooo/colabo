@@ -2,14 +2,17 @@ import { createRoot } from "react-dom/client";
 import { startBridge } from "./ai/bridge";
 import { App } from "./editor/App";
 import { initializeRecovery } from "./editor/recovery-lifecycle";
+import { lang, t } from "./i18n";
+
+document.documentElement.lang = lang;
 
 const root = createRoot(document.getElementById("root")!);
 async function start() {
-  root.render(<div role="status">Checking unsaved changes…</div>);
+  root.render(<div role="status">{t("checkingRecovery")}</div>);
   try {
     await initializeRecovery();
   } catch (e) {
-    root.render(<div role="alert">Could not resolve recovery: {String(e instanceof Error ? e.message : e)} <button onClick={() => void start()}>Retry</button></div>);
+    root.render(<div role="alert">{t("recoveryFailed", { error: String(e instanceof Error ? e.message : e) })} <button onClick={() => void start()}>{t("retry")}</button></div>);
     return;
   }
   root.render(<App />);

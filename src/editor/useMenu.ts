@@ -34,6 +34,9 @@ export function useMenu() {
       items[next]?.focus();
     },
   };
+  // On the menu list: keys typed in an open menu are its own (Enter, Delete…), so App's shortcuts must not act on the selection.
+  // Stopping here also hides them from `wrapper`, so its arrow/Escape handling runs first.
+  const list = { role: "menu" as const, onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => { wrapper.onKeyDown(e); if (e.key !== "Tab") e.stopPropagation(); } };
   const trigger = { ref: button, "aria-haspopup": "menu" as const, "aria-expanded": open, onClick: () => setOpen(!open) };
-  return { open, setOpen, close, wrapper, trigger };
+  return { open, setOpen, close, wrapper, trigger, list };
 }

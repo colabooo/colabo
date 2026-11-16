@@ -263,3 +263,46 @@ it("Escape stops following while the follow frame shows, otherwise clears the se
   expect(getState().selection).toEqual([]);
   act(() => setAi({job:null}));
 });
+
+const fileMenu = () => host.querySelector<HTMLButtonElement>('[aria-label="File menu"]')!;
+const menuItem = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(b => b.querySelector(".label")?.textContent === label)!;
+const press = (el: Element, key: string) => act(async () => {el.dispatchEvent(new KeyboardEvent("keydown", {key,bubbles:true,cancelable:true}));});
+
+it("keeps file-menu keys away from canvas shortcuts: Enter runs the item, Delete leaves the selection", async () => {
+  vi.mocked(save).mockResolvedValue(null);
+  add(); const id = getState().deck.slides[0].elements[0].id; act(() => select([id]));
+  await act(async () => fileMenu().click());
+  expect(document.activeElement).toBe(menuItem("Open…"));
+  await press(menuItem("Save"), "Enter");
+  expect(getState().editing).toBeNull();
+  // happy-dom does not turn Enter on a button into a click as browsers do.
+  await act(async () => menuItem("Save").click());
+  expect(save).toHaveBeenCalledOnce();
+  await act(async () => fileMenu().click());
+  await press(document.activeElement!, "Delete"); await press(document.activeElement!, "Backspace");
+  expect(getState().deck.slides[0].elements.map(e => e.id)).toEqual([id]);
+  expect(getState().selection).toEqual([id]);
+  await press(document.activeElement!, "ArrowDown");
+  expect(document.activeElement).toBe(menuItem("Save"));
+  await press(document.activeElement!, "Escape");
+  expect(menuItem("Save")).toBeUndefined(); expect(document.activeElement).toBe(fileMenu());
+});
+
+it("returns focus to the file-menu button after Save is chosen", async () => {
+  vi.mocked(save).mockResolvedValue("/saved.colabo");
+  await act(async () => fileMenu().click());
+  await act(async () => menuItem("Save").click());
+  expect(writeDeckFile).toHaveBeenCalledWith("/saved.colabo", getState().deck);
+  expect(document.activeElement).toBe(fileMenu());
+});
+
+it("routes the native Save As menu item to one save-as dialog", async () => {
+  const callback = vi.mocked(listen).mock.calls.find(([name]) => name === "menu")?.[1];
+  expect(callback).toBeTypeOf("function");
+  vi.mocked(save).mockResolvedValue("/copy.colabo");
+  act(() => setDeck(newDeck(), "/orig.colabo")); add();
+  await act(async () => {callback!({event:"menu",id:1,payload:"saveAs"});});
+  expect(save).toHaveBeenCalledOnce();
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({defaultPath:"/orig.colabo"}));
+  expect(writeDeckFile).toHaveBeenCalledOnce(); expect(writeDeckFile).toHaveBeenCalledWith("/copy.colabo", getState().deck);
+});

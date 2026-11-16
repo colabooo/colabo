@@ -51,7 +51,7 @@ const ITEMS: Item[] = [
 ];
 
 export function ExportMenu({ run, setStatus }: { run: (f: () => Promise<void>) => void; setStatus: (s: Status) => void }) {
-  const { open, setOpen, wrapper, trigger } = useMenu();
+  const { open, setOpen, wrapper, trigger, list } = useMenu();
   const [busy, setBusy] = useState(false);
   const timer = useRef<number>(undefined);
 
@@ -85,7 +85,7 @@ export function ExportMenu({ run, setStatus }: { run: (f: () => Promise<void>) =
         {t("export")} <Icon name="chevron" />
       </button>
       {open && (
-        <div className="menu-list" role="menu">
+        <div className="menu-list" {...list}>
           {ITEMS.map((item) => (
             <button data-native-action key={item[0]} role="menuitem" tabIndex={-1} onClick={() => pick(item)}>
               {t(item[0])}

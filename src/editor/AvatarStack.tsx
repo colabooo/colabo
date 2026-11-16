@@ -36,7 +36,7 @@ export function AvatarStack() {
       <div className="menu" {...agentMenu.wrapper}>
         <button className="avatar-caret" aria-label={t("agentMenu")} title={t("agentMenu")} {...agentMenu.trigger}><Icon name="chevron" /></button>
         {agentMenu.open && (
-          <div className="menu-list" role="menu" aria-label={t("agentMenu")}>
+          <div className="menu-list" {...agentMenu.list} aria-label={t("agentMenu")}>
             <Item role="menuitemcheckbox" checked={ai.follow} onPick={pick(agentMenu, () => setAi({ follow: !ai.follow }))}>{t("followAgent", { name })}</Item>
             <Item role="menuitemcheckbox" checked={ai.paused} onPick={pick(agentMenu, () => setAi({ paused: !ai.paused }))}>{t("pauseAi")}</Item>
             <div role="separator" />
@@ -52,7 +52,7 @@ export function AvatarStack() {
       <div className="menu" {...meMenu.wrapper}>
         <button className="avatar me" aria-label={t("me")} title={t("me")} {...meMenu.trigger}>{initial(t("me"))}</button>
         {meMenu.open && (
-          <div className="menu-list" role="menu" aria-label={t("me")}>
+          <div className="menu-list" {...meMenu.list} aria-label={t("me")}>
             <div role="group" aria-label={t("theme")}>
               {THEMES.map(([v, k]) => (
                 <Item key={v} role="menuitemradio" checked={theme === v} onPick={pick(meMenu, () => { setThemePref(v); setTheme(getThemePref()); })}>{t(k)}</Item>

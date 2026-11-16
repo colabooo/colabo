@@ -11,9 +11,9 @@ import { shortcutLabel } from "../env";
 type Props = { error: string | null; recoveryError: string | null; onDiscardRecovery: () => void; onSave: () => void; onSaveAs: () => void; onOpen: () => void; run: (f: () => Promise<void>) => void };
 
 function FileMenu({ onOpen, onSave, onSaveAs, onExport }: { onOpen: () => void; onSave: () => void; onSaveAs: () => void; onExport: () => void }) {
-  const { open, setOpen, wrapper, trigger } = useMenu();
+  const { open, setOpen, close, wrapper, trigger, list } = useMenu();
   const item = (label: string, action: () => void, shortcut?: string, nativeDialog = true) => (
-    <button data-native-action={nativeDialog || undefined} role="menuitem" tabIndex={-1} onClick={() => { setOpen(false); action(); }}>
+    <button data-native-action={nativeDialog || undefined} role="menuitem" tabIndex={-1} onClick={() => { if (nativeDialog) close(); else setOpen(false); action(); }}>
       <span className="label">{label}</span>
       {shortcut && <span className="shortcut">{shortcut}</span>}
     </button>
@@ -22,7 +22,7 @@ function FileMenu({ onOpen, onSave, onSaveAs, onExport }: { onOpen: () => void; 
     <div className="menu file-menu" {...wrapper}>
       <button {...trigger} aria-label={t("fileMenu")} title={t("fileMenu")}><Icon name="menu" /></button>
       {open && (
-        <div className="menu-list" role="menu">
+        <div className="menu-list" {...list}>
           {item(t("open"), onOpen, shortcutLabel("O"))}
           {item(t("save"), onSave, shortcutLabel("S"))}
           {item(t("saveAs"), onSaveAs, shortcutLabel("S", true))}

@@ -18,11 +18,15 @@ const fmt = (n: number) => String(Math.round(n * 100) / 100);
 const hexOf = (theme: Theme, c: string) => { const v = resolveColor(theme, c); return HexColor.safeParse(v).success ? v : undefined; };
 // #rgba / #rrggbbaa below full alpha lets what's behind show through.
 const opaque = (hex: string) => (hex.length === 5 ? hex[4].repeat(2) : hex.length === 9 ? hex.slice(7) : "ff").toLowerCase() === "ff";
-// The raw fill of a shape that hides what's behind it; lines, translucent shapes and non-hex or alpha fills don't.
-const solidFill = (theme: Theme, el: Element) => {
-  if (el.type !== "shape" || el.geometry === "line" || (el.opacity ?? 1) < 1 || el.fill === undefined) return undefined;
+// What an element shows behind text: its raw fill when solid; null when it shows pixels we can't
+// compute (an image, a translucent shape or alpha fill); undefined when it isn't a backdrop
+// (lines, unfilled or non-hex-filled shapes, other types).
+const layer = (theme: Theme, el: Element): string | null | undefined => {
+  if (el.type === "image") return null;
+  if (el.type !== "shape" || el.geometry === "line" || el.fill === undefined) return undefined;
   const hex = hexOf(theme, el.fill);
-  return hex && opaque(hex) ? el.fill : undefined;
+  if (!hex) return undefined;
+  return opaque(hex) && (el.opacity ?? 1) >= 1 ? el.fill : null;
 };
 
 function offCanvas(el: Element): string | undefined {
@@ -48,16 +52,17 @@ function overlaps(el: Element, below: Element[], seen: (a: string, b: string) =>
   });
 }
 
-// The raw colour value behind the element: its own solid fill, the topmost solid shape under its centre, or the slide background.
-function backdrop(theme: Theme, slide: Slide, els: Element[], i: number): string {
+// The raw colour value behind the element: its own fill, else the topmost backdrop under its centre, else the slide
+// background. null when that is an image or translucent layer: any ratio we printed would be wrong, so it's not checked.
+function backdrop(theme: Theme, slide: Slide, els: Element[], i: number): string | null {
   const el = els[i];
-  const own = solidFill(theme, el);
-  if (own) return own;
+  const own = layer(theme, el);
+  if (own !== undefined) return own;
   const cx = el.x + el.w / 2, cy = el.y + el.h / 2;
   for (let j = i - 1; j >= 0; j--) {
     const s = els[j];
-    const fill = solidFill(theme, s);
-    if (fill && cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h) return fill;
+    const fill = layer(theme, s);
+    if (fill !== undefined && cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h) return fill;
   }
   return slide.background;
 }
@@ -66,6 +71,7 @@ function backdrop(theme: Theme, slide: Slide, els: Element[], i: number): string
 function contrast(theme: Theme, slide: Slide, els: Element[], i: number): string | undefined {
   const el = els[i];
   const bgRaw = backdrop(theme, slide, els, i);
+  if (bgRaw === null) return undefined;
   const bg = hexOf(theme, bgRaw);
   const unchecked = (c: string) => `colour "${c}" on ${q(el)} is not a theme token or #hex; use a theme token or #hex so contrast can be checked`;
   if (!bg) return unchecked(bgRaw);

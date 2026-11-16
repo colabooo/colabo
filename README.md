@@ -102,11 +102,11 @@ npm test                 # core, store, bridge, player
 node --test scripts/release-check.test.mjs scripts/native-check.test.mjs
 node scripts/release-check.mjs  # package, Cargo, Tauri and lockfile versions
 npm run test:mcp         # protocol checker self-tests
-npm run check:mcp        # checks the debug executable without launching the UI
+npm run check:mcp -- <absolute-executable>  # e.g. src-tauri/target/debug/colabo(.exe), without launching the UI
 npm run smoke            # app smoke; the default debug app needs `npm run dev`
 npm run check:pptx       # exports golden decks, validates every XML part, round-trips them through LibreOffice
 ```
 
 For a bundled build, run `npm run tauri -- build --no-bundle`, then pass its absolute executable path to `npm run check:mcp -- <path>` and `npm run smoke -- <path>`. Smoke edits a disposable deck and refuses to replace unsaved work; start with a fresh app window in single view. A plain `cargo build --release` does not enable the bundled frontend.
 
-`npm run check:pptx` needs `xmllint`, `soffice` (LibreOffice), `pdfinfo` and `pdftoppm` (poppler) on PATH. If Google Chrome is installed it also screenshots the app's own render of each slide for side-by-side review. Output goes to `.superpowers/export-check/`.
+`npm run check:pptx` needs `xmllint`, `soffice` (LibreOffice), `pdfinfo` and `pdftoppm` (poppler) on PATH. If Google Chrome (or Microsoft Edge on Windows) is installed it also screenshots the app's own render of each slide for side-by-side review. Output goes to `.superpowers/export-check/`. On Windows, `xmllint` comes from MSYS2 (`pacman -S mingw-w64-ucrt-x86_64-libxml2`, then put `C:\msys64\ucrt64\bin` on PATH).

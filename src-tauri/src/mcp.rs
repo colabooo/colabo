@@ -171,15 +171,66 @@ fn call_body(tool: &str, args: &Value, client: Option<&str>) -> Value {
     body
 }
 
-fn try_call(tool: &str, args: &Value, client: Option<&str>) -> Result<Value, Fail> {
-    let path = dirs::home_dir().ok_or(Fail::Down("no home directory".into()))?.join(".colabo/session.json");
-    let raw = std::fs::read_to_string(&path).map_err(|e| Fail::Down(format!("no session file ({e})")))?;
+/// The port and token of a running app's session file.
+fn parse_session(raw: &str, path: &std::path::Path, alive: impl Fn(u64) -> bool) -> Result<(u64, String), Fail> {
     // Retry rather than fail: the app may be writing the file right now.
     let corrupt = || Fail::Retry(format!("corrupt session file; delete {} and retry", path.display()));
-    let session: Value = serde_json::from_str(&raw).map_err(|_| corrupt())?;
+    let session: Value = serde_json::from_str(raw).map_err(|_| corrupt())?;
     let (Some(port), Some(token)) = (session["port"].as_u64(), session["token"].as_str()) else {
         return Err(corrupt());
     };
+    // A crashed app leaves its file behind, and another process may now listen on that port.
+    if !session["pid"].is_null() && !session["pid"].as_u64().is_some_and(alive) {
+        return Err(Fail::Down("the app is not running (stale session file)".into()));
+    }
+    Ok((port, token.to_owned()))
+}
+
+/// Whether a process with this id exists; a process we may not inspect still counts.
+#[cfg(windows)]
+fn process_alive(pid: u64) -> bool {
+    use std::ffi::c_void;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
+        fn GetExitCodeProcess(process: *mut c_void, code: *mut u32) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const STILL_ACTIVE: u32 = 259;
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    let Ok(pid) = u32::try_from(pid) else { return false };
+    // SAFETY: the handle is checked for null, only queried, and closed once.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return std::io::Error::last_os_error().raw_os_error() == Some(ERROR_ACCESS_DENIED);
+        }
+        let mut code = 0;
+        let queried = GetExitCodeProcess(process, &mut code) != 0;
+        CloseHandle(process);
+        !queried || code == STILL_ACTIVE
+    }
+}
+
+/// Whether a process with this id exists; a process we may not signal still counts.
+#[cfg(unix)]
+fn process_alive(pid: u64) -> bool {
+    unsafe extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+    const EPERM: i32 = 1;
+    // 0 and negative ids address process groups, never a single app.
+    let Some(pid) = i32::try_from(pid).ok().filter(|&p| p > 0) else { return false };
+    // SAFETY: signal 0 only checks for existence and permission; nothing is delivered.
+    let found = unsafe { kill(pid, 0) } == 0;
+    found || std::io::Error::last_os_error().raw_os_error() == Some(EPERM)
+}
+
+fn try_call(tool: &str, args: &Value, client: Option<&str>) -> Result<Value, Fail> {
+    let path = crate::bridge::session_path().ok_or(Fail::Down("no home directory".into()))?;
+    let raw = std::fs::read_to_string(&path).map_err(|e| Fail::Down(format!("no session file ({e})")))?;
+    let (port, token) = parse_session(&raw, &path, process_alive)?;
     let resp = ureq::post(&format!("http://127.0.0.1:{port}/call"))
         .timeout(Duration::from_secs(130))
         .set("Authorization", &format!("Bearer {token}"))
@@ -233,7 +284,7 @@ fn not_ready_reason(body: &str) -> String {
 
 fn unreachable(reason: &str) -> Value {
     // The app is up and says why; asking whether it is installed would mislead the agent.
-    if reason.starts_with("app_waiting_for_user") {
+    if reason.starts_with("app_waiting_for_user") || reason.starts_with("app_busy") {
         return json!({ "ok": false, "error": reason });
     }
     let error = format!("app_unreachable: {reason}. Is the Colabo app installed and allowed to start?");
@@ -264,6 +315,8 @@ mod tests {
     fn giving_up_passes_a_waiting_app_reason_through() {
         let waiting = "app_waiting_for_user: answer the dialog";
         assert_eq!(unreachable(waiting)["error"], waiting);
+        let busy = "app_busy: too many tool calls in flight; retry when one finishes";
+        assert_eq!(unreachable(busy)["error"], busy);
         assert_eq!(
             unreachable("app_starting")["error"],
             "app_unreachable: app_starting. Is the Colabo app installed and allowed to start?"
@@ -386,6 +439,36 @@ mod tests {
         assert!(matches!(classify(Dns, "dns".into()), Fail::Down(_)));
         assert!(matches!(classify(Io, "timed out".into()), Fail::Final(_)));
         assert!(matches!(classify(ProxyConnect, "x".into()), Fail::Final(_)));
+    }
+
+    #[test]
+    fn a_session_of_a_dead_app_counts_as_down() {
+        let path = std::path::Path::new("session.json");
+        let raw = |pid: Value| json!({ "port": 4242, "token": "tok", "pid": pid }).to_string();
+        let parse = |raw: &str| parse_session(raw, path, |pid| pid == 7);
+        assert!(matches!(parse(&raw(json!(7))), Ok((4242, t)) if t == "tok"));
+        assert!(matches!(parse(&raw(json!(8))), Err(Fail::Down(_))));
+        assert!(matches!(parse(&raw(json!("7"))), Err(Fail::Down(_))));
+        // A file without a pid cannot be checked, so it is tried as before.
+        assert!(parse(r#"{"port":4242,"token":"tok"}"#).is_ok());
+        assert!(matches!(parse("{"), Err(Fail::Retry(_))));
+        assert!(matches!(parse(r#"{"port":4242}"#), Err(Fail::Retry(_))));
+    }
+
+    #[test]
+    fn process_alive_tells_running_from_finished() {
+        assert!(process_alive(std::process::id().into()));
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "no::such::test"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        child.wait().unwrap();
+        drop(child);
+        assert!(!process_alive(pid.into()));
+        assert!(!process_alive(0));
+        assert!(!process_alive(u64::MAX));
     }
 
     #[test]

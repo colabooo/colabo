@@ -77,5 +77,10 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building colabo")
-        .run(lifecycle::on_event);
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                bridge::remove_session();
+            }
+            lifecycle::on_event(app, event)
+        });
 }

@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -41,6 +42,23 @@ fn new_token() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
 
+/// Calls handled at once; each holds a thread for up to two minutes while the editor answers.
+const MAX_IN_FLIGHT: usize = 8;
+
+struct Slot(Arc<AtomicUsize>);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn acquire(in_flight: &Arc<AtomicUsize>, max: usize) -> Option<Slot> {
+    // Counted first; a refused slot is dropped here, which gives the count back.
+    let slot = Slot(in_flight.clone());
+    (in_flight.fetch_add(1, Ordering::SeqCst) < max).then_some(slot)
+}
+
 pub fn start(app: AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::http("127.0.0.1:0").map_err(|e| e.to_string())?;
     let port = server.server_addr().to_ip().ok_or("bridge: no ip address")?.port();
@@ -49,24 +67,58 @@ pub fn start(app: AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Bridge::default());
 
     std::thread::spawn(move || {
+        let in_flight = Arc::new(AtomicUsize::new(0));
         for req in server.incoming_requests() {
+            let Some(slot) = acquire(&in_flight, MAX_IN_FLIGHT) else {
+                respond(req, fail(503, "app_busy: too many tool calls in flight; retry when one finishes"));
+                continue;
+            };
             let (app, token) = (app.clone(), token.clone());
-            std::thread::spawn(move || handle(&app, &token, req));
+            std::thread::spawn(move || {
+                let _slot = slot;
+                handle(&app, &token, req)
+            });
         }
     });
     Ok(())
 }
 
+pub fn session_path() -> Option<PathBuf> {
+    dirs::home_dir().map(|home| home.join(".colabo").join("session.json"))
+}
+
+/// On clean exit: a session file left behind would point MCP clients at a port another process may take.
+pub fn remove_session() {
+    if let Some(path) = session_path() {
+        remove_session_at(&path, std::process::id());
+    }
+}
+
+/// Only our own file: a newer instance may have replaced it.
+fn remove_session_at(path: &Path, pid: u32) {
+    let ours = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .is_some_and(|session| session["pid"] == pid);
+    if ours {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 fn write_session(port: u16, token: &str) -> std::io::Result<()> {
-    let dir = dirs::home_dir().ok_or(std::io::ErrorKind::NotFound)?.join(".colabo");
-    std::fs::create_dir_all(&dir)?;
+    write_session_at(&session_path().ok_or(std::io::ErrorKind::NotFound)?, port, token)
+}
+
+fn write_session_at(path: &Path, port: u16, token: &str) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     let body = json!({ "port": port, "token": token, "pid": std::process::id() }).to_string();
-    let path = dir.join("session.json");
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
-    let mut f = opts.open(&path)?;
+    let mut f = opts.open(path)?;
     // mode() only applies on creation; tighten a pre-existing file too.
     #[cfg(unix)]
     f.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
@@ -74,7 +126,11 @@ fn write_session(port: u16, token: &str) -> std::io::Result<()> {
 }
 
 fn handle(app: &AppHandle, token: &str, mut req: Request) {
-    let (status, body) = route(app, token, &mut req);
+    let reply = route(app, token, &mut req);
+    respond(req, reply);
+}
+
+fn respond(req: Request, (status, body): (u16, Value)) {
     let header = Header::from_bytes("Content-Type", "application/json").unwrap();
     let _ = req.respond(Response::from_string(body.to_string()).with_status_code(status).with_header(header));
 }
@@ -200,6 +256,32 @@ mod tests {
         bridge.waiting.store(false, Ordering::SeqCst);
         bridge.ready.store(true, Ordering::SeqCst);
         assert_eq!(bridge.unavailable(), None);
+    }
+
+    #[test]
+    fn in_flight_calls_are_capped_until_one_finishes() {
+        let in_flight = Arc::new(AtomicUsize::new(0));
+        let mut slots: Vec<_> = (0..3).map(|_| acquire(&in_flight, 3).unwrap()).collect();
+        assert!(acquire(&in_flight, 3).is_none());
+        slots.pop();
+        assert!(acquire(&in_flight, 3).is_some());
+        drop(slots);
+        assert_eq!(in_flight.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn exit_removes_only_this_process_session_file() {
+        let dir = std::env::temp_dir().join(format!("colabo-session-{}", uuid::Uuid::new_v4()));
+        let path = dir.join("session.json");
+        write_session_at(&path, 4242, "tok").unwrap();
+        let session: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(session, json!({ "port": 4242, "token": "tok", "pid": std::process::id() }));
+        remove_session_at(&path, std::process::id().wrapping_add(1));
+        assert!(path.exists(), "another instance's session must stay");
+        remove_session_at(&path, std::process::id());
+        assert!(!path.exists());
+        remove_session_at(&path, std::process::id()); // already gone: nothing to do
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

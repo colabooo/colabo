@@ -156,7 +156,7 @@ impl RecoveryStore {
                 Some((stamp, path))
             })
             .collect();
-        copies.sort_by(|a, b| b.0.cmp(&a.0));
+        copies.sort_by_key(|(stamp, _)| std::cmp::Reverse(*stamp));
         for (_, old) in copies.iter().skip(SET_ASIDE_KEEP) {
             let _ = fs::remove_file(old);
         }

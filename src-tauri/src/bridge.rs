@@ -104,20 +104,28 @@ fn write_session(port: u16, token: &str) -> std::io::Result<()> {
     write_session_at(&session_path().ok_or(std::io::ErrorKind::NotFound)?, port, token)
 }
 
+/// Published whole (a fresh private file renamed over the old one), so `colabo mcp` never reads it half-written.
 fn write_session_at(path: &Path, port: u16, token: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let body = json!({ "port": port, "token": token, "pid": std::process::id() }).to_string();
+    let tmp = path.with_file_name(format!("session-{}.tmp", new_token()));
     let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
-    let mut f = opts.open(path)?;
-    // mode() only applies on creation; tighten a pre-existing file too.
-    #[cfg(unix)]
-    f.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-    f.write_all(body.as_bytes())
+    let mut f = opts.open(&tmp)?;
+    let result = (|| {
+        f.write_all(body.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        crate::files::replace_file(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
 }
 
 fn handle(app: &AppHandle, token: &str, mut req: Request) {
@@ -270,7 +278,11 @@ mod tests {
     fn exit_removes_only_this_process_session_file() {
         let dir = std::env::temp_dir().join(format!("colabo-session-{}", uuid::Uuid::new_v4()));
         let path = dir.join("session.json");
+        write_session_at(&path, 1, "old").unwrap();
         write_session_at(&path, 4242, "tok").unwrap();
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&path).unwrap().permissions()) & 0o777, 0o600);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no temporary file is left behind");
         let session: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(session, json!({ "port": 4242, "token": "tok", "pid": std::process::id() }));
         remove_session_at(&path, std::process::id().wrapping_add(1));

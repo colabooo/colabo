@@ -175,8 +175,8 @@ fn call_body(tool: &str, args: &Value, client: Option<&str>) -> Value {
 
 /// The port and token of a running app's session file.
 fn parse_session(raw: &str, path: &std::path::Path, alive: impl Fn(u64) -> bool) -> Result<(u64, String), Fail> {
-    // Retry rather than fail: the app may be writing the file right now.
-    let corrupt = || Fail::Retry(format!("corrupt session file; delete {} and retry", path.display()));
+    // The app publishes the file whole, so a corrupt one stays corrupt.
+    let corrupt = || Fail::Final(format!("corrupt session file; delete {} and retry", path.display()));
     let session: Value = serde_json::from_str(raw).map_err(|_| corrupt())?;
     let (Some(port), Some(token)) = (session["port"].as_u64(), session["token"].as_str()) else {
         return Err(corrupt());
@@ -454,8 +454,8 @@ mod tests {
         assert!(matches!(parse(&raw(json!("7"))), Err(Fail::Down(_))));
         // A file without a pid cannot be checked, so it is tried as before.
         assert!(parse(r#"{"port":4242,"token":"tok"}"#).is_ok());
-        assert!(matches!(parse("{"), Err(Fail::Retry(_))));
-        assert!(matches!(parse(r#"{"port":4242}"#), Err(Fail::Retry(_))));
+        assert!(matches!(parse("{"), Err(Fail::Final(_))));
+        assert!(matches!(parse(r#"{"port":4242}"#), Err(Fail::Final(_))));
     }
 
     #[test]

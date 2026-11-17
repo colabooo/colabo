@@ -133,18 +133,24 @@ async function resolveUnsaved(): Promise<{ before: State; discard: boolean } | n
   return !saved.dirty && saved.documentGeneration === before.documentGeneration && unchanged(saved) ? { before: saved, discard: false } : null;
 }
 
+// After resolveUnsaved, before replacing the document: drops its recovery copy (discarded, or saved unless
+// recovery is paused). False when the document changed meanwhile; its recovery is written again then.
+async function releaseRecovery({ before, discard }: { before: State; discard: boolean }): Promise<boolean> {
+  if (discard) await discardRecovery();
+  else if (!isRecoveryPaused()) await clearRecovery();
+  if (unchanged(before)) return true;
+  await flushRecovery();
+  return false;
+}
+
 async function openDeck() {
   if (!inTauri()) return console.warn("open: not running in Tauri");
   const decided = await resolveUnsaved();
   if (!decided) return;
-  const { before, discard } = decided;
   const path = await open({ filters });
-  if (typeof path !== "string" || !unchanged(before)) return;
+  if (typeof path !== "string" || !unchanged(decided.before)) return;
   const deck = await readDeckFile(path);
-  if (!unchanged(before)) return;
-  if (discard) await discardRecovery();
-  else if (!isRecoveryPaused()) await clearRecovery();
-  if (!unchanged(before)) { await flushRecovery(); return; }
+  if (!unchanged(decided.before) || !(await releaseRecovery(decided))) return;
   setDeck(deck, path);
 }
 
@@ -291,11 +297,7 @@ export function App() {
         (document.activeElement as HTMLElement | null)?.blur();
         // A failed save is an ordinary save error: the window stays open with the work in memory.
         const decided = await resolveUnsaved().catch((e) => { setError(String(e instanceof Error ? e.message : e)); return null; });
-        if (!decided) return;
-        const { before, discard } = decided;
-        if (discard) await discardRecovery();
-        else if (!isRecoveryPaused()) await clearRecovery();
-        if (!unchanged(before)) { await flushRecovery(); return; }
+        if (!decided || !(await releaseRecovery(decided))) return;
         discarded = true;
         await invoke("finish_close");
       } catch (e) {

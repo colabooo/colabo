@@ -92,19 +92,20 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .file-menu .menu-list { left: 0; right: auto; }
 .menu-list .shortcut { margin-left: auto; padding-left: 24px; color: var(--text-dim); }
 .topbar .spacer { flex: 1; }
-:is(.topbar, .notifications) button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 28px; flex: none; border-color: var(--border); }
+.topbar button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 28px; flex: none; border-color: var(--border); }
 .topbar .primary, .topbar .primary:hover { color: var(--on-select); background: var(--select-fill); border-color: var(--select-fill); }
-/* In the canvas column, right-aligned under its zoom box (.canvas-meta: 12px + 36px tall), with its gutters. */
+/* In the canvas column (the containing block is .app, so grid-area places it there from inside the top bar),
+   right-aligned under its zoom box (.canvas-meta: 12px + 36px tall), with its gutters. */
 .notifications { position: absolute; grid-area: center; top: 56px; right: 12px; z-index: 20; width: min(480px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 8px; }
 .notifications:empty { display: none; }
 .notifications > span { padding: 10px 12px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); overflow-wrap: anywhere; }
-.notifications .error { position: relative; padding-right: 36px; color: var(--danger); }
-.notifications .error > .notice-text { margin-right: 8px; }
-.notifications .error .dismiss { position: absolute; top: 6px; right: 6px; width: 24px; min-height: 24px; padding: 0; border-color: transparent; color: var(--text-dim); font-size: 16px; line-height: 1; }
-.notifications .status { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--text-dim); }
-.notifications .status small { color: var(--warning); }
+.topbar .error { position: relative; padding-right: 36px; color: var(--danger); }
+.topbar .error > .notice-text { margin-right: 8px; }
+.topbar .error .dismiss { position: absolute; top: 6px; right: 6px; width: 24px; min-height: 24px; padding: 0; border-color: transparent; color: var(--text-dim); font-size: 16px; line-height: 1; }
+.topbar .status { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--text-dim); }
+.topbar .status small { color: var(--warning); }
 .menu { position: relative; }
-:is(.topbar, .notifications) button { white-space: nowrap; }
+.topbar button { white-space: nowrap; }
 .menu-list {
   position: absolute;
   top: calc(100% + 4px);

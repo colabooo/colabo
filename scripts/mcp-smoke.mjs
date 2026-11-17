@@ -1,49 +1,28 @@
 // E2E smoke: drive `colabo mcp` over stdio against the running (or auto-launched) app.
 import { unzipSync, strFromU8 } from "fflate";
-import { spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { connect } from "./lib/mcp-client.mjs";
 
 const bin = process.argv[2] ?? fileURLToPath(new URL(`../src-tauri/target/debug/colabo${process.platform === "win32" ? ".exe" : ""}`, import.meta.url));
 if (!isAbsolute(bin) || process.argv.length > 3) {
   console.error("Usage: node scripts/mcp-smoke.mjs [absolute-executable]");
   process.exit(1);
 }
-const child = spawn(bin, ["mcp"], { stdio: ["pipe", "pipe", "inherit"] });
-const waiting = new Map();
+const client = connect(bin, { stderr: "inherit" });
 const temporary = new Set();
-createInterface({ input: child.stdout }).on("line", (line) => {
-  let msg;
-  try {
-    msg = JSON.parse(line);
-  } catch {
-    step("stdout carries only JSON-RPC", false, `non-JSON line: ${line.slice(0, 200)}`);
-  }
+const request = async (method, params) => {
+  const msg = await client.request(method, params).catch(e => step(e.message, false, e.detail));
   if (msg.error) step(`request ${msg.id}`, false, `JSON-RPC error ${msg.error.code}: ${msg.error.message}`);
-  waiting.get(msg.id)?.(msg);
-  waiting.delete(msg.id);
-});
-
-let nextId = 1;
-const send = (msg) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...msg }) + "\n");
-const request = (method, params) =>
-  new Promise((resolve) => {
-    const id = nextId++;
-    waiting.set(id, resolve);
-    send({ id, method, params });
-  });
+  return msg;
+};
 const call = async (name, args = {}) => (await request("tools/call", { name, arguments: args })).result;
 const text = (r) => r.content.filter((c) => c.type === "text").map((c) => c.text).join("\n");
 
-child.on("error", (e) => step("spawn colabo mcp", false, e.message));
-child.on("exit", (code) => step("mcp server stays up", false, `exited with ${code}`));
-
 function done(code) {
-  child.removeAllListeners("exit");
-  child.kill();
+  client.close();
   for (const path of temporary) rmSync(path, { force: true });
   process.exit(code);
 }
@@ -53,9 +32,8 @@ function step(name, pass, detail = "") {
 }
 setTimeout(() => step("overall timeout (180 s)", false), 180_000).unref();
 
-const init = await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" } });
+const init = await client.initialize("smoke").catch(e => step(e.message, false, e.detail));
 step("initialize", init.result?.serverInfo?.name === "colabo");
-send({ method: "notifications/initialized" });
 
 // The exact tool surface is checked by scripts/mcp-protocol.mjs.
 const list = await request("tools/list");

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { strToU8, zipSync, type Zippable } from "fflate";
 import { newDeck } from "./model";
 import { decodeDeck, encodeDeck } from "./file";
-import { putAsset } from "./assets";
+import { getAsset, putAsset } from "./assets";
 import { WIDE_PNG } from "./fixtures/images";
 import { declare, poison } from "./fixtures/zip";
 
@@ -34,6 +34,6 @@ describe("decodeDeck archive limits", () => {
   it("still loads a deck with its images", async () => {
     const assetId = await putAsset(WIDE_PNG), deck = newDeck();
     deck.slides[0].elements = [{ type: "image", id: "i", name: "photo", assetId, fit: "fill", x: 0, y: 0, w: 160, h: 80 }];
-    expect(decodeDeck(encodeDeck(deck)).deck).toEqual(deck);
+    expect(decodeDeck(encodeDeck(deck, getAsset)).deck).toEqual(deck);
   });
 });

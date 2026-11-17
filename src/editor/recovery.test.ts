@@ -9,7 +9,7 @@ import { applyOps } from "../core/ops";
 import { decodeRecovery, encodeRecovery } from "./recovery";
 
 beforeEach(() => clearAssets());
-const envelope = (metadata: unknown = { version: 1, filePath: null }, document = encodeDeck(newDeck())) => zipSync({
+const envelope = (metadata: unknown = { version: 1, filePath: null }, document = encodeDeck(newDeck(), getAsset)) => zipSync({
   "recovery.json": strToU8(JSON.stringify(metadata)),
   "document.colabo": document,
 }, { level: 0 });
@@ -20,7 +20,7 @@ it.each([null, "/tmp/deck.colabo", "C:\\Decks\\한글.colabo"])("round-trips a d
   expect(await decodeRecovery(bytes)).toEqual({ deck, filePath });
   const files = unzipSync(bytes);
   expect(Object.keys(files).sort()).toEqual(["document.colabo", "recovery.json"]);
-  expect(unzipSync(files["document.colabo"])).toEqual(unzipSync(encodeDeck(deck)));
+  expect(unzipSync(files["document.colabo"])).toEqual(unzipSync(encodeDeck(deck, getAsset)));
   // ZIP local-file header compression method: the outer envelope stores its members.
   expect(new DataView(bytes.buffer, bytes.byteOffset).getUint16(8, true)).toBe(0);
 });
@@ -47,7 +47,7 @@ it("validates metadata before registering embedded document assets", async () =>
   const assetId = await putAsset(WIDE_PNG);
   const r = applyOps(newDeck(), [{ op: "add", slide: 0, element: { type: "image", assetId } }]);
   if (!r.ok) throw new Error(r.message);
-  const bytes = envelope({ version: 99, filePath: null }, encodeDeck(r.deck));
+  const bytes = envelope({ version: 99, filePath: null }, encodeDeck(r.deck, getAsset));
   clearAssets();
   await expect(decodeRecovery(bytes)).rejects.toThrow();
   expect(getAsset(assetId)).toBeUndefined();
@@ -56,8 +56,8 @@ it("validates metadata before registering embedded document assets", async () =>
 it("rejects missing members, invalid JSON, corrupt ZIP and invalid embedded documents", async () => {
   for (const bytes of [
     zipSync({ "recovery.json": strToU8('{"version":1,"filePath":null}') }),
-    zipSync({ "document.colabo": encodeDeck(newDeck()) }),
-    zipSync({ "recovery.json": strToU8("{"), "document.colabo": encodeDeck(newDeck()) }),
+    zipSync({ "document.colabo": encodeDeck(newDeck(), getAsset) }),
+    zipSync({ "recovery.json": strToU8("{"), "document.colabo": encodeDeck(newDeck(), getAsset) }),
     new Uint8Array([1, 2, 3, 4]),
     envelope(undefined, new Uint8Array([1, 2, 3])),
     envelope(undefined, zipSync({ "deck.json": strToU8('{"version":2}') })),
@@ -67,7 +67,7 @@ it("rejects missing members, invalid JSON, corrupt ZIP and invalid embedded docu
 describe("draft archive limits", () => {
   const MB = 1024 * 1024, metadata = strToU8('{"version":1,"filePath":null}');
   it("never inflates members a draft does not have", async () => {
-    const zip = poison(declare(zipSync({ "recovery.json": metadata, "document.colabo": encodeDeck(newDeck()), "junk/bomb.bin": strToU8("x".repeat(1000)) }), "junk/bomb.bin", 0xffffffff), "junk/bomb.bin");
+    const zip = poison(declare(zipSync({ "recovery.json": metadata, "document.colabo": encodeDeck(newDeck(), getAsset), "junk/bomb.bin": strToU8("x".repeat(1000)) }), "junk/bomb.bin", 0xffffffff), "junk/bomb.bin");
     expect((await decodeRecovery(zip)).filePath).toBeNull();
   });
 
@@ -89,7 +89,7 @@ it("rejects a missing or hash-mismatched image without publishing any embedded a
     { op: "add", slide: 0, element: { type: "image", assetId: tall } },
   ]);
   if (!r.ok) throw new Error(r.message);
-  const members = unzipSync(encodeDeck(r.deck));
+  const members = unzipSync(encodeDeck(r.deck, getAsset));
   clearAssets();
   delete members[`assets/${tall}.png`];
   await expect(decodeRecovery(envelope(undefined, zipSync(members)))).rejects.toThrow(/missing asset/);

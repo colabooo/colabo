@@ -2,12 +2,13 @@ import { describe, it, expect } from "vitest";
 import { strToU8, zipSync } from "fflate";
 import { newDeck } from "./model";
 import { applyOps } from "./ops";
+import { getAsset } from "./assets";
 import { decodeDeck, encodeDeck } from "./file";
 
 describe("encodeDeck/decodeDeck", () => {
   it("round-trips a new deck", async () => {
     const deck = newDeck();
-    expect(decodeDeck(encodeDeck(deck)).deck).toEqual(deck);
+    expect(decodeDeck(encodeDeck(deck, getAsset)).deck).toEqual(deck);
   });
 
   it("round-trips a deck with text and shape elements", async () => {
@@ -16,7 +17,7 @@ describe("encodeDeck/decodeDeck", () => {
       { op: "add", slide: 0, element: { type: "shape", geometry: "ellipse" } },
     ]);
     if (!r.ok) throw new Error(r.message);
-    expect(decodeDeck(encodeDeck(r.deck)).deck).toEqual(r.deck);
+    expect(decodeDeck(encodeDeck(r.deck, getAsset)).deck).toEqual(r.deck);
   });
 
   it("rejects garbage bytes", async () => {
@@ -48,7 +49,7 @@ describe("decodeDeck compatibility", () => {
       { op: "setTransition", slide: 0, transition: { effect: "push" } },
     ]);
     if (!r.ok) throw new Error(r.message);
-    expect(decodeDeck(encodeDeck(r.deck)).deck).toEqual(r.deck);
+    expect(decodeDeck(encodeDeck(r.deck, getAsset)).deck).toEqual(r.deck);
   });
 
   it("rejects a file with an invalid effect for its kind", async () => {

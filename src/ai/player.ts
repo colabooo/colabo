@@ -16,8 +16,8 @@ const editingMsg = (name: string) =>
 // The first op touching an element the user is editing or dragging (checked against the current deck).
 // An element is touched with its ancestors (their boxes follow it) and descendants (a group carries them).
 export function busyError(ops: unknown[]): { index: number; message: string } | null {
-  const { deck, editing, dragging } = getState();
-  const busy = (id: string) => id === editing || dragging.includes(id);
+  const { deck, editing, interaction } = getState();
+  const busy = (id: string) => id === editing || !!interaction?.ids.includes(id);
   for (const [index, op] of ops.entries()) {
     const { op: kind, target, targets, parent, slide } = (op ?? {}) as { op?: unknown; target?: unknown; targets?: unknown; parent?: unknown; slide?: unknown };
     if (kind === "deleteSlide") {
@@ -120,7 +120,7 @@ function slideOf(op: Op): number {
 function follow(i: number) {
   const s = getState();
   // setSlide clears editing and would unmount the text the user is typing.
-  if (s.editing || s.dragging.length) return;
+  if (s.editing || s.interaction) return;
   if (s.ai.follow && i !== s.slide && i >= 0 && i < s.deck.slides.length) setSlide(i);
 }
 

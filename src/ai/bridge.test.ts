@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, getState, select, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide, undo } from "../editor/store";
+import { commit, getState, select, setAi, setDeck, beginInteraction, endInteraction, setEditing, setPresenting, setSlide, undo } from "../editor/store";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
@@ -38,7 +38,7 @@ beforeEach(() => {
   vi.mocked(measureOverflow).mockResolvedValue([]);
   setDeck(newDeck(), null); // also clears dirty (no separate setter exists)
   setEditing(null);
-  setDragging([]);
+  endInteraction(getState().interaction);
   setAi({ paused: false, speed: "instant" });
   setPresenting(false);
   expect(getState().dirty).toBe(false);
@@ -156,7 +156,7 @@ describe("handleTool", () => {
     });
     setEditing(null);
 
-    setDragging([id]);
+    beginInteraction("drag", [id]);
     const r2 = await handleTool("apply", { ops: [{ op: "delete", target: id }], label: "x" });
     expect(!r2.ok && r2.error).toMatch(/^op\[0\]: user_editing:/);
     expect(getState().deck).toBe(before);
@@ -270,7 +270,7 @@ describe("handleTool", () => {
       setEditing(id);
       for (const r of await tryReplace()) expect(r).toEqual(msg);
       setEditing(null);
-      setDragging([id]);
+      beginInteraction("drag", [id]);
       for (const r of await tryReplace()) expect(r).toEqual(msg);
       expect(getState().deck).toBe(before);
     });
@@ -295,7 +295,7 @@ describe("handleTool", () => {
       const r = await handleTool("apply", { ops: [{ op: "deleteSlide", slide: 0 }], label: "x" });
       expect(!r.ok && r.error).toMatch(/^op\[0\]: user_editing: the user is editing 'Title'/);
       setEditing(null);
-      setDragging([id]);
+      beginInteraction("drag", [id]);
       const r2 = await handleTool("apply", { ops: [{ op: "deleteSlide", slide: before.slides[0].id }], label: "x" });
       expect(!r2.ok && r2.error).toMatch(/^op\[0\]: user_editing:/);
       expect(getState().deck).toBe(before);

@@ -28,10 +28,10 @@ const err = (error: string): ToolResult => ({ ok: false, error });
 
 // deck_new / deck_open throw the current deck away; refuse unless that is safe.
 function replaceBlocked(): ToolResult | null {
-  const { ai, editing, dragging, dirty, presenting, imagesBusy } = getState();
+  const { ai, editing, interaction, dirty, presenting, imagesBusy } = getState();
   if (presenting) return err(PRESENTING);
   if (ai.paused) return err(PAUSED);
-  if (editing || dragging.length || imagesBusy) return err("user_editing: the user is editing right now; retry shortly");
+  if (editing || interaction || imagesBusy) return err("user_editing: the user is editing right now; retry shortly");
   if (dirty) return err("unsaved_changes: the current deck has unsaved changes; call deck_save first or ask the user");
   return null;
 }

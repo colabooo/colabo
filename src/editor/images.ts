@@ -51,7 +51,7 @@ export async function importImage(bytes: Uint8Array): Promise<string> {
 
 const editable = () => {
   const s=getState();
-  if (s.presenting || s.mode!=="single" || s.editing || s.dragging.length || s.preview) throw new Error(t("finishEditingFirst"));
+  if (s.presenting || s.mode!=="single" || s.editing || s.interaction) throw new Error(t("finishEditingFirst"));
 };
 
 /** Capture before even opening the dialog: a late import must never land in a different document. */

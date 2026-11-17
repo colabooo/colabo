@@ -8,14 +8,13 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { inTauri } from "../env";
 import { imageError, insertImageFiles, insertImagePaths } from "./images";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type GroupEl, type Paragraph, type Slide } from "../core/model";
+import { resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide } from "../core/model";
 import { CELL_RUN_SIZE } from "../core/textLayout";
 import { anchors, anchorAt, insertRow, tableProps } from "../core/table";
-import { updateEach } from "./Scrub";
 import { TableEdit } from "./TableEdit";
 import { findElement } from "../core/ops";
 import { chainOf, getAt, normalize, translate, updated, walk } from "../core/tree";
-import { pickAt, scopeAt } from "./scope";
+import { lockedIn, pickAt, scopeAt, scopeList, updateEach } from "./policy";
 import { SlideView, type SlideEdit } from "../render/SlideView";
 import { Editable } from "./Editable";
 import { AiCursor } from "../ai/AiCursor";
@@ -28,7 +27,7 @@ import {
 } from "./geometry";
 import { copyOps } from "./clipboard";
 import {
-  commit, dropCommit, getState, select, setAi, setDragging, setEditing, setPreviewing, setScope, setTableCell, setTool, setView, subscribe, useStore, type Tool,
+  beginInteraction, commit, dropCommit, endInteraction, getState, placeOf, samePlace, select, setAi, setEditing, setPreviewing, setScope, setTableCell, setTool, setView, subscribe, useStore, type Interaction, type Place, type Tool,
 } from "./store";
 import { GridView } from "./GridView";
 import { Guides } from "./Guides";
@@ -40,10 +39,7 @@ type CanvasInput = Pick<PointerEvent, "clientX" | "clientY" | "button" | "target
 const virtualInput = (at: Point, target: HTMLElement): CanvasInput => ({ clientX: at.x, clientY: at.y, target, button: 0, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, type: "virtual" });
 
 type Shown = Box & { rotation?: number };
-type Gesture = {
-  documentGeneration: number;
-  slide: string;
-  mode: "single" | "grid";
+type Gesture = Place & {
   tool: Tool;
   kind: "move" | "resize" | "rotate" | "marquee" | "draw";
   handle: Handle; // resize
@@ -56,15 +52,12 @@ type Gesture = {
   alt: boolean; // move: Alt duplicates
   moved: boolean;
   last: Record<string, Shown> | null;
+  session?: Interaction; // from the first move
 };
 
 const boxOf = ({ x, y, w, h, rotation }: Element): Shown => ({ x, y, w, h, rotation });
 const flat = (els: Element[]) => walk(els).map((n) => n.el);
 const byId = (slide: Slide, id: string) => walk(slide.elements).find((n) => n.el.id === id)?.el;
-// The elements the user works among: the entered group's children, or the slide's top level.
-const scopeList = (slide: Slide, scope: string | null) => (scope && (byId(slide, scope) as GroupEl | undefined)?.children) || slide.elements;
-// Locked elements, and everything inside a locked group, can be selected but not moved or transformed.
-const lockedIn = (slide: Slide, id: string) => chainOf(slide, id).some((e) => e.locked);
 
 /** `elements` with `patch` props shown on them as `update` would apply them (unvalidated: a preview shows
  * every intermediate box), and group boxes following patched children. */
@@ -179,7 +172,7 @@ export function Canvas() {
 
   function owns(g: Gesture) {
     const s = getState(), current = s.deck.slides[s.slide];
-    return s.documentGeneration === g.documentGeneration && current?.id === g.slide && s.mode === g.mode && s.tool === g.tool
+    return samePlace(g, s) && s.tool === g.tool
       && g.ids.every((id) => byId(current, id) && !lockedIn(current, id));
   }
   function cancelGesture(g = gesture.current) {
@@ -187,7 +180,7 @@ export function Canvas() {
     gesture.current = null;
     releasePhysical.current();
     setPreview(null); setRubber(null); setGuides([]);
-    if (getState().dragging === g.ids) setDragging([]);
+    endInteraction(g.session);
   }
   useEffect(() => {
     const off = subscribe(() => { const g = gesture.current; if (g && !owns(g)) cancelGesture(g); });
@@ -392,7 +385,7 @@ export function Canvas() {
     const one = movable[0];
     const s = getState();
     gesture.current = {
-      documentGeneration: s.documentGeneration, slide: s.deck.slides[s.slide].id, mode: s.mode, tool: s.tool,
+      ...placeOf(s), tool: s.tool,
       kind,
       handle,
       ids: movable.map((el) => el.id),
@@ -540,7 +533,8 @@ export function Canvas() {
       g.moved = true;
       // Capture only once dragging starts so plain clicks still produce dblclick on the element.
       capture?.();
-      setDragging(g.ids);
+      // A marquee or a drawing holds no elements, so it leaves the AI free.
+      if (g.ids.length) g.session = beginInteraction("drag", g.ids);
     }
     if (g.kind === "marquee" || g.kind === "draw") {
       const d = g.kind === "draw" ? drawPoint(g, e) : { p: pt(e), guides: [] };
@@ -611,7 +605,7 @@ export function Canvas() {
       if (!r.ok) console.error(r.message);
     }
     setPreview(null);
-    if (getState().dragging === g.ids) setDragging([]);
+    endInteraction(g.session);
   }
 
   function virtualText(id: string, cell?: { row: number; col: number }): VirtualText {

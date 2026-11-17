@@ -2,7 +2,7 @@ import { t } from "../../i18n";
 import type { Element } from "../../core/model";
 import { shortcutLabel } from "../../env";
 import { Icon } from "../Icon";
-import { lockOps } from "../lock";
+import { lockOps } from "../policy";
 import { Num } from "../Scrub";
 import { IconButton, SectionHead } from "../SectionHead";
 import { commit } from "../store";

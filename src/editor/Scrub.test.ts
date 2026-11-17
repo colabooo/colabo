@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { newDeck, type Element } from "../core/model";
-import { startScrub, updateEach, type SetNum } from "./Scrub";
+import { startScrub, type SetNum } from "./Scrub";
+import { updateEach } from "./policy";
 import { commit, getState, redo, setDeck, setMode, setSlide, undo } from "./store";
 
 const setX: SetNum = (el, f) => ({ x: Math.round(f(el.x)) });
@@ -32,7 +33,7 @@ describe("scrub", () => {
     expect(shownX(a.id)).toBe(97);
     g.move(1, true); // Shift: 10 per px
     expect(shownX(a.id)).toBe(107);
-    expect(getState().dragging).toEqual([a.id, b.id]);
+    expect(getState().interaction?.ids).toEqual([a.id, b.id]);
     expect(getState().deck).toBe(d0);
     expect(getState().history.past).toHaveLength(0);
   });
@@ -45,7 +46,7 @@ describe("scrub", () => {
     expect([el(a.id)!.x, el(b.id)!.x]).toEqual([107, 307]);
     expect(getState().history.past).toHaveLength(1);
     expect(getState().preview).toBeNull();
-    expect(getState().dragging).toEqual([]);
+    expect(getState().interaction).toBeNull();
     undo();
     expect(el(a.id)!.x).toBe(100);
     redo();
@@ -68,7 +69,7 @@ describe("scrub", () => {
     expect(getState().deck).toBe(d0);
     expect(getState().history.past).toHaveLength(0);
     expect(getState().preview).toBeNull();
-    expect(getState().dragging).toEqual([]);
+    expect(getState().interaction).toBeNull();
   });
 
   it("an edit made before the first move survives Esc", () => {
@@ -123,13 +124,13 @@ describe("scrub", () => {
       change();
       const deck = getState().deck;
       const steps = getState().history.past.length;
-      expect(getState().dragging).toEqual([]);
+      expect(getState().interaction).toBeNull();
       expect(g.move(5, false)).toBe(false);
       expect(getState().preview).toBeNull();
       g.end();
       expect(getState().deck).toBe(deck);
       expect(getState().history.past).toHaveLength(steps);
-      expect(getState().dragging).toEqual([]);
+      expect(getState().interaction).toBeNull();
     });
 });
 
@@ -146,8 +147,8 @@ it("keeps unrelated edits and a newer preview when an old gesture ends", () => {
   commit([{op:"update",target:b.id,props:{y:7}}]); g.end();
   expect(el(a.id)!.x).toBe(105); expect(el(b.id)!.y).toBe(7); expect(getState().history.past).toHaveLength(2);
   const old = startScrub([a], setX); old.move(3, false);
-  const newer = startScrub([b], setX); newer.move(8, false); const p = getState().preview, ids = getState().dragging;
-  old.end(); expect(getState().preview).toBe(p); expect(getState().dragging).toBe(ids); newer.cancel();
+  const newer = startScrub([b], setX); newer.move(8, false); const p = getState().preview, ids = getState().interaction;
+  old.end(); expect(getState().preview).toBe(p); expect(getState().interaction).toBe(ids); newer.cancel();
 });
 it("typed and scrub geometry skip locked ancestors in mixed selections, while core edits remain available", () => {
   commit([{op:"group",targets:[a.id],name:"g"},{op:"update",target:"g",props:{locked:true}}]);

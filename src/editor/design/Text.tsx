@@ -6,7 +6,8 @@ import { Field, named, Select } from "../Field";
 import { mixed, MIXED } from "../mixed";
 import { useStore } from "../store";
 import { currentCell, mapCell } from "./Table";
-import { Num, shown, updateEach } from "../Scrub";
+import { Num, shown } from "../Scrub";
+import { updateEach } from "../policy";
 
 export type Flag = "bold" | "italic" | "underline";
 const ALIGN = ["left", "center", "right"] as const;

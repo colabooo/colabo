@@ -17,10 +17,10 @@ import { WorkPill } from "./WorkPill";
 import { FollowFrame, followVisible } from "./FollowFrame";
 import { listen } from "@tauri-apps/api/event";
 import { copy, copyOps, MIME, OFFSET, pasteOps, zOrderOps } from "./clipboard";
-import { lockOps } from "./lock";
+import { lockedIn, lockOps, scopeList } from "./policy";
 import { commit, getState, markSaved, redo, select, setAi, setDeck, setEditing, setScope, setTool, undo, useStore, type State, type Tool } from "./store";
 import { chainOf, walk } from "../core/tree";
-import type { GroupEl, Slide } from "../core/model";
+import type { GroupEl } from "../core/model";
 import { errorText, t } from "../i18n";
 import "./app.css";
 
@@ -46,10 +46,6 @@ async function saveDeck({ as = false } = {}): Promise<boolean> {
 
 // macOS: Cmd+Z / Cmd+Shift+Z / Cmd+A / Cmd+Shift+S belong to the app menu (src-tauri/src/menu.rs) and never reach keydown.
 const MENU_KEYS = inTauri() && isMac();
-
-// The entered group's children, or the slide's top level.
-const scopeList = (slide: Slide, scope: string | null) =>
-  (scope && (walk(slide.elements).find((n) => n.el.id === scope)?.el as GroupEl | undefined)?.children) || slide.elements;
 
 type EditCommand = "undo" | "redo" | "selectAll";
 // From the menu or keydown: a focused text field gets the native command, otherwise the deck does.
@@ -109,7 +105,7 @@ function onBeforeClipboard(e: Event) {
 // A decision only applies to the exact document/revision that the user saw.
 const unchanged = (before: State) => {
   const now = getState();
-  return now.documentGeneration === before.documentGeneration && now.deck === before.deck && now.dirty === before.dirty && now.filePath === before.filePath && !now.editing && !now.dragging.length && !now.imagesBusy && !now.preview;
+  return now.documentGeneration === before.documentGeneration && now.deck === before.deck && now.dirty === before.dirty && now.filePath === before.filePath && !now.editing && !now.interaction && !now.imagesBusy;
 };
 // Before closing or opening another deck. Save is the default button; Esc or the window's X cancels.
 async function askSave(s: State): Promise<"save" | "discard" | "cancel"> {
@@ -228,7 +224,7 @@ export function App() {
         if (!selection.length) return;
         const d = e.shiftKey ? 10 : 1;
         const [dx, dy] = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }[e.key]!;
-        const els = selected.filter((el) => !chainOf(slide, el.id).some((x) => x.locked));
+        const els = selected.filter((el) => !lockedIn(slide, el.id));
         if (els.length) commit(els.map((el) => ({ op: "update", target: el.id, props: { x: el.x + dx, y: el.y + dy } })));
       } else if (e.key === "Enter") {
         // Enter a group selecting all its children (Figma's Enter; a key press has no pointer to pick one child
@@ -237,7 +233,7 @@ export function App() {
         if (el?.type === "group") {
           setScope(el.id);
           select(el.children.map((c) => c.id));
-        } else if (el && (el.type === "text" || el.type === "shape") && !chainOf(slide, el.id).some((x) => x.locked)) setEditing(el.id);
+        } else if (el && (el.type === "text" || el.type === "shape") && !lockedIn(slide, el.id)) setEditing(el.id);
         else return;
       } else if (e.key === "Escape") {
         // One level up: select the entered group and leave it; at slide level clear the selection.

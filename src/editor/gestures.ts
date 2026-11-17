@@ -1,4 +1,3 @@
-import type { VirtualGesture } from "../ai/pointer";
 import { getState, subscribe } from "./store";
 
 // Physical (mouse/touch) gestures in progress; the AI pointer refuses to start one while any is held.
@@ -29,11 +28,12 @@ export function ownPhysicalGesture(pointerId: number, cancel: () => void) {
 export const physicalGestureActive = () => physicalGestures.size > 0;
 
 /** Physical adapter for panel reorders: native file-drop interception never sees an HTML drag. */
-export function dragWithPointer(e: import("react").PointerEvent, begin: () => VirtualGesture) {
+type Drag = { move(at: { x: number; y: number }): void; end(): unknown; cancel(): void };
+export function dragWithPointer(e: import("react").PointerEvent, begin: () => Drag) {
   if (e.button !== 0) return;
   const node = e.currentTarget as HTMLElement, id = e.pointerId, from = { x: e.clientX, y: e.clientY };
   const owner = getState();
-  let gesture: VirtualGesture | undefined;
+  let gesture: Drag | undefined;
   let off = () => {}, release = () => {};
   const valid = () => node.isConnected && getState().documentGeneration === owner.documentGeneration && getState().deck === owner.deck && getState().slide === owner.slide && getState().mode === owner.mode;
   const stop = () => {

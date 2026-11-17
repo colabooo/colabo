@@ -1,7 +1,8 @@
 import { t } from "../../i18n";
 import { shapeStroke, type Element, type ShapeEl, type Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
-import { Num, updateEach, type Props } from "../Scrub";
+import { Num } from "../Scrub";
+import { updateEach, type Props } from "../policy";
 import { SectionHead } from "../SectionHead";
 
 /** Props for a new stroke colour; "" clears it. A line with no stroke draws the default one, so a

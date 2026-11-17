@@ -6,7 +6,7 @@ import { newDeck, newSlide, type Deck } from "../core/model";
 import { Canvas } from "./Canvas";
 import { GridView } from "./GridView";
 import { App } from "./App";
-import { commit, getState, select, setDeck, setDragging, setMode, setSlide, setTool, setView, undo } from "./store";
+import { commit, getState, select, setDeck, beginInteraction, setMode, setSlide, setTool, setView, undo } from "./store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: ReturnType<typeof createRoot> | undefined;
@@ -37,7 +37,7 @@ for (const change of ["replacement", "slide", "mode"] as const) it(`Canvas aband
   pointer(canvas, "pointermove", 115); pointer(canvas, "pointerup", 115);
   expect(getState().deck.slides[0].elements[0].x).toBe(change === "replacement" ? 500 : 10);
   expect(getState().history.past).toHaveLength(0);
-  expect(getState().dragging).toEqual([]);
+  expect(getState().interaction).toBeNull();
 });
 for (const cancel of ["pointercancel", "Escape", "V", "O"] as const) it(`Canvas cancels drawing on ${cancel}`, () => {
   const canvas = setup(); act(() => setTool("R"));
@@ -48,15 +48,15 @@ for (const cancel of ["pointercancel", "Escape", "V", "O"] as const) it(`Canvas 
   pointer(canvas, cancel === "pointercancel" ? cancel : "pointerup", 200, 200);
   window.removeEventListener("error", error);
   expect(error).not.toHaveBeenCalled(); expect(getState().deck.slides[0].elements).toEqual([]);
-  expect(getState().history.past).toHaveLength(0); expect(getState().dragging).toEqual([]);
+  expect(getState().history.past).toHaveLength(0); expect(getState().interaction).toBeNull();
   expect(host.querySelector(".overlay .sel")).toBeNull();
 });
 it("pointercancel abandons a move and leaves a newer busy owner untouched", () => {
   const d = newDeck(); d.slides[0].elements = [shape()]; const canvas = setup(Canvas, d);
   pointer(host.querySelector('[data-el-id="a"]')!, "pointerdown"); pointer(canvas, "pointermove", 115);
-  const newer = ["newer"]; act(() => setDragging(newer)); pointer(canvas, "pointercancel", 115);
+  let newer; act(() => { newer = beginInteraction("drag", ["newer"]); }); pointer(canvas, "pointercancel", 115);
   expect(getState().deck.slides[0].elements[0].x).toBe(10); expect(getState().history.past).toHaveLength(0);
-  expect(getState().dragging).toBe(newer);
+  expect(getState().interaction).toBe(newer);
 });
 it("completed move preserves an unrelated edit and has one user undo", () => {
   const d = newDeck(); d.slides[0].elements = [shape()]; const canvas = setup(Canvas, d);
@@ -114,12 +114,12 @@ it(`Canvas abandons a ${when} transform after ${change}`, () => {
   pointer(host.querySelector('[data-el-id="a"]')!, "pointerdown");
   if (when === "previewed") pointer(canvas, "pointermove", 115);
   act(() => commit(change === "delete" ? [{op:"delete",target:"a"}] : [{op:"update",target:change === "ancestor lock"?"g":"a",props:{locked:true}}]));
-  const after = getState().deck; expect(getState().dragging).toEqual([]);
+  const after = getState().deck; expect(getState().interaction).toBeNull();
   const error = vi.fn((e: ErrorEvent) => e.preventDefault()); window.addEventListener("error", error);
   pointer(canvas, "pointermove", 215); pointer(canvas, "pointerup", 215);
   window.removeEventListener("error", error);
   expect(error).not.toHaveBeenCalled(); expect(getState().deck).toBe(after); expect(getState().history.past).toHaveLength(1);
-  expect(getState().dragging).toEqual([]);
+  expect(getState().interaction).toBeNull();
 });
 it("locking an unrelated selected shape does not cancel drawing", () => {
   const d = newDeck(); d.slides[0].elements = [shape()]; const canvas = setup(Canvas, d);

@@ -96,7 +96,7 @@ export async function pointer(input: unknown): Promise<void> {
   if (points.some(p => p.x >= innerWidth || p.y >= innerHeight) || new TextEncoder().encode(JSON.stringify(request)).length > MAX_REQUEST)
     fail("invalid_request: coordinates must be inside the viewport and request must fit the bridge byte limit");
   listen(); available();
-  if (active || physicalGestureActive() || getState().dragging.length) fail("user_editing: another gesture is in progress");
+  if (active || physicalGestureActive() || getState().interaction) fail("user_editing: another gesture is in progress");
   const owner = getState();
   const work: Active = { cancelled: false };
   active = work;

@@ -4,7 +4,8 @@ import { useState } from "react";
 import type { Cell, Element, TableEl, Theme } from "../../core/model";
 import { anchors, anchorAt, deleteCol, deleteRow, insertCol, insertRow, merge, tableProps, unmerge } from "../../core/table";
 import { ColorField } from "../ColorField";
-import { Num, updateEach } from "../Scrub";
+import { Num } from "../Scrub";
+import { updateEach } from "../policy";
 import { getState, useStore } from "../store";
 
 export function currentCell(t: TableEl): Cell | undefined {

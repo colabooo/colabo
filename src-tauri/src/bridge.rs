@@ -20,14 +20,14 @@ pub struct Bridge {
 }
 
 impl Bridge {
-    /// Why tool calls cannot run yet, or None once the editor listens.
-    fn unavailable(&self) -> Option<&'static str> {
+    /// Why tool calls cannot run yet as (code, error), or None once the editor listens.
+    fn unavailable(&self) -> Option<(&'static str, &'static str)> {
         if self.ready.load(Ordering::SeqCst) {
             None
         } else if self.waiting.load(Ordering::SeqCst) {
-            Some("app_waiting_for_user: Colabo is showing a dialog asking whether to recover unsaved changes. Ask the user to answer it in the Colabo window, then retry")
+            Some(("app_waiting_for_user", "app_waiting_for_user: Colabo is showing a dialog asking whether to recover unsaved changes. Ask the user to answer it in the Colabo window, then retry"))
         } else {
-            Some("app_starting")
+            Some(("app_starting", "app_starting"))
         }
     }
 
@@ -142,6 +142,11 @@ fn fail(status: u16, error: impl Into<String>) -> (u16, Value) {
     (status, json!({ "ok": false, "error": error.into() }))
 }
 
+/// A refusal `colabo mcp` acts on: it goes by `code`; `error` is the text the agent sees.
+fn refuse(code: &str, error: &str) -> (u16, Value) {
+    (503, json!({ "ok": false, "code": code, "error": error }))
+}
+
 // Constant-time compare so the token cannot be guessed byte by byte from timing.
 fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
@@ -160,7 +165,7 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
         return fail(401, "unauthorized");
     }
     let Some(_slot) = acquire(&IN_FLIGHT, MAX_IN_FLIGHT) else {
-        return fail(503, "app_busy: too many tool calls in flight; retry when one finishes");
+        return refuse("app_busy", "app_busy: too many tool calls in flight; retry when one finishes");
     };
 
     let mut raw = Vec::new();
@@ -186,8 +191,8 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     let mut payload = request_payload(tool, args, body.get("client"));
 
     let bridge = app.state::<Bridge>();
-    if let Some(reason) = bridge.unavailable() {
-        return fail(503, reason);
+    if let Some((code, error)) = bridge.unavailable() {
+        return refuse(code, error);
     }
     let rid = new_token();
     let (tx, rx) = channel();
@@ -265,9 +270,11 @@ mod tests {
     #[test]
     fn unavailable_says_why_until_ready() {
         let bridge = Bridge::default();
-        assert_eq!(bridge.unavailable(), Some("app_starting"));
+        assert_eq!(bridge.unavailable(), Some(("app_starting", "app_starting")));
         bridge.waiting.store(true, Ordering::SeqCst);
-        assert!(bridge.unavailable().unwrap().starts_with("app_waiting_for_user: "));
+        let (code, error) = bridge.unavailable().unwrap();
+        assert_eq!(code, "app_waiting_for_user");
+        assert!(error.starts_with("app_waiting_for_user: "));
         bridge.waiting.store(false, Ordering::SeqCst);
         bridge.ready.store(true, Ordering::SeqCst);
         assert_eq!(bridge.unavailable(), None);

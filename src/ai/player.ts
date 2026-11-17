@@ -8,6 +8,7 @@ export const STEP_MS = { watch: 250, fast: 80, instant: 0 };
 
 export const PAUSED = "paused_by_user: the user paused the AI; wait for them to resume";
 export const PRESENTING = "presenting: the user is presenting; wait until they exit";
+const IMPORTING = "user_editing: an image import is in progress; retry shortly";
 const INTERRUPTED = "interrupted: the user changed the deck during playback; read the outline and retry the remaining ops";
 const editingMsg = (name: string) =>
   `user_editing: the user is editing '${name}' right now; work on something else or retry shortly`;
@@ -140,7 +141,7 @@ function stopAt(i: number, message: string): ApplyResult {
 }
 
 export async function play(ops: unknown[], label: string): Promise<ApplyResult> {
-  if (getState().imagesBusy) return stopAt(0, "user_editing: an image import is in progress; retry shortly");
+  if (getState().imagesBusy) return stopAt(0, IMPORTING);
   if (getState().presenting) return stopAt(0, PRESENTING);
   if (getState().ai.paused) return stopAt(0, PAUSED);
   const busy = busyError(ops) ?? lockError(ops);
@@ -192,10 +193,11 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
       let id = ids.at(-1);
       if (id) await point(id, label, ms);
       const s = getState();
-      const stop = s.history !== history ? INTERRUPTED : s.imagesBusy ? "user_editing: an image import is in progress; retry shortly" : s.presenting ? PRESENTING : s.ai.paused ? PAUSED : (busyError([op]) ?? lockError([op]))?.message;
+      const busy = busyError([op]), locked = busy ? null : lockError([op]);
+      const stop: [JobOutcome, string] | null = s.history !== history ? ["interrupted", INTERRUPTED] : s.imagesBusy ? ["editing", IMPORTING] : s.presenting ? ["failed", PRESENTING] : s.ai.paused ? ["paused", PAUSED] : busy ? ["editing", busy.message] : locked ? ["failed", locked.message] : null;
       if (stop) {
-        outcome = stop === INTERRUPTED ? "interrupted" : stop === PAUSED ? "paused" : stop.startsWith("user_editing") ? "editing" : "failed";
-        return stopAt(i, stop);
+        outcome = stop[0];
+        return stopAt(i, stop[1]);
       }
       const r = commit([op], { history: false });
       if (!r.ok) return stopAt(i, r.message);

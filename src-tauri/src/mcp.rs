@@ -151,6 +151,9 @@ enum Fail {
     Down(String),
     /// The app is there but not usable yet: retry.
     Retry(String),
+    /// The app is up and says why it cannot take the call now: retry, and if time runs out pass its
+    /// reason on as is (asking whether the app is installed would mislead the agent).
+    Busy(String),
     /// Retrying will not help.
     Final(String),
 }
@@ -242,7 +245,7 @@ fn try_call(tool: &str, args: &Value, client: Option<&str>) -> Result<Value, Fai
     let resp = match resp {
         Ok(r) => r,
         Err(ureq::Error::Status(401, _)) => return Err(Fail::Retry("unauthorized (stale session file?)".into())),
-        Err(ureq::Error::Status(503, r)) => return Err(Fail::Retry(not_ready_reason(&r.into_string().unwrap_or_default()))),
+        Err(ureq::Error::Status(503, r)) => return Err(not_ready(&r.into_string().unwrap_or_default())),
         Err(ureq::Error::Status(_, r)) => r,
         Err(e @ ureq::Error::Transport(_)) => return Err(classify(e.kind(), e.to_string())),
     };
@@ -256,9 +259,10 @@ fn call_app(tool: &str, args: &Value, client: Option<&str>) -> Value {
     let deadline = Instant::now() + Duration::from_secs(15);
     let mut launched = false;
     loop {
-        let reason = match try_call(tool, args, client) {
+        let (reason, busy) = match try_call(tool, args, client) {
             Ok(v) => return v,
-            Err(Fail::Retry(r)) => r,
+            Err(Fail::Retry(r)) => (r, false),
+            Err(Fail::Busy(r)) => (r, true),
             Err(Fail::Final(r)) => return unreachable(&r),
             Err(Fail::Down(r)) => {
                 if !launched && Instant::now() < deadline {
@@ -267,29 +271,27 @@ fn call_app(tool: &str, args: &Value, client: Option<&str>) -> Value {
                         eprintln!("colabo mcp: could not launch the app: {e}");
                     }
                 }
-                r
+                (r, false)
             }
         };
         if Instant::now() >= deadline {
-            return unreachable(&reason);
+            return if busy { json!({ "ok": false, "error": reason }) } else { unreachable(&reason) };
         }
         std::thread::sleep(Duration::from_millis(500));
     }
 }
 
-/// The app's own reason for not taking calls yet; anything unreadable counts as still starting.
-fn not_ready_reason(body: &str) -> String {
-    serde_json::from_str::<Value>(body)
-        .ok()
-        .and_then(|v| v["error"].as_str().map(str::to_owned))
-        .unwrap_or_else(|| "app_starting".into())
+/// The app's own reason for not taking calls yet, sorted by its code; anything unreadable counts as still starting.
+fn not_ready(body: &str) -> Fail {
+    let v = serde_json::from_str::<Value>(body).unwrap_or_default();
+    let reason = v["error"].as_str().unwrap_or("app_starting").to_owned();
+    match v["code"].as_str() {
+        Some("app_waiting_for_user" | "app_busy") => Fail::Busy(reason),
+        _ => Fail::Retry(reason),
+    }
 }
 
 fn unreachable(reason: &str) -> Value {
-    // The app is up and says why; asking whether it is installed would mislead the agent.
-    if reason.starts_with("app_waiting_for_user") || reason.starts_with("app_busy") {
-        return json!({ "ok": false, "error": reason });
-    }
     let error = format!("app_unreachable: {reason}. Is the Colabo app installed and allowed to start?");
     json!({ "ok": false, "error": error })
 }
@@ -315,23 +317,23 @@ mod tests {
     }
 
     #[test]
-    fn giving_up_passes_a_waiting_app_reason_through() {
+    fn not_ready_sorts_the_app_reason_by_its_code() {
+        let sort = |body: &str| match not_ready(body) {
+            Fail::Busy(r) => ("busy", r),
+            Fail::Retry(r) => ("retry", r),
+            _ => panic!("not ready is always retried"),
+        };
         let waiting = "app_waiting_for_user: answer the dialog";
-        assert_eq!(unreachable(waiting)["error"], waiting);
+        assert_eq!(sort(&json!({"ok":false,"code":"app_waiting_for_user","error":waiting}).to_string()), ("busy", waiting.into()));
         let busy = "app_busy: too many tool calls in flight; retry when one finishes";
-        assert_eq!(unreachable(busy)["error"], busy);
+        assert_eq!(sort(&json!({"ok":false,"code":"app_busy","error":busy}).to_string()), ("busy", busy.into()));
+        assert_eq!(sort(r#"{"ok":false,"code":"app_starting","error":"app_starting"}"#), ("retry", "app_starting".into()));
+        // An unreadable body (an older or broken app) still means "not ready yet".
+        assert_eq!(sort("<html>"), ("retry", "app_starting".into()));
         assert_eq!(
             unreachable("app_starting")["error"],
             "app_unreachable: app_starting. Is the Colabo app installed and allowed to start?"
         );
-    }
-
-    #[test]
-    fn not_ready_reason_comes_from_the_app_body() {
-        assert_eq!(not_ready_reason(r#"{"ok":false,"error":"app_waiting_for_user: x"}"#), "app_waiting_for_user: x");
-        assert_eq!(not_ready_reason(r#"{"ok":false,"error":"app_starting"}"#), "app_starting");
-        // An unreadable body (an older or broken app) still means "not ready yet".
-        assert_eq!(not_ready_reason("<html>"), "app_starting");
     }
 
     #[test]

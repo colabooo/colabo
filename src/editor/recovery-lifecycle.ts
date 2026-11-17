@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ask, message as tell } from "@tauri-apps/plugin-dialog";
 import { inTauri } from "../env";
 import type { Deck } from "../core/model";
+import { parseCellKey } from "../core/table";
 import { applyOps } from "../core/ops";
 import { decodeRecovery, encodeRecovery, type Recovered } from "./recovery";
 import { getState, restoreDeck, subscribe, type State } from "./store";
@@ -92,10 +93,10 @@ export async function initializeRecovery(): Promise<void> {
 function withPendingEdit(s: State): Deck {
   const edit = s.editing ? pendingEdit() : null;
   if (!edit) return s.deck;
-  const cell = s.tableCell?.id === s.editing ? s.tableCell : null;
+  const cell = parseCellKey(edit.id);
   const props = { paragraphs: edit.paragraphs };
   const op = edit.id === s.editing ? { op: "update", target: s.editing, props }
-    : cell && edit.id === `${cell.id}:${cell.row}:${cell.col}` ? { op: "updateCell", target: cell.id, row: cell.row, col: cell.col, props }
+    : cell?.id === s.editing ? { op: "updateCell", target: cell.id, row: cell.row, col: cell.col, props }
     : null;
   const r = op && applyOps(s.deck, [op]);
   return r && r.ok ? r.deck : s.deck;

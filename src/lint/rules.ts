@@ -1,7 +1,7 @@
 import { HexColor, resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
 import { chartColors } from "../core/chart";
 import { paragraphsToText } from "../core/text";
-import { anchors, cellBox } from "../core/table";
+import { anchors, cellBox, cellKey } from "../core/table";
 import { leaves } from "../core/tree";
 import { CELL_RUN_SIZE, RUN_SIZE } from "../core/textLayout";
 import { hiddenAt, stepCount } from "../motion/timeline";
@@ -141,7 +141,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
           const box=cellBox(el,row,col);
           const proxy: Element={id:el.id,name,type:"shape",geometry:"rect",x:el.x+box.x,y:el.y+box.y,w:box.w,h:box.h,fill:cell.fill,opacity:el.opacity,paragraphs:cell.paragraphs.map((p)=>({...p,runs:p.runs.map((r)=>({...r,size:r.size??CELL_RUN_SIZE}))}))};
           if (hasText(proxy)) push("contrast",contrast(theme,slide,[...below,proxy],below.length),el.id);
-          if (overflowed.has(`${el.id}:${row}:${col}`)) push("text-overflow",`"${name}" text overflows its cell; shorten it, lower the font size or enlarge the cell`,el.id);
+          if (overflowed.has(cellKey(el.id,row,col))) push("text-overflow",`"${name}" text overflows its cell; shorten it, lower the font size or enlarge the cell`,el.id);
         }
       } else if (hasText(el)) push("contrast", contrast(theme, slide, els, i), el.id);
       if (el.type === "chart") {

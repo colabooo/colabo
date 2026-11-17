@@ -10,7 +10,7 @@ import { imageError, insertImageFiles, insertImagePaths } from "./images";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide } from "../core/model";
 import { CELL_RUN_SIZE } from "../core/textLayout";
-import { anchors, anchorAt, insertRow, tableProps } from "../core/table";
+import { anchors, anchorAt, cellKey, insertRow, tableProps } from "../core/table";
 import { TableEdit } from "./TableEdit";
 import { findElement } from "../core/ops";
 import { chainOf, getAt, normalize, translate, updated, walk } from "../core/tree";
@@ -702,7 +702,7 @@ export function Canvas() {
     const canCommit = () => getState().documentGeneration === documentGeneration;
     const cell = tableCell?.id === editing ? tableCell : null;
     if (!cell) return { id: editing, field: (ps) => <Editable id={editing} ps={ps} theme={deck.theme} onCommit={onTextCommit} canCommit={canCommit} /> };
-    const key = `${editing}:${cell.row}:${cell.col}`;
+    const key = cellKey(editing, cell.row, cell.col);
     return { id: editing, cell, field: (ps) => <Editable key={key} id={key} ps={ps} theme={deck.theme} defaultSize={CELL_RUN_SIZE} onCommit={(_, next) => onCellCommit(editing, cell.row, cell.col, next)} onTab={onCellTab} canCommit={canCommit} /> };
   }
 

@@ -1,5 +1,5 @@
 import type { Element, Paragraph, Slide, Theme } from "../core/model";
-import { anchors, cellBox } from "../core/table";
+import { anchors, cellBox, cellKey } from "../core/table";
 import { leaves } from "../core/tree";
 import { paragraphsToText } from "../core/text";
 import { withOffscreenSlide, withTimeout } from "../render/offscreen";
@@ -33,7 +33,7 @@ export const measureOverflow = (slide: Slide, theme: Theme) => {
   return withTimeout(
     withOffscreenSlide(upright, theme, async (root) =>
       leaves(slide).flatMap((el) => {
-        const boxes=el.type === "table" ? anchors(el).map(({row,col,cell}) => ({id:`${el.id}:${row}:${col}`,ps:cell.paragraphs,h:cellBox(el,row,col).h-2*CELL_PAD,w:cellBox(el,row,col).w-2*CELL_PAD})) : [{id:el.id,ps:el.paragraphs??[],h:el.h,w:el.w}];
+        const boxes=el.type === "table" ? anchors(el).map(({row,col,cell}) => ({id:cellKey(el.id,row,col),ps:cell.paragraphs,h:cellBox(el,row,col).h-2*CELL_PAD,w:cellBox(el,row,col).w-2*CELL_PAD})) : [{id:el.id,ps:el.paragraphs??[],h:el.h,w:el.w}];
         return boxes.filter((b) => {
           if (!paragraphsToText(b.ps).trim()) return false;
           const node = root.querySelector<HTMLElement>(`[data-text-for="${CSS.escape(b.id)}"]`);

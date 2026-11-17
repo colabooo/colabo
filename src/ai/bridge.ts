@@ -5,6 +5,7 @@ import { newDeck, type Deck, type Slide } from "../core/model";
 import { outline, viewLine } from "../core/outline";
 import { walk } from "../core/tree";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
+import { isNetworkPath } from "../editor/images";
 import { fontWarning } from "../export/fonts";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
@@ -115,9 +116,8 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
 const isDeckPath = (path: string) => path.toLowerCase().endsWith(".colabo");
 // A relative path would resolve against the app's working directory, which the agent cannot see.
 const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/])/.test(path);
-// \\host\share, \\?\, \\.\ (and their slash spellings) reach the network or raw devices; Windows reads both slashes alike.
 const pathError = (tool: string, path: string) =>
-  /^[\\/]{2}/.test(path) ? err(`${tool}: network and device paths are not allowed; use a local absolute path`)
+  isNetworkPath(path) ? err(`${tool}: network and device paths are not allowed; use a local absolute path`)
   : !isAbsolute(path) ? err(`${tool}: path must be absolute`) : null;
 
 // A slide by 0-based index or by id.

@@ -1,5 +1,5 @@
 import { zlibSync } from "fflate";
-import { glyphlessTtf } from "./glyphless";
+import { ASCENT, BASELINE, DESCENT, glyphlessTtf } from "./glyphless";
 
 // Minimal PDF 1.4 writer: one full-page JPEG (DCTDecode image XObject) per page, under an optional invisible
 // (render mode 3) text layer so the text can be selected, searched, copied and extracted. Pure, no DOM.
@@ -60,7 +60,7 @@ export function writePdf(pages: PdfPage[], pageSize = { w: 960, h: 540 }): Uint8
     return c;
   };
   const advance = (cid: number) => (wide(uni.get(cid)!) ? 1000 : 500);
-  // Font size = box height (ascent 800 + descent 200), baseline 0.8 of it down the turned box, Tz stretches the
+  // Font size = box height (glyphless ascent + descent), baseline BASELINE of it down the turned box, Tz stretches the
   // line to the box width.
   const layers = pages.map((p) =>
     (p.text ?? []).flatMap((t) => {
@@ -70,7 +70,7 @@ export function writePdf(pages: PdfPage[], pageSize = { w: 960, h: 540 }): Uint8
       if (!cids.some((c) => c !== 32)) return [];
       const tz = (100 * t.w) / ((cids.reduce((n, c) => n + advance(c), 0) / 1000) * t.h);
       const a = ((t.angle ?? 0) * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
-      const tm = [cos, -sin, sin, cos, t.x - 0.8 * t.h * sin, h - (t.y + 0.8 * t.h * cos)];
+      const tm = [cos, -sin, sin, cos, t.x - BASELINE * t.h * sin, h - (t.y + BASELINE * t.h * cos)];
       return [`/F0 ${num(t.h)} Tf ${num(tz)} Tz ${tm.map(num).join(" ")} Tm <${cids.map(hex4).join("")}> Tj`];
     }),
   );
@@ -100,7 +100,7 @@ export function writePdf(pages: PdfPage[], pageSize = { w: 960, h: 540 }): Uint8
     const widths = [...uni.keys()].filter((c) => advance(c) === 1000).sort((a, b) => a - b).map((c) => `${c} ${c} 1000`).join(" ");
     obj(font, `<< /Type /Font /Subtype /Type0 /BaseFont /GlyphLessFont /Encoding /Identity-H /DescendantFonts [${font + 1} 0 R] /ToUnicode ${font + 5} 0 R >>`);
     obj(font + 1, `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /GlyphLessFont /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${font + 2} 0 R /DW 500 /W [${widths}] /CIDToGIDMap ${font + 4} 0 R >>`);
-    obj(font + 2, `<< /Type /FontDescriptor /FontName /GlyphLessFont /Flags 4 /FontBBox [0 -200 1000 800] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 800 /StemV 80 /FontFile2 ${font + 3} 0 R >>`);
+    obj(font + 2, `<< /Type /FontDescriptor /FontName /GlyphLessFont /Flags 4 /FontBBox [0 ${DESCENT} 1000 ${ASCENT}] /ItalicAngle 0 /Ascent ${ASCENT} /Descent ${DESCENT} /CapHeight ${ASCENT} /StemV 80 /FontFile2 ${font + 3} 0 R >>`);
     obj(font + 3, `/Length1 ${ttf.length}`, ttf);
     obj(font + 4, "/Filter /FlateDecode", zlibSync(gids));
     obj(font + 5, "", latin1(toUnicode(uni)));

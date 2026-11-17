@@ -2,6 +2,11 @@
 // 1000 units/em, ascent 800, descent -200, two glyphs (.notdef and a blank) without outlines. Pure.
 type Field = [bytes: 2 | 4, value: number];
 
+/** Vertical metrics in font units (1000/em): ascent + descent span the em, so font size = text box height. */
+export const ASCENT = 800, DESCENT = -200;
+/** Baseline position as a fraction of the box height from its top. */
+export const BASELINE = ASCENT / (ASCENT - DESCENT);
+
 const pack = (fields: Field[]) => {
   const out = new Uint8Array(fields.reduce((n, [b]) => n + b, 0));
   const v = new DataView(out.buffer);
@@ -29,10 +34,10 @@ export function glyphlessTtf(): Uint8Array {
     ["glyf", new Uint8Array()],
     // version, revision, checkSumAdjustment, magic, flags, unitsPerEm, created and modified (2 × 8 bytes),
     // bbox, macStyle, lowestRecPPEM, fontDirectionHint, indexToLocFormat (short), glyphDataFormat
-    ["head", pack([u32(0x10000), u32(0x10000), u32(0), u32(0x5f0f3cf5), u16(3), u16(1000), u32(0), u32(0), u32(0), u32(0), u16(0), u16(-200), u16(500), u16(800), u16(0), u16(8), u16(2), u16(0), u16(0)])],
+    ["head", pack([u32(0x10000), u32(0x10000), u32(0), u32(0x5f0f3cf5), u16(3), u16(1000), u32(0), u32(0), u32(0), u32(0), u16(0), u16(DESCENT), u16(500), u16(ASCENT), u16(0), u16(8), u16(2), u16(0), u16(0)])],
     // version, ascender, descender, lineGap, advanceWidthMax, minLSB, minRSB, xMaxExtent, caret rise/run/offset,
     // 4 reserved, metricDataFormat, numberOfHMetrics
-    ["hhea", pack([u32(0x10000), u16(800), u16(-200), u16(0), u16(500), u16(0), u16(0), u16(0), u16(1), u16(0), u16(0), u16(0), u16(0), u16(0), u16(0), u16(0), u16(2)])],
+    ["hhea", pack([u32(0x10000), u16(ASCENT), u16(DESCENT), u16(0), u16(500), u16(0), u16(0), u16(0), u16(1), u16(0), u16(0), u16(0), u16(0), u16(0), u16(0), u16(0), u16(2)])],
     ["hmtx", pack([u16(500), u16(0), u16(500), u16(0)])],
     ["loca", pack([u16(0), u16(0), u16(0)])],
     // version 1.0, numGlyphs, then limits: points, contours, composite points/contours, zones 2, all others 0

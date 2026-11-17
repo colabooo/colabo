@@ -1,0 +1,26 @@
+name: Locked application checks
+description: Node and Rust toolchains for one target, then npm ci and npm run check.
+inputs:
+  target:
+    description: Rust target triple from .github/targets.json
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 'lts/*'
+        cache: npm
+    - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      with:
+        targets: ${{ inputs.target }}
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: src-tauri -> target
+        shared-key: ${{ inputs.target }}
+        cache-on-failure: true
+    - name: Locked application checks
+      shell: bash
+      run: |
+        npm ci
+        npm run check

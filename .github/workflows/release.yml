@@ -20,6 +20,8 @@ jobs:
     outputs:
       signed: ${{ steps.mode.outputs.signed }}
       version: ${{ steps.mode.outputs.version }}
+      include: ${{ steps.mode.outputs.include }}
+      artifacts: ${{ steps.mode.outputs.artifacts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,24 +43,15 @@ jobs:
           fi
           echo "signed=$SIGNED" >> "$GITHUB_OUTPUT"
           node -e 'console.log("version=" + JSON.parse(require("fs").readFileSync("package.json")).version)' >> "$GITHUB_OUTPUT"
+          echo "include=$(jq -c . .github/targets.json)" >> "$GITHUB_OUTPUT"
+          # Staged per target: a macOS .app.zip and .dmg, or one Windows setup.
+          echo "artifacts=$(jq '[.[] | if .platform == "macos" then 2 else 1 end] | add' .github/targets.json)" >> "$GITHUB_OUTPUT"
   package:
     needs: mode
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-15
-            target: aarch64-apple-darwin
-            platform: macos
-            extension: ''
-          - runner: macos-15-intel
-            target: x86_64-apple-darwin
-            platform: macos
-            extension: ''
-          - runner: windows-2025
-            target: x86_64-pc-windows-msvc
-            platform: windows
-            extension: .exe
+        include: ${{ fromJSON(needs.mode.outputs.include) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -68,27 +61,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/checks
         with:
-          node-version: 'lts/*'
-          cache: npm
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with:
-          targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri -> target
-          shared-key: ${{ matrix.target }}
-          cache-on-failure: true
-      - name: Locked application checks
-        run: |
-          npm ci
-          node --test scripts/release-check.test.mjs scripts/native-check.test.mjs
-          npm run test:mcp
-          node scripts/release-check.mjs
-          npm test
-          npm run build
-          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          target: ${{ matrix.target }}
       - name: macOS signing credential preflight
         if: needs.mode.outputs.signed == 'true' && runner.os == 'macOS'
         env:
@@ -268,10 +243,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          ARTIFACTS: ${{ needs.mode.outputs.artifacts }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo 'Release already exists; refusing to replace it or overwrite assets'
             exit 1
           fi
-          test "$(find artifacts -type f | wc -l)" -eq 5
+          test "$(find artifacts -type f | wc -l)" -eq "$ARTIFACTS"
           gh release create "$TAG" artifacts/* --verify-tag --draft --title "Colabo $TAG" --notes 'Signed native packages. Review platform acceptance before publishing.'

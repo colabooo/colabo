@@ -104,11 +104,8 @@ Changes are snapshotted after 500 ms. A crash can lose the last 500 ms plus an u
 ## Checks
 
 ```sh
-npm test                 # core, store, bridge, player
-(cd src-tauri && cargo test)
-node --test scripts/release-check.test.mjs scripts/native-check.test.mjs
-node scripts/release-check.mjs  # package, Cargo, Tauri and lockfile versions
-npm run test:mcp         # protocol checker self-tests
+npm run check            # what CI runs before building: script tests, protocol checker self-tests,
+                         # package/Cargo/Tauri/lockfile versions, npm test, npm run build, cargo test
 npm run check:mcp -- <absolute-executable>  # e.g. src-tauri/target/debug/colabo(.exe), without launching the UI
 npm run smoke            # app smoke; the default debug app needs `npm run dev`
 npm run check:pptx       # exports golden decks, validates every XML part, round-trips them through LibreOffice

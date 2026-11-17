@@ -50,7 +50,8 @@ export function TopBar({ error, recoveryError, onDismissError, onDismissRecovery
   const filePath = useStore((s) => s.filePath);
   const dirty = useStore((s) => s.dirty);
   const name = filePath?.split(/[\\/]/).pop() ?? t("untitled");
-  return (
+  // The notices are the app grid's, laid over the canvas column (app.css); the top bar keeps their state.
+  return (<>
     <div className="topbar">
       <FileMenu onOpen={onOpen} onSave={onSave} onSaveAs={onSaveAs} onExport={() => exportMenu.trigger.ref.current?.disabled || exportMenu.setOpen(true)} />
       <div className="document-info">
@@ -58,7 +59,12 @@ export function TopBar({ error, recoveryError, onDismissError, onDismissRecovery
         {dirty && <span className="dirty-dot" aria-hidden>●</span>}
         <span className="save-state" role="status">{dirty ? t("unsavedChanges") : filePath ? t("saved") : t("notSavedYet")}</span>
       </div>
-      <div className="notifications" aria-live="polite">
+      <div className="spacer" />
+      <AvatarStack />
+      <button onClick={startPresenting}><Icon name="play" />{t("present")}</button>
+      <ExportMenu menu={exportMenu} run={run} setStatus={setStatus} />
+    </div>
+    <div className="notifications" aria-live="polite">
       {error && <ErrorCard text={error} onDismiss={onDismissError} />}
       {recoveryError && <ErrorCard text={recoveryError} onDismiss={onDismissRecoveryError}><button data-native-action onClick={onDiscardRecovery}>{t("discardStoredRecovery")}</button></ErrorCard>}
       {status && (
@@ -67,11 +73,6 @@ export function TopBar({ error, recoveryError, onDismissError, onDismissRecovery
           {status.warning && <small>{status.warning}</small>}
         </span>
       )}
-      </div>
-      <div className="spacer" />
-      <AvatarStack />
-      <button onClick={startPresenting}><Icon name="play" />{t("present")}</button>
-      <ExportMenu menu={exportMenu} run={run} setStatus={setStatus} />
     </div>
-  );
+  </>);
 }

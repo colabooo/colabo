@@ -172,7 +172,8 @@ export function Canvas() {
 
   function owns(g: Gesture) {
     const s = getState(), current = s.deck.slides[s.slide];
-    return samePlace(g, s) && s.tool === g.tool
+    // Once the drag holds its elements, another interaction taking over ends it.
+    return samePlace(g, s) && s.tool === g.tool && (!g.session || s.interaction === g.session)
       && g.ids.every((id) => byId(current, id) && !lockedIn(current, id));
   }
   function cancelGesture(g = gesture.current) {

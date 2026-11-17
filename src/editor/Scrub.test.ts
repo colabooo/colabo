@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { newDeck, type Element } from "../core/model";
 import { startScrub, type SetNum } from "./Scrub";
 import { updateEach } from "./policy";
-import { commit, getState, redo, setDeck, setMode, setSlide, undo } from "./store";
+import { beginInteraction, commit, endInteraction, getState, redo, setDeck, setMode, setSlide, undo } from "./store";
 
 const setX: SetNum = (el, f) => ({ x: Math.round(f(el.x)) });
 const el = (id: string) => getState().deck.slides[0].elements.find((e) => e.id === id);
@@ -149,6 +149,13 @@ it("keeps unrelated edits and a newer preview when an old gesture ends", () => {
   const old = startScrub([a], setX); old.move(3, false);
   const newer = startScrub([b], setX); newer.move(8, false); const p = getState().preview, ids = getState().interaction;
   old.end(); expect(getState().preview).toBe(p); expect(getState().interaction).toBe(ids); newer.cancel();
+});
+it("a scrub replaced by another interaction drops its preview and commits nothing", () => {
+  const g = startScrub([a], setX); g.move(8, false);
+  const reorder = beginInteraction("reorder", [b.id]);
+  expect(getState().preview).toBeNull(); expect(getState().interaction).toBe(reorder);
+  g.end(); endInteraction(reorder);
+  expect(el(a.id)!.x).toBe(100); expect(getState().history.past).toHaveLength(0); expect(getState().preview).toBeNull();
 });
 it("typed and scrub geometry skip locked ancestors in mixed selections, while core edits remain available", () => {
   commit([{op:"group",targets:[a.id],name:"g"},{op:"update",target:"g",props:{locked:true}}]);

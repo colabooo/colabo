@@ -58,6 +58,13 @@ it("pointercancel abandons a move and leaves a newer busy owner untouched", () =
   expect(getState().deck.slides[0].elements[0].x).toBe(10); expect(getState().history.past).toHaveLength(0);
   expect(getState().interaction).toBe(newer);
 });
+it("a canvas drag replaced by another interaction commits nothing on release", () => {
+  const d = newDeck(); d.slides[0].elements = [shape()]; const canvas = setup(Canvas, d);
+  pointer(host.querySelector('[data-el-id="a"]')!, "pointerdown"); pointer(canvas, "pointermove", 115);
+  let newer; act(() => { newer = beginInteraction("reorder", ["a"]); }); pointer(canvas, "pointerup", 115);
+  expect(getState().deck.slides[0].elements[0].x).toBe(10); expect(getState().history.past).toHaveLength(0);
+  expect(getState().interaction).toBe(newer);
+});
 it("completed move preserves an unrelated edit and has one user undo", () => {
   const d = newDeck(); d.slides[0].elements = [shape()]; const canvas = setup(Canvas, d);
   pointer(host.querySelector('[data-el-id="a"]')!, "pointerdown");

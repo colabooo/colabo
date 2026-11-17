@@ -188,7 +188,8 @@ export const placeOf = (s: State): Place => ({ documentGeneration: s.documentGen
 export const samePlace = (p: Place, s = state) => p.documentGeneration === s.documentGeneration && p.slide === s.deck.slides[s.slide]?.id && p.mode === s.mode;
 export function beginInteraction(kind: Interaction["kind"], ids: string[]): Interaction {
   const interaction = { kind, ids, deck: state.deck, ...placeOf(state) };
-  set({ interaction });
+  // A replaced scrub is abandoned, so its preview goes with it.
+  set({ interaction, ...(state.interaction?.kind === "scrub" && { preview: null }) });
   return interaction;
 }
 /** `i` is still the interaction in progress, at its place; with `sameDeck`, nothing changed the deck since it began. */

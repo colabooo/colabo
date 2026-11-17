@@ -1,7 +1,6 @@
-import type { Element } from "../core/model";
 import { findElement, type ApplyResult, type Op, type SlideRef } from "../core/ops";
 import { getAt, walk } from "../core/tree";
-import { prepareBatch, touches, type Hit, type Step, type Touch } from "./batch";
+import { prepareBatch, touches, type Hit, type Mark, type Step, type Touch } from "./batch";
 import { commit, getState, pushHistory, setAi, setSlide, type JobOutcome } from "../editor/store";
 import contract from "../shared/contract.json";
 
@@ -16,16 +15,16 @@ const editingMsg = (name: string) =>
 
 // Every element an op touches: each target with its ancestors (their boxes follow it) and descendants (a group
 // carries them), and the group an add goes into (adding changes its children and box).
-const near = ({ el, chain }: Hit) => [...chain, ...walk([el]).map((n) => n.el)];
+const near = ({ chain, below }: Hit) => [...chain, ...below];
 
 // The first op touching an element the user is editing or dragging.
 export function busyError(batch: Touch[]): { index: number; message: string } | null {
   const { editing, interaction } = getState();
-  const busy = (e: Element) => e.id === editing || !!interaction?.ids.includes(e.id);
+  const busy = (e: Mark) => e.id === editing || !!interaction?.ids.includes(e.id);
   for (const [index, t] of batch.entries()) {
     const el =
       (t.op as { op?: unknown } | null)?.op === "deleteSlide"
-        ? t.slide && walk(t.slide.elements).find((n) => busy(n.el))?.el
+        ? t.removed.find(busy)
         : [...t.targets, ...(t.parent ? [t.parent] : [])].flatMap(near).find(busy);
     if (el) return { index, message: editingMsg(el.name) };
   }
@@ -36,9 +35,9 @@ const lockedMsg = (name: string) => `locked: '${name}' is locked by the user; le
 
 // The locked element an AI op would change: its target with ancestors (a locked group keeps its children) and
 // descendants (a group carries them), or the group it adds into. Locking (props exactly {locked:true}) is allowed.
-function lockedBy({ op, targets, parent, slide }: Touch): Element | undefined {
+function lockedBy({ op, targets, parent, removed }: Touch): Mark | undefined {
   const { op: kind, props } = (op ?? {}) as { op?: unknown; props?: unknown };
-  if (kind === "deleteSlide") return slide && walk(slide.elements).find((n) => n.el.locked)?.el;
+  if (kind === "deleteSlide") return removed.find((e) => e.locked);
   if (kind === "update" && JSON.stringify(props) === '{"locked":true}') return;
   return targets.flatMap(near).find((e) => e.locked) ?? parent?.chain.find((e) => e.locked);
 }
@@ -115,7 +114,7 @@ function stopAt(i: number, message: string): ApplyResult {
 }
 
 /** Play `ops`, prepared (`prepareBatch`) against the current deck; callers that already prepared them pass the steps. */
-export async function play(ops: unknown[], label: string, steps: Step[] = prepareBatch(getState().deck, ops)): Promise<ApplyResult> {
+export async function play(ops: unknown[], label: string, steps: Step[] = prepareBatch(getState().deck, ops).steps): Promise<ApplyResult> {
   if (getState().imagesBusy) return stopAt(0, IMPORTING);
   if (getState().presenting) return stopAt(0, PRESENTING);
   if (getState().ai.paused) return stopAt(0, PAUSED);

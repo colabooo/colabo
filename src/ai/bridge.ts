@@ -80,7 +80,7 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   if (s.ai.paused) return err(`op[0]: ${PAUSED}`);
   if (s.imagesBusy) return err("op[0]: user_editing: an image import is in progress; retry shortly");
   const prev = s.deck;
-  let steps = prepareBatch(prev, ops);
+  let { steps } = prepareBatch(prev, ops);
   const busy = busyError(steps) ?? lockError(steps);
   if (busy) return err(`op[${busy.index}]: ${busy.message}`);
   const stale = staleError(steps);
@@ -93,8 +93,9 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   const before = new Map(prev.slides.map((s) => [s.id, JSON.stringify(s)]));
   const r = await play(ops, label, steps);
   if (!r.ok) {
-    // Ops 0..index-1 were committed: the prepared deck after them is what they changed.
-    if (r.index > 0) rememberApplied(prev, steps[r.index - 1].after);
+    // Ops 0..index-1 were committed: rebuild what they changed here, rare enough not to keep a deck per op.
+    const applied = r.index > 0 && prepareBatch(prev, ops.slice(0, r.index)).deck;
+    if (applied) rememberApplied(prev, applied);
     return err(`op[${r.index}]: ${r.message}`);
   }
   const { deck } = getState();

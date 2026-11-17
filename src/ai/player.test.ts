@@ -443,7 +443,7 @@ describe("locked elements", () => {
     const op = { op: "update", target: "B", props: { x: 1 } };
     const r = applyOps(getState().deck, [{ op: "update", target: "B", props: { locked: true } }]);
     if (!r.ok) throw new Error();
-    expect(lockError(prepareBatch(getState().deck, [op]))).toBeNull();
-    expect(lockError(prepareBatch(r.deck, [op]))).toEqual({ index: 0, message: locked("B") });
+    expect(lockError(prepareBatch(getState().deck, [op]).steps)).toBeNull();
+    expect(lockError(prepareBatch(r.deck, [op]).steps)).toEqual({ index: 0, message: locked("B") });
   });
 });

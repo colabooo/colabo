@@ -54,12 +54,12 @@ const TARGETED = ["update", "updateCell", "delete", "reorder", "ungroup"];
 
 // The read element or slide props the op would change or remove, resolved in the deck the batch's earlier ops leave.
 // Only the field the op kind has is read, so a malformed op (a group with `target`) is left to applyOps' schema error.
-function staleOne(deck: Deck, now: Map<string, Element>, { op: raw, targets, target, slide }: Touch): string | null {
+function staleOne(deck: Deck, now: Map<string, Element>, { op: raw, targets, target, slide: id, removed }: Touch): string | null {
   const op = raw as Record<string, unknown>;
   const hits = op.op === "group" ? (Array.isArray(op.targets) ? targets : []) : TARGETED.includes(op.op as string) && target ? [target] : [];
-  const ids = hits.map((h) => h.el.id);
+  const ids = hits.map((h) => h.below[0].id);
   // Deleting a slide removes every element on it.
-  if (op.op === "deleteSlide") ids.push(...walk(slide?.elements ?? []).map((n) => n.el.id));
+  if (op.op === "deleteSlide") ids.push(...removed.map((e) => e.id));
   for (const id of ids) {
     const was = elements.get(id), cur = now.get(id);
     if (was && cur && !same(was, cur)) return `stale: '${was.name}' ${STALE}`;
@@ -67,7 +67,6 @@ function staleOne(deck: Deck, now: Map<string, Element>, { op: raw, targets, tar
   const keys: string[] =
     op.op === "updateSlide" ? Object.keys(op.props ?? {}) : op.op === "setTransition" ? ["transition"] : op.op === "setAnimations" ? ["animations"] : [];
   if (!keys.length) return null;
-  const id = slide?.id;
   const was = id && slides.get(id), cur = id && slideAt(deck, id);
   const changed = was && cur && keys.some((k) => META.includes(k as never) && !same(was[k as keyof Slide], cur[k as keyof Slide]));
   return changed ? `stale: slide ${deck.slides.indexOf(cur) + 1} [${id}] ${STALE}` : null;

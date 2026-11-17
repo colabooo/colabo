@@ -81,7 +81,7 @@ describe("layers interactions", () => {
 
   it("blocks AI edits during rename, commits once, and supports undo", () => {
     const input = startRename("a");
-    expect(busyError(prepareBatch(getState().deck, [{ op: "update", target: "a", props: { name: "other" } }]))).not.toBeNull();
+    expect(busyError(prepareBatch(getState().deck, [{ op: "update", target: "a", props: { name: "other" } }]).steps)).not.toBeNull();
     expect(getState().editing).toBeNull();
     input.value = "renamed";
     key(input, "Enter");

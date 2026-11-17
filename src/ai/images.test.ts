@@ -5,7 +5,7 @@ import { newDeck } from "../core/model";
 import { applyOps } from "../core/ops";
 import { prepareBatch } from "./batch";
 import { prepareImageOps as prepareSteps } from "./images";
-const prepareImageOps=async(deck:ReturnType<typeof newDeck>,ops:unknown[])=>(await prepareSteps(deck,prepareBatch(deck,ops))).map((s)=>s.op);
+const prepareImageOps=async(deck:ReturnType<typeof newDeck>,ops:unknown[])=>(await prepareSteps(deck,prepareBatch(deck,ops).steps)).map((s)=>s.op);
 vi.mock("@tauri-apps/api/core",()=>({invoke:vi.fn()}));
 beforeEach(()=>{
   vi.clearAllMocks(); vi.mocked(invoke).mockResolvedValue(WIDE_PNG.buffer);
@@ -37,9 +37,9 @@ it("an update of the image an earlier op adds resolves in the prepared steps, wh
   const steps=await prepareSteps(deck,prepareBatch(deck,[
     {op:"add",slide:0,element:{type:"image",name:"photo",path:"/tmp/a.png"}},
     {op:"update",target:"photo",props:{fit:"contain"}},
-  ]));
+  ]).steps);
   expect(steps.map((s)=>s.error)).toEqual([undefined,undefined]);
-  expect(steps[1].targets.map((h)=>h.el.id)).toEqual(steps[0].after.slides[0].elements.map((e)=>e.id));
-  await expect(prepareSteps(deck,prepareBatch(deck,[{op:"addSlide"},{op:"delete",target:"nope"}]))).rejects.toThrow("op[1]: no element 'nope'");
+  expect(steps[1].targets.map((h)=>h.below[0].name)).toEqual(["photo"]);
+  await expect(prepareSteps(deck,prepareBatch(deck,[{op:"addSlide"},{op:"delete",target:"nope"}]).steps)).rejects.toThrow("op[1]: no element 'nope'");
   expect(invoke).toHaveBeenCalledTimes(1);
 });

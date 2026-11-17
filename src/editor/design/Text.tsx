@@ -8,6 +8,7 @@ import { useStore, type TableCell } from "../store";
 import { currentCell, mapCell } from "./Table";
 import { Num, shown } from "../Scrub";
 import { updateEach } from "../policy";
+import { CELL_RUN_SIZE, RUN_SIZE } from "../../core/textLayout";
 
 export type Flag = "bold" | "italic" | "underline";
 const ALIGN = ["left", "center", "right"] as const;
@@ -21,7 +22,7 @@ const paras = (el: Element, c: At): Paragraph[] => {
   return cell?.paragraphs.length ? cell.paragraphs : cell ? [{runs:[{text:""}]}] : [];
 };
 const mapParas = (el: Element, c: At, f: (ps:Paragraph[])=>Paragraph[]) => el.type === "table" ? (mapCell(el,c,(cell)=>({...cell,paragraphs:f(paras(el,c))})) ?? {}) : {paragraphs:f(paras(el,c))};
-const defaultSize = (el:Element) => el.type === "table" ? 18 : 24;
+const defaultSize = (el:Element) => el.type === "table" ? CELL_RUN_SIZE : RUN_SIZE;
 const runs = (el: Element, c: At) => paras(el, c).flatMap((p) => p.runs);
 const mapRuns = (el: Element, c: At, f: (r: Run) => Run) => mapParas(el,c,(ps)=>ps.map((p)=>({...p,runs:p.runs.map(f)})));
 const without = (r: Run, k: Exclude<keyof Run, "text">): Run => {

@@ -1,4 +1,5 @@
-import { ownPhysicalGesture, virtualRef, type Point } from "../ai/pointer";
+import { ownPhysicalGesture } from "./gestures";
+import { virtualRef, type Point } from "../ai/pointer";
 import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
 import { SlideView } from "../render/SlideView";
 import { shortcutKey, typing } from "../env";

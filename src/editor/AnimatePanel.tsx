@@ -1,5 +1,6 @@
 import { en, t, type Key } from "../i18n";
-import { dragWithPointer, virtualRef, type VirtualGesture } from "../ai/pointer";
+import { dragWithPointer } from "./gestures";
+import { virtualRef, type VirtualGesture } from "../ai/pointer";
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { DEFAULT_FROM, EFFECTS_BY_KIND, type Animation, type Effect, type From, type Slide, type Transition } from "../core/model";
 import { clampMs, clickLabels, hasFrom, move, toInputs, transitionHasFrom, withRow, withTransition, type AnimInput } from "./animations";

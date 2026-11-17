@@ -1,5 +1,6 @@
 import { t } from "../i18n";
-import { ownPhysicalGesture, virtualRef } from "../ai/pointer";
+import { ownPhysicalGesture } from "./gestures";
+import { virtualRef } from "../ai/pointer";
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { Element } from "../core/model";
 import { chainOf, walk } from "../core/tree";

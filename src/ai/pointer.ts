@@ -1,6 +1,7 @@
 import { flushSync } from "react-dom";
 import { z } from "zod";
-import { getState, setAi, subscribe } from "../editor/store";
+import { physicalGestureActive } from "../editor/gestures";
+import { getState, setAi } from "../editor/store";
 import { typing } from "../env";
 import contract from "../shared/contract.json";
 import { PAUSED, PRESENTING, STEP_MS } from "./player";
@@ -24,31 +25,6 @@ export function registerVirtualTarget(node: HTMLElement, target: VirtualTarget) 
 }
 // React callback refs keep actions current without creating synthetic captured pointers.
 export const virtualRef = (target: VirtualTarget) => (node: HTMLElement | null) => node ? registerVirtualTarget(node, target) : undefined;
-
-const physicalGestures = new Set<symbol>();
-/** Claimed by physical begin handlers, including presses with no selected element IDs. */
-export function ownPhysicalGesture(pointerId: number, cancel: () => void) {
-  const token = Symbol(), owner = getState();
-  let off = () => {};
-  const release = () => {
-    physicalGestures.delete(token); off(); window.removeEventListener("blur", abort);
-    window.removeEventListener("pointerup", end, true); window.removeEventListener("pointercancel", end, true);
-  };
-  const abort = () => { release(); cancel(); };
-  const end = (event: PointerEvent) => {
-    if (event.pointerId !== pointerId) return;
-    // Let the component finish normally; cancel only a release that never reached its handler.
-    setTimeout(() => { if (physicalGestures.has(token)) abort(); }, 0);
-  };
-  physicalGestures.add(token);
-  window.addEventListener("blur", abort);
-  window.addEventListener("pointerup", end, true); window.addEventListener("pointercancel", end, true);
-  off = subscribe(() => {
-    const s = getState();
-    if (s.documentGeneration !== owner.documentGeneration || s.mode !== owner.mode || s.slide !== owner.slide) abort();
-  });
-  return release;
-}
 
 const MAX_REQUEST = contract.maxRequestBytes; // bridge.rs refuses larger bodies
 const coordinate = z.number().finite().nonnegative();
@@ -120,7 +96,7 @@ export async function pointer(input: unknown): Promise<void> {
   if (points.some(p => p.x >= innerWidth || p.y >= innerHeight) || new TextEncoder().encode(JSON.stringify(request)).length > MAX_REQUEST)
     fail("invalid_request: coordinates must be inside the viewport and request must fit the bridge byte limit");
   listen(); available();
-  if (active || physicalGestures.size || getState().dragging.length) fail("user_editing: another gesture is in progress");
+  if (active || physicalGestureActive() || getState().dragging.length) fail("user_editing: another gesture is in progress");
   const owner = getState();
   const work: Active = { cancelled: false };
   active = work;
@@ -173,46 +149,4 @@ export async function pointer(input: unknown): Promise<void> {
     flushSync(() => work.gesture?.cancel());
     throw error;
   } finally { active = null; }
-}
-
-/** Physical adapter for panel reorders: native file-drop interception never sees an HTML drag. */
-export function dragWithPointer(e: import("react").PointerEvent, begin: () => VirtualGesture) {
-  if (e.button !== 0) return;
-  const node = e.currentTarget as HTMLElement, id = e.pointerId, from = { x: e.clientX, y: e.clientY };
-  const owner = getState();
-  let gesture: VirtualGesture | undefined;
-  let off = () => {}, release = () => {};
-  const valid = () => node.isConnected && getState().documentGeneration === owner.documentGeneration && getState().deck === owner.deck && getState().slide === owner.slide && getState().mode === owner.mode;
-  const stop = () => {
-    window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
-    window.removeEventListener("pointercancel", cancel); window.removeEventListener("keydown", key, true);
-    off(); release(); node.removeEventListener("lostpointercapture", cancel);
-    if (node.hasPointerCapture(id)) node.releasePointerCapture(id);
-  };
-  const move = (ev: PointerEvent) => {
-    if (ev.pointerId !== id) return;
-    if (!valid()) return cancel();
-    if (!gesture && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < 4) return;
-    if (!gesture) { gesture = begin(); node.setPointerCapture(id); }
-    ev.preventDefault();
-    gesture.move({ x: ev.clientX, y: ev.clientY });
-  };
-  const up = (ev: PointerEvent) => {
-    if (ev.pointerId !== id) return;
-    stop();
-    if (!gesture) return;
-    if (!valid()) return gesture.cancel();
-    gesture.end();
-    const suppress = (click: Event) => { click.preventDefault(); click.stopImmediatePropagation(); };
-    node.addEventListener("click", suppress, { capture: true, once: true });
-    setTimeout(() => node.removeEventListener("click", suppress, true), 0);
-  };
-  const cancel = () => { stop(); gesture?.cancel(); };
-  const key = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.preventDefault(); cancel(); } };
-  release = ownPhysicalGesture(id, cancel);
-  off = subscribe(() => { if (!valid()) cancel(); });
-  node.addEventListener("lostpointercapture", cancel);
-  window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
-  window.addEventListener("pointercancel", cancel); window.addEventListener("keydown", key, true);
-  return cancel;
 }

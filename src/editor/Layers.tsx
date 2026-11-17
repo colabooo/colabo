@@ -1,4 +1,5 @@
-import { dragWithPointer, virtualRef, type VirtualGesture } from "../ai/pointer";
+import { dragWithPointer } from "./gestures";
+import { virtualRef, type VirtualGesture } from "../ai/pointer";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { Deck, Element } from "../core/model";
 import { chainOf } from "../core/tree";

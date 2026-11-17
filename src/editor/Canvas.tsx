@@ -1,6 +1,7 @@
 import { Icon } from "./Icon";
 import { t } from "../i18n";
-import { ownPhysicalGesture, registerVirtualTarget, virtualRef, type Point, type VirtualGesture, type VirtualText } from "../ai/pointer";
+import { ownPhysicalGesture } from "./gestures";
+import { registerVirtualTarget, virtualRef, type Point, type VirtualGesture, type VirtualText } from "../ai/pointer";
 import { replaceTextRange } from "./richtext";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";

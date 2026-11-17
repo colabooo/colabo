@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect } from "./lib/mcp-client.mjs";
+import { decodePng, findBox, gridSlidePoints, slidePoint } from "./lib/screen.mjs";
 
 const bin = process.argv[2] ?? fileURLToPath(new URL(`../src-tauri/target/debug/colabo${process.platform === "win32" ? ".exe" : ""}`, import.meta.url));
 if (!isAbsolute(bin) || process.argv.length > 3) {
@@ -77,8 +78,8 @@ const shot = await call("render");
 const image = shot.content?.find((c) => c.type === "image");
 step("render returns an image", !shot.isError && image?.mimeType === "image/png" && image.data.length > 1000, `${image?.data.length ?? 0} base64 chars`);
 
-// Separate known-layout interaction fixture. app.css defines a 44px header, 200px
-// slide list and 240px Inspector; Canvas fits 1280×720 with a 40px margin.
+// Separate known-layout interaction fixture. Canvas points come from where the slide shows up in a
+// screenshot; the Inspector, Layers and toolbar points below still assume their app.css sizes.
 // No native window/title-bar offsets or platform toolbar coordinates are used.
 async function viewportShot() {
   const result = await call("screenshot");
@@ -97,6 +98,15 @@ const pointerMove = await call("pointer", { action: "move", x: viewport.width / 
 step("virtual move completes", !pointerMove.isError, text(pointerMove));
 const movedViewport = await viewportShot();
 step("safe screenshot follows virtual move", JSON.stringify(movedViewport) === JSON.stringify(viewport));
+// Cover the slide with a marker colour, find it in a screenshot, then remove it.
+const marker = await call("apply", { label: "Find the slide", ops: [{ op: "add", slide: 0, element: { type: "shape", geometry: "rect", name: "smoke-marker", x: 0, y: 0, w: 1280, h: 720, fill: "#ff00ff" } }] });
+if (marker.isError) step("add slide marker", false, text(marker));
+const markerShot = await call("screenshot");
+const slideBox = markerShot.isError ? null : findBox(decodePng(Buffer.from(markerShot.content.find(c => c.type === "image").data, "base64")), [255, 0, 255]);
+if (!slideBox) step("find the slide in a screenshot", false, text(markerShot));
+const unmarked = await call("apply", { label: "Remove slide marker", ops: [{ op: "delete", target: "smoke-marker" }] });
+if (unmarked.isError) step("remove slide marker", false, text(unmarked));
+const point = slidePoint(slideBox);
 const beforeInvalid = text(await call("slide_get", { slide: 0 }));
 for (const coordinates of [{ x: -1, y: 0 }, { x: viewport.width, y: 0 }, { x: 0, y: viewport.height }]) {
   const invalid = await call("pointer", { action: "click", ...coordinates });
@@ -107,9 +117,6 @@ const fixture = await call("apply", { label: "Pointer interaction fixture", ops:
   { op: "add", slide: 0, element: { type: "text", name: "pointer-fixture", x: 560, y: 420, w: 280, h: 100, paragraphs: [{ runs: [{ text: "Pointer before", size: 24 }] }] } },
 ] });
 step("create known-layout text fixture", !fixture.isError, text(fixture).split("\n")[0]);
-const canvasWidth = viewport.width - 200 - 240, canvasHeight = viewport.height - 44;
-const zoom = Math.min((canvasWidth - 80) / 1280, (canvasHeight - 80) / 720);
-const point = (x, y) => ({ x: 200 + (canvasWidth - 1280 * zoom) / 2 + x * zoom, y: 44 + (canvasHeight - 720 * zoom) / 2 + y * zoom });
 const activation = await call("pointer", { action: "click", clicks: 2, ...point(600, 445) });
 step("activate known-layout virtual text target", !activation.isError, text(activation));
 const typed = await call("pointer", { action: "type", text: "Pointer 한글🙂" });
@@ -214,17 +221,16 @@ const after = text(await call("outline"));
 step("outline shows 2 slides and the morph", (after.match(/^Slide \d+ /gm) ?? []).length === 2 && after.includes("transition: morph"), after);
 
 const gridBefore = [await slideJSON(0), await slideJSON(1)];
-// app.css/Toolbar.tsx: 379px toolbar, last 32px button centred 168.5px right.
-await pointerStep("open native Grid view", { action: "click", x: 200 + canvasWidth / 2 + 168, y: viewport.height - 34 });
-const gridZoom = Math.min((canvasWidth - 80) / 2640, (canvasHeight - 80) / 720);
-const gridPoint = (x, y) => ({ x: 200 + (canvasWidth - 2640 * gridZoom) / 2 + x * gridZoom, y: 44 + (canvasHeight - 720 * gridZoom) / 2 + y * gridZoom });
-const gridReorder = await call("pointer", { action: "drag", from: gridPoint(640, 360), to: gridPoint(2000, 360) });
+// app.css/Toolbar.tsx: 379px toolbar centred under the slide, last 32px button centred 168.5px right.
+await pointerStep("open native Grid view", { action: "click", x: slideBox.x + slideBox.w / 2 + 168, y: viewport.height - 34 });
+const [firstSlide, secondSlide] = gridSlidePoints(slideBox);
+const gridReorder = await call("pointer", { action: "drag", from: firstSlide, to: secondSlide });
 step("native grid slide reorder completes", !gridReorder.isError, text(gridReorder));
 step("grid reorder changes only slide order", same([await slideJSON(0), await slideJSON(1)], [...gridBefore].reverse()));
 await viewportShot();
-await pointerStep("restore native grid slide order", { action: "drag", from: gridPoint(640, 360), to: gridPoint(2000, 360) });
+await pointerStep("restore native grid slide order", { action: "drag", from: firstSlide, to: secondSlide });
 step("grid cleanup restores original slides", same([await slideJSON(0), await slideJSON(1)], gridBefore));
-await pointerStep("return to native Single view", { action: "click", clicks: 2, ...gridPoint(640, 360) });
+await pointerStep("return to native Single view", { action: "click", clicks: 2, ...firstSlide });
 
 const magic = { pptx: [0x50, 0x4b], pdf: [0x25, 0x50, 0x44, 0x46], png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] };
 for (const [format, sig] of Object.entries(magic)) {

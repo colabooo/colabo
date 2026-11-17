@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { fit, gridBounds, gridIndexAt, toScreen, toSlide } from "./viewport";
+import { fit, gridBounds, gridIndexAt, toSlide } from "./viewport";
 import { measure, snapMove, snapResize, trueGuides } from "./snap";
+// @ts-expect-error untyped script helper
+import { gridSlidePoints } from "../../scripts/lib/screen.mjs";
 
 const SLIDE = { x: 0, y: 0, w: 1280, h: 720 };
 const T = 6;
@@ -190,21 +192,19 @@ it.each(nativeViewports)("keeps native smoke resize unsnapped at %d×%d", (width
 it.each(nativeViewports.flatMap(([width, height]) => ["LF", "CRLF"].map(ending => [width, height, ending] as const)))
   ("targets distinct native smoke grid slots at %d×%d with %s source", (width, height, ending) => {
   const smoke = readFileSync(new URL("../../scripts/mcp-smoke.mjs", import.meta.url), "utf8").replace(/\r?\n/g, ending === "LF" ? "\n" : "\r\n");
-  const drag = /const gridReorder = .*from: gridPoint\((\d+), (\d+)\), to: gridPoint\((\d+), (\d+)\)/.exec(smoke);
-  expect(drag, "native grid reorder endpoint must be present in smoke").not.toBeNull();
-  const [fromX, fromY, toX, toY] = drag!.slice(1).map(Number);
+  expect(/const gridReorder = .*from: firstSlide, to: secondSlide/.test(smoke), "native grid reorder endpoint must be present in smoke").toBe(true);
+  expect(smoke).toContain("const [firstSlide, secondSlide] = gridSlidePoints(slideBox);");
+  // The smoke finds the slide box in a screenshot; here it comes from the app's fit.
   const canvasWidth = width - 440, canvasHeight = height - 44;
+  const single = fit(SLIDE, canvasWidth, canvasHeight);
+  const slideBox = { x: 200 + single.x, y: 44 + single.y, w: 1280 * single.zoom, h: 720 * single.zoom };
   const view = fit(gridBounds(2), canvasWidth, canvasHeight);
-  const gridCode = /const gridZoom = .*;\r?\nconst gridPoint = .*;/.exec(smoke);
-  expect(gridCode).not.toBeNull();
-  const gridPoint = new Function("canvasWidth", "canvasHeight", `${gridCode![0]}; return gridPoint;`)(canvasWidth, canvasHeight);
-  for (const [x, y, slot] of [[fromX, fromY, 0], [toX, toY, 1]]) {
-    const screen = toScreen(view, x, y);
-    const actual = gridPoint(x, y);
-    expect(actual.x).toBeCloseTo(200 + screen.x); expect(actual.y).toBeCloseTo(44 + screen.y);
+  const points: { x: number; y: number }[] = gridSlidePoints(slideBox);
+  points.forEach((actual, slot) => {
+    const screen = { x: actual.x - 200, y: actual.y - 44 };
     expect(screen.x).toBeGreaterThan(0); expect(screen.x).toBeLessThan(canvasWidth);
     expect(screen.y).toBeGreaterThan(0); expect(screen.y).toBeLessThan(canvasHeight);
     const plane = toSlide(view, screen.x, screen.y);
     expect(gridIndexAt(plane.x, plane.y, 2)).toBe(slot);
-  }
+  });
 });

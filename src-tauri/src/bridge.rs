@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use crate::contract::CONTRACT;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tiny_http::{Header, Request, Response, Server};
 
@@ -133,8 +134,6 @@ fn fail(status: u16, error: impl Into<String>) -> (u16, Value) {
     (status, json!({ "ok": false, "error": error.into() }))
 }
 
-const MAX_BODY: u64 = 8 * 1024 * 1024;
-
 // Constant-time compare so the token cannot be guessed byte by byte from timing.
 fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
@@ -157,10 +156,10 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     };
 
     let mut raw = Vec::new();
-    if let Err(e) = req.as_reader().take(MAX_BODY + 1).read_to_end(&mut raw) {
+    if let Err(e) = req.as_reader().take(CONTRACT.max_request_bytes + 1).read_to_end(&mut raw) {
         return fail(400, format!("bad_request: {e}"));
     }
-    if raw.len() as u64 > MAX_BODY {
+    if raw.len() as u64 > CONTRACT.max_request_bytes {
         return fail(413, "too_large");
     }
     let body: Value = match serde_json::from_slice(&raw) {
@@ -188,7 +187,7 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     payload["rid"] = json!(rid);
     let result = match app.emit("ai-request", payload) {
         Err(e) => fail(500, format!("emit failed: {e}")),
-        Ok(()) => match rx.recv_timeout(Duration::from_secs(120)) {
+        Ok(()) => match rx.recv_timeout(Duration::from_secs(CONTRACT.bridge_timeout_secs)) {
             Ok(v) => (200, v),
             Err(_) => fail(504, "app_timeout"),
         },

@@ -7,6 +7,7 @@ import { walk } from "../core/tree";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { isNetworkPath } from "../editor/images";
 import { fontWarning } from "../export/fonts";
+import contract from "../shared/contract.json";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { flushRecovery } from "../editor/recovery-lifecycle";
@@ -128,7 +129,7 @@ function findSlide(ref: unknown) {
 
 // Read-only (no op, no dirty flag), so it runs while paused or presenting.
 async function exportTool({ format, path, steps, slide: ref, overwrite }: any): Promise<ToolResult> {
-  if (!["pptx", "pdf", "png"].includes(format)) return err("export: format must be pptx, pdf or png");
+  if (!contract.exportFormats.includes(format)) return err("export: format must be pptx, pdf or png");
   if (typeof path !== "string" || !path.toLowerCase().endsWith(`.${format}`)) return err(`export: path must end with .${format}`);
   const bad = pathError("export", path);
   if (bad) return bad;

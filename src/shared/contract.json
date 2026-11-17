@@ -1,0 +1,6 @@
+{
+  "imageExtensions": ["png", "jpg", "jpeg", "gif", "webp"],
+  "exportFormats": ["pptx", "pdf", "png"],
+  "maxRequestBytes": 8388608,
+  "bridgeTimeoutSecs": 120
+}

@@ -4,6 +4,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::contract::CONTRACT;
+
 const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. Every change you make is animated with your own cursor. Slides are 1280×720 px; coordinates are px from the top-left. Typical loop: outline → apply a small batch with a clear label → render to look at the result → fix. Never claim a slide is done without rendering it. If a call fails with user_editing or paused_by_user, the user is busy — wait or work elsewhere. Elements the user locked (locked in the outline, and anything inside a locked group) cannot be changed, moved or deleted by apply (error locked); leave them or ask the user to unlock. If apply fails with stale, the user edited that element after you last read it: call outline or slide_get, keep their change and redo yours on top. An apply batch is validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. deck_open and deck_save only take absolute paths ending in .colabo. apply returns lint warnings for the slides you changed; fix overflow, contrast, overlap and off-canvas before moving on. Call lint with no slide before declaring a deck done. Add motion only after a slide's content is final, sparingly (see colabo-motion); check each click with render step. If the user wants a file, call export (pptx to edit in PowerPoint, pdf to share) and pass on any font warning.";
 
 const APPLY_OPS: &str = r##"Array of ops, applied in order. Every op with an example:
@@ -44,7 +46,7 @@ fn pointer_tool() -> Value {
         { "type": "object", "properties": { "action": { "type": "string", "enum": ["move"] }, "x": coordinate, "y": coordinate }, "required": ["action", "x", "y"], "additionalProperties": false },
         { "type": "object", "properties": { "action": { "type": "string", "enum": ["click"] }, "x": coordinate, "y": coordinate, "clicks": { "type": "integer", "enum": [1, 2] } }, "required": ["action", "x", "y"], "additionalProperties": false },
         { "type": "object", "properties": { "action": { "type": "string", "enum": ["drag"] }, "from": point, "to": point }, "required": ["action", "from", "to"], "additionalProperties": false },
-        { "type": "object", "properties": { "action": { "type": "string", "enum": ["type"] }, "text": { "type": "string", "maxLength": 8 * 1024 * 1024 - 64 } }, "required": ["action", "text"], "additionalProperties": false },
+        { "type": "object", "properties": { "action": { "type": "string", "enum": ["type"] }, "text": { "type": "string", "maxLength": CONTRACT.max_request_bytes - 64 } }, "required": ["action", "text"], "additionalProperties": false },
     ]);
     pointer
 }
@@ -71,7 +73,7 @@ fn tools() -> Value {
         pointer_tool(),
         screenshot,
         tool("export", "Write the deck as .pptx (editable, with animations, transitions and morph), .pdf (optionally one page per click step) or .png (one slide). Use when the user asks for a file; the path must be absolute and its extension must match the format. An existing file is never replaced unless you pass overwrite: true (ask the user first).", json!({
-            "format": { "type": "string", "enum": ["pptx", "pdf", "png"] },
+            "format": { "type": "string", "enum": CONTRACT.export_formats },
             "path": { "type": "string", "description": "Absolute file path ending in .pptx, .pdf or .png" },
             "steps": { "type": "boolean", "description": "pdf only: one page per click step instead of one per slide" },
             "slide": { "type": ["string", "integer"], "description": "png only: slide id or 0-based index (default: the slide the user is viewing)" },
@@ -232,7 +234,8 @@ fn try_call(tool: &str, args: &Value, client: Option<&str>) -> Result<Value, Fai
     let raw = std::fs::read_to_string(&path).map_err(|e| Fail::Down(format!("no session file ({e})")))?;
     let (port, token) = parse_session(&raw, &path, process_alive)?;
     let resp = ureq::post(&format!("http://127.0.0.1:{port}/call"))
-        .timeout(Duration::from_secs(130))
+        // Longer than the bridge's own wait, so its app_timeout answer arrives first.
+        .timeout(Duration::from_secs(CONTRACT.bridge_timeout_secs + 10))
         .set("Authorization", &format!("Bearer {token}"))
         .set("Content-Type", "application/json")
         .send_string(&call_body(tool, args, client).to_string());

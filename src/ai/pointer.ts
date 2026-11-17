@@ -2,6 +2,7 @@ import { flushSync } from "react-dom";
 import { z } from "zod";
 import { getState, setAi, subscribe } from "../editor/store";
 import { typing } from "../env";
+import contract from "../shared/contract.json";
 import { PAUSED, PRESENTING, STEP_MS } from "./player";
 
 export type Point = { x: number; y: number };
@@ -49,7 +50,7 @@ export function ownPhysicalGesture(pointerId: number, cancel: () => void) {
   return release;
 }
 
-const MAX_REQUEST = 8 * 1024 * 1024; // same byte limit as bridge.rs
+const MAX_REQUEST = contract.maxRequestBytes; // bridge.rs refuses larger bodies
 const coordinate = z.number().finite().nonnegative();
 const point = z.object({ x: coordinate, y: coordinate }).strict();
 const schema = z.discriminatedUnion("action", [

@@ -2,6 +2,7 @@ import type { Deck, Element } from "../core/model";
 import { applyOps, findElement, type ApplyResult, type Op, type SlideRef } from "../core/ops";
 import { chainOf, getAt, walk } from "../core/tree";
 import { commit, getState, pushHistory, setAi, setSlide, type JobOutcome } from "../editor/store";
+import contract from "../shared/contract.json";
 
 export const STEP_MS = { watch: 250, fast: 80, instant: 0 };
 
@@ -147,8 +148,8 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
   const dry = applyOps(getState().deck, ops);
   if (!dry.ok) return dry;
   if (!ops.length) return { ok: true, deck: getState().deck, created: [] }; // nothing to play or record
-  // Two waits per op; keep the whole playback well inside the bridge's 120 s timeout.
-  const ms = Math.min(STEP_MS[getState().ai.speed], 60000 / (2 * ops.length));
+  // Two waits per op; the whole playback takes at most half of the bridge's timeout.
+  const ms = Math.min(STEP_MS[getState().ai.speed], (contract.bridgeTimeoutSecs * 1000) / 2 / (2 * ops.length));
 
   if (ms === 0) {
     // Resolve before commit so renamed targets are still found.

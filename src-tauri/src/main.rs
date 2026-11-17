@@ -5,6 +5,7 @@ use tauri::Manager;
 
 mod bridge;
 mod console;
+mod contract;
 mod files;
 mod install;
 mod mcp;

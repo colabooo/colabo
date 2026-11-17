@@ -6,10 +6,11 @@ import { SLIDE_W, SLIDE_H } from "../core/model";
 import { chainOf, walk } from "../core/tree";
 import { inTauri } from "../env";
 import { t } from "../i18n";
+import contract from "../shared/contract.json";
 import { commit, getState, select, setImagesBusy, setTool } from "./store";
 
 type Point = {x:number;y:number};
-export const IMAGE_EXTENSIONS = ["png","jpg","jpeg","gif","webp"];
+export const IMAGE_EXTENSIONS = contract.imageExtensions;
 const absolute = (path:string) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path);
 // \\host\share, \\?\, \\.\ (and their slash spellings) reach the network or raw devices; Windows reads both slashes alike.
 // Only agent-supplied paths refuse them (src/ai/images.ts, src/ai/bridge.ts): the user may drop an image from a network share.

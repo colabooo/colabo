@@ -21,7 +21,7 @@ import { lockOps } from "./lock";
 import { commit, getState, markSaved, redo, select, setAi, setDeck, setEditing, setScope, setTool, undo, useStore, type State, type Tool } from "./store";
 import { chainOf, walk } from "../core/tree";
 import type { GroupEl, Slide } from "../core/model";
-import { t } from "../i18n";
+import { errorText, t } from "../i18n";
 import "./app.css";
 
 const filters = [{ name: "Colabo", extensions: ["colabo"] }];
@@ -163,7 +163,7 @@ export function App() {
     setError(null);
     f().catch((e) => {
       console.error(e);
-      setError(String(e instanceof Error ? e.message : e));
+      setError(errorText(e));
     });
   };
 
@@ -296,7 +296,7 @@ export function App() {
       try {
         (document.activeElement as HTMLElement | null)?.blur();
         // A failed save is an ordinary save error: the window stays open with the work in memory.
-        const decided = await resolveUnsaved().catch((e) => { setError(String(e instanceof Error ? e.message : e)); return null; });
+        const decided = await resolveUnsaved().catch((e) => { setError(errorText(e)); return null; });
         if (!decided) return;
         await releaseRecovery(decided, () => { discarded = true; return invoke("finish_close"); });
       } catch (e) {

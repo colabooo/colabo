@@ -1,11 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { imageMime, inspectImage, getAsset, putAsset, type ImageMime } from "../core/assets";
+import { imageMime, inspectImage, getAsset, invalidImage, notAnImage, putAsset, type ImageMime } from "../core/assets";
 import { jpegOrientation } from "../core/jpeg";
 import { SLIDE_W, SLIDE_H } from "../core/model";
 import { chainOf, walk } from "../core/tree";
 import { inTauri } from "../env";
-import { t } from "../i18n";
+import { errorText, t } from "../i18n";
 import contract from "../shared/contract.json";
 import { commit, getState, select, setImagesBusy, setTool } from "./store";
 
@@ -21,10 +21,10 @@ const pathMime = (path:string) => PATH_MIMES[path.split(".").at(-1)!.toLowerCase
 export async function readImagePath(path: string): Promise<Uint8Array> {
   if (!absolute(path)) throw new Error("image path must be absolute");
   const expected = pathMime(path);
-  if (!expected) throw new Error(`not an image: ${path}`);
+  if (!expected) throw notAnImage(path);
   const bytes = new Uint8Array(await invoke<ArrayBuffer>("read_file", {path}));
   try { if (imageMime(bytes) !== expected) throw new Error(); }
-  catch { throw new Error(`not an image: ${path}`); }
+  catch { throw notAnImage(path); }
   return bytes;
 }
 
@@ -37,7 +37,7 @@ export async function importImage(bytes: Uint8Array): Promise<string> {
   // WHATWG ImageBitmap uses from-image; the historical none value did not disable EXIF orientation.
   const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], {type:mime}), {imageOrientation:"from-image"});
   try {
-    if (!bitmap.width || !bitmap.height || (expected && (expected.width !== bitmap.width || expected.height !== bitmap.height))) throw new Error("invalid image: dimensions do not match decoded pixels");
+    if (!bitmap.width || !bitmap.height || (expected && (expected.width !== bitmap.width || expected.height !== bitmap.height))) throw invalidImage("dimensions do not match decoded pixels");
     if (mime === "image/webp" || orientation !== 1) {
       const canvas=document.createElement("canvas"); canvas.width=bitmap.width; canvas.height=bitmap.height;
       const ctx=canvas.getContext("2d"); if (!ctx) throw new Error("image conversion unavailable");
@@ -94,4 +94,4 @@ export function chooseImages(targets?:string[]): Promise<void> {
     return Promise.all(files.map(async file=>new Uint8Array(await file.arrayBuffer())));
   },undefined,targets);
 }
-export const imageError = (error:unknown) => window.dispatchEvent(new CustomEvent("image-error",{detail:error instanceof Error?error.message:String(error)}));
+export const imageError = (error:unknown) => window.dispatchEvent(new CustomEvent("image-error",{detail:errorText(error)}));

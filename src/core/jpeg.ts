@@ -1,6 +1,8 @@
+import { invalidImage } from "./assets";
+
 /** Only JPEG APP1 / Exif TIFF IFD0 orientation is needed; never follow Exif subdirectories or thumbnails. */
 export function jpegOrientation(bytes: Uint8Array): number {
-  const invalid = (): never => { throw new Error("invalid image: malformed JPEG EXIF metadata"); };
+  const invalid = (): never => { throw invalidImage("malformed JPEG EXIF metadata"); };
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return invalid();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let at = 2;

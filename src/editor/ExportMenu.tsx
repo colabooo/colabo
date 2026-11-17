@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import type { useMenu } from "./useMenu";
 import { ask, open as openDialog, save } from "@tauri-apps/plugin-dialog";
 import { inTauri } from "../env";
-import { fontWarning } from "../export/fonts";
+import { missingFonts } from "../export/fonts";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { pathExists, writeBytes } from "./fileio";
@@ -31,7 +31,8 @@ const ITEMS: Item[] = [
   ["exportPptx", () => saveAs("pptx", "PowerPoint"), async (path) => {
     const { deck } = getState();
     await writeBytes(path, exportPptx(deck));
-    return fontWarning(deck);
+    const fonts = missingFonts(deck);
+    return fonts.length ? t("fontsNotEmbedded", { fonts: fonts.join(", ") }) : null;
   }],
   ["exportPdf", () => saveAs("pdf", "PDF"), async (path) => writeBytes(path, await exportPdf(getState().deck))],
   ["exportPdfSteps", () => saveAs("pdf", "PDF"), async (path) => writeBytes(path, await exportPdf(getState().deck, { steps: true }))],

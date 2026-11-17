@@ -500,6 +500,14 @@ export function t(key: Key, vars?: Record<string, string | number>): string {
   return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
 }
 
+/** An error whose English message goes to agents while the UI shows `key` in its own language. */
+export class NoticeError extends Error {
+  constructor(message: string, readonly key: Key, readonly vars?: Record<string, string>) { super(message); }
+}
+
+/** What the UI shows for a caught error: its notice in the UI language, else its message as is. */
+export const errorText = (e: unknown) => (e instanceof NoticeError ? t(e.key, e.vars) : String(e instanceof Error ? e.message : e));
+
 /** Display name of a theme colour token; the stored value stays the token. */
 export function tokenName(token: string): string {
   const accent = /^accent(\d+)$/.exec(token);

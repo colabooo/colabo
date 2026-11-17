@@ -10,17 +10,6 @@ import { shortcutLabel } from "../env";
 
 type Props = { error: string | null; recoveryError: string | null; onDismissError?: () => void; onDismissRecoveryError?: () => void; onDiscardRecovery: () => void; onSave: () => void; onSaveAs: () => void; onOpen: () => void; run: (f: () => Promise<void>) => void };
 
-// Some messages are also returned to agents, which read English (readImagePath, fontWarning); the user
-// sees them in the UI language. Anything else is shown as is.
-export function localizeNotice(message: string): string {
-  const notImage = /^not an image: (.*)$/s.exec(message);
-  if (notImage) return t("notAnImage", { path: notImage[1] });
-  if (message.startsWith("invalid image")) return t("invalidImage");
-  const fonts = /^Fonts not embedded: (.*)\. PCs without them will substitute another font\.$/s.exec(message);
-  if (fonts) return t("fontsNotEmbedded", { fonts: fonts[1] });
-  return message;
-}
-
 function ErrorCard({ text, onDismiss, children }: { text: string; onDismiss?: () => void; children?: ReactNode }) {
   return (
     <span className="error" role="alert">
@@ -70,12 +59,12 @@ export function TopBar({ error, recoveryError, onDismissError, onDismissRecovery
         <span className="save-state" role="status">{dirty ? t("unsavedChanges") : filePath ? t("saved") : t("notSavedYet")}</span>
       </div>
       <div className="notifications" aria-live="polite">
-      {error && <ErrorCard text={localizeNotice(error)} onDismiss={onDismissError} />}
+      {error && <ErrorCard text={error} onDismiss={onDismissError} />}
       {recoveryError && <ErrorCard text={recoveryError} onDismiss={onDismissRecoveryError}><button data-native-action onClick={onDiscardRecovery}>{t("discardStoredRecovery")}</button></ErrorCard>}
       {status && (
-        <span className="status" role="status" title={status.warning ? localizeNotice(status.warning) : undefined}>
+        <span className="status" role="status" title={status.warning || undefined}>
           {status.text}
-          {status.warning && <small>{localizeNotice(status.warning)}</small>}
+          {status.warning && <small>{status.warning}</small>}
         </span>
       )}
       </div>

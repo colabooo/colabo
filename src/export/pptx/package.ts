@@ -3,8 +3,7 @@
 // presentation 19.2.1.26, presProps 19.2.1.27, viewProps 19.2.2.18, slideMaster 19.3.1.42,
 // slideLayout 19.3.1.39, tableStyles 20.1.4.2.27, extended properties Part 1 §22.2.
 import { strToU8, zipSync, type Zippable } from "fflate";
-import { getAsset, imageExt } from "../../core/assets";
-import { referencedAssets } from "../../core/file";
+import { getAsset, imageExt, referencedAssets } from "../../core/assets";
 import { walk } from "../../core/tree";
 import { chartWorkbook } from "./xlsx";
 import { chartXml } from "./chart";

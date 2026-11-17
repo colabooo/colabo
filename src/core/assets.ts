@@ -1,4 +1,6 @@
 import { NoticeError } from "../i18n";
+import type { Deck } from "./model";
+import { walk } from "./tree";
 
 export const notAnImage = (detail: string) => new NoticeError(`not an image: ${detail}`, "notAnImage", { path: detail });
 export const invalidImage = (detail: string) => new NoticeError(`invalid image: ${detail}`, "invalidImage");
@@ -111,3 +113,6 @@ export function clearAssets(keep: ReadonlySet<string> = new Set()) {
     urls.delete(id); assets.delete(id);
   }
 }
+
+/** Ids of the image assets a deck uses, each once, nested groups included. */
+export const referencedAssets = (deck: Deck): string[] => [...new Set(deck.slides.flatMap((s) => walk(s.elements).flatMap(({ el }) => el.type === "image" ? [el.assetId] : [])))];

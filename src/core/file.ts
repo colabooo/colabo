@@ -1,6 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from "fflate";
-import { getAsset, imageExt, inspectImage, putAssets } from "./assets";
-import { walk } from "./tree";
+import { getAsset, imageExt, inspectImage, putAssets, referencedAssets } from "./assets";
 import { DeckSchema, type Deck } from "./model";
 
 export function encodeDeck(deck: Deck): Uint8Array {
@@ -74,5 +73,3 @@ export async function decodeDeck(bytes: Uint8Array): Promise<Deck> {
   await putAssets(batch);
   return r.data;
 }
-
-export const referencedAssets = (deck: Deck): string[] => [...new Set(deck.slides.flatMap((s) => walk(s.elements).flatMap(({ el }) => el.type === "image" ? [el.assetId] : [])))];

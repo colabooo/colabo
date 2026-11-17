@@ -5,8 +5,7 @@ import * as H from "../core/history";
 import { anchorAt } from "../core/table";
 import { fitOps, type TextHeight } from "../core/fit";
 import { walk } from "../core/tree";
-import { clearAssets } from "../core/assets";
-import { referencedAssets } from "../core/file";
+import { clearAssets, referencedAssets } from "../core/assets";
 import { clipboardAssets } from "./clipboard";
 import type { View } from "./viewport";
 

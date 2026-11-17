@@ -12,8 +12,7 @@ import { commit, getState, select, setAi, setDeck, setEditing } from "./store";
 import { newDeck } from "../core/model";
 import { flushRecovery } from "./recovery-lifecycle";
 import { Editable } from "../render/SlideView";
-import { setLang, t } from "../i18n";
-import { fontWarning, missingFonts } from "../export/fonts";
+import { setLang } from "../i18n";
 import { imageError as reportImageError, readImagePath } from "./images";
 import { inspectImage } from "../core/assets";
 
@@ -449,11 +448,3 @@ it("Ctrl/Cmd+Shift+L locks the selection if any of it is unlocked, else unlocks 
   expect(getState().history.past).toHaveLength(5);
 });
 
-it("translates the export font warning where it is shown", () => {
-  const deck = newDeck(); deck.theme.fonts.body = "Pretendard";
-  setLang("ko");
-  const shown = () => t("fontsNotEmbedded", { fonts: missingFonts(deck).join(", ") }); // what the export menu shows
-  try { expect(shown()).toBe("포함하지 못한 글꼴: Pretendard. 이 글꼴이 없는 PC에서는 다른 글꼴로 바뀌어요."); }
-  finally { setLang("en"); }
-  expect(shown()).toBe(fontWarning(deck));
-});

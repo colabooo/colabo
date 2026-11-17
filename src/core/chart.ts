@@ -17,6 +17,13 @@ export function niceScale(values: number[]): Scale {
 export const scaleTicks = (s: Scale) => Array.from({ length: Math.round((s.max - s.min) / s.step) + 1 }, (_, i) => fix(s.min + i * s.step));
 export const fmtValue = (v: number) => String(fix(v));
 
+/** Appearance shared by the app render and the PPTX chart part. Text is fixed-size like PowerPoint chart text. */
+export const CHART_FONT = 14;
+/** Fraction of each category band the bars fill (side by side); the rest is the gap. */
+export const BAR_FILL = 0.6;
+/** Doughnut hole radius as a fraction of the outer radius. */
+export const DONUT_HOLE = 0.5;
+
 const AUTO = ["accent1", "accent2", "accent3"];
 const SHADES = [0, 0.4, 0.7, 0.2, 0.55, 0.85];
 const rgb = (hex: string) => {

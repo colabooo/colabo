@@ -1,8 +1,8 @@
-import { chartColors, fmtValue, legendShown, niceScale, pieSlices, scaleTicks } from "../core/chart";
+import { BAR_FILL, CHART_FONT, chartColors, DONUT_HOLE, fmtValue, legendShown, niceScale, pieSlices, scaleTicks } from "../core/chart";
 import { resolveColor, type ChartEl, type Theme } from "../core/model";
 
 // Fixed sizes like PowerPoint chart text: they don't scale with the box.
-const FONT = 14, PAD = 8, LEGEND_H = 28, CAT_H = 24, LABEL_H = 20, LABEL_W = 40;
+const FONT = CHART_FONT, PAD = 8, LEGEND_H = 28, CAT_H = 24, LABEL_H = 20, LABEL_W = 40;
 // ponytail: estimated text width (CJK ≈ 1em, other ≈ 0.6em); measure with canvas if labels clip.
 const textW = (s: string) => [...s].reduce((w, ch) => w + (ch.codePointAt(0)! > 0x2e80 ? FONT : FONT * 0.6), 0);
 
@@ -49,8 +49,7 @@ function Cartesian({ el, colors, tone, bottom }: { el: ChartEl; colors: string[]
         : <text key={i} x={mid(i)} y={base + CAT_H / 2} textAnchor="middle" dominantBaseline="central" fill={tone.muted}>{c}</text>)}
       {el.kind === "bar"
         ? el.series.map((ser, j) => ser.values.map((v, i) => {
-            // 60% of each category band holds the bars (side by side), 40% is the gap.
-            const w = (band * 0.6) / k, start = (horiz ? top : left) + band * i + band * 0.2 + w * j;
+            const w = (band * BAR_FILL) / k, start = (horiz ? top : left) + band * i + (band * (1 - BAR_FILL)) / 2 + w * j;
             const a = pos(0), b = pos(v), lo = Math.min(a, b), size = Math.abs(b - a);
             return (
               <g key={`${j}:${i}`}>
@@ -82,7 +81,7 @@ function slicePath(cx: number, cy: number, r: number, hole: number, start: numbe
 
 function Pie({ el, colors, tone, bottom }: { el: ChartEl; colors: string[]; tone: Tone; bottom: number }) {
   const cx = el.w / 2, cy = (PAD + bottom) / 2;
-  const r = Math.max(0, Math.min(el.w - 2 * PAD, bottom - PAD) / 2), hole = el.donut ? r / 2 : 0;
+  const r = Math.max(0, Math.min(el.w - 2 * PAD, bottom - PAD) / 2), hole = el.donut ? r * DONUT_HOLE : 0;
   const values = el.series[0].values;
   return (
     <g>

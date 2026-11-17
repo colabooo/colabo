@@ -10,11 +10,11 @@ import { imageError, insertImageFiles, insertImagePaths } from "./images";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type GroupEl, type Paragraph, type Slide } from "../core/model";
 import { CELL_RUN_SIZE } from "../core/textLayout";
-import { anchors, anchorAt, insertRow, tableProps, tableSize } from "../core/table";
+import { anchors, anchorAt, insertRow, tableProps } from "../core/table";
 import { updateEach } from "./Scrub";
 import { TableEdit } from "./TableEdit";
 import { findElement } from "../core/ops";
-import { chainOf, getAt, normalize, scale, translate, walk } from "../core/tree";
+import { chainOf, getAt, normalize, translate, updated, walk } from "../core/tree";
 import { pickAt, scopeAt } from "./scope";
 import { SlideView, type SlideEdit } from "../render/SlideView";
 import { Editable } from "./Editable";
@@ -66,16 +66,13 @@ const scopeList = (slide: Slide, scope: string | null) => (scope && (byId(slide,
 // Locked elements, and everything inside a locked group, can be selected but not moved or transformed.
 const lockedIn = (slide: Slide, id: string) => chainOf(slide, id).some((e) => e.locked);
 
-/** `elements` with `patch` props shown on them: a patched group box carries its descendants (moved or
- * scaled), and group boxes follow patched children. */
+/** `elements` with `patch` props shown on them as `update` would apply them (unvalidated: a preview shows
+ * every intermediate box), and group boxes following patched children. */
 function patched(elements: Element[], patch: Record<string, Record<string, unknown>>): Element[] {
   const map = (e: Element): Element => {
     const p = patch[e.id];
     const el = e.type === "group" ? { ...e, children: e.children.map(map) } : e;
-    if (!p) return el;
-    const next = { ...el, ...p } as Element;
-    if (el.type === "table") Object.assign(next,tableSize(el,p));
-    return el.type === "group" ? ({ ...next, children: (scale(el, el, next) as GroupEl).children } as Element) : next;
+    return p ? updated(el, p) : el;
   };
   return normalize(elements.map(map));
 }

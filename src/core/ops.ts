@@ -26,7 +26,7 @@ import { newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { chainOf, findPath, getAt, normalize, scale, siblingsOf, walk, type Path } from "./tree";
+import { chainOf, findPath, getAt, normalize, siblingsOf, updated, walk, type Path } from "./tree";
 
 const SlideRef = z.union([z.string(), z.number().int()]);
 export type SlideRef = z.infer<typeof SlideRef>;
@@ -299,18 +299,10 @@ function apply(d: Draft, op: Op, created: string[]) {
         fail(`element '${op.target}': 'children' cannot be changed by update; use add with parent, delete, group or ungroup`);
       const name = op.props.name;
       if (name !== undefined && walk(slide.elements).some((n) => n.el !== el && n.el.name === name)) taken(String(name));
-      const merged: Record<string, unknown> = { ...el };
       const known = Object.keys(schemaFor(el.type, `element '${op.target}'`).shape);
-      for (const [k, v] of Object.entries(op.props)) {
-        // Deleting a key that can't exist would otherwise pass silently.
-        if (v === null && !known.includes(k)) fail(unknownKey(`element '${op.target}'`, k, known));
-        if (v === null) delete merged[k];
-        else merged[k] = v;
-      }
-      if (el.type === "table") Object.assign(merged, tableSize(el, op.props));
-      const next = validateElement(merged, `element '${op.target}'`);
-      // A group's new box carries its descendants: moved, or scaled (text sizes stay).
-      elements[ei] = next.type === "group" ? validateElement({ ...next, children: (scale(el, el, next) as GroupEl).children }, `element '${op.target}'`) : next;
+      // Deleting a key that can't exist would otherwise pass silently.
+      for (const [k, v] of Object.entries(op.props)) if (v === null && !known.includes(k)) fail(unknownKey(`element '${op.target}'`, k, known));
+      elements[ei] = updated(el, op.props, (e) => validateElement(e, `element '${op.target}'`));
       checkElementColors(deck, elements[ei], Object.keys(op.props));
       break;
     }

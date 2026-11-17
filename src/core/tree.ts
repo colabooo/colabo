@@ -69,3 +69,17 @@ export function scale(el: Element, from: Box, to: Box): Element {
   }) as Element;
   return map(el);
 }
+
+/** `el` with `props` applied the way the `update` op applies them: null deletes a key, a table's tracks follow a new
+ * size (or its size new tracks), and a group's new box carries its descendants (moved, or scaled; text sizes stay).
+ * `check` validates each step; the op passes its schema check, previews show the merge unchecked. */
+export function updated(el: Element, props: Record<string, unknown>, check: (e: Record<string, unknown>) => Element = (e) => e as Element): Element {
+  const merged: Record<string, unknown> = { ...el };
+  for (const [k, v] of Object.entries(props)) {
+    if (v === null) delete merged[k];
+    else merged[k] = v;
+  }
+  if (el.type === "table") Object.assign(merged, tableSize(el, props));
+  const next = check(merged);
+  return next.type === "group" ? check({ ...next, children: (scale(el, el, next) as GroupEl).children }) : next;
+}

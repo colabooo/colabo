@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Element, GroupEl } from "./model";
-import { chainOf, findPath, getAt, leaves, normalize, parentOf, scale, translate, walk } from "./tree";
+import { chainOf, findPath, getAt, leaves, normalize, parentOf, scale, translate, updated, walk } from "./tree";
 
 const box = (id: string, x: number, y: number, w: number, h: number): Element => ({ id, name: id, type: "shape", geometry: "rect", x, y, w, h });
 const group = (id: string, children: Element[]): GroupEl => ({ id, name: id, type: "group", x: 0, y: 0, w: 0, h: 0, children });
@@ -53,5 +53,12 @@ describe("tree", () => {
     expect(s).toMatchObject({ x: 0, y: 0, w: 400, h: 200 });
     expect(s.children[0]).toMatchObject({ x: 0, y: 0, w: 200, h: 100, paragraphs: [{ runs: [{ size: 30 }] }] });
     expect(s.children[1]).toMatchObject({ x: 200, y: 100, w: 200, h: 100 });
+  });
+
+  it("applies update props: null deletes, a group box carries its children", () => {
+    expect(updated({ ...box("a", 0, 0, 10, 10), rotation: 5 }, { rotation: null, x: 3 })).toEqual(box("a", 3, 0, 10, 10));
+    const g = normalize([group("g", [box("b", 0, 0, 10, 10), box("c", 10, 10, 10, 10)])])[0];
+    const s = updated(g, { w: 40 }) as GroupEl;
+    expect(s.children.map((c) => [c.x, c.w])).toEqual([[0, 20], [20, 20]]);
   });
 });

@@ -789,6 +789,20 @@ describe("user_editing resolves each op against the deck the earlier ops leave",
   });
 });
 
+// As at aafc668: the busy and lock checks read `targets`, else `target`, whatever the op kind, ahead of the schema error.
+it("busy and lock checks still come before the schema error of a malformed group", async () => {
+  const a = addText("A");
+  if (!a.ok) throw new Error();
+  const apply = (op: unknown) => handleTool("apply", { ops: [op], label: "x" });
+  beginInteraction("drag", [a.created[0]]);
+  expect(await apply({ op: "group", target: "A" })).toEqual({ ok: false, error: "op[0]: user_editing: the user is editing 'A' right now; work on something else or retry shortly" });
+  endInteraction(getState().interaction);
+  commit([{ op: "update", target: "A", props: { locked: true } }]);
+  expect(await apply({ op: "group", target: "A" })).toEqual({ ok: false, error: "op[0]: locked: 'A' is locked by the user; leave it as is or ask the user to unlock it" });
+  commit([{ op: "update", target: "A", props: { locked: false } }]);
+  expect(await apply({ op: "group", target: "A" })).toEqual({ ok: false, error: "op[0]: op has no prop 'target' (did you mean 'targets'?)" });
+});
+
 describe("stale reads", () => {
   const stale = (what: string) => `stale: ${what} changed since you last read it (the user edited it); call outline or slide_get and retry`;
   const read = () => handleTool("outline", {});
@@ -930,6 +944,13 @@ describe("stale reads", () => {
     expect(await handleTool("deck_open", { path: "/tmp/a.colabo" })).toMatchObject(ok);
     user({ op: "update", target: "Title", props: { x: 10 } });
     expect(await apply({ op: "update", target: "Title", props: { y: 6 } })).toEqual({ ok: false, error: `op[0]: ${stale("'Title'")}` });
+  });
+
+  it("a malformed op reports its schema error, not stale, for a field its kind does not have", async () => {
+    addText("A");
+    await read();
+    user({ op: "update", target: "A", props: { x: 300 } });
+    expect(await apply({ op: "group", target: "A" })).toEqual({ ok: false, error: "op[0]: op has no prop 'target' (did you mean 'targets'?)" });
   });
 
   it("a stale element touched by the 3rd op of 5, resolved after the slide an earlier op inserted", async () => {

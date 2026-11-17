@@ -5,9 +5,10 @@ import { chainOf, getAt } from "../core/tree";
 /** A resolved element with its ancestors, outermost first (the element itself last). */
 export type Hit = { el: Element; chain: Element[] };
 
-/** What an op names, resolved in a deck: its target(s), the group an add goes into, and its slide.
- * Unresolvable names are left out; applyOps reports them. */
-export type Touch = { op: unknown; targets: Hit[]; parent: Hit | null; slide?: Slide };
+/** What an op names, resolved in a deck: its targets (the `targets` array if it has one, else `target`), its
+ * `target` alone, the group an add goes into, and its slide. Unresolvable names are left out; applyOps reports them.
+ * The fields are read whatever the op kind, so each check picks the ones it trusts on a malformed op. */
+export type Touch = { op: unknown; targets: Hit[]; target: Hit | null; parent: Hit | null; slide?: Slide };
 
 /** An op of a prepared batch: what it touches in the deck the ops before it leave, that deck after it,
  * and its applyOps error (an invalid op leaves `after` as the deck before it). */
@@ -22,9 +23,11 @@ export function touches(deck: Deck, op: unknown): Touch {
     const el = getAt(s, hit.path);
     return { el, chain: chainOf(s, el.id) };
   };
+  const named = at(target);
   return {
     op,
-    targets: (Array.isArray(targets) ? targets : [target]).map(at).filter((h): h is Hit => !!h),
+    targets: Array.isArray(targets) ? targets.map(at).filter((h): h is Hit => !!h) : named ? [named] : [],
+    target: named,
     parent: at(parent),
     slide: typeof slide === "number" ? deck.slides[slide] : deck.slides.find((s) => s.id === slide),
   };

@@ -49,13 +49,15 @@ export function rememberApplied(prev: Deck, applied: Deck) {
   }
 }
 
-// Ops whose target(s) the op changes or removes.
-const TARGETED = ["group", "update", "updateCell", "delete", "reorder", "ungroup"];
+// Ops whose `target` the op changes or removes (a group's are its `targets`).
+const TARGETED = ["update", "updateCell", "delete", "reorder", "ungroup"];
 
 // The read element or slide props the op would change or remove, resolved in the deck the batch's earlier ops leave.
-function staleOne(deck: Deck, now: Map<string, Element>, { op: raw, targets, slide }: Touch): string | null {
+// Only the field the op kind has is read, so a malformed op (a group with `target`) is left to applyOps' schema error.
+function staleOne(deck: Deck, now: Map<string, Element>, { op: raw, targets, target, slide }: Touch): string | null {
   const op = raw as Record<string, unknown>;
-  const ids = TARGETED.includes(op.op as string) ? targets.map((h) => h.el.id) : [];
+  const hits = op.op === "group" ? (Array.isArray(op.targets) ? targets : []) : TARGETED.includes(op.op as string) && target ? [target] : [];
+  const ids = hits.map((h) => h.el.id);
   // Deleting a slide removes every element on it.
   if (op.op === "deleteSlide") ids.push(...walk(slide?.elements ?? []).map((n) => n.el.id));
   for (const id of ids) {

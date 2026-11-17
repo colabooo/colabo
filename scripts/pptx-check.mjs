@@ -101,7 +101,7 @@ function recognition(expect, content, odp) {
 rmSync(OUT, { recursive: true, force: true });
 step("generate golden decks", () => {
   // node + vitest's own entry, not npx: execFile cannot start npx.cmd on Windows.
-  run(process.execPath, [resolve("node_modules/vitest/vitest.mjs"), "run", "src/export/pptx/golden.test.ts"], { env: { ...process.env, COLABO_EXPORT_CHECK: "1" } });
+  run(process.execPath, [resolve("node_modules/vitest/vitest.mjs"), "run", "src/export/pptx/golden.test.ts"], { env: { ...process.env, COLABO_EXPORT_CHECK: "1", COLABO_EXPORT_CHECK_DIR: OUT } });
   const decks = readdirSync(OUT).filter((f) => f.endsWith(".pptx"));
   if (!decks.length) throw new Error("no .pptx written");
   return decks.join(", ");

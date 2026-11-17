@@ -285,10 +285,12 @@ fn call_app(tool: &str, args: &Value, client: Option<&str>) -> Value {
 fn not_ready(body: &str) -> Fail {
     let v = serde_json::from_str::<Value>(body).unwrap_or_default();
     let reason = v["error"].as_str().unwrap_or("app_starting").to_owned();
-    match v["code"].as_str() {
-        Some("app_waiting_for_user" | "app_busy") => Fail::Busy(reason),
-        _ => Fail::Retry(reason),
-    }
+    let busy = match v["code"].as_str() {
+        Some(code) => matches!(code, "app_waiting_for_user" | "app_busy"),
+        // Apps before the bridge sent a code (an older app still running after an update) are known by prefix.
+        None => reason.starts_with("app_waiting_for_user") || reason.starts_with("app_busy"),
+    };
+    if busy { Fail::Busy(reason) } else { Fail::Retry(reason) }
 }
 
 fn unreachable(reason: &str) -> Value {
@@ -328,6 +330,10 @@ mod tests {
         let busy = "app_busy: too many tool calls in flight; retry when one finishes";
         assert_eq!(sort(&json!({"ok":false,"code":"app_busy","error":busy}).to_string()), ("busy", busy.into()));
         assert_eq!(sort(r#"{"ok":false,"code":"app_starting","error":"app_starting"}"#), ("retry", "app_starting".into()));
+        // A code-less body from an older app is sorted by its prefix.
+        assert_eq!(sort(&json!({"ok":false,"error":waiting}).to_string()), ("busy", waiting.into()));
+        assert_eq!(sort(&json!({"ok":false,"error":busy}).to_string()), ("busy", busy.into()));
+        assert_eq!(sort(r#"{"ok":false,"error":"app_starting"}"#), ("retry", "app_starting".into()));
         // An unreadable body (an older or broken app) still means "not ready yet".
         assert_eq!(sort("<html>"), ("retry", "app_starting".into()));
         assert_eq!(

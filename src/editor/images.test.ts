@@ -110,7 +110,7 @@ it("keeps ordinary JPEG bytes and identity and preserves normalized bytes throug
   await insertImages(async () => [orientedJpeg(6)]);
   const deck = getState().deck, el = deck.slides[0].elements[0];
   expect(el).toMatchObject({ type: "image", w: 80, h: 160 });
-  expect(await decodeDeck(encodeDeck(deck))).toEqual(deck);
+  expect(decodeDeck(encodeDeck(deck)).deck).toEqual(deck);
   const files = unzipSync(exportPptx(deck));
   expect(files["ppt/media/image1.png"]).toEqual(TALL_PNG);
   expect(getAsset(ordinary)).toBe(old);

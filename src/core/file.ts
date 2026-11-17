@@ -1,5 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from "fflate";
-import { getAsset, imageExt, inspectImage, putAssets, referencedAssets } from "./assets";
+import { getAsset, imageExt, inspectImage, referencedAssets } from "./assets";
 import { DeckSchema, type Deck } from "./model";
 
 export function encodeDeck(deck: Deck): Uint8Array {
@@ -47,7 +47,9 @@ function unrotateFrames(raw: any): unknown {
   return raw;
 }
 
-export async function decodeDeck(bytes: Uint8Array): Promise<Deck> {
+/** Parse and check a .colabo archive. Its images come back unregistered: the caller publishes them with
+ * putAssets, which validates the whole batch (hashes included) before registering any. */
+export function decodeDeck(bytes: Uint8Array): { deck: Deck; assets: { id: string; bytes: Uint8Array }[] } {
   let files: Record<string, Uint8Array>;
   try {
     files = unzipCapped(bytes, ENTRY);
@@ -62,7 +64,7 @@ export async function decodeDeck(bytes: Uint8Array): Promise<Deck> {
     const issue = r.error.issues[0];
     throw new Error(`invalid deck: ${issue.path.join(".")}: ${issue.message}`);
   }
-  const batch = referencedAssets(r.data).map((id) => {
+  const assets = referencedAssets(r.data).map((id) => {
     const matches = Object.keys(files).filter((p) => p === `assets/${id}.png` || p === `assets/${id}.jpeg` || p === `assets/${id}.gif`);
     if (matches.length !== 1) throw new Error(`invalid deck: missing asset ${id}`);
     const bytes = files[matches[0]];
@@ -70,6 +72,5 @@ export async function decodeDeck(bytes: Uint8Array): Promise<Deck> {
     if (!matches[0].endsWith(`.${imageExt(meta.mime)}`)) throw new Error(`invalid deck: asset format mismatch ${id}`);
     return { id, bytes };
   });
-  await putAssets(batch);
-  return r.data;
+  return { deck: r.data, assets };
 }

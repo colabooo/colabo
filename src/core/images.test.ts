@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from "vitest";
 import { strToU8, Unzip, unzipSync, zipSync } from "fflate";
-import { clearAssets, getAsset, putAsset } from "./assets";
+import { clearAssets, getAsset, putAsset, putAssets } from "./assets";
 import { WIDE_PNG } from "./fixtures/images";
 import { decodeDeck, encodeDeck } from "./file";
 import { newDeck } from "./model";
@@ -24,7 +24,10 @@ it("round-trips referenced nested image bytes and omits unused assets", async ()
   const bytes = encodeDeck(r.deck);
   expect(Object.keys(unzipSync(bytes))).toEqual(["deck.json", `assets/${assetId}.png`]);
   clearAssets();
-  expect(await decodeDeck(bytes)).toEqual(r.deck);
+  const decoded = decodeDeck(bytes);
+  expect(decoded.deck).toEqual(r.deck);
+  expect(getAsset(assetId)).toBeUndefined();
+  await putAssets(decoded.assets);
   expect(getAsset(assetId)!.bytes).toEqual(WIDE_PNG);
   expect(Object.keys(unzipSync(encodeDeck(newDeck())))).toEqual(["deck.json"]);
 });
@@ -33,9 +36,9 @@ it("missing nested assets fail even when already registered; failed decode never
   const r = applyOps(newDeck(), [{op:"add",slide:0,element:{type:"group",children:[{type:"image",assetId}]}}]);
   if (!r.ok) throw Error(r.message);
   const json = strToU8(JSON.stringify(r.deck));
-  await expect(decodeDeck(zipSync({"deck.json":json}))).rejects.toThrow(`invalid deck: missing asset ${assetId}`);
+  expect(() => decodeDeck(zipSync({"deck.json":json}))).toThrow(`invalid deck: missing asset ${assetId}`);
   const original = getAsset(assetId);
-  await expect(decodeDeck(zipSync({"deck.json":json,[`assets/${assetId}.png`]:WIDE_PNG.slice(0,30)}))).rejects.toThrow();
+  expect(() => decodeDeck(zipSync({"deck.json":json,[`assets/${assetId}.png`]:WIDE_PNG.slice(0,30)}))).toThrow();
   expect(getAsset(assetId)).toBe(original);
 });
 

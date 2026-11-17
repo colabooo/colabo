@@ -1,6 +1,7 @@
 import { t } from "../i18n";
 import { strFromU8, strToU8, zipSync } from "fflate";
 import { z } from "zod";
+import { putAssets } from "../core/assets";
 import { decodeDeck, encodeDeck, MAX_TOTAL, MB, unzipCapped } from "../core/file";
 import type { Deck } from "../core/model";
 
@@ -21,5 +22,7 @@ export async function decodeRecovery(bytes: Uint8Array): Promise<Recovered> {
   const files = unzipCapped(bytes, MEMBER, MAX_DRAFT, MAX_DRAFT);
   if (!files["recovery.json"] || !files["document.colabo"]) throw new Error(t("recoveryMissingMember"));
   const { filePath } = Metadata.parse(JSON.parse(strFromU8(files["recovery.json"])));
-  return { deck: await decodeDeck(files["document.colabo"]), filePath };
+  const { deck, assets } = decodeDeck(files["document.colabo"]);
+  await putAssets(assets);
+  return { deck, filePath };
 }

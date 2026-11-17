@@ -81,6 +81,42 @@ it("keeps edits made while the explicit discard is pending", async () => {
   await flushRecovery(); expect(vi.mocked(invoke).mock.calls.some(([name])=>name==="recovery_write")).toBe(true);
 });
 
+// An edit landing at any microtask after the recovery hand-off resumes: the final unchanged check must run
+// right before the replacement or close, so the edit is either kept in the deck or flushed to recovery.
+const ticks = async (n: number) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
+const edit = () => { const r = commit([{op:"add",slide:0,element:{type:"text"}}]); if (!r.ok) throw new Error(r.message); return r.created[0]; };
+const inDeck = (id: string) => getState().deck.slides[0].elements.some((el) => el.id === id);
+
+it("keeps an edit that lands while open finishes its recovery hand-off", async () => {
+  for (let k = 0; k < 30; k++) {
+    act(() => setDeck(newDeck(), null)); add();
+    const clearing = deferred<void>(); vi.mocked(open).mockResolvedValue("/next.colabo");
+    vi.mocked(invoke).mockImplementation(async command => command === "recovery_set_aside" ? clearing.promise : null);
+    await key("o");
+    let id = "";
+    await act(async () => { clearing.resolve(); await ticks(k); id = edit(); await ticks(50); });
+    expect(inDeck(id), `edit after ${k} ticks`).toBe(true);
+  }
+});
+
+it("never finishes a close past an edit that lands during its recovery hand-off", async () => {
+  for (let k = 0; k < 30; k++) {
+    act(() => root.unmount()); await act(async () => { root = createRoot(host); root.render(createElement(App)); });
+    act(() => setDeck(newDeck(), null)); add();
+    const clearing = deferred<void>(); let edited = false, lost = false, flushedAfterEdit = false;
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === "finish_close" && edited) lost = true;
+      if (command === "recovery_write" && edited) flushedAfterEdit = true;
+      return command === "recovery_set_aside" ? clearing.promise : null;
+    });
+    const closing = native.close!({preventDefault: vi.fn()});
+    await act(async () => { await ticks(20); clearing.resolve(); await ticks(k); edit(); edited = true; await closing; await ticks(50); });
+    expect(lost, `edit after ${k} ticks`).toBe(false);
+    if (!vi.mocked(invoke).mock.calls.some(([name]) => name === "finish_close")) expect(flushedAfterEdit, `flush after ${k} ticks`).toBe(true);
+    vi.mocked(invoke).mockClear();
+  }
+});
+
 it("save-as cancels if a different document replaces the original during its dialog", async () => {
   const dialog=deferred<string>(); vi.mocked(save).mockReturnValueOnce(dialog.promise);
   add(); await key("s"); act(() => setDeck(newDeck(),null)); add();

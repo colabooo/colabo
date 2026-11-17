@@ -133,14 +133,14 @@ async function resolveUnsaved(): Promise<{ before: State; discard: boolean } | n
   return !saved.dirty && saved.documentGeneration === before.documentGeneration && unchanged(saved) ? { before: saved, discard: false } : null;
 }
 
-// After resolveUnsaved, before replacing the document: drops its recovery copy (discarded, or saved unless
-// recovery is paused). False when the document changed meanwhile; its recovery is written again then.
-async function releaseRecovery({ before, discard }: { before: State; discard: boolean }): Promise<boolean> {
+// After resolveUnsaved: drops the document's recovery copy (discarded, or saved unless recovery is paused),
+// then runs `replace` in the same tick as the final unchanged check, so no edit can land between them. If the
+// document changed meanwhile, its recovery is written again instead.
+async function releaseRecovery({ before, discard }: { before: State; discard: boolean }, replace: () => unknown): Promise<void> {
   if (discard) await discardRecovery();
   else if (!isRecoveryPaused()) await clearRecovery();
-  if (unchanged(before)) return true;
-  await flushRecovery();
-  return false;
+  if (unchanged(before)) await replace();
+  else await flushRecovery();
 }
 
 async function openDeck() {
@@ -150,8 +150,8 @@ async function openDeck() {
   const path = await open({ filters });
   if (typeof path !== "string" || !unchanged(decided.before)) return;
   const deck = await readDeckFile(path);
-  if (!unchanged(decided.before) || !(await releaseRecovery(decided))) return;
-  setDeck(deck, path);
+  if (!unchanged(decided.before)) return;
+  await releaseRecovery(decided, () => setDeck(deck, path));
 }
 
 export function App() {
@@ -297,9 +297,8 @@ export function App() {
         (document.activeElement as HTMLElement | null)?.blur();
         // A failed save is an ordinary save error: the window stays open with the work in memory.
         const decided = await resolveUnsaved().catch((e) => { setError(String(e instanceof Error ? e.message : e)); return null; });
-        if (!decided || !(await releaseRecovery(decided))) return;
-        discarded = true;
-        await invoke("finish_close");
+        if (!decided) return;
+        await releaseRecovery(decided, () => { discarded = true; return invoke("finish_close"); });
       } catch (e) {
         discarded = false;
         const message = String(e instanceof Error ? e.message : e);

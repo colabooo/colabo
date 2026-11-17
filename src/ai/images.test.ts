@@ -3,7 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { WIDE_PNG } from "../core/fixtures/images";
 import { newDeck } from "../core/model";
 import { applyOps } from "../core/ops";
-import { prepareImageOps } from "./images";
+import { prepareBatch } from "./batch";
+import { prepareImageOps as prepareSteps } from "./images";
+const prepareImageOps=async(deck:ReturnType<typeof newDeck>,ops:unknown[])=>(await prepareSteps(deck,prepareBatch(deck,ops))).map((s)=>s.op);
 vi.mock("@tauri-apps/api/core",()=>({invoke:vi.fn()}));
 beforeEach(()=>{
   vi.clearAllMocks(); vi.mocked(invoke).mockResolvedValue(WIDE_PNG.buffer);

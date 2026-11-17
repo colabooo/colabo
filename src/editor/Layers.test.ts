@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck, newSlide, type Deck, type Element } from "../core/model";
+import { prepareBatch } from "../ai/batch";
 import { busyError } from "../ai/player";
 import { Layers } from "./Layers";
 import { Canvas } from "./Canvas";
@@ -80,7 +81,7 @@ describe("layers interactions", () => {
 
   it("blocks AI edits during rename, commits once, and supports undo", () => {
     const input = startRename("a");
-    expect(busyError([{ op: "update", target: "a", props: { name: "other" } }])).not.toBeNull();
+    expect(busyError(prepareBatch(getState().deck, [{ op: "update", target: "a", props: { name: "other" } }]))).not.toBeNull();
     expect(getState().editing).toBeNull();
     input.value = "renamed";
     key(input, "Enter");

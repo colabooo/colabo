@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck, type Deck } from "../core/model";
 import { applyOps } from "../core/ops";
 import { commit, getState, setAi, setDeck, beginInteraction, endInteraction, setEditing, setPresenting, setSlide, subscribe, undo } from "../editor/store";
+import { prepareBatch } from "./batch";
 import { lockError, PAUSED, PRESENTING, play } from "./player";
 
 const strip = (d: Deck) => d.slides.map((s) => s.elements.map(({ id: _id, ...rest }) => rest));
@@ -425,7 +426,7 @@ describe("locked elements", () => {
     const op = { op: "update", target: "B", props: { x: 1 } };
     const r = applyOps(getState().deck, [{ op: "update", target: "B", props: { locked: true } }]);
     if (!r.ok) throw new Error();
-    expect(lockError([op])).toBeNull();
-    expect(lockError([op], r.deck)).toEqual({ index: 0, message: locked("B") });
+    expect(lockError(prepareBatch(getState().deck, [op]))).toBeNull();
+    expect(lockError(prepareBatch(r.deck, [op]))).toEqual({ index: 0, message: locked("B") });
   });
 });

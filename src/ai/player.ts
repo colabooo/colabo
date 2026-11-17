@@ -1,6 +1,7 @@
-import type { Deck, Element } from "../core/model";
-import { applyOps, findElement, type ApplyResult, type Op, type SlideRef } from "../core/ops";
-import { chainOf, getAt, walk } from "../core/tree";
+import type { Element } from "../core/model";
+import { findElement, type ApplyResult, type Op, type SlideRef } from "../core/ops";
+import { getAt, walk } from "../core/tree";
+import { prepareBatch, touches, type Hit, type Step, type Touch } from "./batch";
 import { commit, getState, pushHistory, setAi, setSlide, type JobOutcome } from "../editor/store";
 import contract from "../shared/contract.json";
 
@@ -13,29 +14,20 @@ const INTERRUPTED = "interrupted: the user changed the deck during playback; rea
 const editingMsg = (name: string) =>
   `user_editing: the user is editing '${name}' right now; work on something else or retry shortly`;
 
-// The first op touching an element the user is editing or dragging (checked against the current deck).
-// An element is touched with its ancestors (their boxes follow it) and descendants (a group carries them).
-export function busyError(ops: unknown[]): { index: number; message: string } | null {
-  const { deck, editing, interaction } = getState();
-  const busy = (id: string) => id === editing || !!interaction?.ids.includes(id);
-  for (const [index, op] of ops.entries()) {
-    const { op: kind, target, targets, parent, slide } = (op ?? {}) as { op?: unknown; target?: unknown; targets?: unknown; parent?: unknown; slide?: unknown };
-    if (kind === "deleteSlide") {
-      const s = typeof slide === "number" ? deck.slides[slide] : deck.slides.find((x) => x.id === slide);
-      const el = s && walk(s.elements).find((n) => busy(n.el.id))?.el;
-      if (el) return { index, message: editingMsg(el.name) };
-      continue;
-    }
-    // add's parent counts too: adding into a group changes its children and box.
-    for (const t of [...(Array.isArray(targets) ? targets : [target]), parent]) {
-      if (typeof t !== "string") continue;
-      const hit = findElement(deck, t, slide as SlideRef | undefined);
-      if (typeof hit === "string") continue; // applyOps reports it
-      const s = deck.slides[hit.slideIndex];
-      const el = getAt(s, hit.path);
-      const near = [...chainOf(s, el.id), ...walk([el]).map((n) => n.el)].find((e) => busy(e.id));
-      if (near) return { index, message: editingMsg(near.name) };
-    }
+// Every element an op touches: each target with its ancestors (their boxes follow it) and descendants (a group
+// carries them), and the group an add goes into (adding changes its children and box).
+const near = ({ el, chain }: Hit) => [...chain, ...walk([el]).map((n) => n.el)];
+
+// The first op touching an element the user is editing or dragging.
+export function busyError(batch: Touch[]): { index: number; message: string } | null {
+  const { editing, interaction } = getState();
+  const busy = (e: Element) => e.id === editing || !!interaction?.ids.includes(e.id);
+  for (const [index, t] of batch.entries()) {
+    const el =
+      (t.op as { op?: unknown } | null)?.op === "deleteSlide"
+        ? t.slide && walk(t.slide.elements).find((n) => busy(n.el))?.el
+        : [...t.targets, ...(t.parent ? [t.parent] : [])].flatMap(near).find(busy);
+    if (el) return { index, message: editingMsg(el.name) };
   }
   return null;
 }
@@ -44,37 +36,19 @@ const lockedMsg = (name: string) => `locked: '${name}' is locked by the user; le
 
 // The locked element an AI op would change: its target with ancestors (a locked group keeps its children) and
 // descendants (a group carries them), or the group it adds into. Locking (props exactly {locked:true}) is allowed.
-function lockedBy(deck: Deck, op: unknown): Element | undefined {
-  const { op: kind, target, targets, parent, slide, props } = (op ?? {}) as { op?: unknown; target?: unknown; targets?: unknown; parent?: unknown; slide?: unknown; props?: unknown };
-  if (kind === "deleteSlide") {
-    const s = typeof slide === "number" ? deck.slides[slide] : deck.slides.find((x) => x.id === slide);
-    return s && walk(s.elements).find((n) => n.el.locked)?.el;
-  }
+function lockedBy({ op, targets, parent, slide }: Touch): Element | undefined {
+  const { op: kind, props } = (op ?? {}) as { op?: unknown; props?: unknown };
+  if (kind === "deleteSlide") return slide && walk(slide.elements).find((n) => n.el.locked)?.el;
   if (kind === "update" && JSON.stringify(props) === '{"locked":true}') return;
-  const at = (t: unknown) => {
-    const hit = typeof t === "string" ? findElement(deck, t, slide as SlideRef | undefined) : "";
-    if (typeof hit === "string") return null; // applyOps reports it
-    const s = deck.slides[hit.slideIndex];
-    const el = getAt(s, hit.path);
-    return { chain: chainOf(s, el.id), el };
-  };
-  for (const t of Array.isArray(targets) ? targets : [target]) {
-    const hit = at(t);
-    const el = hit && [...hit.chain, ...walk([hit.el]).map((n) => n.el)].find((e) => e.locked);
-    if (el) return el;
-  }
-  return at(parent)?.chain.find((e) => e.locked);
+  return targets.flatMap(near).find((e) => e.locked) ?? parent?.chain.find((e) => e.locked);
 }
 
-// The first op that would change a locked element, each checked against the deck the ops before it leave,
-// so a batch cannot lock (or rename) an element and then change it. Core applyOps stays unrestricted for the user.
-export function lockError(ops: unknown[], deck = getState().deck): { index: number; message: string } | null {
-  for (const [index, op] of ops.entries()) {
-    const el = lockedBy(deck, op);
+// The first op that would change a locked element. A prepared batch resolves each op against the deck the ops
+// before it leave, so a batch cannot lock (or rename) an element and then change it. Core applyOps stays unrestricted for the user.
+export function lockError(batch: Touch[]): { index: number; message: string } | null {
+  for (const [index, t] of batch.entries()) {
+    const el = lockedBy(t);
     if (el) return { index, message: lockedMsg(el.name) };
-    if (index === ops.length - 1) break;
-    const r = applyOps(deck, [op]);
-    if (r.ok) deck = r.deck; // an invalid op is reported by applyOps
   }
   return null;
 }
@@ -140,14 +114,15 @@ function stopAt(i: number, message: string): ApplyResult {
   return { ok: false, index: i, message: message + note };
 }
 
-export async function play(ops: unknown[], label: string): Promise<ApplyResult> {
+/** Play `ops`, prepared (`prepareBatch`) against the current deck; callers that already prepared them pass the steps. */
+export async function play(ops: unknown[], label: string, steps: Step[] = prepareBatch(getState().deck, ops)): Promise<ApplyResult> {
   if (getState().imagesBusy) return stopAt(0, IMPORTING);
   if (getState().presenting) return stopAt(0, PRESENTING);
   if (getState().ai.paused) return stopAt(0, PAUSED);
-  const busy = busyError(ops) ?? lockError(ops);
+  const busy = busyError(steps) ?? lockError(steps);
   if (busy) return { ok: false, ...busy };
-  const dry = applyOps(getState().deck, ops);
-  if (!dry.ok) return dry;
+  const bad = steps.findIndex((s) => s.error !== undefined);
+  if (bad >= 0) return { ok: false, index: bad, message: steps[bad].error! };
   if (!ops.length) return { ok: true, deck: getState().deck, created: [] }; // nothing to play or record
   // Two waits per op; the whole playback takes at most half of the bridge's timeout.
   const ms = Math.min(STEP_MS[getState().ai.speed], (contract.bridgeTimeoutSecs * 1000) / 2 / (2 * ops.length));
@@ -193,7 +168,9 @@ export async function play(ops: unknown[], label: string): Promise<ApplyResult> 
       let id = ids.at(-1);
       if (id) await point(id, label, ms);
       const s = getState();
-      const busy = busyError([op]), locked = busy ? null : lockError([op]);
+      // Re-resolved in the live deck: the user may have changed it (without an undo step) during the glide.
+      const live = [touches(s.deck, op)];
+      const busy = busyError(live), locked = busy ? null : lockError(live);
       const stop: [JobOutcome, string] | null = s.history !== history ? ["interrupted", INTERRUPTED] : s.imagesBusy ? ["editing", IMPORTING] : s.presenting ? ["failed", PRESENTING] : s.ai.paused ? ["paused", PAUSED] : busy ? ["editing", busy.message] : locked ? ["failed", locked.message] : null;
       if (stop) {
         outcome = stop[0];

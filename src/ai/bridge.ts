@@ -1,3 +1,4 @@
+import { prepareBatch } from "./batch";
 import { prepareImageOps } from "./images";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -78,19 +79,22 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   if (s.presenting) return err(`op[0]: ${PRESENTING}`);
   if (s.ai.paused) return err(`op[0]: ${PAUSED}`);
   if (s.imagesBusy) return err("op[0]: user_editing: an image import is in progress; retry shortly");
-  const busy = busyError(ops) ?? lockError(ops);
-  if (busy) return err(`op[${busy.index}]: ${busy.message}`);
-  const stale = staleError(ops);
-  if (stale) return err(`op[${stale.index}]: ${stale.message}`);
   const prev = s.deck;
-  try { ops = await prepareImageOps(prev, ops); }
+  let steps = prepareBatch(prev, ops);
+  const busy = busyError(steps) ?? lockError(steps);
+  if (busy) return err(`op[${busy.index}]: ${busy.message}`);
+  const stale = staleError(steps);
+  if (stale) return err(`op[${stale.index}]: ${stale.message}`);
+  try { steps = await prepareImageOps(prev, steps); }
   catch (e) { return err(e instanceof Error ? e.message : String(e)); }
   if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck during image import; read the outline and retry");
+  ops = steps.map((s) => s.op);
   const theme = JSON.stringify(prev.theme);
   const before = new Map(prev.slides.map((s) => [s.id, JSON.stringify(s)]));
-  const r = await play(ops, label);
+  const r = await play(ops, label, steps);
   if (!r.ok) {
-    if (r.index > 0) rememberApplied(prev, ops.slice(0, r.index));
+    // Ops 0..index-1 were committed: the prepared deck after them is what they changed.
+    if (r.index > 0) rememberApplied(prev, steps[r.index - 1].after);
     return err(`op[${r.index}]: ${r.message}`);
   }
   const { deck } = getState();

@@ -11,7 +11,7 @@ import { readDeckFile, writeDeckFile } from "./fileio";
 import { commit, getState, select, setAi, setDeck, setEditing } from "./store";
 import { newDeck } from "../core/model";
 import { flushRecovery } from "./recovery-lifecycle";
-import { Editable } from "../render/SlideView";
+import { Editable } from "./Editable";
 import { setLang } from "../i18n";
 import { imageError as reportImageError, readImagePath } from "./images";
 import { inspectImage } from "../core/assets";

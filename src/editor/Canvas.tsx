@@ -9,13 +9,15 @@ import { inTauri } from "../env";
 import { imageError, insertImageFiles, insertImagePaths } from "./images";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type GroupEl, type Paragraph, type Slide } from "../core/model";
+import { CELL_RUN_SIZE } from "../core/textLayout";
 import { anchors, anchorAt, insertRow, tableProps, tableSize } from "../core/table";
 import { updateEach } from "./Scrub";
 import { TableEdit } from "./TableEdit";
 import { findElement } from "../core/ops";
 import { chainOf, getAt, normalize, scale, translate, walk } from "../core/tree";
 import { pickAt, scopeAt } from "./scope";
-import { SlideView } from "../render/SlideView";
+import { SlideView, type SlideEdit } from "../render/SlideView";
+import { Editable } from "./Editable";
 import { AiCursor } from "../ai/AiCursor";
 import { typing } from "../env";
 import { playStep } from "../motion/play";
@@ -703,6 +705,16 @@ export function Canvas() {
   }
 
   // Also called on unmount (slide switch, AI follow, deck replace), when the element may be on another slide or gone.
+  // The text field for the element or table cell being typed in; it may commit only to the document it opened on.
+  function slideEdit(): SlideEdit | null {
+    if (!editing) return null;
+    const canCommit = () => getState().documentGeneration === documentGeneration;
+    const cell = tableCell?.id === editing ? tableCell : null;
+    if (!cell) return { id: editing, field: (ps) => <Editable id={editing} ps={ps} theme={deck.theme} onCommit={onTextCommit} canCommit={canCommit} /> };
+    const key = `${editing}:${cell.row}:${cell.col}`;
+    return { id: editing, cell, field: (ps) => <Editable key={key} id={key} ps={ps} theme={deck.theme} defaultSize={CELL_RUN_SIZE} onCommit={(_, next) => onCellCommit(editing, cell.row, cell.col, next)} onTab={onCellTab} canCommit={canCommit} /> };
+  }
+
   function onTextCommit(id: string, paragraphs: Paragraph[]) {
     const f = fresh.current;
     fresh.current = null;
@@ -774,7 +786,7 @@ export function Canvas() {
       <div className="plane" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
         {single ? (
           <div ref={stage} className="stage">
-            <SlideView key={`${documentGeneration}:${epoch}`} canCommit={() => getState().documentGeneration === documentGeneration} slide={shown} theme={deck.theme} editingId={editing} onTextCommit={onTextCommit} cellEditing={editing && tableCell?.id===editing ? tableCell : null} onCellCommit={onCellCommit} onCellTab={onCellTab} />
+            <SlideView key={`${documentGeneration}:${epoch}`} slide={shown} theme={deck.theme} edit={slideEdit()} />
             {tableCell && <TableEdit slide={shown} view={view} />}
           </div>
         ) : (

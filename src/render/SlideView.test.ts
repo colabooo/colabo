@@ -67,7 +67,7 @@ it("renders table anchors as a pixel grid with cell measurement ids and 18px tex
 it("lets the rows of the table being typed in grow with its text until the commit fits them", () => {
   const t=newTable(2,1,100,100), deck=newDeck(), slide={...deck.slides[0],elements:[t]};
   const grid=(html:string)=>html.match(new RegExp(`data-anim-for="${t.id}" style="([^"]*)"`))![1];
-  const typing=grid(renderToStaticMarkup(createElement(SlideView,{slide,theme:deck.theme,cellEditing:{id:t.id,row:0,col:0}})));
+  const typing=grid(renderToStaticMarkup(createElement(SlideView,{slide,theme:deck.theme,edit:{id:t.id,cell:{row:0,col:0},field:()=>null}})));
   expect(typing).toContain('grid-template-rows:minmax(50px, auto) minmax(50px, auto)');
   expect(typing).not.toContain('bottom'); // the grid's height follows its rows
   const shown=grid(render(t));

@@ -17,6 +17,13 @@ function exampleOps(text: string): unknown[] {
   return ops;
 }
 
+const is: Record<string, (x: unknown) => boolean> = {
+  integer: Number.isInteger,
+  number: (x) => typeof x === "number",
+  string: (x) => typeof x === "string",
+  boolean: (x) => typeof x === "boolean",
+};
+
 function normalize(v: any): any {
   if (Array.isArray(v)) return v.map(normalize);
   if (!v || typeof v !== "object") return v;
@@ -28,11 +35,12 @@ function normalize(v: any): any {
     else if (k === "required") out.required = [...(x as string[])].sort();
     else out[k] = normalize(x);
   }
-  if (out.oneOf?.every((o: any) => o.enum && Object.keys(o).every((k) => k === "enum" || k === "type"))) {
+  // An enum's type is redundant only when every value has it; a contradicting type is kept so it shows as a diff.
+  if (out.enum && out.type && [out.type].flat().some((t: string) => out.enum.every((x: unknown) => is[t]?.(x)))) delete out.type;
+  if (out.oneOf?.every((o: any) => Object.keys(o).length === 1 && o.enum)) {
     out.enum = out.oneOf.flatMap((o: any) => o.enum);
     delete out.oneOf;
   }
-  if (out.enum) delete out.type;
   return out;
 }
 

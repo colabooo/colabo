@@ -16,7 +16,8 @@ import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { pointer } from "./pointer";
-import { captureSlide, captureViewport } from "./capture";
+import { captureSlide } from "../render/capture";
+import { captureViewport } from "./capture";
 import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
 import { remember, rememberApplied, staleError } from "./seen";
 

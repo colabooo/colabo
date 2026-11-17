@@ -11,7 +11,8 @@ import { listen } from "@tauri-apps/api/event";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { pointer } from "./pointer";
-import { captureSlide, captureViewport } from "./capture";
+import { captureSlide } from "../render/capture";
+import { captureViewport } from "./capture";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => {}) }));
@@ -19,7 +20,8 @@ vi.mock("../editor/recovery-lifecycle", () => ({ flushRecovery: vi.fn(async () =
 vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn(), writeBytes: vi.fn(), pathExists: vi.fn(async () => false) }));
 vi.mock("../export/pptx/package", () => ({ exportPptx: vi.fn(() => new Uint8Array([80, 75])) }));
 vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array([37])), exportPng: vi.fn(async () => new Uint8Array([137])) }));
-vi.mock("./capture", () => ({ captureSlide: vi.fn(), captureViewport: vi.fn() }));
+vi.mock("./capture", () => ({ captureViewport: vi.fn() }));
+vi.mock("../render/capture", () => ({ captureSlide: vi.fn() }));
 vi.mock("./pointer", { spy: true });
 vi.mock("../lint/measure", () => ({ measureOverflow: vi.fn(async () => []) }));
 vi.mock("../lint/rules", async (orig) => {

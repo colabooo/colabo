@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { newDeck } from "../core/model";
 import { applyOps } from "../core/ops";
-import { SlideView } from "../render/SlideView";
+import { SlideView } from "./SlideView";
 import { collectText, type Box, type Measure } from "./textLayer";
 
 // The off-screen slide sits at left -20000 px; measurements are viewport rects, as getClientRects returns them.

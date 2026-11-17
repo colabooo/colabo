@@ -5,6 +5,7 @@ import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
 import { fromDom } from "../editor/richtext";
 import { toDom } from "./paragraphDom";
+import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, paragraphSize } from "../core/textLayout";
 import { notePendingEdit, registerPendingEdit } from "../editor/pending-edit";
 import { Chart } from "./Chart";
 
@@ -37,9 +38,8 @@ const runStyle = (r: Run, theme: Theme, defaultSize: number): CSSProperties => (
 
 // The paragraph's own size is its line strut: line-height 1.2 of the largest run (the default with no runs), as
 // PPTX export spaces lines. Inherited from the container instead, small runs would get a taller line.
-const paragraphSize = (p: Paragraph, defaultSize: number) => Math.max(...p.runs.map((r) => r.size ?? defaultSize), p.runs.length ? 0 : defaultSize);
 
-export function Paragraphs({ ps, theme, defaultSize = 24 }: { ps: Paragraph[]; theme: Theme; defaultSize?: number }) {
+export function Paragraphs({ ps, theme, defaultSize = RUN_SIZE }: { ps: Paragraph[]; theme: Theme; defaultSize?: number }) {
   return ps.map((p, i) => (
     <p key={i} style={{ margin: 0, textAlign: p.align, fontSize: paragraphSize(p, defaultSize) }}>
       {p.runs.map((r, j) => (
@@ -53,7 +53,7 @@ export function Paragraphs({ ps, theme, defaultSize = 24 }: { ps: Paragraph[]; t
 }
 
 // Runs stay spans (not plaintext-only) so Cmd+B/I/U can style a range; richtext.ts maps DOM <-> paragraphs.
-export function Editable({ id, ps, theme, onCommit, defaultSize = 24, onTab, canCommit }: { id: string; ps: Paragraph[]; theme: Theme; onCommit?: Props["onTextCommit"]; defaultSize?: number; onTab?: (back: boolean) => void; canCommit?: () => boolean }) {
+export function Editable({ id, ps, theme, onCommit, defaultSize = RUN_SIZE, onTab, canCommit }: { id: string; ps: Paragraph[]; theme: Theme; onCommit?: Props["onTextCommit"]; defaultSize?: number; onTab?: (back: boolean) => void; canCommit?: () => boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(onCommit);
   latest.current = onCommit;
@@ -87,7 +87,7 @@ export function Editable({ id, ps, theme, onCommit, defaultSize = 24, onTab, can
       ref={ref}
       contentEditable
       suppressContentEditableWarning
-      style={{ outline: "none", minHeight: "1.2em", fontSize: defaultSize }}
+      style={{ outline: "none", minHeight: `${LINE_HEIGHT}em`, fontSize: defaultSize }}
       onPointerDown={(e) => e.stopPropagation()}
       onInput={notePendingEdit}
       onKeyDown={(e) => {
@@ -204,13 +204,13 @@ function ElementView({ el, theme, editingId, hidden, onTextCommit, cellEditing, 
   const typing = cellEditing?.id === el.id;
   if (el.type === "table") return (
     <div data-el-id={el.id} style={outer}>
-      <div data-anim-for={el.id} style={{position:"absolute",left:0,top:0,right:0,bottom:typing?undefined:0,display:"grid",gridTemplateColumns:el.columns.map((v)=>`${v}px`).join(" "),gridTemplateRows:el.rows.map((v)=>typing?`minmax(${v}px, auto)`:`${v}px`).join(" "),whiteSpace:"pre-wrap",lineHeight:1.2,color:resolveColor(theme,"text"),fontFamily:family(theme.fonts.body)}}>
+      <div data-anim-for={el.id} style={{position:"absolute",left:0,top:0,right:0,bottom:typing?undefined:0,display:"grid",gridTemplateColumns:el.columns.map((v)=>`${v}px`).join(" "),gridTemplateRows:el.rows.map((v)=>typing?`minmax(${v}px, auto)`:`${v}px`).join(" "),whiteSpace:"pre-wrap",lineHeight:LINE_HEIGHT,color:resolveColor(theme,"text"),fontFamily:family(theme.fonts.body)}}>
         {anchors(el).map(({row,col,cell}) => {
           const key = `${el.id}:${row}:${col}`, stroke=el.stroke??{color:"muted",width:1};
           const edit = cellEditing?.id===el.id && cellEditing.row===row && cellEditing.col===col;
-          return <div key={key} data-cell-row={row} data-cell-col={col} style={{gridRow:`${row+1} / span ${cell.rowSpan??1}`,gridColumn:`${col+1} / span ${cell.colSpan??1}`,minWidth:0,minHeight:0,padding:8,boxSizing:"border-box",outline:`${stroke.width}px solid ${resolveColor(theme,stroke.color)}`,outlineOffset:-stroke.width/2,background:cell.fill?resolveColor(theme,cell.fill):undefined,display:"flex",flexDirection:"column",justifyContent:justify[cell.verticalAlign??"top"]}}>
-            <div data-text-for={key} style={{position:"relative",overflowWrap:"anywhere",fontSize:18}}>
-              {edit ? <Editable key={key} id={key} ps={cell.paragraphs} theme={theme} defaultSize={18} onCommit={(_,ps)=>onCellCommit?.(el.id,row,col,ps)} onTab={onCellTab} canCommit={canCommit}/> : <Paragraphs ps={cell.paragraphs} theme={theme} defaultSize={18}/>}
+          return <div key={key} data-cell-row={row} data-cell-col={col} style={{gridRow:`${row+1} / span ${cell.rowSpan??1}`,gridColumn:`${col+1} / span ${cell.colSpan??1}`,minWidth:0,minHeight:0,padding:CELL_PAD,boxSizing:"border-box",outline:`${stroke.width}px solid ${resolveColor(theme,stroke.color)}`,outlineOffset:-stroke.width/2,background:cell.fill?resolveColor(theme,cell.fill):undefined,display:"flex",flexDirection:"column",justifyContent:justify[cell.verticalAlign??"top"]}}>
+            <div data-text-for={key} style={{position:"relative",overflowWrap:"anywhere",fontSize:CELL_RUN_SIZE}}>
+              {edit ? <Editable key={key} id={key} ps={cell.paragraphs} theme={theme} defaultSize={CELL_RUN_SIZE} onCommit={(_,ps)=>onCellCommit?.(el.id,row,col,ps)} onTab={onCellTab} canCommit={canCommit}/> : <Paragraphs ps={cell.paragraphs} theme={theme} defaultSize={CELL_RUN_SIZE}/>}
             </div>
           </div>;
         })}
@@ -227,7 +227,7 @@ function ElementView({ el, theme, editingId, hidden, onTextCommit, cellEditing, 
     whiteSpace: "pre-wrap",
     // A word wider than the box breaks inside it, as in PowerPoint and table cells (editor DOM inherits it).
     overflowWrap: "anywhere",
-    lineHeight: 1.2,
+    lineHeight: LINE_HEIGHT,
     color: resolveColor(theme, "text"),
     fontFamily: family(theme.fonts.body),
   };

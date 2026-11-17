@@ -4,6 +4,7 @@ import { leaves } from "../core/tree";
 import { paragraphsToText } from "../core/text";
 import { withOffscreenSlide, withTimeout } from "../render/offscreen";
 import { toDom } from "../render/paragraphDom";
+import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT } from "../core/textLayout";
 
 let probe: HTMLDivElement | null = null;
 // Height of cell text as a table cell lays it out (18px, line-height 1.2, wrapping as SlideView); the editor DOM
@@ -13,7 +14,7 @@ export function cellTextHeight(ps: Paragraph[], width: number, theme: Theme): nu
   if (!probe?.isConnected) {
     probe = document.createElement("div");
     probe.setAttribute("aria-hidden", "true");
-    Object.assign(probe.style, { position: "fixed", left: "-20000px", top: "0", visibility: "hidden", pointerEvents: "none", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: "1.2", fontSize: "18px" });
+    Object.assign(probe.style, { position: "fixed", left: "-20000px", top: "0", visibility: "hidden", pointerEvents: "none", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: String(LINE_HEIGHT), fontSize: `${CELL_RUN_SIZE}px` });
     document.body.appendChild(probe);
   }
   probe.style.width = `${width}px`;
@@ -32,7 +33,7 @@ export const measureOverflow = (slide: Slide, theme: Theme) => {
   return withTimeout(
     withOffscreenSlide(upright, theme, async (root) =>
       leaves(slide).flatMap((el) => {
-        const boxes=el.type === "table" ? anchors(el).map(({row,col,cell}) => ({id:`${el.id}:${row}:${col}`,ps:cell.paragraphs,h:cellBox(el,row,col).h-16,w:cellBox(el,row,col).w-16})) : [{id:el.id,ps:el.paragraphs??[],h:el.h,w:el.w}];
+        const boxes=el.type === "table" ? anchors(el).map(({row,col,cell}) => ({id:`${el.id}:${row}:${col}`,ps:cell.paragraphs,h:cellBox(el,row,col).h-2*CELL_PAD,w:cellBox(el,row,col).w-2*CELL_PAD})) : [{id:el.id,ps:el.paragraphs??[],h:el.h,w:el.w}];
         return boxes.filter((b) => {
           if (!paragraphsToText(b.ps).trim()) return false;
           const node = root.querySelector<HTMLElement>(`[data-text-for="${CSS.escape(b.id)}"]`);

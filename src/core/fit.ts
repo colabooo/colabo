@@ -1,11 +1,11 @@
 import type { Deck, Paragraph, TableEl, Theme } from "./model";
 import { anchors } from "./table";
 import { walk } from "./tree";
+import { CELL_PAD as PAD } from "./textLayout";
 
 /** Laid-out height of cell text `ps` wrapped at `width` (18px default size, line-height 1.2), in px. */
 export type TextHeight = (ps: Paragraph[], width: number, theme: Theme) => number;
 
-const PAD = 8;
 const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
 
 /** Rows grown so every cell fits its text plus padding, as PowerPoint treats row heights as minimums; null when all fit.

@@ -3,6 +3,7 @@ import { chartColors } from "../core/chart";
 import { paragraphsToText } from "../core/text";
 import { anchors, cellBox } from "../core/table";
 import { leaves } from "../core/tree";
+import { CELL_RUN_SIZE, RUN_SIZE } from "../core/textLayout";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 
@@ -78,7 +79,7 @@ function contrast(theme: Theme, slide: Slide, els: Element[], i: number): string
   let worst: { score: number; msg: string } | undefined;
   for (const r of paras(el).flatMap((p) => p.runs)) {
     if (!r.text.trim()) continue;
-    const size = r.size ?? 24;
+    const size = r.size ?? RUN_SIZE;
     const need = size >= 24 || (r.bold && size >= 19) ? 3 : 4.5;
     const fg = hexOf(theme, r.color ?? "text");
     if (!fg) return unchecked(r.color ?? "text");
@@ -138,7 +139,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         for (const {row,col,cell} of anchors(el)) {
           const name=`${el.name} cell ${row+1},${col+1}`;
           const box=cellBox(el,row,col);
-          const proxy: Element={id:el.id,name,type:"shape",geometry:"rect",x:el.x+box.x,y:el.y+box.y,w:box.w,h:box.h,fill:cell.fill,opacity:el.opacity,paragraphs:cell.paragraphs.map((p)=>({...p,runs:p.runs.map((r)=>({...r,size:r.size??18}))}))};
+          const proxy: Element={id:el.id,name,type:"shape",geometry:"rect",x:el.x+box.x,y:el.y+box.y,w:box.w,h:box.h,fill:cell.fill,opacity:el.opacity,paragraphs:cell.paragraphs.map((p)=>({...p,runs:p.runs.map((r)=>({...r,size:r.size??CELL_RUN_SIZE}))}))};
           if (hasText(proxy)) push("contrast",contrast(theme,slide,[...below,proxy],below.length),el.id);
           if (overflowed.has(`${el.id}:${row}:${col}`)) push("text-overflow",`"${name}" text overflows its cell; shorten it, lower the font size or enlarge the cell`,el.id);
         }

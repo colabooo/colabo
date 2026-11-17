@@ -8,8 +8,8 @@ import { referencedAssets } from "../../core/file";
 import { walk } from "../../core/tree";
 import { chartWorkbook } from "./xlsx";
 import { chartXml } from "./chart";
-import type { ChartEl, Deck, Element } from "../../core/model";
-import { CLR_MAP, NS, XML_DECL, el } from "./xml";
+import { SLIDE_H, SLIDE_W, type ChartEl, type Deck, type Element } from "../../core/model";
+import { CLR_MAP, NS, XML_DECL, el, emu } from "./xml";
 import { themeXml } from "./theme";
 import { groupHeader, slideXml } from "./slide";
 import { notesMasterXml, notesSlideXml } from "./notes";
@@ -111,7 +111,7 @@ export function exportPptx(deck: Deck): Uint8Array {
         el("p:sldMasterIdLst", {}, [el("p:sldMasterId", { id: 2147483648, "r:id": "rId1" })]),
         hasNotes && el("p:notesMasterIdLst", {}, [el("p:notesMasterId", { "r:id": `rId${n + 2}` })]),
         el("p:sldIdLst", {}, deck.slides.map((_, i) => el("p:sldId", { id: 256 + i, "r:id": slideRel(i) }))),
-        el("p:sldSz", { cx: 12192000, cy: 6858000 }),
+        el("p:sldSz", { cx: emu(SLIDE_W), cy: emu(SLIDE_H) }),
         el("p:notesSz", { cx: 6858000, cy: 9144000 }),
       ]),
   );

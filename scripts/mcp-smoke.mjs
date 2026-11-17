@@ -57,9 +57,9 @@ const init = await request("initialize", { protocolVersion: "2025-06-18", capabi
 step("initialize", init.result?.serverInfo?.name === "colabo");
 send({ method: "notifications/initialized" });
 
+// The exact tool surface is checked by scripts/mcp-protocol.mjs.
 const list = await request("tools/list");
-const expectedNames = ["deck_new", "deck_open", "deck_save", "outline", "slide_get", "apply", "lint", "render", "export", "pointer", "screenshot"];
-step("tools/list has exactly eleven tools", JSON.stringify(list.result?.tools?.map(t => t.name).sort()) === JSON.stringify(expectedNames.sort()), list.result?.tools?.map(t => t.name).join(", "));
+step("tools/list", list.result?.tools?.length > 0, list.result?.tools?.map(t => t.name).join(", "));
 
 const fresh = await call("deck_new");
 if (fresh.isError && text(fresh).startsWith("unsaved_changes")) {

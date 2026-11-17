@@ -57,12 +57,20 @@ describe("tool catalog", () => {
     expect(new Set(ops.map((o: any) => o.op))).toEqual(new Set(OpSchema.options.map((o) => o.shape.op.value)));
   });
 
+  it("screenshot advertises that it takes no arguments", () => {
+    // No zod counterpart: bridge.ts refuses any argument (bridge.test.ts "rejects screenshot arguments").
+    expect(TOOLS.find((t) => t.name === "screenshot")!.inputSchema).toEqual({ type: "object", properties: {}, required: [], additionalProperties: false });
+  });
+
   it("the pointer variants match the schema pointer actions are validated with", () => {
-    const advertised = (TOOLS.find((t) => t.name === "pointer")!.inputSchema as any).oneOf;
+    const schema = TOOLS.find((t) => t.name === "pointer")!.inputSchema as any;
+    const advertised = schema.oneOf;
     // io "input" describes what the schema accepts, so a non-strict object shows as open. Deep-equal after erasing
     // only spelling differences: const ≡ one-value enum, a union of consts ≡ an enum (whose values then carry the
     // type: zod says number for integer literals), required order.
-    expect(normalize({ oneOf: advertised })).toEqual(normalize(z.toJSONSchema(PointerSchema, { io: "input" })));
+    // The outer wrapper has no zod counterpart (MCP wants type object at the top), so it is stated here.
+    const wrapper = { type: "object", properties: {}, required: [] };
+    expect(normalize(schema)).toEqual(normalize({ ...wrapper, ...z.toJSONSchema(PointerSchema, { io: "input" }) }));
     const [move, click, drag, type] = advertised;
     expect(type.properties.text.maxLength).toBe(contract.maxRequestBytes - 64);
     const ok = (args: object) => PointerSchema.safeParse(args).success;

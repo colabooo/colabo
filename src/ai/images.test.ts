@@ -32,3 +32,14 @@ it("rejects path replacement on a text target before reading", async()=>{
   await expect(prepareImageOps(newDeck(),[{op:"add",slide:0,element:{type:"text",name:"title"}},{op:"update",target:"title",props:{path:"/tmp/a.png"}}])).rejects.toThrow(/op\[1\].*image/);
   expect(invoke).not.toHaveBeenCalled();
 });
+it("an update of the image an earlier op adds resolves in the prepared steps, which are validated", async()=>{
+  const deck=newDeck();
+  const steps=await prepareSteps(deck,prepareBatch(deck,[
+    {op:"add",slide:0,element:{type:"image",name:"photo",path:"/tmp/a.png"}},
+    {op:"update",target:"photo",props:{fit:"contain"}},
+  ]));
+  expect(steps.map((s)=>s.error)).toEqual([undefined,undefined]);
+  expect(steps[1].targets.map((h)=>h.el.id)).toEqual(steps[0].after.slides[0].elements.map((e)=>e.id));
+  await expect(prepareSteps(deck,prepareBatch(deck,[{op:"addSlide"},{op:"delete",target:"nope"}]))).rejects.toThrow("op[1]: no element 'nope'");
+  expect(invoke).toHaveBeenCalledTimes(1);
+});

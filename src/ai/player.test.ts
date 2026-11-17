@@ -412,6 +412,23 @@ describe("locked elements", () => {
     expect((await run([{ op: "update", target: "B", props: { x: 5 } }])).ok).toBe(true);
   });
 
+  it("refuses a later op that reaches a locked child through its group, before anything changes", async () => {
+    commit([{ op: "group", targets: ["B", "C"], name: "g" }, { op: "update", target: "C", props: { locked: true } }]);
+    const before = getState().deck;
+    expect(await run([{ op: "update", target: "B", props: { x: 210 } }, { op: "update", target: "A", props: { locked: true } }, { op: "ungroup", target: "g" }])).toEqual({ ok: false, index: 2, message: locked("C") });
+    expect(getState().deck).toBe(before);
+  });
+
+  it("a user drag that starts mid-playback stops the batch at the op touching it", async () => {
+    const c = getState().deck.slides[0].elements.find((e) => e.name === "C")!;
+    const p = play([{ op: "update", target: "B", props: { x: 300 } }, { op: "update", target: "C", props: { x: 300 } }], "label");
+    await vi.advanceTimersByTimeAsync(80); // op 0 applied
+    beginInteraction("drag", [c.id]);
+    await vi.runAllTimersAsync();
+    endInteraction(getState().interaction);
+    expect(await p).toMatchObject({ ok: false, index: 1, message: expect.stringMatching(/^user_editing: .*'C'/) });
+  });
+
   it("a lock the user makes mid-playback stops the batch, and the retry is refused", async () => {
     const p = play([{ op: "update", target: "B", props: { x: 300 } }, { op: "update", target: "C", props: { x: 300 } }], "label");
     await vi.advanceTimersByTimeAsync(80); // op 0 applied

@@ -902,6 +902,42 @@ describe("stale reads", () => {
     expect(await apply({ op: "update", target: "Title", props: { y: 6 } })).toEqual({ ok: false, error: `op[0]: ${stale("'Title'")}` });
   });
 
+  it("a stale element touched by the 3rd op of 5, resolved after the slide an earlier op inserted", async () => {
+    addText("a");
+    addText("c");
+    await read();
+    user({ op: "update", target: "c", props: { x: 300 } });
+    const before = getState().deck;
+    const ops = [
+      { op: "update", target: "a", props: { y: 5 } },
+      { op: "addSlide", index: 0 },
+      { op: "update", target: "c", slide: 1, props: { y: 5 } },
+      { op: "update", target: "a", props: { y: 6 } },
+      { op: "addSlide" },
+    ];
+    expect(await apply(...ops)).toEqual({ ok: false, error: `op[2]: ${stale("'c'")}` });
+    expect(getState().deck).toBe(before);
+  });
+
+  it("a batch stopped after op 2 of 4: a follow-up apply may touch the applied ops' elements, not the user's", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const n of ["A", "B", "C", "D"]) addText(n);
+      await read();
+      setAi({ speed: "fast" });
+      const p = handleTool("apply", { ops: ["A", "B", "C", "D"].map((target) => ({ op: "update", target, props: { x: 300 } })), label: "x" });
+      await vi.advanceTimersByTimeAsync(240); // ops 0 and 1 applied
+      user({ op: "update", target: "C", props: { y: 5 } });
+      await vi.runAllTimersAsync();
+      expect(await p).toMatchObject({ ok: false, error: expect.stringMatching(/^op\[2\]: interrupted:.*ops 0\.\.1 were already applied/) });
+      setAi({ speed: "instant" });
+      expect(await apply({ op: "update", target: "D", props: { y: 9 } }, { op: "update", target: "C", props: { y: 9 } })).toEqual({ ok: false, error: `op[1]: ${stale("'C'")}` });
+      expect(await apply({ op: "update", target: "A", props: { y: 9 } }, { op: "update", target: "B", props: { y: 9 } })).toMatchObject(ok);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a batch stopped midway keeps the agent's applied ops as read, not the user's interrupting edit", async () => {
     vi.useFakeTimers();
     try {

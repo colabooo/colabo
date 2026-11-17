@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from "react";
-import { SLIDE_H, SLIDE_W, resolveColor, type Element, type Paragraph, type Run, type Slide, type Theme } from "../core/model";
+import { SLIDE_H, SLIDE_W, resolveColor, shapeStroke, type Element, type Paragraph, type Run, type Slide, type Theme } from "../core/model";
 import { anchors } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
@@ -118,13 +118,14 @@ function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme
   // box-shadow would draw the box; SVG shapes cast their own outline.
   const svgShadow = sh ? { filter: `drop-shadow(${sh})` } : undefined;
   if (el.geometry === "line") {
+    const line = shapeStroke(el)!;
     // Drawn in px with no viewBox: lines are often flat (h = 0), and a zero-height viewBox renders nothing.
     // The transparent wide stroke underneath is the hit area, so a 2px line can still be clicked.
     // min 1px: Chromium does not paint an outer <svg> whose used width or height is 0.
     return (
       <svg width="100%" height="100%" style={{ position: "absolute", inset: 0, overflow: "visible", minWidth: 1, minHeight: 1, ...svgShadow }}>
         <line x1={0} y1={0} x2={el.w} y2={el.h} stroke="transparent" strokeWidth={10} style={{ pointerEvents: "stroke" }} />
-        <line x1={0} y1={0} x2={el.w} y2={el.h} stroke={stroke?.color ?? resolveColor(theme, "text")} strokeWidth={stroke?.width ?? 2} />
+        <line x1={0} y1={0} x2={el.w} y2={el.h} stroke={resolveColor(theme, line.color)} strokeWidth={line.width} />
       </svg>
     );
   }

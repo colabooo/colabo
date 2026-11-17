@@ -57,6 +57,8 @@ export const ShapeElSchema = z.strictObject({
   paragraphs: z.array(ParagraphSchema).optional(),
 });
 export type ShapeEl = z.infer<typeof ShapeElSchema>;
+/** The stroke a shape draws: its own, else a 2px text-coloured one for lines and none for other shapes. Width 0 draws no line. */
+export const shapeStroke = (el: ShapeEl) => el.stroke ?? (el.geometry === "line" ? { color: "text", width: 2 } : undefined);
 
 export const CropSchema = z.strictObject({ l: z.number().min(0).max(1), t: z.number().min(0).max(1), r: z.number().min(0).max(1), b: z.number().min(0).max(1) })
   .refine((c) => c.l + c.r < 1 && c.t + c.b < 1, "crop sums must be less than 1");

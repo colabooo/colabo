@@ -5,7 +5,7 @@ import { getAsset } from "../../core/assets";
 // Slide part: ECMA-376 Part 1, 19.3.1.38 (p:sld), shapes 19.3.1.43 (p:sp) and 19.3.1.19 (p:cxnSp),
 // text body 21.1.2. Mirrors src/render/SlideView.tsx: 24px default runs, line-height 1.2, "text" colour,
 // body font, shape text centred, CSS border-box strokes, line from top-left to bottom-right.
-import type { Element, Paragraph, Run, Slide, Theme } from "../../core/model";
+import { shapeStroke, type Element, type Paragraph, type Run, type Slide, type Theme } from "../../core/model";
 import { NS, XML_DECL, color, el, emu, esc, lnW, rot, solidFill, spcPts, sz } from "./xml";
 import { timingXml, type Targets } from "./timing";
 import { transitionXml } from "./transition";
@@ -127,7 +127,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   const boxEl = e.h >= lineH ? e : { ...e, y: e.y + (e.h - lineH) / 2, h: lineH };
   const textBox = () => sp(nextId(true), `${name} text`, [xfrm(boxEl), geom("rect"), el("a:noFill")], centred(), true);
   if (e.geometry === "line") {
-    const s = e.stroke ?? { color: "text", width: 2 };
+    const s = shapeStroke(e)!;
     const ln = s.width > 0 ? el("a:ln", { w: lnW(s.width) }, [solidFill(color(theme, s.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
     const spPr = [xfrm(e), geom("line"), ln, effectLst(e, theme, op)];
     const cxn = el("p:cxnSp", {}, [el("p:nvCxnSpPr", {}, [el("p:cNvPr", { id: nextId(false), name }), el("p:cNvCxnSpPr"), el("p:nvPr")]), el("p:spPr", {}, spPr)]);

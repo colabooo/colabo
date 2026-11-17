@@ -3,7 +3,8 @@ import { SLIDE_H, SLIDE_W, resolveColor, shapeStroke, type Element, type Paragra
 import { anchors } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
-import { fromDom, toDom } from "../editor/richtext";
+import { fromDom } from "../editor/richtext";
+import { toDom } from "./paragraphDom";
 import { notePendingEdit, registerPendingEdit } from "../editor/pending-edit";
 import { Chart } from "./Chart";
 

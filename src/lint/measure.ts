@@ -3,7 +3,7 @@ import { anchors, cellBox } from "../core/table";
 import { leaves } from "../core/tree";
 import { paragraphsToText } from "../core/text";
 import { withOffscreenSlide, withTimeout } from "../render/offscreen";
-import { toDom } from "../editor/richtext";
+import { toDom } from "../render/paragraphDom";
 
 let probe: HTMLDivElement | null = null;
 // Height of cell text as a table cell lays it out (18px, line-height 1.2, wrapping as SlideView); the editor DOM

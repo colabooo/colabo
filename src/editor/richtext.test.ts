@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { newDeck, type Paragraph } from "../core/model";
-import { fromDom, toDom } from "./richtext";
+import { fromDom } from "./richtext";
+import { toDom } from "../render/paragraphDom";
 
 const theme = newDeck().theme;
 const html = (s: string) => {

@@ -17,6 +17,25 @@ function exampleOps(text: string): unknown[] {
   return ops;
 }
 
+function normalize(v: any): any {
+  if (Array.isArray(v)) return v.map(normalize);
+  if (!v || typeof v !== "object") return v;
+  const out: any = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (k === "$schema" || k === "description" || k === "title") continue;
+    if (k === "const") out.enum = [x];
+    else if (k === "anyOf" || k === "oneOf") out.oneOf = normalize(x);
+    else if (k === "required") out.required = [...(x as string[])].sort();
+    else out[k] = normalize(x);
+  }
+  if (out.oneOf?.every((o: any) => o.enum && Object.keys(o).every((k) => k === "enum" || k === "type"))) {
+    out.enum = out.oneOf.flatMap((o: any) => o.enum);
+    delete out.oneOf;
+  }
+  if (out.enum) delete out.type;
+  return out;
+}
+
 describe("tool catalog", () => {
   it("src/shared/tools.json is up to date", async () => {
     await expect(JSON.stringify(TOOLS, null, 2) + "\n").toMatchFileSnapshot("../shared/tools.json", "stale tools.json: run `npm run gen:tools`");
@@ -32,14 +51,10 @@ describe("tool catalog", () => {
 
   it("the pointer variants match the schema pointer actions are validated with", () => {
     const advertised = (TOOLS.find((t) => t.name === "pointer")!.inputSchema as any).oneOf;
-    const real = (z.toJSONSchema(PointerSchema) as any).oneOf;
-    const shape = (v: any) => ({
-      action: v.properties.action.const ?? v.properties.action.enum[0],
-      properties: Object.keys(v.properties).sort(),
-      required: [...v.required].sort(),
-      additionalProperties: v.additionalProperties,
-    });
-    expect(advertised.map(shape)).toEqual(real.map(shape));
+    // io "input" describes what the schema accepts, so a non-strict object shows as open. Deep-equal after erasing
+    // only spelling differences: const ≡ one-value enum, a union of consts ≡ an enum (whose values then carry the
+    // type: zod says number for integer literals), required order.
+    expect(normalize({ oneOf: advertised })).toEqual(normalize(z.toJSONSchema(PointerSchema, { io: "input" })));
     const [move, click, drag, type] = advertised;
     expect(type.properties.text.maxLength).toBe(contract.maxRequestBytes - 64);
     const ok = (args: object) => PointerSchema.safeParse(args).success;

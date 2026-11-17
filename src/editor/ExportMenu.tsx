@@ -1,6 +1,6 @@
 import { Icon } from "./Icon";
 import { useRef, useState } from "react";
-import { useMenu } from "./useMenu";
+import type { useMenu } from "./useMenu";
 import { ask, open as openDialog, save } from "@tauri-apps/plugin-dialog";
 import { inTauri } from "../env";
 import { fontWarning } from "../export/fonts";
@@ -50,8 +50,9 @@ const ITEMS: Item[] = [
   }],
 ];
 
-export function ExportMenu({ run, setStatus }: { run: (f: () => Promise<void>) => void; setStatus: (s: Status) => void }) {
-  const { open, setOpen, wrapper, trigger, list } = useMenu();
+/** `menu` is owned by TopBar so File › Export… can open it. */
+export function ExportMenu({ menu, run, setStatus }: { menu: ReturnType<typeof useMenu>; run: (f: () => Promise<void>) => void; setStatus: (s: Status) => void }) {
+  const { open, setOpen, wrapper, trigger, list } = menu;
   const [busy, setBusy] = useState(false);
   const timer = useRef<number>(undefined);
 

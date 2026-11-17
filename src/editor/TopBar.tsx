@@ -1,6 +1,6 @@
 import { Icon } from "./Icon";
 import { t } from "../i18n";
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { startPresenting } from "../present/Presenter";
 import { ExportMenu, type Status } from "./ExportMenu";
 import { useStore } from "./store";
@@ -57,13 +57,13 @@ function FileMenu({ onOpen, onSave, onSaveAs, onExport }: { onOpen: () => void; 
 
 export function TopBar({ error, recoveryError, onDismissError, onDismissRecoveryError, onDiscardRecovery, onSave, onSaveAs, onOpen, run }: Props) {
   const [status, setStatus] = useState<Status>(null);
-  const bar = useRef<HTMLDivElement>(null);
+  const exportMenu = useMenu();
   const filePath = useStore((s) => s.filePath);
   const dirty = useStore((s) => s.dirty);
   const name = filePath?.split(/[\\/]/).pop() ?? t("untitled");
   return (
-    <div className="topbar" ref={bar}>
-      <FileMenu onOpen={onOpen} onSave={onSave} onSaveAs={onSaveAs} onExport={() => bar.current?.querySelector<HTMLButtonElement>(".export-menu > button")?.click()} />
+    <div className="topbar">
+      <FileMenu onOpen={onOpen} onSave={onSave} onSaveAs={onSaveAs} onExport={() => exportMenu.trigger.ref.current?.disabled || exportMenu.setOpen(true)} />
       <div className="document-info">
         <span className="title" title={filePath ?? name}>{name}</span>
         {dirty && <span className="dirty-dot" aria-hidden>●</span>}
@@ -82,7 +82,7 @@ export function TopBar({ error, recoveryError, onDismissError, onDismissRecovery
       <div className="spacer" />
       <AvatarStack />
       <button onClick={startPresenting}><Icon name="play" />{t("present")}</button>
-      <ExportMenu run={run} setStatus={setStatus} />
+      <ExportMenu menu={exportMenu} run={run} setStatus={setStatus} />
     </div>
   );
 }

@@ -759,6 +759,36 @@ describe("agent name", () => {
   });
 });
 
+describe("user_editing resolves each op against the deck the earlier ops leave", () => {
+  const apply = (...ops: unknown[]) => handleTool("apply", { ops, label: "x" });
+
+  it("an op that only addresses the dragged element's old slide index goes through, leaving it alone", async () => {
+    addText("A");
+    const slide = getState().deck.slides[0];
+    const a = slide.elements[0];
+    beginInteraction("drag", [a.id]);
+    const past = getState().history.past.length;
+    expect(await apply({ op: "addSlide", index: 0 }, { op: "deleteSlide", slide: 0 })).toMatchObject({ ok: true });
+    const { deck, history } = getState();
+    expect(deck.slides).toHaveLength(1);
+    expect(deck.slides[0]).toBe(slide);
+    expect(deck.slides[0].elements[0]).toBe(a);
+    expect(history.past).toHaveLength(past + 1);
+  });
+
+  it("an op that reaches the dragged element's slide by its new index is refused before anything changes", async () => {
+    addText("A");
+    commit([{ op: "addSlide" }]);
+    beginInteraction("drag", [getState().deck.slides[0].elements[0].id]);
+    const before = getState().deck;
+    expect(await apply({ op: "moveSlide", slide: 0, index: 1 }, { op: "deleteSlide", slide: 1 })).toEqual({
+      ok: false,
+      error: "op[1]: user_editing: the user is editing 'A' right now; work on something else or retry shortly",
+    });
+    expect(getState().deck).toBe(before);
+  });
+});
+
 describe("stale reads", () => {
   const stale = (what: string) => `stale: ${what} changed since you last read it (the user edited it); call outline or slide_get and retry`;
   const read = () => handleTool("outline", {});

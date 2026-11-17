@@ -34,6 +34,7 @@ export function touches(deck: Deck, op: unknown): Touch {
  * so later ops are still resolved). The user-protection checks and the atomic validation all read this. */
 export function prepareBatch(deck: Deck, ops: unknown[]): Step[] {
   return ops.map((op) => {
+    // Names and slide indexes resolve against the deck the earlier ops leave, for the busy check as for lock and stale.
     const touch = touches(deck, op);
     const r = applyOps(deck, [op]);
     if (!r.ok) return { ...touch, after: deck, error: r.message };

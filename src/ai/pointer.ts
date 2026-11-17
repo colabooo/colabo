@@ -29,7 +29,7 @@ export const virtualRef = (target: VirtualTarget) => (node: HTMLElement | null) 
 const MAX_REQUEST = contract.maxRequestBytes; // bridge.rs refuses larger bodies
 const coordinate = z.number().finite().nonnegative();
 const point = z.object({ x: coordinate, y: coordinate }).strict();
-const schema = z.discriminatedUnion("action", [
+export const PointerSchema = z.discriminatedUnion("action", [
   point.extend({ action: z.literal("move") }),
   point.extend({ action: z.literal("click"), clicks: z.union([z.literal(1), z.literal(2)]).optional() }),
   z.object({ action: z.literal("drag"), from: point, to: point }).strict(),
@@ -89,7 +89,7 @@ const cursor = (p: Point) => setAi({ cursor: { ...p, space: "viewport", slide: "
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function pointer(input: unknown): Promise<void> {
-  const parsed = schema.safeParse(input);
+  const parsed = PointerSchema.safeParse(input);
   if (!parsed.success) fail(`invalid_request: ${parsed.error.message}`);
   const request = parsed.data;
   const points = request.action === "type" ? [] : request.action === "drag" ? [request.from, request.to] : [request];

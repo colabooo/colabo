@@ -44,7 +44,7 @@ const AnimationInput = z.strictObject({
 });
 const T = TransitionSchema.shape;
 
-const OpSchema = z.discriminatedUnion("op", [
+export const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("add"),
     slide: SlideRef,

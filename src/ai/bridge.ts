@@ -20,6 +20,7 @@ import { captureSlide } from "../render/capture";
 import { captureViewport } from "./capture";
 import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
 import { remember, rememberApplied, staleError } from "./seen";
+import type { ToolName } from "./tools";
 
 export type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
 
@@ -154,7 +155,8 @@ async function exportTool({ format, path, steps, slide: ref, overwrite }: any): 
 
 export async function handleTool(tool: string, args: any): Promise<ToolResult> {
   args ??= {};
-  switch (tool) {
+  const name = tool as ToolName; // tsc rejects a case missing from the catalog (tools.ts) and a catalog name without a case
+  switch (name) {
     case "deck_new": {
       const blocked = replaceBlocked();
       if (blocked) return blocked;
@@ -260,6 +262,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     case "export":
       return exportTool(args);
     default:
+      name satisfies never;
       return err(`unknown tool: ${tool}`);
   }
 }

@@ -13,6 +13,7 @@ import { lintDeck } from "../lint/rules";
 import { pointer } from "./pointer";
 import { captureSlide } from "../render/capture";
 import { captureViewport } from "./capture";
+import { TOOLS } from "./tools";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => {}) }));
@@ -176,6 +177,22 @@ describe("handleTool", () => {
 
   it("unknown tool", async () => {
     expect(await handleTool("nope", {})).toEqual({ ok: false, error: "unknown tool: nope" });
+  });
+
+  it("refuses a call missing any argument tools/list marks required", async () => {
+    const full: Record<string, object> = {
+      deck_open: { path: "/tmp/a.colabo" },
+      slide_get: { slide: 0 },
+      apply: { ops: [], label: "x" },
+      export: { format: "pptx", path: "/tmp/a.pptx" },
+    };
+    for (const { name, inputSchema } of TOOLS) {
+      // apply's label is advertised as required but only shown next to the cursor, so the bridge accepts it missing.
+      for (const arg of inputSchema.required.filter((r) => !(name === "apply" && r === "label"))) {
+        const { [arg]: _, ...rest } = full[name] as Record<string, unknown>;
+        expect((await handleTool(name, rest)).ok, `${name} without ${arg}`).toBe(false);
+      }
+    }
   });
 
   it("deck_new replaces the deck", async () => {

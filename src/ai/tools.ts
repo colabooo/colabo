@@ -50,9 +50,11 @@ export const TOOLS = [
     label: { type: "string", description: "Short present-tense description shown next to your cursor, e.g. 'Adding title'" },
   }, ["ops", "label"]),
   tool("lint", "Design checks for one slide (id or 0-based index) or the whole deck: overflow, contrast, overlap, off-canvas, alignment near-misses, font count, AI-default palette, emoji bullets, text density, vertical balance (content stopping high with the bottom empty), weak hierarchy (big title over only small text, no focal element), small main text (most words at 18px or less). apply already returns these for the slides you changed; call it with no slide before declaring a deck done.", { slide: slideRef }),
-  tool("render", "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually.", {
+  tool("render", "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually. With path it also writes the PNG there (e.g. to add it with an image op), under export's path and overwrite rules.", {
     slide: slideRef,
     step: { type: "integer", minimum: 0, description: "step = number of clicks (0 = state on entering the slide); omit to see every element." },
+    path: { type: "string", description: "Absolute file path ending in .png to also write the image to" },
+    overwrite: { type: "boolean", description: "Replace the file at path if it already exists (default false: refuse)" },
   }),
   tool("pointer", "Operate the editor with a virtual pointer in viewport CSS pixels, origin top-left, excluding the native title bar. Actions own a separate virtual target and caret; they never move the OS pointer or take physical focus. Native dialogs are unsupported. Prefer apply for document changes. Returns after the visible action and commit complete; user pause, presenting and physical edits take priority.", {}, [], {
     oneOf: [
@@ -62,7 +64,11 @@ export const TOOLS = [
       { type: "object", properties: { action: { type: "string", enum: ["type"] }, text: { type: "string", maxLength: contract.maxRequestBytes - 64 } }, required: ["action", "text"], additionalProperties: false },
     ],
   }),
-  tool("screenshot", "PNG of the visible webview viewport, including editor panels and virtual cursor, in viewport CSS pixels with origin top-left; native title bar excluded. Read-only, including while paused or presenting. Inspect actual coordinates before pointer actions; prefer apply for document changes. Native dialogs are unsupported.", {}, [], { additionalProperties: false }),
+  tool("screenshot", "PNG of the visible webview viewport, including editor panels and virtual cursor, in viewport CSS pixels with origin top-left; native title bar excluded. Read-only, including while paused or presenting. Inspect actual coordinates before pointer actions; prefer apply for document changes. Native dialogs are unsupported. With path it also writes the PNG there (e.g. to put the app on a slide with an image op), under export's path and overwrite rules.", {
+    path: { type: "string", description: "Absolute file path ending in .png to also write the image to" },
+    overwrite: { type: "boolean", description: "With path: replace the file if it already exists (default false: refuse)" },
+    chrome: { type: "boolean", description: "false leaves out selection frames, hover outlines, guides and the AI cursor (default true)" },
+  }, [], { additionalProperties: false }),
   tool("export", "Write the deck as .pptx (editable, with animations, transitions and morph), .pdf (optionally one page per click step) or .png (one slide). Use when the user asks for a file; the path must be absolute and its extension must match the format. An existing file is never replaced unless you pass overwrite: true (ask the user first).", {
     format: { type: "string", enum: contract.exportFormats },
     path: { type: "string", description: "Absolute file path ending in .pptx, .pdf or .png" },

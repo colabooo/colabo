@@ -23,7 +23,7 @@ vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn
 vi.mock("../export/pptx/package", () => ({ exportPptx: vi.fn(() => new Uint8Array([80, 75])) }));
 vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array([37])), exportPng: vi.fn(async () => new Uint8Array([137])) }));
 vi.mock("./capture", () => ({ captureViewport: vi.fn() }));
-vi.mock("../render/capture", () => ({ captureSlide: vi.fn() }));
+vi.mock("../render/capture", () => ({ captureSlide: vi.fn(), toBytes: (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)) }));
 vi.mock("./pointer", { spy: true });
 vi.mock("../lint/measure", () => ({ measureOverflow: vi.fn(async () => []) }));
 vi.mock("../lint/rules", async (orig) => {
@@ -373,6 +373,18 @@ describe("handleTool", () => {
   describe("render", () => {
     const twoSlides = () => commit([{ op: "addSlide" }]);
 
+    it("also writes the PNG to an absolute path when asked, refusing to replace a file without overwrite", async () => {
+      vi.mocked(captureSlide).mockResolvedValue("AAH/");
+      const r = await handleTool("render", { path: "/tmp/slide.png" });
+      expect(r).toMatchObject({ ok: true, image: "AAH/", text: expect.stringMatching(/1280×720; saved to \/tmp\/slide\.png$/) });
+      expect(writeBytes).toHaveBeenCalledWith("/tmp/slide.png", new Uint8Array([0, 1, 255]));
+      vi.mocked(pathExists).mockResolvedValue(true);
+      expect(await handleTool("render", { path: "/tmp/slide.png" })).toEqual({ ok: false, error: "render: /tmp/slide.png exists; pass overwrite: true to replace it" });
+      expect(await handleTool("render", { path: "\\\\server\\share\\slide.png" })).toMatchObject({ ok: false, error: expect.stringContaining("network") });
+      vi.mocked(writeBytes).mockRejectedValueOnce(Error("disk full"));
+      expect(await handleTool("render", { path: "/tmp/slide.png", overwrite: true })).toEqual({ ok: false, error: "render_failed: disk full" });
+    });
+
     it("defaults to the slide the user sees", async () => {
       twoSlides();
       setSlide(1);
@@ -715,9 +727,22 @@ describe("viewport tools", () => {
     expect(await handleTool("screenshot", {})).toEqual({ ok: true, image: "base64-png", text: "Viewport 1440×900 CSS px; origin top-left; native title bar excluded" });
     expect(getState()).toBe(before);
   });
-  it.each([{ extra: true }, [], "bad"])("rejects screenshot arguments %#", async args => {
-    expect(await handleTool("screenshot", args)).toEqual({ ok: false, error: "invalid_request: screenshot takes no arguments" });
+  it.each([{ extra: true }, [], "bad", { chrome: "no" }, { path: 7 }, { overwrite: true }])("rejects screenshot arguments %#", async args => {
+    expect(await handleTool("screenshot", args)).toEqual({ ok: false, error: expect.stringMatching(/^invalid_request: screenshot takes only path, overwrite and chrome/) });
     expect(captureViewport).not.toHaveBeenCalled();
+  });
+  it("can leave out the selection chrome and also write the PNG to an absolute path, under export's rules", async () => {
+    vi.mocked(captureViewport).mockResolvedValue({ image: "AAH/", width: 10, height: 20 });
+    const r = await handleTool("screenshot", { path: "/tmp/shot.png", chrome: false });
+    expect(r).toEqual({ ok: true, image: "AAH/", text: "Viewport 10×20 CSS px; origin top-left; native title bar excluded; saved to /tmp/shot.png" });
+    expect(captureViewport).toHaveBeenLastCalledWith({ chrome: false });
+    expect(writeBytes).toHaveBeenCalledWith("/tmp/shot.png", new Uint8Array([0, 1, 255]));
+    expect(await handleTool("screenshot", { path: "shot.png" })).toEqual({ ok: false, error: "screenshot: path must be absolute" });
+    expect(await handleTool("screenshot", { path: "/tmp/shot.jpg" })).toEqual({ ok: false, error: "screenshot: path must end with .png" });
+    vi.mocked(pathExists).mockResolvedValue(true);
+    expect(await handleTool("screenshot", { path: "/tmp/shot.png" })).toEqual({ ok: false, error: "screenshot: /tmp/shot.png exists; pass overwrite: true to replace it" });
+    expect((await handleTool("screenshot", { path: "/tmp/shot.png", overwrite: true })).ok).toBe(true);
+    expect(writeBytes).toHaveBeenCalledTimes(2);
   });
   it("forwards capture failures in the existing result shape", async () => {
     vi.mocked(captureViewport).mockRejectedValueOnce(Error("capture failed"));

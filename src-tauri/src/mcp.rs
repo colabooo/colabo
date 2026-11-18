@@ -363,7 +363,9 @@ mod tests {
         assert_eq!(variants[3]["properties"]["text"]["type"], "string");
         assert_eq!(variants[3]["properties"]["text"]["maxLength"], 8 * 1024 * 1024 - 64);
         let screenshot = &find("screenshot")["inputSchema"];
-        assert_eq!(screenshot["properties"], json!({}));
+        let types: Vec<_> = ["path", "overwrite", "chrome"].iter().map(|k| screenshot["properties"][k]["type"].as_str().unwrap()).collect();
+        assert_eq!(types, ["string", "boolean", "boolean"]);
+        assert_eq!(screenshot["properties"].as_object().unwrap().len(), 3);
         assert_eq!(screenshot["additionalProperties"], false);
         assert_eq!(screenshot["required"], json!([]));
     }

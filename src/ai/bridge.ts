@@ -18,7 +18,7 @@ import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { pointer } from "./pointer";
-import { captureSlide } from "../render/capture";
+import { captureSlide, toBytes } from "../render/capture";
 import { captureViewport } from "./capture";
 import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
 import { remember, rememberApplied, staleError } from "./seen";
@@ -129,6 +129,22 @@ const pathError = (tool: string, path: string) =>
   isNetworkPath(path) ? err(`${tool}: network and device paths are not allowed; use a local absolute path`)
   : !isAbsolute(path) ? err(`${tool}: path must be absolute`) : null;
 
+// Where render, screenshot and export write: an absolute local path with the format's extension.
+const targetError = (tool: string, path: unknown, ext: string) =>
+  typeof path !== "string" || !path.toLowerCase().endsWith(`.${ext}`) ? err(`${tool}: path must end with .${ext}`) : pathError(tool, path);
+const existsError = async (tool: string, path: string, overwrite: unknown) =>
+  overwrite !== true && (await pathExists(path)) ? err(`${tool}: ${path} exists; pass overwrite: true to replace it`) : null;
+
+// render / screenshot with `path` also write their PNG there (for an image op), under export's rules.
+async function savePng(tool: string, { path, overwrite }: { path?: unknown; overwrite?: unknown }, capture: () => Promise<ToolResult & { ok: true }>): Promise<ToolResult> {
+  if (path === undefined) return capture();
+  const bad = targetError(tool, path, "png") ?? (await existsError(tool, path as string, overwrite));
+  if (bad) return bad;
+  const r = await capture();
+  await writeBytes(path as string, toBytes(r.image!));
+  return { ...r, text: `${r.text}; saved to ${path}` };
+}
+
 // A slide by 0-based index or by id.
 function findSlide(ref: unknown) {
   const { slides } = getState().deck;
@@ -138,15 +154,15 @@ function findSlide(ref: unknown) {
 // Read-only (no op, no dirty flag), so it runs while paused or presenting.
 async function exportTool({ format, path, steps, slide: ref, overwrite }: any): Promise<ToolResult> {
   if (!contract.exportFormats.includes(format)) return err("export: format must be pptx, pdf or png");
-  if (typeof path !== "string" || !path.toLowerCase().endsWith(`.${format}`)) return err(`export: path must end with .${format}`);
-  const bad = pathError("export", path);
+  const bad = targetError("export", path, format);
   if (bad) return bad;
   const { deck, slide: current } = getState();
   let s: Slide | undefined;
   if (format === "png" && !(s = findSlide(ref ?? current))) return err(`slide not found: ${ref ?? current}`);
   const pdfSteps = format === "pdf" && steps === true;
   try {
-    if (overwrite !== true && (await pathExists(path))) return err(`export: ${path} exists; pass overwrite: true to replace it`);
+    const exists = await existsError("export", path, overwrite);
+    if (exists) return exists;
     const bytes =
       format === "pptx" ? exportPptx(deck) : format === "pdf" ? await exportPdf(deck, { steps: pdfSteps }) : await exportPng(deck, deck.slides.indexOf(s!));
     await writeBytes(path, bytes);
@@ -239,11 +255,13 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       const clicks = stepCount(s);
       const k = step == null ? null : Math.min(step, clicks);
       try {
-        const image = await captureSlide(s, deck.theme, { hidden: k == null ? undefined : hiddenAt(s, k) });
-        const head = `Slide ${deck.slides.indexOf(s) + 1} of ${deck.slides.length} [${s.id}]`;
-        const text =
-          k != null ? `${head}, step ${k} of ${clicks} (clicks), 1280×720` : `${head}, 1280×720${clicks ? `, ${clicks} click steps` : ""}`;
-        return { ok: true, text, image };
+        return await savePng("render", args, async () => {
+          const image = await captureSlide(s, deck.theme, { hidden: k == null ? undefined : hiddenAt(s, k) });
+          const head = `Slide ${deck.slides.indexOf(s) + 1} of ${deck.slides.length} [${s.id}]`;
+          const text =
+            k != null ? `${head}, step ${k} of ${clicks} (clicks), 1280×720` : `${head}, 1280×720${clicks ? `, ${clicks} click steps` : ""}`;
+          return { ok: true, text, image };
+        });
       } catch (e) {
         return err(`render_failed: ${e instanceof Error ? e.message : e}`);
       }
@@ -257,10 +275,14 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       }
     }
     case "screenshot": {
-      if (typeof args !== "object" || Array.isArray(args) || Object.keys(args).length) return err("invalid_request: screenshot takes no arguments");
+      const { path, overwrite, chrome, ...rest } = typeof args === "object" && !Array.isArray(args) ? args : { rest: true };
+      if (Object.keys(rest).length || (path !== undefined && typeof path !== "string") || (overwrite !== undefined && (typeof overwrite !== "boolean" || path === undefined)) || (chrome !== undefined && typeof chrome !== "boolean"))
+        return err("invalid_request: screenshot takes only path, overwrite and chrome (path: absolute .png; overwrite, only with path, and chrome: booleans)");
       try {
-        const { image, width, height } = await captureViewport();
-        return { ok: true, image, text: `Viewport ${width}×${height} CSS px; origin top-left; native title bar excluded` };
+        return await savePng("screenshot", { path, overwrite }, async () => {
+          const { image, width, height } = await captureViewport(chrome === false ? { chrome } : undefined);
+          return { ok: true, image, text: `Viewport ${width}×${height} CSS px; origin top-left; native title bar excluded` };
+        });
       } catch (e) {
         return err(e instanceof Error ? e.message : String(e));
       }

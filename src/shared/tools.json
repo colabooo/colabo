@@ -113,7 +113,7 @@
   },
   {
     "name": "render",
-    "description": "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually.",
+    "description": "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually. With path it also writes the PNG there (e.g. to add it with an image op), under export's path and overwrite rules.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -128,6 +128,14 @@
           "type": "integer",
           "minimum": 0,
           "description": "step = number of clicks (0 = state on entering the slide); omit to see every element."
+        },
+        "path": {
+          "type": "string",
+          "description": "Absolute file path ending in .png to also write the image to"
+        },
+        "overwrite": {
+          "type": "boolean",
+          "description": "Replace the file at path if it already exists (default false: refuse)"
         }
       },
       "required": []
@@ -276,10 +284,23 @@
   },
   {
     "name": "screenshot",
-    "description": "PNG of the visible webview viewport, including editor panels and virtual cursor, in viewport CSS pixels with origin top-left; native title bar excluded. Read-only, including while paused or presenting. Inspect actual coordinates before pointer actions; prefer apply for document changes. Native dialogs are unsupported.",
+    "description": "PNG of the visible webview viewport, including editor panels and virtual cursor, in viewport CSS pixels with origin top-left; native title bar excluded. Read-only, including while paused or presenting. Inspect actual coordinates before pointer actions; prefer apply for document changes. Native dialogs are unsupported. With path it also writes the PNG there (e.g. to put the app on a slide with an image op), under export's path and overwrite rules.",
     "inputSchema": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Absolute file path ending in .png to also write the image to"
+        },
+        "overwrite": {
+          "type": "boolean",
+          "description": "With path: replace the file if it already exists (default false: refuse)"
+        },
+        "chrome": {
+          "type": "boolean",
+          "description": "false leaves out selection frames, hover outlines, guides and the AI cursor (default true)"
+        }
+      },
       "required": [],
       "additionalProperties": false
     }

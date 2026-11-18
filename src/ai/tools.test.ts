@@ -57,9 +57,11 @@ describe("tool catalog", () => {
     expect(new Set(ops.map((o: any) => o.op))).toEqual(new Set(OpSchema.options.map((o) => o.shape.op.value)));
   });
 
-  it("screenshot advertises that it takes no arguments", () => {
-    // No zod counterpart: bridge.ts refuses any argument (bridge.test.ts "rejects screenshot arguments").
-    expect(TOOLS.find((t) => t.name === "screenshot")!.inputSchema).toEqual({ type: "object", properties: {}, required: [], additionalProperties: false });
+  it("screenshot advertises exactly the arguments it takes", () => {
+    // No zod counterpart: bridge.ts refuses any other argument (bridge.test.ts "rejects screenshot arguments").
+    const schema = TOOLS.find((t) => t.name === "screenshot")!.inputSchema as any;
+    expect(schema).toMatchObject({ type: "object", required: [], additionalProperties: false });
+    expect(Object.fromEntries(Object.entries(schema.properties).map(([k, v]: [string, any]) => [k, v.type]))).toEqual({ path: "string", overwrite: "boolean", chrome: "boolean" });
   });
 
   it("the pointer variants match the schema pointer actions are validated with", () => {

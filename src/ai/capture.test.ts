@@ -107,6 +107,16 @@ it("captures only the app at viewport CSS size, including the Agent cursor and p
   expect(drawImage).toHaveBeenCalledWith(expect.any(Image), 0, 0, innerWidth, innerHeight);
   expect(document.querySelector("[data-capture-exclude]")).toBeNull(); expect(app.isConnected).toBe(true);
 });
+it("chrome: false leaves out selection frames, the AI cursor and the picked thumbnail outline, not the live editor's", async () => {
+  captureMocks();
+  document.body.innerHTML = '<div class="app"><div class="grid-slide picked">thumb</div><div class="overlay"><div class="sel"></div><div class="ai-cursor">Agent</div></div></div>';
+  await captureViewport({ chrome: false });
+  const node = vi.mocked(htmlToImage.toSvg).mock.calls[0][0];
+  expect(node.querySelector(".overlay")).toBeNull();
+  expect(node.querySelector(".grid-slide")!.className).toBe("grid-slide");
+  expect(document.querySelector(".overlay .sel")).not.toBeNull();
+  expect(document.querySelector(".grid-slide")!.className).toBe("grid-slide picked");
+});
 it("reports asset decode failures and cleans up transient nodes", async () => {
   captureMocks(); document.body.innerHTML = '<div class="app"><img src="missing.png" /></div>';
   vi.mocked(HTMLImageElement.prototype.decode).mockRejectedValue(Error("broken image"));

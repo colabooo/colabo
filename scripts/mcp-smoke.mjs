@@ -196,6 +196,13 @@ const chartBad = await call("apply", { label: "Reject bad chart", ops: [{ op: "u
 step("apply rejects mismatched chart data", chartBad.isError && text(chartBad).includes("series 'S' has 1 values but there are 2 categories"), text(chartBad));
 const chartRender = await call("render", { slide: 0 });
 step("render a slide with a chart", !chartRender.isError && chartRender.content?.some((c) => c.type === "image"));
+const comp = await call("apply", { label: "Smoke component", ops: [{ op: "insertComponent", slide: 0, component: "quote", x: 80, y: 500, w: 480, text: { "quote-text": "스모크" } }] });
+step("apply inserts a component as one group", !comp.isError && /group "quote" \[e_\w+\]/.test(text(comp)) && text(comp).includes("스모크"), text(comp).split("\n")[0]);
+const badComp = await call("apply", { label: "Reject unknown component", ops: [{ op: "insertComponent", slide: 0, component: "nope" }] });
+step("apply rejects an unknown component", badComp.isError && text(badComp).startsWith("op[0]: insertComponent: unknown component 'nope'; use one of big-number"), text(badComp));
+const library = await call("outline", { components: true });
+step("outline lists the components", !library.isError && text(library).includes("built-in quote"), text(library).split("\n")[1]);
+await call("apply", { label: "Remove smoke component", ops: [{ op: "delete", target: "quote" }] });
 
 const anim = await call("apply", { label: "Smoke motion", ops: [{ op: "setAnimations", slide: 0, animations: [{ target: "title", kind: "entrance", effect: "fade" }] }] });
 step("apply setAnimations", !anim.isError, text(anim).split("\n")[0]);

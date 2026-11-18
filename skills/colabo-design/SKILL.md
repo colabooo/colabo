@@ -16,6 +16,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 - One idea per slide. If a slide needs two headings, it is two slides.
 - Vary the layout between slides to fit the content: a single big number, a quote, a two-column comparison, a full-bleed image area, a short list. Never three equal cards in a row as the default.
 - Leave space empty on purpose, as margins and gaps around the focal element, not as a dead band where the content ran out.
+- Built-in components (`insertComponent`) follow these rules; use one when the slide's content has its shape, and fill its slots with real content. Two neighbouring slides should not share a component layout.
 
 ## Type
 - One font family (the theme's), at most two weights. Sizes from a small scale: 96 / 56 / 36 / 24 / 18.

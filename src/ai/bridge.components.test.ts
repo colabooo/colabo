@@ -1,0 +1,118 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+import { dropUserComponent, getComponent, userComponents } from "../core/components";
+import { newDeck, type GroupEl } from "../core/model";
+import { commit, getState, setAi, setDeck, setEditing, undo } from "../editor/store";
+import { handleTool } from "./bridge";
+
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => {}) }));
+vi.mock("../editor/recovery-lifecycle", () => ({ flushRecovery: vi.fn(async () => {}) }));
+vi.mock("../lint/measure", () => ({ measureOverflow: vi.fn(async () => []) }));
+
+const card = () => commit([
+  { op: "add", slide: 0, element: { type: "shape", name: "box", fill: "surface" } },
+  { op: "add", slide: 0, element: { type: "text", name: "label", paragraphs: [{ runs: [{ text: "Plan" }] }] } },
+  { op: "group", targets: ["box", "label"], name: "card" },
+]);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  setDeck(newDeck(), null);
+  setEditing(null);
+  setAi({ paused: false, speed: "instant" });
+});
+afterEach(() => { for (const c of userComponents()) dropUserComponent(c.id); });
+
+for (const speed of ["instant", "fast"] as const) {
+  it(`inserting a component is one undo step (${speed})`, async () => {
+    setAi({ speed });
+    const r = await handleTool("apply", { ops: [
+      { op: "insertComponent", slide: 0, component: "steps" },
+      { op: "insertComponent", slide: 0, component: "quote", x: 80, y: 40, w: 560, text: { "quote-text": "짧게" } },
+    ], label: "components" });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const els = getState().deck.slides[0].elements as GroupEl[];
+    expect(els.map((e) => e.name)).toEqual(["steps", "quote"]);
+    expect(r.ok && r.text).toContain(`Created: ${els[0].id}, ${els[1].id}`);
+    expect(getState().history.past).toHaveLength(1);
+    undo();
+    expect(getState().deck.slides[0].elements).toEqual([]);
+  });
+
+  it(`saving a component writes its file, leaves the deck and makes no undo step (${speed})`, async () => {
+    setAi({ speed });
+    card();
+    const before = getState();
+    const r = await handleTool("apply", { ops: [{ op: "saveComponent", target: "card", name: "Plan card" }], label: "save" });
+    expect(r.ok && r.text).toContain('saved component my-plan-card ("Plan card")');
+    expect(getState().deck).toBe(before.deck);
+    expect(getState().history).toBe(before.history);
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("component_write", expect.any(Uint8Array), { headers: { "x-colabo-component": "my-plan-card" } });
+    expect(getComponent("my-plan-card")?.elements.map((e) => e.name)).toEqual(["box", "label"]);
+  });
+}
+
+it("a batch may build a group, then save it and insert it again", async () => {
+  const r = await handleTool("apply", { ops: [
+    { op: "add", slide: 0, element: { type: "group", name: "pair", children: [{ type: "shape", name: "a" }, { type: "shape", name: "b", x: 500 }] } },
+    { op: "saveComponent", target: "pair", name: "Pair" },
+    { op: "addSlide" },
+  ], label: "save" });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  expect(getState().history.past).toHaveLength(1);
+  const again = await handleTool("apply", { ops: [{ op: "insertComponent", slide: 1, component: "my-pair" }], label: "again" });
+  expect(again.ok, JSON.stringify(again)).toBe(true);
+  expect(getState().deck.slides[1].elements[0]).toMatchObject({ type: "group", name: "pair", x: 64, w: 836 });
+});
+
+it("saving a locked group is allowed (a copy, unlocked); one the user is editing is refused", async () => {
+  card();
+  const g = getState().deck.slides[0].elements[0];
+  commit([{ op: "update", target: g.id, props: { locked: true } }]);
+  const r = await handleTool("apply", { ops: [{ op: "saveComponent", target: "card", name: "Locked" }], label: "save" });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  expect(getComponent("my-locked")!.elements.every((e) => !e.locked)).toBe(true);
+  const label = (getState().deck.slides[0].elements[0] as GroupEl).children[1];
+  setEditing(label.id);
+  expect(await handleTool("apply", { ops: [{ op: "saveComponent", target: "card", name: "Busy" }], label: "save" }))
+    .toEqual({ ok: false, error: "op[0]: user_editing: the user is editing 'label' right now; work on something else or retry shortly" });
+});
+
+it("a failed write is reported, the edits stay applied", async () => {
+  card();
+  vi.mocked(invoke).mockRejectedValueOnce("disk full");
+  const r = await handleTool("apply", { ops: [{ op: "saveComponent", target: "card", name: "Card" }, { op: "addSlide" }], label: "save" });
+  expect(r.ok && r.text).toContain('component "Card" not saved: disk full');
+  expect(getState().deck.slides).toHaveLength(2);
+  expect(getComponent("my-card")).toBeUndefined();
+});
+
+it("outline with components: true lists the library; other values are refused", async () => {
+  card();
+  await handleTool("apply", { ops: [{ op: "saveComponent", target: "card", name: "Card" }], label: "save" });
+  const r = await handleTool("outline", { components: true });
+  expect(r.ok && r.text).toMatch(/^Components\. Insert: /);
+  expect(r.ok && r.text).toContain("built-in before-after");
+  expect(r.ok && r.text).toContain('mine my-card "Card" at 64,64 400×100; text slots: label');
+  expect(await handleTool("outline", { components: "yes" })).toEqual({ ok: false, error: "invalid_request: outline: components must be a boolean" });
+  expect((await handleTool("outline", { components: false })).ok && true).toBe(true);
+});
+
+it("validation errors name the op and list the valid ids", async () => {
+  const r = await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "insertComponent", slide: 0, component: "hero" }], label: "x" });
+  expect(r).toEqual({ ok: false, error: expect.stringMatching(/^op\[1\]: insertComponent: unknown component 'hero'; use one of big-number, /) });
+  expect(getState().deck.slides).toHaveLength(1);
+});
+
+it("a save before the op the user interrupts is still written", async () => {
+  card();
+  setAi({ speed: "fast" });
+  const run = handleTool("apply", { ops: [{ op: "saveComponent", target: "card", name: "Early" }, { op: "update", target: "card", props: { x: 10 } }], label: "x" });
+  await new Promise((r) => setTimeout(r, 120)); // during op 0's glides (80 ms each)
+  commit([{ op: "addSlide" }]);
+  const r = await run;
+  expect(r).toEqual({ ok: false, error: expect.stringMatching(/^op\[1\]: interrupted: .*\nsaved component my-early \("Early"\)$/s) });
+  expect(getComponent("my-early")).toBeDefined();
+});

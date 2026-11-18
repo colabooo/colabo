@@ -2,6 +2,7 @@ import { Icon, type IconName } from "./Icon";
 import { t, type Key } from "../i18n";
 import { newTable } from "../core/table";
 import { insertChart } from "./design/Chart";
+import { ComponentsMenu } from "./ComponentsMenu";
 import { commit, getState, select, setTableCell } from "./store";
 import { chooseImages, imageError } from "./images";
 import { setMode, setTool, useStore, type Tool } from "./store";
@@ -32,6 +33,7 @@ export function Toolbar() {
         if(r.ok) {select(r.created);setTableCell(null);setTool("V");}
       }}><Icon name="table" /></button>
       <button title={t("insertChart")} aria-label={t("insertChart")} disabled={grid} onClick={insertChart}><Icon name="chart" /></button>
+      <ComponentsMenu disabled={grid} />
       <span className="toolbar-sep" />
       <button className={grid ? "" : "active"} title={t("singleView")} aria-label={t("singleView")} aria-pressed={!grid} onClick={() => setMode("single")}><Icon name="single" /></button>
       <button className={grid ? "active" : ""} title={t("gridView")} aria-label={t("gridView")} aria-pressed={grid} onClick={() => setMode("grid")}><Icon name="grid" /></button>

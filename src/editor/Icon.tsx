@@ -24,6 +24,9 @@ const paths = {
   follow: "M2 10s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6ZM12.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0",
   lock: "M5 9h10v8H5ZM7 9V6a3 3 0 0 1 6 0v3",
   unlock: "M5 9h10v8H5ZM7 9V6a3 3 0 0 1 6 0",
+  component: "m10 2 3 3-3 3-3-3ZM5 7l3 3-3 3-3-3ZM15 7l3 3-3 3-3-3ZM10 12l3 3-3 3-3-3Z",
+  rename: "M4 16h3l9-9-3-3-9 9ZM11 6l3 3",
+  trash: "M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11",
 } as const;
 export type IconName = keyof typeof paths;
 // Solid parts drawn over the outline (opacity: the circle's right half).

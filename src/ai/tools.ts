@@ -2,6 +2,7 @@
 // from this file by `npm run gen:tools`; tools.test.ts fails when that file is stale or the examples drift.
 import contract from "../shared/contract.json";
 import { THEMES } from "../core/themes";
+import { BUILTIN_COMPONENTS, slotsOf } from "../core/components";
 
 const tool = <N extends string>(name: N, description: string, properties: object = {}, required: string[] = [], extra: object = {}) => ({
   name,
@@ -24,6 +25,8 @@ export const APPLY_OPS = String.raw`Array of ops, applied in order. Every op wit
 - reorder: {"op":"reorder","target":"title","index":0} (index = z-order, 0 = back)
   delete and reorder also accept "slide" to disambiguate a name used on several slides.
 - group: {"op":"group","targets":["card-1","card-2"],"name":"cards"} — targets on one slide with the same parent (optional "slide"); the group takes the topmost target's z place and its id is in Created; the targets' animations are removed. ungroup: {"op":"ungroup","target":"cards"} — children go back to the group's place; its animations are removed. Groups nest. Children keep slide coordinates; a group's x/y/w/h is the union of its children: update x/y moves them all, w/h scales them (font sizes stay). Groups, tables and charts cannot be rotated (PowerPoint draws tables and charts unrotated); groups have no children prop in update. add with "parent":"cards" puts an element inside a group ("index" is then within the group); add may also take a whole {"type":"group","children":[...]}. delete/reorder/update work on children (reorder index within the parent); deleting a group's last child deletes the group. Animation targets and morph pairs are top-level elements only (animate the group, not a child).
+- insertComponent: {"op":"insertComponent","slide":0,"component":"quote","x":80,"y":240,"w":960,"text":{"quote-text":"The words, as they were said","attribution":"Name, role"}} — adds a ready-made group (its id is in Created; it is an ordinary group afterwards, named after the component). x, y default to the component's own place; w scales it keeping the aspect (font sizes stay, so check render); text fills text slots (child names), keeping each slot's style, "\n" starts a paragraph. Optional name and index (z place). Colours are theme tokens, so a component takes this deck's theme. Look for a fitting component before hand-building a common pattern, but vary layouts across slides. Built-in components (id: what it is; size; text slots): ${BUILTIN_COMPONENTS.map((c) => `${c.id} (${c.use}; ${c.w}×${c.h} at ${c.x},${c.y}; ${slotsOf(c).join(", ")})`).join("; ")}. The user's own components (ids my-…) and this list with places: outline with components: true.
+- saveComponent: {"op":"saveComponent","target":"pricing-card","name":"Pricing card"} — saves an element (usually a group you built well and the user will reuse) to the user's component library, kept across decks with its images; the result names the new my-… id. The deck does not change and it is no undo step. name: 1–60 characters, no control characters.
 - addSlide: {"op":"addSlide","index":1,"background":"bg"}
 - deleteSlide: {"op":"deleteSlide","slide":2}
 - duplicateSlide: {"op":"duplicateSlide","slide":0} — copies a slide (new ids, same element names) — the starting point for a morph; optional "index" (default: right after the source). The new slide id is in Created. Animations and the transition are copied too — usually setAnimations [] on the copy before morphing.
@@ -43,7 +46,9 @@ export const TOOLS = [
     path: { type: "string", description: "Absolute local path ending in .colabo" },
     overwrite: { type: "boolean", description: "Permanently replace an existing file other than the current deck; only with the user's explicit OK" },
   }),
-  tool("outline", "Compact text listing of every slide and element (ids, names, boxes, text, locked, image asset ids). The first line says which slide the user is viewing and what they have selected or are editing — use it for \"this slide\" or \"the selected box\". Answers at once, even while an earlier call is still running; then a \"Running:\" line names that call (apply with its op progress), and a \"Finished after app_timeout:\" line reports, once, how a call that timed out ended. Cheap; call it before editing."),
+  tool("outline", "Compact text listing of every slide and element (ids, names, boxes, text, locked, image asset ids). The first line says which slide the user is viewing and what they have selected or are editing — use it for \"this slide\" or \"the selected box\". Answers at once, even while an earlier call is still running; then a \"Running:\" line names that call (apply with its op progress), and a \"Finished after app_timeout:\" line reports, once, how a call that timed out ended. Cheap; call it before editing. With components: true it lists the component library instead: built-in and the user's own components (id, name, place, size, text slots) for insertComponent.", {
+    components: { type: "boolean", description: "true: list the component library instead of the deck" },
+  }),
   tool("slide_get", "Full JSON of one slide. slide = slide id or 0-based index.", { slide: slideRef }, ["slide"]),
   tool("apply", "Apply a batch of edit ops to the deck, animated with your cursor.", {
     ops: { type: "array", items: { type: "object" }, description: APPLY_OPS },

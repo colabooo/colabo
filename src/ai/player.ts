@@ -40,6 +40,7 @@ function lockedBy({ op, targets, parent, removed }: Touch): Mark | undefined {
   const { op: kind, props } = (op ?? {}) as { op?: unknown; props?: unknown };
   if (kind === "deleteSlide") return removed.find((e) => e.locked);
   if (kind === "update" && JSON.stringify(props) === '{"locked":true}') return;
+  if (kind === "saveComponent") return; // a copy for the library; the element stays as it is
   return targets.flatMap(near).find((e) => e.locked) ?? parent?.chain.find((e) => e.locked);
 }
 
@@ -67,6 +68,7 @@ function locate(target: string, slide?: SlideRef) {
 function slideOf(op: Op): number {
   switch (op.op) {
     case "add":
+    case "insertComponent":
     case "updateSlide":
     case "deleteSlide":
     case "duplicateSlide":
@@ -79,6 +81,7 @@ function slideOf(op: Op): number {
     case "delete":
     case "reorder":
     case "ungroup":
+    case "saveComponent":
       return locate(op.target, op.slide)?.slide ?? -1;
     case "group":
       return locate(op.targets[0], op.slide)?.slide ?? -1;
@@ -109,7 +112,7 @@ async function point(id: string, label: string, ms: number) {
 // Stopping after op 0 leaves earlier ops applied; say so, so the agent does not blindly resend the batch.
 function stopAt(i: number, message: string): ApplyResult {
   const note = i > 0 ? ` (ops 0..${i - 1} were already applied as one undo step; read the outline before retrying)` : "";
-  return { ok: false, index: i, message: message + note };
+  return { ok: false, index: i, message: message + note, ...(i > 0 && { ran: i }) };
 }
 
 /** Play `ops`, prepared (`prepareBatch`) against the current deck; callers that already prepared them pass the steps. */
@@ -129,6 +132,8 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
   if (ms === 0) {
     // Resolve before commit so renamed targets are still found.
     const touched = (ops as Op[]).flatMap((op) => targetsOf(op).map((t) => locate(t, slideRef(op))?.el.id));
+    // saveComponent leaves the deck as it is: a batch of only those is no undo step.
+    if ((ops as Op[]).every(saveOnly)) return { ok: true, deck: getState().deck, created: [] };
     const r = commit(ops);
     if (r.ok) {
       const history = getState().history; // the AI's undo step, before anything else can commit
@@ -136,7 +141,7 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
       setAi({ selection: [...new Set([...touched, ...r.created])].filter((id): id is string => !!id && ids.has(id)) });
       // Follow where the last op landed, as the animated path would have ended up.
       const last = ops.at(-1) as Op | undefined;
-      const el = last?.op === "add" || last?.op === "group" ? r.created.at(-1) : last && targetsOf(last).length ? touched.at(-1) : undefined;
+      const el = last && adds(last) ? r.created.at(-1) : last && targetsOf(last).length ? touched.at(-1) : undefined;
       const withEl = r.deck.slides.findIndex((s) => walk(s.elements).some((n) => n.el.id === el));
       if (last) follow(landedOn(last) ?? (el ? withEl : last.op === "updateSlide" ? slideAt(last.slide) : -1));
       finished(label, ops.length, "done", history);
@@ -154,6 +159,7 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
   progress(slideOf(ops[0] as Op));
   // Any undo/redo/edit by the user replaces this reference; per-op commits with history:false keep it.
   let history = getState().history;
+  let pushed = false;
   try {
     const created: string[] = [];
     for (const [i, op] of (ops as Op[]).entries()) {
@@ -175,26 +181,33 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
         outcome = stop[0];
         return stopAt(i, stop[1]);
       }
+      if (saveOnly(op)) {
+        done++;
+        progress();
+        if (id) await point(id, label, ms);
+        continue;
+      }
       const r = commit([op], { history: false });
       if (!r.ok) return stopAt(i, r.message);
       // The batch becomes one undo step only once something changed.
-      if (i === 0) {
+      if (!pushed) {
         pushHistory(s.deck);
         history = getState().history;
+        pushed = true;
       }
       created.push(...r.created);
       done++;
       const landed = landedOn(op);
       progress(landed);
       if (landed !== undefined) follow(landed);
-      if (op.op === "add" || op.op === "group") id = r.created[0];
+      if (adds(op)) id = r.created[0];
       if (id) await point(id, label, ms);
     }
     outcome = "done";
     return { ok: true, deck: getState().deck, created };
   } finally {
-    // After op 0, `history` is the batch's own undo step; a later user commit makes it differ.
-    finished(label, done, outcome, done ? history : null);
+    // Once a commit pushed it, `history` is the batch's own undo step; a later user commit makes it differ.
+    finished(label, done, outcome, pushed ? history : null);
   }
 }
 
@@ -202,6 +215,8 @@ function finished(label: string, changes: number, outcome: JobOutcome, history: 
   setAi({ job: null, lastJob: { label, changes, outcome, history, at: Date.now() } });
 }
 
+const saveOnly = (op: Op) => op.op === "saveComponent";
+const adds = (op: Op) => op.op === "add" || op.op === "group" || op.op === "insertComponent";
 const targetsOf = (op: Op): string[] => (op.op === "group" ? op.targets : "target" in op ? [op.target] : []);
 const slideRef = (op: Op) => ("slide" in op ? op.slide : undefined);
 

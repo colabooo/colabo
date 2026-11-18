@@ -26,8 +26,9 @@ import { newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
+import { NAME_RULE, componentId, componentIds, componentName, takenComponentIds, getComponent, mapColors, slotsOf, snapshot, withText, type Component } from "./components";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
-import { chainOf, findPath, getAt, normalize, siblingsOf, updated, walk, type Path } from "./tree";
+import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
 
 const SlideRef = z.union([z.string(), z.number().int()]);
 export type SlideRef = z.infer<typeof SlideRef>;
@@ -53,6 +54,19 @@ export const OpSchema = z.discriminatedUnion("op", [
     parent: z.string().optional(), // a group to add into; index is then within its children
     index: z.number().int().optional(),
   }),
+  z.strictObject({
+    op: z.literal("insertComponent"),
+    slide: SlideRef,
+    component: z.string(),
+    x: z.number().optional(),
+    y: z.number().optional(),
+    w: z.number().positive().optional(), // scales the component, keeping its aspect (font sizes stay)
+    name: z.string().min(1).optional(),
+    text: z.record(z.string(), z.string()).optional(), // slot (child name) → its new text; lines are paragraphs
+    index: z.number().int().optional(),
+  }),
+  // Saves an element to the user's component library; the deck does not change (the bridge writes the file).
+  z.strictObject({ op: z.literal("saveComponent"), target: z.string(), slide: SlideRef.optional(), name: z.string() }),
   z.strictObject({ op: z.literal("group"), targets: z.array(z.string()).min(1), slide: SlideRef.optional(), name: z.string().min(1).optional() }),
   z.strictObject({ op: z.literal("ungroup"), target: z.string(), slide: SlideRef.optional() }),
   z.strictObject({ op: z.literal("update"), target: z.string(), slide: SlideRef.optional(), props: z.record(z.string(), z.unknown()) }),
@@ -85,7 +99,9 @@ export const OpSchema = z.discriminatedUnion("op", [
 ]);
 export type Op = z.infer<typeof OpSchema>;
 
-export type ApplyResult = { ok: true; deck: Deck; created: string[] } | { ok: false; index: number; message: string };
+/** `saved`: components the batch's saveComponent ops made, for the caller to write to the library. */
+/** `ran` (player only): how many ops ran before the stop; absent when none did. */
+export type ApplyResult = { ok: true; deck: Deck; created: string[]; saved?: Component[] } | { ok: false; index: number; message: string; ran?: number };
 
 class OpError extends Error {}
 const fail = (message: string): never => {
@@ -272,7 +288,7 @@ function own(d: Draft, si: number): Slide {
   return s;
 }
 
-function apply(d: Draft, op: Op, created: string[]) {
+function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
   const deck = d.deck;
   switch (op.op) {
     case "add": {
@@ -288,6 +304,39 @@ function apply(d: Draft, op: Op, created: string[]) {
       checkIndex(index, elements.length);
       elements.splice(index, 0, el);
       created.push(el.id);
+      break;
+    }
+    case "insertComponent": {
+      const c = getComponent(op.component) ?? fail(`insertComponent: unknown component '${op.component}'; use one of ${componentIds().join(", ")}`);
+      const slide = own(d, slideIndex(deck, op.slide));
+      let children = structuredClone(c.elements);
+      const slots = slotsOf(c);
+      for (const [slot, value] of Object.entries(op.text ?? {})) {
+        if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`);
+        const fill = (el: Element): Element =>
+          el.name === slot && (el.type === "text" || el.type === "shape") ? { ...el, paragraphs: withText(el.paragraphs ?? [], value) }
+          : el.type === "group" ? { ...el, children: el.children.map(fill) } : el;
+        children = children.map(fill);
+      }
+      // Tokens this deck lacks take the colour they had where the component was saved.
+      const lacking = (t: string) => !Object.hasOwn(deck.theme.colors, t) && c.colors && Object.hasOwn(c.colors, t) ? c.colors[t] : t;
+      children = children.map((el) => mapColors(el, lacking));
+      const names = namesOn(slide);
+      const name = op.name ?? uniqueName({ elements: [...names].map((name) => ({ name })) }, c.id.replace(/^my-/, ""));
+      const built = normalize([build(deck, { type: "group", name, children }, names, true)])[0];
+      const w = op.w ?? built.w, k = built.w ? w / built.w : 1;
+      const el = scale(built, built, { x: op.x ?? built.x, y: op.y ?? built.y, w: built.w * k, h: built.h * k });
+      const index = op.index ?? slide.elements.length;
+      checkIndex(index, slide.elements.length);
+      slide.elements.splice(index, 0, el);
+      created.push(el.id);
+      break;
+    }
+    case "saveComponent": {
+      const { slideIndex: si, path } = locate(deck, op.target, op.slide);
+      const name = componentName(op.name) ?? fail(`saveComponent: ${NAME_RULE}`);
+      const id = componentId(name, [...takenComponentIds(), ...saved.map((c) => c.id)]);
+      saved.push(snapshot(deck.theme, [getAt(deck.slides[si], path)], name, id));
       break;
     }
     case "update": {
@@ -488,16 +537,17 @@ export function applyOps(deck: Deck, ops: unknown[]): ApplyResult {
   // Copy-on-write: unchanged slides keep their identity (history snapshots share them, thumbnails skip them).
   const draft: Draft = { deck: { ...deck, slides: [...deck.slides] }, owned: new Set() };
   const created: string[] = [];
+  const saved: Component[] = [];
   for (const [index, raw] of ops.entries()) {
     const parsed = OpSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, index, message: opError(raw, parsed.error) };
     try {
-      apply(draft, parsed.data, created);
+      apply(draft, parsed.data, created, saved);
       for (const s of draft.owned) s.elements = normalize(s.elements);
     } catch (e) {
       if (e instanceof OpError) return { ok: false, index, message: e.message };
       throw e;
     }
   }
-  return { ok: true, deck: draft.deck, created };
+  return { ok: true, deck: draft.deck, created, ...(saved.length && { saved }) };
 }

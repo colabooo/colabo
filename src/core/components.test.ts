@@ -1,0 +1,226 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { strToU8, zipSync } from "fflate";
+import { lintDeck } from "../lint/rules";
+import { exportPptx } from "../export/pptx/package";
+import { unzipSync, strFromU8 } from "fflate";
+import { getAsset, putAsset } from "./assets";
+import {
+  BUILTIN_COMPONENTS, componentId, componentName, decodeComponent, dropUserComponent, encodeComponent, getComponent,
+  listComponents, putUserComponent, slotsOf, snapshot, userComponents, type Component,
+} from "./components";
+import { newDeck, type Deck, type Element, type GroupEl, type TextEl } from "./model";
+import { applyOps } from "./ops";
+import { THEMES, presetTheme } from "./themes";
+import { walk } from "./tree";
+
+function ok(deck: Deck, ops: unknown[]) {
+  const r = applyOps(deck, ops);
+  if (!r.ok) throw new Error(`op ${r.index}: ${r.message}`);
+  return r;
+}
+const fail = (deck: Deck, ops: unknown[]) => {
+  const r = applyOps(deck, ops);
+  if (r.ok) throw new Error("expected a failure");
+  return r.message;
+};
+const group = (d: Deck, i = 0) => d.slides[0].elements[i] as GroupEl;
+const textOf = (el: Element) => (el as TextEl).paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n");
+const named = (g: GroupEl, name: string) => walk(g.children).find((n) => n.el.name === name)!.el;
+// 1×1 PNG.
+const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+
+afterEach(() => { for (const c of userComponents()) dropUserComponent(c.id); });
+
+describe("built-in components", () => {
+  it("have unique ids, names, text slots and a box that is their elements' union", () => {
+    expect(new Set(BUILTIN_COMPONENTS.map((c) => c.id)).size).toBe(BUILTIN_COMPONENTS.length);
+    expect(BUILTIN_COMPONENTS.length).toBeGreaterThanOrEqual(8);
+    for (const c of BUILTIN_COMPONENTS) {
+      const names = walk(c.elements).map((n) => n.el.name);
+      expect(new Set(names).size, c.id).toBe(names.length);
+      expect(names, c.id).not.toContain(c.id); // the inserted group takes the id as its name
+      expect(slotsOf(c).length, c.id).toBeGreaterThan(0);
+      expect(c.use, c.id).toBeTruthy();
+      expect(c.x >= 0 && c.y >= 0 && c.x + c.w <= 1280 && c.y + c.h <= 720, c.id).toBe(true);
+    }
+  });
+
+  // The design rules made checkable: lint clean alone on a slide, only tokens every theme sets, ≤ 1 accent use.
+  for (const theme of [...THEMES.map((t) => t.id), "plain"]) {
+    it(`each lints clean alone on a slide (${theme} theme)`, () => {
+      for (const c of BUILTIN_COMPONENTS) {
+        const d = newDeck();
+        if (theme !== "plain") d.theme = presetTheme(theme as (typeof THEMES)[number]["id"]);
+        const r = ok(d, [{ op: "insertComponent", slide: 0, component: c.id }]);
+        expect(lintDeck(r.deck), c.id).toEqual([]);
+      }
+    });
+  }
+
+  it("use only the five base tokens, radius ≤ 8 and the accent at most once", () => {
+    for (const c of BUILTIN_COMPONENTS) {
+      const colors: string[] = [];
+      for (const { el } of walk(c.elements)) {
+        mapColorsOf(el, colors);
+        if (el.type === "shape") expect(el.radius ?? 0).toBeLessThanOrEqual(8);
+      }
+      for (const col of colors) expect(["bg", "surface", "text", "muted", "accent1"], `${c.id} ${col}`).toContain(col);
+      expect(colors.filter((x) => x === "accent1").length, c.id).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("export to PPTX as editable shapes and text", () => {
+    const d = newDeck();
+    for (const c of BUILTIN_COMPONENTS.slice(1)) d.slides.push({ ...d.slides[0], id: `s_${c.id}`, elements: [] });
+    const ops = BUILTIN_COMPONENTS.map((c, i) => ({ op: "insertComponent", slide: i, component: c.id }));
+    const files = unzipSync(exportPptx(ok(d, ops).deck));
+    const quote = strFromU8(files["ppt/slides/slide2.xml"]);
+    expect(quote).toContain("<p:grpSp>");
+    expect(quote).toContain("The exact words, as the person said them.");
+    expect(quote).not.toContain("<p:pic>");
+  });
+});
+
+function mapColorsOf(el: Element, out: string[]) {
+  const runs = (ps: { runs: { color?: string }[] }[] = []) => ps.forEach((p) => p.runs.forEach((r) => r.color && out.push(r.color)));
+  if (el.type === "shape") { if (el.fill) out.push(el.fill); if (el.stroke) out.push(el.stroke.color); runs(el.paragraphs); }
+  if (el.type === "text") runs(el.paragraphs);
+}
+
+describe("insertComponent", () => {
+  it("adds one group at the component's place, named after it, its children renamed only when taken", () => {
+    const d = ok(newDeck(), [{ op: "add", slide: 0, element: { type: "text", name: "quote" } }]).deck;
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "quote" }]);
+    const g = group(r.deck, 1);
+    expect(r.created).toEqual([g.id]);
+    expect(g).toMatchObject({ type: "group", name: "quote-2" });
+    const c = getComponent("quote")!;
+    expect([g.x, g.y, g.w, g.h]).toEqual([c.x, c.y, c.w, c.h]);
+    expect(g.children.map((e) => e.name)).toEqual(["quote-text", "rule", "attribution"]);
+    expect(new Set(walk(r.deck.slides[0].elements).map((n) => n.el.id)).size).toBe(5);
+  });
+
+  it("moves to x, y and scales by w keeping the aspect; font sizes stay", () => {
+    const c = getComponent("big-number")!;
+    const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "big-number", x: 100, y: 50, w: c.w / 2, name: "kpi" }]).deck);
+    expect(g).toMatchObject({ name: "kpi", x: 100, y: 50 });
+    expect(g.w).toBeCloseTo(c.w / 2);
+    expect(g.h).toBeCloseTo(c.h / 2);
+    expect((named(g, "number") as TextEl).paragraphs[0].runs[0].size).toBe(96);
+  });
+
+  it("fills text slots, keeping the slot's style; lines become paragraphs; Korean is fine", () => {
+    const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", text: { "quote-text": "말은 짧게,\n뜻은 길게", attribution: "김 대표" } }]).deck);
+    const q = named(g, "quote-text") as TextEl;
+    expect(textOf(q)).toBe("말은 짧게,\n뜻은 길게");
+    expect(q.paragraphs.map((p) => p.runs[0].size)).toEqual([36, 36]);
+    expect(textOf(named(g, "attribution"))).toBe("김 대표");
+    expect((named(g, "attribution") as TextEl).paragraphs[0].runs[0].color).toBe("muted");
+  });
+
+  it("refuses an unknown component, slot, a taken name, a bad width and a bad index, listing what is valid", () => {
+    expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "nope" }])).toMatch(/unknown component 'nope'; use one of big-number, quote, .*before-after/);
+    expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", text: { author: "x" } }]))
+      .toBe("insertComponent: component 'quote' has no text slot 'author'; slots: quote-text, attribution");
+    const d = ok(newDeck(), [{ op: "add", slide: 0, element: { type: "text", name: "kpi" } }]).deck;
+    expect(fail(d, [{ op: "insertComponent", slide: 0, component: "quote", name: "kpi" }])).toBe("element name 'kpi' already exists on this slide");
+    expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", w: 0 }])).toMatch(/^invalid op: w:/);
+    expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", index: 3 }])).toBe("index 3 out of range 0..0");
+    expect(fail(newDeck(), [{ op: "insertComponent", slide: 5, component: "quote" }])).toBe("slide index 5 out of range");
+  });
+
+  it("re-themes a user component: tokens follow the new deck, tokens it lacks fall back to the saved colours", () => {
+    const src = ok(newDeck(), [
+      { op: "setTheme", theme: { colors: { brand: "#123456" } } },
+      { op: "add", slide: 0, element: { type: "shape", name: "a", fill: "accent1" } },
+      { op: "add", slide: 0, element: { type: "text", name: "b", paragraphs: [{ runs: [{ text: "x", color: "brand" }] }] } },
+      { op: "group", targets: ["a", "b"], name: "card" },
+    ]).deck;
+    putUserComponent(snapshot(src.theme, [group(src)], "Card", "my-card"));
+    const dark = newDeck(); dark.theme = presetTheme("harbor");
+    const g = group(ok(dark, [{ op: "insertComponent", slide: 0, component: "my-card" }]).deck);
+    expect(g.name).toBe("card");
+    expect(g.children.map((e) => e.name)).toEqual(["a", "b"]);
+    expect((g.children[0] as { fill: string }).fill).toBe("accent1");
+    expect((g.children[1] as TextEl).paragraphs[0].runs[0].color).toBe("#123456");
+  });
+});
+
+describe("saveComponent", () => {
+  it("does not change the deck and reports a snapshot with a fresh my- id", () => {
+    const d = ok(newDeck(), [
+      { op: "add", slide: 0, element: { type: "shape", name: "a", locked: true } },
+      { op: "add", slide: 0, element: { type: "text", name: "b", paragraphs: [{ runs: [{ text: "x", font: "Pretendard" }, { text: "y", font: "Georgia" }] }] } },
+      { op: "group", targets: ["a", "b"], name: "card" },
+    ]).deck;
+    putUserComponent({ ...getComponent("quote")!, id: "my-pricing-card", name: "Other" });
+    const r = ok(d, [
+      { op: "saveComponent", target: "card", name: "  Pricing card " },
+      { op: "saveComponent", target: "card", name: "Pricing card" },
+      { op: "saveComponent", target: "a", name: "가격" },
+    ]);
+    expect(r.deck.slides[0]).toEqual(d.slides[0]);
+    expect(r.saved!.map((c) => [c.id, c.name])).toEqual([["my-pricing-card-2", "Pricing card"], ["my-pricing-card-3", "Pricing card"], ["my-component", "가격"]]);
+    const [card] = r.saved!;
+    expect(card.elements.map((e) => e.name)).toEqual(["a", "b"]); // the group unwrapped
+    expect(card.elements[0].locked).toBeUndefined();
+    expect((card.elements[1] as TextEl).paragraphs[0].runs.map((x) => x.font)).toEqual([undefined, "Georgia"]);
+    expect(card.colors).toEqual(d.theme.colors);
+    expect([card.x, card.y, card.w, card.h]).toEqual([group(d).x, group(d).y, group(d).w, group(d).h]);
+  });
+
+  it("refuses an unsafe or empty name and a missing target", () => {
+    const d = ok(newDeck(), [{ op: "add", slide: 0, element: { type: "shape", name: "a" } }]).deck;
+    for (const name of ["", "   ", "a\u0000b", "line\nbreak", "x".repeat(61)])
+      expect(fail(d, [{ op: "saveComponent", target: "a", name }])).toBe("saveComponent: name must be 1–60 characters without control characters");
+    expect(fail(d, [{ op: "saveComponent", target: "zz", name: "Z" }])).toBe("no element 'zz'");
+  });
+});
+
+describe("component names and ids", () => {
+  it("slugs ASCII, falls back for other scripts, and never leaves [a-z0-9-]", () => {
+    expect(componentId("Pricing Card!", [])).toBe("my-pricing-card");
+    expect(componentId("../../etc/passwd", [])).toBe("my-etc-passwd");
+    expect(componentId("가격 카드", ["my-component"])).toBe("my-component-2");
+    expect(componentId("Café déjà vu", [])).toBe("my-cafe-deja-vu");
+    expect(componentId("x".repeat(100), [])).toMatch(/^my-x{40}$/);
+    expect(componentName(" ok ")).toBe("ok");
+    expect(componentName(42)).toBeNull();
+  });
+});
+
+describe("component files", () => {
+  const card = (): Component => snapshot(newDeck().theme, [
+    { id: "e1", name: "t", type: "text", x: 10, y: 20, w: 100, h: 40, paragraphs: [{ runs: [{ text: "hi" }] }] },
+  ], "Card", "my-card");
+
+  it("round-trip with their images", async () => {
+    const asset = await putAsset(PNG);
+    const c = card();
+    c.elements.push({ id: "e2", name: "pic", type: "image", x: 0, y: 0, w: 10, h: 10, assetId: asset, fit: "cover" });
+    const { component, assets } = decodeComponent(encodeComponent(c, getAsset));
+    expect(component).toEqual(c);
+    expect(assets).toEqual([{ id: asset, bytes: PNG }]);
+  });
+
+  it("refuse garbage, a missing or bad component.json, an unsafe id and a missing asset", () => {
+    const zip = (json: unknown) => zipSync({ "component.json": strToU8(typeof json === "string" ? json : JSON.stringify(json)) });
+    const good = { version: 1, ...card() };
+    expect(() => decodeComponent(new Uint8Array([1, 2, 3]))).toThrow(/^not a component file/);
+    expect(() => decodeComponent(zipSync({ "x.txt": strToU8("x") }))).toThrow("not a component file: component.json missing");
+    expect(() => decodeComponent(zip("{"))).toThrow("invalid component: component.json is not JSON");
+    expect(() => decodeComponent(zip({ ...good, id: "../evil" }))).toThrow(/^invalid component: id:/);
+    expect(() => decodeComponent(zip({ ...good, name: "a\nb" }))).toThrow(/^invalid component: name:/);
+    expect(() => decodeComponent(zip({ ...good, elements: [] }))).toThrow(/^invalid component: elements:/);
+    const pic = { ...good, elements: [{ id: "e", name: "p", type: "image", x: 0, y: 0, w: 1, h: 1, assetId: "img_0000000000000000", fit: "cover" }] };
+    expect(() => decodeComponent(zip(pic))).toThrow("invalid component: missing asset img_0000000000000000");
+  });
+
+  it("are listed for the agent with slots, sizes and unreadable files", () => {
+    putUserComponent(card());
+    const text = listComponents([{ id: "my-broken", error: "not a component file: x" }]);
+    expect(text).toContain('built-in big-number "Big number" at 80,296 548×252; text slots: number, caption, source — one key figure');
+    expect(text).toContain('mine my-card "Card" at 10,20 100×40; text slots: t');
+    expect(text).toContain("unreadable: my-broken.component (not a component file: x); left in place");
+  });
+});

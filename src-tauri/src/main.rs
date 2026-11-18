@@ -4,6 +4,7 @@
 use tauri::Manager;
 
 mod bridge;
+mod components;
 mod console;
 mod contract;
 mod files;
@@ -60,6 +61,11 @@ fn main() {
                 std::process::exit(if running { 0 } else { 1 })
             });
             app.manage(store);
+            // Without it the library commands fail and the editor says so; decks still work.
+            match components::ComponentStore::open(app.path().app_data_dir()?) {
+                Ok(components) => _ = app.manage(components),
+                Err(e) => eprintln!("colabo: component library unavailable: {e}"),
+            }
             bridge::start(app.handle().clone())
         })
         .invoke_handler(tauri::generate_handler![
@@ -70,6 +76,10 @@ fn main() {
             recovery::recovery_write,
             recovery::recovery_clear,
             recovery::recovery_set_aside,
+            components::component_list,
+            components::component_read,
+            components::component_write,
+            components::component_delete,
             lifecycle::finish_close,
             bridge::ai_ready,
             bridge::ai_not_ready,

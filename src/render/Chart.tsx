@@ -68,7 +68,8 @@ function Cartesian({ el, colors, tone, bottom }: { el: ChartEl; colors: string[]
               {el.highlight?.length
                 ? ser.values.map((v, i) => highlighted(el, i) && <circle key={i} data-point="" cx={mid(i)} cy={pos(v)} r={DOT} fill={colors[j]} />)
                 : n === 1 && <circle data-point="" cx={mid(0)} cy={pos(ser.values[0])} r={3} fill={colors[j]} />}
-              {el.labels && ser.values.map((v, i) => <g key={i}>{label(mid(i), pos(v) - LABEL_H / 2, v)}</g>)}
+              {/* Above a highlight dot, as PowerPoint places a "t" label clear of the marker. */}
+              {el.labels && ser.values.map((v, i) => <g key={i}>{label(mid(i), pos(v) - LABEL_H / 2 - (el.highlight?.length && highlighted(el, i) ? DOT : 0), v)}</g>)}
             </g>
           ))}
     </g>

@@ -68,5 +68,10 @@ describe("chart render", () => {
     expect(h).toMatch(/<polyline data-line=""[^>]*stroke="#71717a"/);
     expect(h.match(/<circle data-point=""[^>]*r="4.667"[^>]*fill="#2563eb"/g)).toHaveLength(1);
     expect(html(chart({ kind: "line", highlight: ["Category 2"], legend: true }))).toMatch(/data-legend=""><rect[^>]*fill="#71717a"/);
+    const labelY = (h: string, v: string) => Number(new RegExp(`<text x="[\\d.]+" y="([\\d.]+)"[^>]*>${v}</text>`).exec(h)![1]);
+    const series = [{ name: "a", values: [1.5, 2.5, 3.5] }];
+    const plain = html(chart({ kind: "line", labels: true, series })), lit = html(chart({ kind: "line", labels: true, series, highlight: ["Category 2"] }));
+    expect(labelY(plain, "2.5") - labelY(lit, "2.5")).toBeCloseTo(4.667, 3); // lifted clear of the dot
+    expect(labelY(lit, "1.5")).toBe(labelY(plain, "1.5"));
   });
 });

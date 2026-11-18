@@ -105,7 +105,10 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   const ln = stroke ? el("a:ln", { w: lnW(stroke.width) }, [solidFill(color(theme, stroke.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
   const spPr = [xfrm(e, inset), geom(e.geometry, gd), fill, ln, effectLst(e, theme, op)];
   if (splitsText(e)) return [sp(nextId(false), name, spPr), textBox()];
-  return [sp(nextId(true), name, spPr, shapeText(inset))];
+  // PowerPoint lays roundRect text into the rectangle inside the corners (il = 0.29289 × corner, presetShapeDefinitions);
+  // SlideView uses the whole box, so take that off too. The insets may go negative; PowerPoint and LibreOffice honour that.
+  const corner = e.geometry === "roundRect" ? ((Math.min(w, h) * adj) / 100000) * 0.29289 : 0;
+  return [sp(nextId(true), name, spPr, shapeText(inset + corner))];
 }
 
 export const groupHeader = () => [

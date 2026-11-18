@@ -45,7 +45,7 @@ function paragraph(p: Paragraph, theme: Theme, opacity: number, align: "left" | 
 
 /** `size`: the size of runs without one (24px on slides, 18px in table cells); `inset`: body insets in px. */
 export function txBody(ps: Paragraph[], theme: Theme, opacity: number, anchor: string, align: "left" | "center", tag = "p:txBody", size = RUN_SIZE, inset = { x: 0, y: 0 }) {
-  const [x, y] = [emu(Math.max(0, inset.x)), emu(Math.max(0, inset.y))];
+  const [x, y] = [emu(inset.x), emu(inset.y)];
   return el(tag, {}, [
     el("a:bodyPr", { wrap: "square", lIns: x, tIns: y, rIns: x, bIns: y, anchor }, [el("a:noAutofit")]),
     el("a:lstStyle"),

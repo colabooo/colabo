@@ -137,6 +137,15 @@ describe("slideXml", () => {
       expect(ins(one({ ...e, paragraphs: text } as Element))).toContain('lIns="0" tIns="0" rIns="0" bIns="0"');
   });
 
+  it("takes PowerPoint's roundRect corner text inset (0.29289 × corner) back off the body insets", () => {
+    const text = [{ runs: [{ text: "A" }] }];
+    const ins = (x: string) => /<a:bodyPr [^>]*>/.exec(x)![0];
+    // 100×50, corner 16 (adj 32000): PowerPoint's text rectangle starts 4.686 px in, so 9.6 / 4.8 px become 4.914 / 0.114.
+    expect(ins(one({ ...base, type: "shape", geometry: "roundRect", paragraphs: text }))).toContain('lIns="46804" tIns="1084" rIns="46804" bIns="1084"');
+    // Stroke 4: path 96×46, corner 14 (adj 30435) → 4.100 px; 9.6 − 2 − 4.100 and 4.8 − 2 − 4.100, the second below zero.
+    expect(ins(one({ ...base, type: "shape", geometry: "roundRect", stroke: { color: "text", width: 4 }, paragraphs: text }))).toContain('lIns="33333" tIns="-12387" rIns="33333" bIns="-12387"');
+  });
+
   it("splits ellipse and triangle text into a text box right above the shape", () => {
     for (const geometry of ["ellipse", "triangle"] as const) {
       const x = one({ ...base, type: "shape", geometry, rotation: 10, fill: "accent1", paragraphs: [{ runs: [{ text: "A" }] }] });

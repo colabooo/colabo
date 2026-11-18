@@ -140,6 +140,24 @@ it("preserves scrolled panel content in the rasterization clone", async () => {
   expect(node.querySelector<HTMLElement>("aside > div")!.style.transform).toContain("translate(0px, -120px)");
   expect(document.querySelector<HTMLElement>("aside > div")!.style.transform).toBe("");
 });
+it("draws the zoomed slide's shadow from an unscaled box, which WebKit's SVG rasterizer gets right", async () => {
+  captureMocks();
+  document.body.innerHTML = '<div class="app"><div class="canvas"><div class="plane"><div class="stage">slide</div></div><div class="overlay"></div></div></div>';
+  const live = document.querySelector<HTMLElement>(".stage")!;
+  live.style.boxShadow = "rgb(85, 85, 85) 0px 0px 0px 1.38889px, rgba(0, 0, 0, 0.45) 0px 2px 8px 0px";
+  const rect = (x: number, y: number, w: number, h: number) => ({ left: x, top: y, width: w, height: h, right: x + w, bottom: y + h, x, y }) as DOMRect;
+  vi.spyOn(live, "getBoundingClientRect").mockReturnValue(rect(240, 197, 921.6, 518.4));
+  vi.spyOn(live, "offsetWidth", "get").mockReturnValue(1280);
+  vi.spyOn(document.querySelector(".canvas")!, "getBoundingClientRect").mockReturnValue(rect(200, 44, 1000, 824));
+  await captureViewport();
+  const node = vi.mocked(htmlToImage.toSvg).mock.calls[0][0];
+  expect(node.querySelector<HTMLElement>(".stage")!.style.boxShadow).toBe("none");
+  const shadow = node.querySelector<HTMLElement>(".canvas")!.firstElementChild as HTMLElement;
+  expect(shadow.nextElementSibling!.className).toBe("plane");
+  expect(shadow.style).toMatchObject({ position: "absolute", left: "40px", top: "153px", width: "921.6px", height: "518.4px" });
+  expect(shadow.style.boxShadow).toBe("rgb(85, 85, 85) 0px 0px 0px 1px, rgba(0, 0, 0, 0.45) 0px 1.44px 5.76px 0px");
+  expect(live.style.boxShadow).toContain("8px"); // the live editor keeps its own
+});
 it("copies current form state, including a select changed after its initial render", async () => {
   captureMocks(); document.body.innerHTML = '<div class="app"><select><option value="old">Old</option><option value="new">New</option></select><input value="old"><textarea>old</textarea></div>';
   document.querySelector("select")!.value = "new";

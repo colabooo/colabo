@@ -120,7 +120,6 @@ function imageAreas(node: HTMLElement, k: number, width: number, height: number)
  * still unpainted in that same frame can end the wait early; compare against painted blanks if either bites.
  * False when the wait ended without seeing every image painted. */
 async function imagesPainted(node: HTMLElement, img: HTMLImageElement, width: number, height: number, svgWithout: (hide: (img: HTMLImageElement) => boolean) => Promise<string>): Promise<boolean> {
-  const until = performance.now() + 3000;
   const areas = imageAreas(node, width / node.getBoundingClientRect().width, width, height);
   if (!areas.length) return true;
   const canvas = document.createElement("canvas");
@@ -137,9 +136,11 @@ async function imagesPainted(node: HTMLElement, img: HTMLImageElement, width: nu
   const pending = areas.map((a) => areas.some((b) => b !== a && overlaps(a, b))
     ? svgWithout((n) => n === a.img).then(loadImage)
     : (shared ??= svgWithout(() => true).then(loadImage)));
-  // A blank that fails or outlasts the deadline ends the wait; the capture goes on as at the timeout.
-  const blanks = await withTimeout(Promise.all(pending), until - performance.now(), "blank capture timed out").catch(() => null);
+  // A blank that fails or takes too long ends the wait; the capture goes on as at the timeout. The paint wait starts
+  // only once the blanks exist: cloning a whole window (a grid of slides) for them can take seconds.
+  const blanks = await withTimeout(Promise.all(pending), 5000, "blank capture timed out").catch(() => null);
   if (!blanks) return false;
+  const until = performance.now() + 3000;
   const groups = new Map<HTMLImageElement, number[]>(); // each blank → the areas compared against it
   blanks.forEach((b, i) => groups.set(b, [...(groups.get(b) ?? []), i]));
   const all = areas.map((_, i) => i);

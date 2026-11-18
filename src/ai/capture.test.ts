@@ -268,3 +268,25 @@ it("fails with window_hidden instead of returning blank images when a hidden pag
   now = 0;
   await expect(captureViewport()).resolves.toMatchObject({ image: "cGl4ZWxz" }); // visible: the timeout still yields the picture
 });
+
+it("building the blank reference does not use up the paint wait: a slow window clone still waits for its images", async () => {
+  captureMocks();
+  let last = "", realReads = 0, now = 0;
+  const ctx = {
+    drawImage: vi.fn((img: HTMLImageElement) => { last = img.src; }), scale: vi.fn(), fillRect: vi.fn(), clearRect: vi.fn(),
+    // The image shows only from the third real read on; the blank never does.
+    getImageData: () => ({ data: new Uint8ClampedArray([last.includes("blank") ? 0 : ++realReads >= 3 ? 9 : 0]) }),
+  };
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 } as DOMRect);
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.mocked(htmlToImage.toSvg).mockImplementation(async (_node, opts) => {
+    if (!opts?.filter || opts.filter(document.createElement("img"))) return "data:image/svg+xml,<svg/>";
+    now += 3500; // cloning the whole window for the blank took longer than the paint wait used to allow
+    await new Promise((r) => setTimeout(r, 10));
+    return "data:image/svg+xml,<blank/>";
+  });
+  document.body.innerHTML = '<div class="app"><div><img src="data:image/png;base64,AA=="></div></div>';
+  await captureViewport();
+  expect(realReads).toBeGreaterThanOrEqual(3);
+});

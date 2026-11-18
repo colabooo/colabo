@@ -5,7 +5,7 @@ import { getAsset } from "../../core/assets";
 // Slide part: ECMA-376 Part 1, 19.3.1.38 (p:sld), shapes 19.3.1.43 (p:sp) and 19.3.1.19 (p:cxnSp).
 // Mirrors src/render/SlideView.tsx: shape text centred, CSS border-box strokes, line from top-left to
 // bottom-right; text bodies in ./text.
-import { shapeStroke, type Element, type Slide, type Theme } from "../../core/model";
+import { shapeStroke, textVAlign, type Element, type Slide, type Theme } from "../../core/model";
 import { LINE_HEIGHT, RUN_SIZE } from "../../core/textLayout";
 import { NS, XML_DECL, color, el, emu, lnW, rot, solidFill } from "./xml";
 import { ANCHOR, txBody } from "./text";
@@ -55,7 +55,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
     return [el("p:grpSp", {}, [header, el("p:grpSpPr", {}, [xf]), ...e.children.flatMap((c) => child(c, op))])];
   }
   if (e.type === "text")
-    return [sp(nextId(true), name, [xfrm(e), geom("rect"), el("a:noFill")], txBody(e.paragraphs, theme, op, ANCHOR[e.verticalAlign ?? "top"], "left"), true)];
+    return [sp(nextId(true), name, [xfrm(e), geom("rect"), el("a:noFill")], txBody(e.paragraphs, theme, op, ANCHOR[textVAlign(e)], "left"), true)];
 
   if (e.type === "image") {
     const asset = getAsset(e.assetId);
@@ -73,14 +73,14 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   if (e.type === "table") return [tableXml(e, nextId(false), name, theme, op)];
   if (e.type === "chart") return [chartFrame(e, nextId(false), name, charts.get(e.id)!)];
   const ps = e.paragraphs ?? [];
-  const centred = () => txBody(ps, theme, op, "ctr", "center");
+  const shapeText = () => txBody(ps, theme, op, ANCHOR[textVAlign(e)], "center");
   // PowerPoint lays ellipse/triangle text into the inscribed text rectangle, not the full box SlideView
   // uses, and a connector cannot hold text; so that text rides in its own box directly above the shape
   // (the element's box and rotation, so the label sits level in it as in SlideView).
   // A flat line (h = 0) still needs one line of height for its label, centred on the line.
   const lineH = LINE_HEIGHT * Math.max(0, ...ps.flatMap((p) => p.runs.map((r) => r.size ?? RUN_SIZE)));
   const boxEl = e.h >= lineH ? e : { ...e, y: e.y + (e.h - lineH) / 2, h: lineH };
-  const textBox = () => sp(nextId(true), `${name} text`, [xfrm(boxEl), geom("rect"), el("a:noFill")], centred(), true);
+  const textBox = () => sp(nextId(true), `${name} text`, [xfrm(boxEl), geom("rect"), el("a:noFill")], shapeText(), true);
   if (e.geometry === "line") {
     const s = shapeStroke(e)!;
     const ln = s.width > 0 ? el("a:ln", { w: lnW(s.width) }, [solidFill(color(theme, s.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
@@ -103,7 +103,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   const ln = stroke ? el("a:ln", { w: lnW(stroke.width) }, [solidFill(color(theme, stroke.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
   const spPr = [xfrm(e, inset), geom(e.geometry, gd), fill, ln, effectLst(e, theme, op)];
   if (splitsText(e)) return [sp(nextId(false), name, spPr), textBox()];
-  return [sp(nextId(true), name, spPr, centred())];
+  return [sp(nextId(true), name, spPr, shapeText())];
 }
 
 export const groupHeader = () => [

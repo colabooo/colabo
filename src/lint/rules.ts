@@ -142,7 +142,8 @@ function composition(els: Element[]): [RuleId, string, string?][] {
   }
 
   const others = texts.filter((e) => e !== title);
-  if (texts.length >= 4 && !rich && !sparse && maxSize(title) >= 48 && others.every((e) => maxSize(e) <= 24))
+  // A display-size title (72px+) is itself the focal element, as on a cover.
+  if (texts.length >= 4 && !rich && !sparse && maxSize(title) >= 48 && maxSize(title) < 72 && others.every((e) => maxSize(e) <= 24))
     out.push(["weak-hierarchy", `${q(title)} is ${fmt(maxSize(title))}px and every other text is 24px or smaller (${texts.length} text elements, no image, chart or table); add one focal element: a key number or phrase at 36–96px, an image or a chart`, title.id]);
 
   const runs = others.flatMap((e) => paras(e).flatMap((p) => p.runs));

@@ -271,6 +271,11 @@ describe("composition rules", () => {
     const cover = deck([title(96), text("sub", 80, 200, 1120, 40, [p("Growth team quarterly update", { size: 24 })]),
       text("who", 80, 560, 600, 30, [p("Jane Doe", { size: 20 })]), text("when", 80, 600, 600, 30, [p("Nov 2026", { size: 18 })])]);
     expect(lintDeck(cover)).toEqual([]);
+    // A display-size title is the focal element even with a longer subtitle and a label or two.
+    const wordy = deck([title(96), text("mark", 80, 20, 400, 40, [p("Colabo", { size: 24 })]),
+      text("sub", 80, 200, 1120, 40, [p(words(14), { size: 24 })]), text("when", 80, 600, 600, 30, [p("Nov 2026", { size: 24 })]),
+      shape("tag", 900, 460, 112, 40, "surface", [p("Claude", { size: 18 })])]);
+    expect(lintDeck(wordy)).toEqual([]);
     const chart: Element = { id: "c", name: "c", type: "chart", kind: "bar", x: 80, y: 180, w: 1120, h: 400, categories: ["a", "b"], series: [{ name: "s", values: [1, 2] }] };
     const source = text("source", 80, 600, 1120, 40, [p(words(14), { size: 16 })]);
     expect(only(deck([title(), chart, source]), "small-text")).toEqual([]);

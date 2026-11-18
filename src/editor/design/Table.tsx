@@ -4,15 +4,16 @@ import { useState } from "react";
 import type { Cell, Element, TableEl, Theme } from "../../core/model";
 import { anchors, anchorAt, deleteCol, deleteRow, insertCol, insertRow, merge, tableProps, unmerge } from "../../core/table";
 import { ColorField } from "../ColorField";
-import { Num, updateEach } from "../Scrub";
-import { getState, useStore } from "../store";
+import { Num } from "../Scrub";
+import { updateEach } from "../policy";
+import { useStore, type TableCell } from "../store";
 
-export function currentCell(t: TableEl): Cell | undefined {
-  const c=getState().tableCell;
+/** The cell of `t` at the selected table cell `c` (none when `c` is in another table). */
+export function currentCell(t: TableEl, c: TableCell | null): Cell | undefined {
   return c?.id===t.id ? anchorAt(t,c.row,c.col)?.cell : undefined;
 }
-export function mapCell(t:TableEl,f:(cell:Cell)=>Cell) {
-  const c=getState().tableCell, a=c?.id===t.id && anchorAt(t,c.row,c.col);
+export function mapCell(t:TableEl,c:TableCell|null,f:(cell:Cell)=>Cell) {
+  const a=c?.id===t.id && anchorAt(t,c.row,c.col);
   if(!a) return null;
   const cells=structuredClone(t.cells);cells[a.row][a.col]=f(cells[a.row][a.col]);
   return {cells};

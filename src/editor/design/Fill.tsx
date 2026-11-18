@@ -1,7 +1,7 @@
 import { t } from "../../i18n";
 import type { Element, Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
-import { updateEach } from "../Scrub";
+import { updateEach } from "../policy";
 import { SectionHead } from "../SectionHead";
 
 /** Shapes with an area (a line has no fill). No fill anywhere: only `+`; any fill: the field and `−` (clears all). */

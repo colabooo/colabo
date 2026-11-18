@@ -1,20 +1,22 @@
 import { Icon } from "./Icon";
 import { t } from "../i18n";
-import { ownPhysicalGesture, registerVirtualTarget, virtualRef, type Point, type VirtualGesture, type VirtualText } from "../ai/pointer";
+import { ownPhysicalGesture } from "./gestures";
+import { registerVirtualTarget, virtualRef, type Point, type VirtualGesture, type VirtualText } from "../ai/pointer";
 import { replaceTextRange } from "./richtext";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { inTauri } from "../env";
 import { imageError, insertImageFiles, insertImagePaths } from "./images";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type GroupEl, type Paragraph, type Slide } from "../core/model";
-import { anchors, anchorAt, insertRow, tableProps, tableSize } from "../core/table";
-import { updateEach } from "./Scrub";
+import { resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide } from "../core/model";
+import { CELL_RUN_SIZE } from "../core/textLayout";
+import { anchors, anchorAt, cellKey, insertRow, tableProps } from "../core/table";
 import { TableEdit } from "./TableEdit";
 import { findElement } from "../core/ops";
-import { chainOf, getAt, normalize, scale, translate, walk } from "../core/tree";
-import { pickAt, scopeAt } from "./scope";
-import { SlideView } from "../render/SlideView";
+import { chainOf, getAt, normalize, translate, updated, walk } from "../core/tree";
+import { lockedIn, pickAt, scopeAt, scopeList, updateEach } from "./policy";
+import { SlideView, type SlideEdit } from "../render/SlideView";
+import { Editable } from "./Editable";
 import { AiCursor } from "../ai/AiCursor";
 import { typing } from "../env";
 import { playStep } from "../motion/play";
@@ -25,7 +27,7 @@ import {
 } from "./geometry";
 import { copyOps } from "./clipboard";
 import {
-  commit, dropCommit, getState, select, setAi, setDragging, setEditing, setPreviewing, setScope, setTableCell, setTool, setView, subscribe, useStore, type Tool,
+  beginInteraction, commit, dropCommit, endInteraction, getState, placeOf, samePlace, select, setAi, setEditing, setPreviewing, setScope, setTableCell, setTool, setView, subscribe, useStore, type Interaction, type Place, type Tool,
 } from "./store";
 import { GridView } from "./GridView";
 import { Guides } from "./Guides";
@@ -37,10 +39,7 @@ type CanvasInput = Pick<PointerEvent, "clientX" | "clientY" | "button" | "target
 const virtualInput = (at: Point, target: HTMLElement): CanvasInput => ({ clientX: at.x, clientY: at.y, target, button: 0, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, type: "virtual" });
 
 type Shown = Box & { rotation?: number };
-type Gesture = {
-  documentGeneration: number;
-  slide: string;
-  mode: "single" | "grid";
+type Gesture = Place & {
   tool: Tool;
   kind: "move" | "resize" | "rotate" | "marquee" | "draw";
   handle: Handle; // resize
@@ -53,26 +52,20 @@ type Gesture = {
   alt: boolean; // move: Alt duplicates
   moved: boolean;
   last: Record<string, Shown> | null;
+  session?: Interaction; // from the first move
 };
 
 const boxOf = ({ x, y, w, h, rotation }: Element): Shown => ({ x, y, w, h, rotation });
 const flat = (els: Element[]) => walk(els).map((n) => n.el);
 const byId = (slide: Slide, id: string) => walk(slide.elements).find((n) => n.el.id === id)?.el;
-// The elements the user works among: the entered group's children, or the slide's top level.
-const scopeList = (slide: Slide, scope: string | null) => (scope && (byId(slide, scope) as GroupEl | undefined)?.children) || slide.elements;
-// Locked elements, and everything inside a locked group, can be selected but not moved or transformed.
-const lockedIn = (slide: Slide, id: string) => chainOf(slide, id).some((e) => e.locked);
 
-/** `elements` with `patch` props shown on them: a patched group box carries its descendants (moved or
- * scaled), and group boxes follow patched children. */
+/** `elements` with `patch` props shown on them as `update` would apply them (unvalidated: a preview shows
+ * every intermediate box), and group boxes following patched children. */
 function patched(elements: Element[], patch: Record<string, Record<string, unknown>>): Element[] {
   const map = (e: Element): Element => {
     const p = patch[e.id];
     const el = e.type === "group" ? { ...e, children: e.children.map(map) } : e;
-    if (!p) return el;
-    const next = { ...el, ...p } as Element;
-    if (el.type === "table") Object.assign(next,tableSize(el,p));
-    return el.type === "group" ? ({ ...next, children: (scale(el, el, next) as GroupEl).children } as Element) : next;
+    return p ? updated(el, p) : el;
   };
   return normalize(elements.map(map));
 }
@@ -179,7 +172,8 @@ export function Canvas() {
 
   function owns(g: Gesture) {
     const s = getState(), current = s.deck.slides[s.slide];
-    return s.documentGeneration === g.documentGeneration && current?.id === g.slide && s.mode === g.mode && s.tool === g.tool
+    // Once the drag holds its elements, another interaction taking over ends it.
+    return samePlace(g, s) && s.tool === g.tool && (!g.session || s.interaction === g.session)
       && g.ids.every((id) => byId(current, id) && !lockedIn(current, id));
   }
   function cancelGesture(g = gesture.current) {
@@ -187,7 +181,7 @@ export function Canvas() {
     gesture.current = null;
     releasePhysical.current();
     setPreview(null); setRubber(null); setGuides([]);
-    if (getState().dragging === g.ids) setDragging([]);
+    endInteraction(g.session);
   }
   useEffect(() => {
     const off = subscribe(() => { const g = gesture.current; if (g && !owns(g)) cancelGesture(g); });
@@ -392,7 +386,7 @@ export function Canvas() {
     const one = movable[0];
     const s = getState();
     gesture.current = {
-      documentGeneration: s.documentGeneration, slide: s.deck.slides[s.slide].id, mode: s.mode, tool: s.tool,
+      ...placeOf(s), tool: s.tool,
       kind,
       handle,
       ids: movable.map((el) => el.id),
@@ -540,7 +534,8 @@ export function Canvas() {
       g.moved = true;
       // Capture only once dragging starts so plain clicks still produce dblclick on the element.
       capture?.();
-      setDragging(g.ids);
+      // A marquee or a drawing holds no elements, so it leaves the AI free.
+      if (g.ids.length) g.session = beginInteraction("drag", g.ids);
     }
     if (g.kind === "marquee" || g.kind === "draw") {
       const d = g.kind === "draw" ? drawPoint(g, e) : { p: pt(e), guides: [] };
@@ -611,7 +606,7 @@ export function Canvas() {
       if (!r.ok) console.error(r.message);
     }
     setPreview(null);
-    if (getState().dragging === g.ids) setDragging([]);
+    endInteraction(g.session);
   }
 
   function virtualText(id: string, cell?: { row: number; col: number }): VirtualText {
@@ -702,6 +697,16 @@ export function Canvas() {
   }
 
   // Also called on unmount (slide switch, AI follow, deck replace), when the element may be on another slide or gone.
+  // The text field for the element or table cell being typed in; it may commit only to the document it opened on.
+  function slideEdit(): SlideEdit | null {
+    if (!editing) return null;
+    const canCommit = () => getState().documentGeneration === documentGeneration;
+    const cell = tableCell?.id === editing ? tableCell : null;
+    if (!cell) return { id: editing, field: (ps) => <Editable id={editing} ps={ps} theme={deck.theme} onCommit={onTextCommit} canCommit={canCommit} /> };
+    const key = cellKey(editing, cell.row, cell.col);
+    return { id: editing, cell, field: (ps) => <Editable key={key} id={key} ps={ps} theme={deck.theme} defaultSize={CELL_RUN_SIZE} onCommit={(_, next) => onCellCommit(editing, cell.row, cell.col, next)} onTab={onCellTab} canCommit={canCommit} /> };
+  }
+
   function onTextCommit(id: string, paragraphs: Paragraph[]) {
     const f = fresh.current;
     fresh.current = null;
@@ -773,7 +778,7 @@ export function Canvas() {
       <div className="plane" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
         {single ? (
           <div ref={stage} className="stage">
-            <SlideView key={`${documentGeneration}:${epoch}`} canCommit={() => getState().documentGeneration === documentGeneration} slide={shown} theme={deck.theme} editingId={editing} onTextCommit={onTextCommit} cellEditing={editing && tableCell?.id===editing ? tableCell : null} onCellCommit={onCellCommit} onCellTab={onCellTab} />
+            <SlideView key={`${documentGeneration}:${epoch}`} slide={shown} theme={deck.theme} edit={slideEdit()} />
             {tableCell && <TableEdit slide={shown} view={view} />}
           </div>
         ) : (

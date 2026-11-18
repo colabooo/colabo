@@ -1,11 +1,25 @@
 import type { Deck } from "../core/model";
-import { applyOps, findElement } from "../core/ops";
+import { findElement } from "../core/ops";
 import { getAt } from "../core/tree";
 import { importImage, isNetworkPath, readImagePath } from "../editor/images";
+import { prepareBatch, type Step } from "./batch";
 
-/** Resolve disk images on a private op copy, validating earlier ops before resolving later targets. */
-export async function prepareImageOps(deck: Deck, ops: unknown[]): Promise<unknown[]> {
-  const prepared = structuredClone(ops);
+const imagePaths = (value: any): boolean =>
+  !!value && typeof value === "object" &&
+  ((value.type === "image" && "path" in value) || (value.type === "group" && Array.isArray(value.children) && value.children.some(imagePaths)));
+const hasPath = (op: any) => (op?.op === "add" && imagePaths(op.element)) || (op?.op === "update" && !!op.props && Object.hasOwn(op.props, "path"));
+
+/** A batch prepared against `deck`, validated and with its disk images imported (on a private op copy). Without image
+ * paths it is the batch as prepared; else each op is re-prepared once its images are in, so a later op can target an
+ * image an earlier one adds. Throws `op[i]: …` at the first op that cannot be imported or applied. */
+export async function prepareImageOps(deck: Deck, batch: Step[]): Promise<Step[]> {
+  if (!batch.some((s) => hasPath(s.op))) {
+    const bad = batch.findIndex((s) => s.error !== undefined);
+    if (bad >= 0) throw new Error(`op[${bad}]: ${batch[bad].error}`);
+    return batch;
+  }
+  const prepared = structuredClone(batch.map((s) => s.op));
+  const steps: Step[] = [];
   let draft = deck;
   const load = async (value: Record<string, unknown>) => {
     if (!("path" in value)) return;
@@ -29,10 +43,11 @@ export async function prepareImageOps(deck: Deck, ops: unknown[]): Promise<unkno
         if (getAt(draft.slides[at.slideIndex], at.path).type !== "image") throw new Error("path replacement requires an image element");
         await load(op.props);
       }
-      const r = applyOps(draft, [raw]);
-      if (!r.ok) throw new Error(r.message);
+      const r = prepareBatch(draft, [raw]);
+      if (r.steps[0].error !== undefined) throw new Error(r.steps[0].error);
+      steps.push(r.steps[0]);
       draft = r.deck;
     } catch (e) { throw new Error(`op[${index}]: ${e instanceof Error ? e.message : e}`); }
   }
-  return prepared;
+  return steps;
 }

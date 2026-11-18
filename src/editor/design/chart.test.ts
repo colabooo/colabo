@@ -7,7 +7,7 @@ import { newDeck, type ChartEl } from "../../core/model";
 import { addCategory, removeCategory, setValue } from "../../core/chart";
 import { Inspector } from "../Inspector";
 import { commit, getState, setDeck, undo } from "../store";
-import { updateEach } from "../Scrub";
+import { updateEach } from "../policy";
 import { Chart, insertChart } from "./Chart";
 
 const only = () => getState().deck.slides[0].elements[0] as ChartEl;

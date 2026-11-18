@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 import { Fragment, useState } from "react";
 import type { Element, Theme } from "../core/model";
-import { walk } from "../core/tree";
+import { updated, walk } from "../core/tree";
 import { AnimatePanel } from "./AnimatePanel";
 import { ColorField } from "./ColorField";
 import { Chart } from "./design/Chart";
@@ -48,7 +48,7 @@ function DesignPanel() {
   const els = walk(slide.elements)
     .map((n) => n.el)
     .filter((e) => selection.includes(e.id))
-    .map((e) => (scrub?.[e.id] ? ({ ...e, ...scrub[e.id] } as Element) : e));
+    .map((e) => (scrub?.[e.id] ? updated(e, scrub[e.id]) : e));
   return els.length ? (
     <ElementPanel els={els} theme={deck.theme} />
   ) : (

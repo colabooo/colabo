@@ -1,84 +1,16 @@
 use std::io::{BufRead, Write};
 use std::process::{Command, Stdio};
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use crate::contract::CONTRACT;
+
 const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. Every change you make is animated with your own cursor. Slides are 1280×720 px; coordinates are px from the top-left. Typical loop: outline → apply a small batch with a clear label → render to look at the result → fix. Never claim a slide is done without rendering it. If a call fails with user_editing or paused_by_user, the user is busy — wait or work elsewhere. Elements the user locked (locked in the outline, and anything inside a locked group) cannot be changed, moved or deleted by apply (error locked); leave them or ask the user to unlock. If apply fails with stale, the user edited that element after you last read it: call outline or slide_get, keep their change and redo yours on top. An apply batch is validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. deck_open and deck_save only take absolute paths ending in .colabo. apply returns lint warnings for the slides you changed; fix overflow, contrast, overlap and off-canvas before moving on. Call lint with no slide before declaring a deck done. Add motion only after a slide's content is final, sparingly (see colabo-motion); check each click with render step. If the user wants a file, call export (pptx to edit in PowerPoint, pdf to share) and pass on any font warning.";
 
-const APPLY_OPS: &str = r##"Array of ops, applied in order. Every op with an example:
-- add text (optional "index" = z-order insert position, default on top): {"op":"add","slide":0,"element":{"type":"text","name":"title","x":80,"y":64,"w":1120,"h":120,"paragraphs":[{"runs":[{"text":"Q3 results","size":56,"bold":true}]}]}}
-- add shape: {"op":"add","slide":0,"element":{"type":"shape","geometry":"rect","x":80,"y":240,"w":400,"h":240,"fill":"accent1","radius":0}} — geometry: rect | roundRect | ellipse | triangle | line; stroke: {color, width}; shadow: {color, blur, x, y} (px; color usually a translucent #hex such as #00000040); shapes may also have paragraphs.
-- add image: {"op":"add","slide":0,"element":{"type":"image","name":"photo","path":"/absolute/photo.png","x":80,"y":240,"w":400,"h":240,"fit":"cover"}} — PNG, JPEG, GIF and WebP only; path must be absolute with matching extension and magic bytes. WebP is converted to PNG, SVG is rejected. Omitted dimensions keep the original aspect ratio within 640px. fit: cover (default) | contain | fill. crop: {l,t,r,b}, each 0–1; l+r and t+b must each be less than 1. Use update props {"path":"/absolute/replacement.jpg"} to replace an image, preserving its box, crop and fit. Imported bytes live in the .colabo archive, outside deck JSON; assetId reuses an already imported image.
-- add table: {"op":"add","slide":0,"element":{"type":"table","name":"results","x":280,"y":240}} — defaults to 3×3, 720×240. columns are column widths and rows are row heights (px); w/h are their sums. cells is rows.length × columns.length, each cell {paragraphs, fill?, verticalAlign?, rowSpan?, colSpan?}. Merged regions may not overlap or extend outside the table; covered cells must have paragraphs:[] and no spans. Text defaults to 18px, top left, with 8px margins; stroke defaults to {color:"muted",width:1}. update w/h scales tracks; update columns/rows recomputes w/h. To change structure/merge, update the full columns/rows/cells together; preserve nonempty paragraphs in the merged anchor. Do not delete the last row or column.
-- updateCell: {"op":"updateCell","target":"results","row":0,"col":0,"props":{"paragraphs":[{"runs":[{"text":"Region"}]}],"fill":"accent1","verticalAlign":"middle"}} — zero-based visible anchor only, never a covered cell; props may contain paragraphs, fill, verticalAlign. AI and UI use the same validation and failed batches are atomic.
-- update: {"op":"update","target":"title","props":{"y":80}} — target = element id or name (pass slide if the name exists on several slides); a prop set to null removes it; id and type cannot be changed.
-- delete: {"op":"delete","target":"e_ab12cd"}
-- reorder: {"op":"reorder","target":"title","index":0} (index = z-order, 0 = back)
-  delete and reorder also accept "slide" to disambiguate a name used on several slides.
-- group: {"op":"group","targets":["card-1","card-2"],"name":"cards"} — targets on one slide with the same parent (optional "slide"); the group takes the topmost target's z place and its id is in Created; the targets' animations are removed. ungroup: {"op":"ungroup","target":"cards"} — children go back to the group's place; its animations are removed. Groups nest. Children keep slide coordinates; a group's x/y/w/h is the union of its children: update x/y moves them all, w/h scales them (font sizes stay). Groups, tables and charts cannot be rotated (PowerPoint draws tables and charts unrotated); groups have no children prop in update. add with "parent":"cards" puts an element inside a group ("index" is then within the group); add may also take a whole {"type":"group","children":[...]}. delete/reorder/update work on children (reorder index within the parent); deleting a group's last child deletes the group. Animation targets and morph pairs are top-level elements only (animate the group, not a child).
-- addSlide: {"op":"addSlide","index":1,"background":"bg"}
-- deleteSlide: {"op":"deleteSlide","slide":2}
-- duplicateSlide: {"op":"duplicateSlide","slide":0} — copies a slide (new ids, same element names) — the starting point for a morph; optional "index" (default: right after the source). The new slide id is in Created. Animations and the transition are copied too — usually setAnimations [] on the copy before morphing.
-- moveSlide: {"op":"moveSlide","slide":"s_x","index":0}
-- updateSlide: {"op":"updateSlide","slide":0,"props":{"background":"surface","notes":"..."}}
-- setAnimations: {"op":"setAnimations","slide":0,"animations":[{"target":"title","kind":"entrance","effect":"fade"},{"target":"step-1","kind":"entrance","effect":"float","trigger":"withPrevious","delay":100}]} — replaces the slide's whole list, in playback order; pass an animation's existing id to keep it (animation ids are shown by slide_get). kind: entrance | emphasis | exit. effect: entrance/exit → appear, fade, fly, wipe, zoom, float; emphasis → pulse, spin, grow. from (fly, wipe): left | right | top | bottom. trigger: onClick (default) | withPrevious (starts with the previous item, plus its own delay) | afterPrevious (starts after everything before it in that click has finished, plus its own delay). delay/duration in ms (delay default 0; duration default 500, appear 0).
-- setTransition: {"op":"setTransition","slide":1,"transition":{"effect":"morph","duration":700}} — effect none | fade | push | wipe | morph; morph animates elements with the same name from the previous slide; from for push/wipe. duration in ms (default 400; morph 700, none 0).
-- setTheme: {"op":"setTheme","theme":{"colors":{"accent1":"#0f766e"},"fonts":{"body":"Pretendard"}}} — all text in the app uses fonts.body unless a run sets font; fonts.heading only goes into the exported PPTX theme, so give title runs "font" to change their face.
-Element fields: id (generated), name (unique per slide, groups included; optional, defaults to text-1, shape-1, …), x, y, w, h (default 64, 64, 400, 100), rotation (deg), opacity (0–1), locked (set by the user; you may set locked:true but never unlock — any op that would change, reorder, group, ungroup or delete a locked element, anything inside a locked group, a group holding one, or a slide holding one fails with "locked: '<name>' is locked by the user; …"; setAnimations on it is fine). Text: paragraphs[{align: left|center|right, runs[{text, bold, italic, underline, color, size, font}]}], verticalAlign top|middle|bottom. Colors are theme tokens (bg, surface, text, muted, accent1, or any token you add with setTheme) or #hex; setTheme color values must be #hex.
-Validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. A batch is one undo step for the user. Errors start with op[i] (the failing op index) and usually suggest the fix. The result lists the created ids, a deck summary (slide count, deleted slides) and the outline of only the slides this batch changed, added or moved; call outline to see the rest."##;
-
-fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
-    json!({
-        "name": name,
-        "description": description,
-        "inputSchema": { "type": "object", "properties": properties, "required": required },
-    })
-}
-
-fn pointer_tool() -> Value {
-    let coordinate = json!({ "type": "number", "minimum": 0 });
-    let point = json!({ "type": "object", "properties": { "x": coordinate, "y": coordinate }, "required": ["x", "y"], "additionalProperties": false });
-    let mut pointer = tool("pointer", "Operate the editor with a virtual pointer in viewport CSS pixels, origin top-left, excluding the native title bar. Actions own a separate virtual target and caret; they never move the OS pointer or take physical focus. Native dialogs are unsupported. Prefer apply for document changes. Returns after the visible action and commit complete; user pause, presenting and physical edits take priority.", json!({}), &[]);
-    pointer["inputSchema"]["oneOf"] = json!([
-        { "type": "object", "properties": { "action": { "type": "string", "enum": ["move"] }, "x": coordinate, "y": coordinate }, "required": ["action", "x", "y"], "additionalProperties": false },
-        { "type": "object", "properties": { "action": { "type": "string", "enum": ["click"] }, "x": coordinate, "y": coordinate, "clicks": { "type": "integer", "enum": [1, 2] } }, "required": ["action", "x", "y"], "additionalProperties": false },
-        { "type": "object", "properties": { "action": { "type": "string", "enum": ["drag"] }, "from": point, "to": point }, "required": ["action", "from", "to"], "additionalProperties": false },
-        { "type": "object", "properties": { "action": { "type": "string", "enum": ["type"] }, "text": { "type": "string", "maxLength": 8 * 1024 * 1024 - 64 } }, "required": ["action", "text"], "additionalProperties": false },
-    ]);
-    pointer
-}
-
-fn tools() -> Value {
-    let slide_ref = json!({ "type": ["string", "integer"], "description": "Slide id or 0-based index" });
-    let mut screenshot = tool("screenshot", "PNG of the visible webview viewport, including editor panels and virtual cursor, in viewport CSS pixels with origin top-left; native title bar excluded. Read-only, including while paused or presenting. Inspect actual coordinates before pointer actions; prefer apply for document changes. Native dialogs are unsupported.", json!({}), &[]);
-    screenshot["inputSchema"]["additionalProperties"] = json!(false);
-    json!([
-        tool("deck_new", "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user).", json!({}), &[]),
-        tool("deck_open", "Open a .colabo file.", json!({ "path": { "type": "string", "description": "Absolute path ending in .colabo" } }), &["path"]),
-        tool("deck_save", "Save the deck to a .colabo file. path is required the first time. Once the document has a path, saving to a different path writes a copy; the user's document keeps its own path. Replacing another existing file requires overwrite: true, which replaces it permanently; pass it only with the user's explicit OK.", json!({ "path": { "type": "string", "description": "Absolute local path ending in .colabo" }, "overwrite": { "type": "boolean", "description": "Permanently replace an existing file other than the current deck; only with the user's explicit OK" } }), &[]),
-        tool("outline", "Compact text listing of every slide and element (ids, names, boxes, text, locked, image asset ids). The first line says which slide the user is viewing and what they have selected or are editing — use it for \"this slide\" or \"the selected box\". Cheap; call it before editing.", json!({}), &[]),
-        tool("slide_get", "Full JSON of one slide. slide = slide id or 0-based index.", json!({ "slide": slide_ref }), &["slide"]),
-        tool("apply", "Apply a batch of edit ops to the deck, animated with your cursor.", json!({
-            "ops": { "type": "array", "items": { "type": "object" }, "description": APPLY_OPS },
-            "label": { "type": "string", "description": "Short present-tense description shown next to your cursor, e.g. 'Adding title'" },
-        }), &["ops", "label"]),
-        tool("lint", "Design checks for one slide (id or 0-based index) or the whole deck: overflow, contrast, overlap, off-canvas, alignment near-misses, font count, AI-default palette, emoji bullets, text density. apply already returns these for the slides you changed; call it with no slide before declaring a deck done.", json!({ "slide": slide_ref }), &[]),
-        tool("render", "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually.", json!({
-            "slide": slide_ref,
-            "step": { "type": "integer", "minimum": 0, "description": "step = number of clicks (0 = state on entering the slide); omit to see every element." },
-        }), &[]),
-        pointer_tool(),
-        screenshot,
-        tool("export", "Write the deck as .pptx (editable, with animations, transitions and morph), .pdf (optionally one page per click step) or .png (one slide). Use when the user asks for a file; the path must be absolute and its extension must match the format. An existing file is never replaced unless you pass overwrite: true (ask the user first).", json!({
-            "format": { "type": "string", "enum": ["pptx", "pdf", "png"] },
-            "path": { "type": "string", "description": "Absolute file path ending in .pptx, .pdf or .png" },
-            "steps": { "type": "boolean", "description": "pdf only: one page per click step instead of one per slide" },
-            "slide": { "type": ["string", "integer"], "description": "png only: slide id or 0-based index (default: the slide the user is viewing)" },
-            "overwrite": { "type": "boolean", "description": "Replace the file if it already exists (default false: refuse)" },
-        }), &["format", "path"]),
-    ])
-}
+/// The tool catalog, rendered from src/ai/tools.ts by `npm run gen:tools`.
+static TOOLS: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../src/shared/tools.json")).expect("src/shared/tools.json"));
 
 /// Maps a bridge ToolResult to an MCP tools/call result.
 fn map_result(r: &Value) -> Value {
@@ -110,7 +42,7 @@ fn dispatch(msg: &Value, client: &mut Option<String>, call: impl FnOnce(&str, &V
             })
         }
         "ping" => json!({}),
-        "tools/list" => json!({ "tools": tools() }),
+        "tools/list" => json!({ "tools": *TOOLS }),
         "tools/call" => {
             let args = match &params["arguments"] {
                 Value::Null => json!({}),
@@ -149,6 +81,9 @@ enum Fail {
     Down(String),
     /// The app is there but not usable yet: retry.
     Retry(String),
+    /// The app is up and says why it cannot take the call now: retry, and if time runs out pass its
+    /// reason on as is (asking whether the app is installed would mislead the agent).
+    Busy(String),
     /// Retrying will not help.
     Final(String),
 }
@@ -173,8 +108,8 @@ fn call_body(tool: &str, args: &Value, client: Option<&str>) -> Value {
 
 /// The port and token of a running app's session file.
 fn parse_session(raw: &str, path: &std::path::Path, alive: impl Fn(u64) -> bool) -> Result<(u64, String), Fail> {
-    // Retry rather than fail: the app may be writing the file right now.
-    let corrupt = || Fail::Retry(format!("corrupt session file; delete {} and retry", path.display()));
+    // The app publishes the file whole, so a corrupt one stays corrupt.
+    let corrupt = || Fail::Final(format!("corrupt session file; delete {} and retry", path.display()));
     let session: Value = serde_json::from_str(raw).map_err(|_| corrupt())?;
     let (Some(port), Some(token)) = (session["port"].as_u64(), session["token"].as_str()) else {
         return Err(corrupt());
@@ -232,14 +167,15 @@ fn try_call(tool: &str, args: &Value, client: Option<&str>) -> Result<Value, Fai
     let raw = std::fs::read_to_string(&path).map_err(|e| Fail::Down(format!("no session file ({e})")))?;
     let (port, token) = parse_session(&raw, &path, process_alive)?;
     let resp = ureq::post(&format!("http://127.0.0.1:{port}/call"))
-        .timeout(Duration::from_secs(130))
+        // Longer than the bridge's own wait, so its app_timeout answer arrives first.
+        .timeout(Duration::from_secs(CONTRACT.bridge_timeout_secs + 10))
         .set("Authorization", &format!("Bearer {token}"))
         .set("Content-Type", "application/json")
         .send_string(&call_body(tool, args, client).to_string());
     let resp = match resp {
         Ok(r) => r,
         Err(ureq::Error::Status(401, _)) => return Err(Fail::Retry("unauthorized (stale session file?)".into())),
-        Err(ureq::Error::Status(503, r)) => return Err(Fail::Retry(not_ready_reason(&r.into_string().unwrap_or_default()))),
+        Err(ureq::Error::Status(503, r)) => return Err(not_ready(&r.into_string().unwrap_or_default())),
         Err(ureq::Error::Status(_, r)) => r,
         Err(e @ ureq::Error::Transport(_)) => return Err(classify(e.kind(), e.to_string())),
     };
@@ -253,9 +189,10 @@ fn call_app(tool: &str, args: &Value, client: Option<&str>) -> Value {
     let deadline = Instant::now() + Duration::from_secs(15);
     let mut launched = false;
     loop {
-        let reason = match try_call(tool, args, client) {
+        let (reason, busy) = match try_call(tool, args, client) {
             Ok(v) => return v,
-            Err(Fail::Retry(r)) => r,
+            Err(Fail::Retry(r)) => (r, false),
+            Err(Fail::Busy(r)) => (r, true),
             Err(Fail::Final(r)) => return unreachable(&r),
             Err(Fail::Down(r)) => {
                 if !launched && Instant::now() < deadline {
@@ -264,29 +201,29 @@ fn call_app(tool: &str, args: &Value, client: Option<&str>) -> Value {
                         eprintln!("colabo mcp: could not launch the app: {e}");
                     }
                 }
-                r
+                (r, false)
             }
         };
         if Instant::now() >= deadline {
-            return unreachable(&reason);
+            return if busy { json!({ "ok": false, "error": reason }) } else { unreachable(&reason) };
         }
         std::thread::sleep(Duration::from_millis(500));
     }
 }
 
-/// The app's own reason for not taking calls yet; anything unreadable counts as still starting.
-fn not_ready_reason(body: &str) -> String {
-    serde_json::from_str::<Value>(body)
-        .ok()
-        .and_then(|v| v["error"].as_str().map(str::to_owned))
-        .unwrap_or_else(|| "app_starting".into())
+/// The app's own reason for not taking calls yet, sorted by its code; anything unreadable counts as still starting.
+fn not_ready(body: &str) -> Fail {
+    let v = serde_json::from_str::<Value>(body).unwrap_or_default();
+    let reason = v["error"].as_str().unwrap_or("app_starting").to_owned();
+    let busy = match v["code"].as_str() {
+        Some(code) => matches!(code, "app_waiting_for_user" | "app_busy"),
+        // Apps before the bridge sent a code (an older app still running after an update) are known by prefix.
+        None => reason.starts_with("app_waiting_for_user") || reason.starts_with("app_busy"),
+    };
+    if busy { Fail::Busy(reason) } else { Fail::Retry(reason) }
 }
 
 fn unreachable(reason: &str) -> Value {
-    // The app is up and says why; asking whether it is installed would mislead the agent.
-    if reason.starts_with("app_waiting_for_user") || reason.starts_with("app_busy") {
-        return json!({ "ok": false, "error": reason });
-    }
     let error = format!("app_unreachable: {reason}. Is the Colabo app installed and allowed to start?");
     json!({ "ok": false, "error": error })
 }
@@ -312,23 +249,27 @@ mod tests {
     }
 
     #[test]
-    fn giving_up_passes_a_waiting_app_reason_through() {
+    fn not_ready_sorts_the_app_reason_by_its_code() {
+        let sort = |body: &str| match not_ready(body) {
+            Fail::Busy(r) => ("busy", r),
+            Fail::Retry(r) => ("retry", r),
+            _ => panic!("not ready is always retried"),
+        };
         let waiting = "app_waiting_for_user: answer the dialog";
-        assert_eq!(unreachable(waiting)["error"], waiting);
+        assert_eq!(sort(&json!({"ok":false,"code":"app_waiting_for_user","error":waiting}).to_string()), ("busy", waiting.into()));
         let busy = "app_busy: too many tool calls in flight; retry when one finishes";
-        assert_eq!(unreachable(busy)["error"], busy);
+        assert_eq!(sort(&json!({"ok":false,"code":"app_busy","error":busy}).to_string()), ("busy", busy.into()));
+        assert_eq!(sort(r#"{"ok":false,"code":"app_starting","error":"app_starting"}"#), ("retry", "app_starting".into()));
+        // A code-less body from an older app is sorted by its prefix.
+        assert_eq!(sort(&json!({"ok":false,"error":waiting}).to_string()), ("busy", waiting.into()));
+        assert_eq!(sort(&json!({"ok":false,"error":busy}).to_string()), ("busy", busy.into()));
+        assert_eq!(sort(r#"{"ok":false,"error":"app_starting"}"#), ("retry", "app_starting".into()));
+        // An unreadable body (an older or broken app) still means "not ready yet".
+        assert_eq!(sort("<html>"), ("retry", "app_starting".into()));
         assert_eq!(
             unreachable("app_starting")["error"],
             "app_unreachable: app_starting. Is the Colabo app installed and allowed to start?"
         );
-    }
-
-    #[test]
-    fn not_ready_reason_comes_from_the_app_body() {
-        assert_eq!(not_ready_reason(r#"{"ok":false,"error":"app_waiting_for_user: x"}"#), "app_waiting_for_user: x");
-        assert_eq!(not_ready_reason(r#"{"ok":false,"error":"app_starting"}"#), "app_starting");
-        // An unreadable body (an older or broken app) still means "not ready yet".
-        assert_eq!(not_ready_reason("<html>"), "app_starting");
     }
 
     #[test]
@@ -387,7 +328,7 @@ mod tests {
 
     #[test]
     fn pointer_and_screenshot_schemas_are_strict() {
-        let all = tools();
+        let all = &*TOOLS;
         let find = |name: &str| all.as_array().unwrap().iter().find(|t| t["name"] == name).unwrap();
         let pointer = &find("pointer")["inputSchema"];
         let variants = pointer["oneOf"].as_array().unwrap();
@@ -451,8 +392,8 @@ mod tests {
         assert!(matches!(parse(&raw(json!("7"))), Err(Fail::Down(_))));
         // A file without a pid cannot be checked, so it is tried as before.
         assert!(parse(r#"{"port":4242,"token":"tok"}"#).is_ok());
-        assert!(matches!(parse("{"), Err(Fail::Retry(_))));
-        assert!(matches!(parse(r#"{"port":4242}"#), Err(Fail::Retry(_))));
+        assert!(matches!(parse("{"), Err(Fail::Final(_))));
+        assert!(matches!(parse(r#"{"port":4242}"#), Err(Fail::Final(_))));
     }
 
     #[test]

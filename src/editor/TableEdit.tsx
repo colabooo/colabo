@@ -28,7 +28,7 @@ export function TableEdit({slide,view}:{slide:Slide;view:View}) {
       // Only an Esc aimed at the canvas (or nothing focused) clears the cell; menus, the Inspector and its popovers
       // handle their own Esc later in bubbling, so this capture handler must not take it.
       const elsewhere=e.target instanceof Element && e.target!==document.body && !e.target.closest(".center,.canvas");
-      if(e.key!=="Escape" || elsewhere || getState().editing || getState().dragging.length || !getState().tableCell || followVisible(getState().ai)) return;
+      if(e.key!=="Escape" || elsewhere || getState().editing || getState().interaction || !getState().tableCell || followVisible(getState().ai)) return;
       e.preventDefault();e.stopImmediatePropagation();setTableCell(null);
     };
     window.addEventListener("keydown",key,true);

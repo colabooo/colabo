@@ -1,12 +1,13 @@
-import { dragWithPointer, virtualRef, type VirtualGesture } from "../ai/pointer";
+import { dragWithPointer } from "./gestures";
+import { virtualRef, type VirtualGesture } from "../ai/pointer";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import type { Deck, Element } from "../core/model";
+import type { Element } from "../core/model";
 import { chainOf } from "../core/tree";
 import { dropIndex, layerRows, rangeIds, type Row } from "./layertree";
 import { t } from "../i18n";
 import { Icon, type IconName } from "./Icon";
-import { lockOps } from "./lock";
-import { commit, getState, select, setDragging, setHoverTarget, setScope, useStore } from "./store";
+import { lockOps } from "./policy";
+import { beginInteraction, commit, endInteraction, getState, interactionValid, select, setHoverTarget, setScope, useStore, type Interaction } from "./store";
 
 const kindOf = (el: Element) => (el.type === "shape" ? el.geometry : el.type);
 const KIND_ICON: Record<ReturnType<typeof kindOf>, IconName> = {
@@ -14,7 +15,7 @@ const KIND_ICON: Record<ReturnType<typeof kindOf>, IconName> = {
   image: "image", table: "table", chart: "chart", group: "group",
 };
 
-type Gesture = { kind: "rename" | "drag"; deck: Deck; slide: string; row: Row; ids: string[] };
+type Gesture = { row: Row; session: Interaction };
 
 export function Layers() {
   const deck = useStore((s) => s.deck);
@@ -32,7 +33,7 @@ export function Layers() {
   function stop() {
     const g = gesture.current;
     gesture.current = null;
-    if (g && getState().dragging === g.ids) setDragging([]);
+    endInteraction(g?.session);
   }
   useEffect(() => () => { cancelPhysical.current?.(); stop(); setHoverTarget(null); }, []);
   // A new deck snapshot invalidates pending events, even when its element ids are reused.
@@ -79,25 +80,17 @@ export function Layers() {
     else select([id]);
   }
 
-  function begin(kind: Gesture["kind"], row: Row) {
+  function begin(kind: "rename" | "reorder", row: Row) {
     if (!current()) return;
     stop();
-    const g: Gesture = { kind, deck, slide: slide.id, row, ids: [row.el.id] };
-    gesture.current = g;
-    // Layer renaming uses the same AI busy guard as dragging; editing would open Canvas's text editor.
-    setDragging(g.ids);
+    gesture.current = { row, session: beginInteraction(kind, [row.el.id]) };
     setError(null);
     if (kind === "rename") setRenaming(row.el.id);
   }
 
-  function alive(g: Gesture) {
-    const s = getState();
-    return s.deck === g.deck && s.deck.slides[s.slide].id === g.slide && s.dragging === g.ids;
-  }
-
   function rename(id: string, name: string) {
     const g = gesture.current;
-    const valid = g?.kind === "rename" && g.row.el.id === id && alive(g);
+    const valid = g?.session.kind === "rename" && g.row.el.id === id && interactionValid(g.session, true);
     stop();
     setRenaming(null);
     name = name.trim();
@@ -115,7 +108,7 @@ export function Layers() {
   }
 
   function startReorder(row: Row): VirtualGesture {
-    begin("drag", row);
+    begin("reorder", row);
     const g = gesture.current;
     let to: Row | undefined;
     return {
@@ -124,7 +117,7 @@ export function Layers() {
         to = node && list.current?.contains(node) ? rows.find(r => r.el.id === node.dataset.layerId) : undefined;
       },
       end: () => {
-        const valid = g && alive(g) && gesture.current === g;
+        const valid = g && interactionValid(g.session, true) && gesture.current === g;
         if (gesture.current === g) stop();
         if (valid && to) reorder(g.row, to);
       },

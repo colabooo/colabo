@@ -18,6 +18,13 @@ export function anchors(t: TableEl): { row: number; col: number; cell: Cell }[] 
     return [{row:r,col:c,cell}];
   }));
 }
+/** A table cell's text id, `<table id>:<row>:<col>`: the renderer's `data-text-for`, the cell editor's id, lint's overflow key. */
+export const cellKey = (id: string, row: number, col: number) => `${id}:${row}:${col}`;
+/** The table id and cell of a `cellKey`; null for a plain element id. */
+export function parseCellKey(key: string): { id: string; row: number; col: number } | null {
+  const m = /^(.+):(\d+):(\d+)$/.exec(key);
+  return m ? { id: m[1], row: Number(m[2]), col: Number(m[3]) } : null;
+}
 export function anchorAt(t: TableEl, row: number, col: number) {
   return anchors(t).find((a) => row >= a.row && row < a.row+(a.cell.rowSpan??1) && col >= a.col && col < a.col+(a.cell.colSpan??1)) ?? null;
 }

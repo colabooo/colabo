@@ -2,7 +2,8 @@
 // one PowerPoint writes for a 16:9 deck's portrait notes page (notesSz 6858000 × 9144000): slide image
 // above, body below. Notes slides leave spPr empty and inherit it from the master.
 import { CLR_MAP, NS, XML_DECL, el, esc } from "./xml";
-import { groupHeader, lang } from "./slide";
+import { groupHeader } from "./slide";
+import { lang } from "./text";
 
 const placeholder = (id: number, name: string, ph: Record<string, string | number>, spPr: string, body?: string) =>
   el("p:sp", {}, [el("p:nvSpPr", {}, [el("p:cNvPr", { id, name }), el("p:cNvSpPr"), el("p:nvPr", {}, [el("p:ph", ph)])]), spPr, body]);

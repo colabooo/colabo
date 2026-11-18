@@ -5,7 +5,7 @@ import type { ChartEl, ChartKind, Element, Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
 import { Field, named, Select } from "../Field";
 import { evalExpr } from "../mixed";
-import { updateEach } from "../Scrub";
+import { updateEach } from "../policy";
 import { commit, getState, select, setTool } from "../store";
 
 export function insertChart() {

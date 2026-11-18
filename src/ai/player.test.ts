@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck, type Deck } from "../core/model";
 import { applyOps } from "../core/ops";
-import { commit, getState, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide, subscribe, undo } from "../editor/store";
+import { commit, getState, setAi, setDeck, beginInteraction, endInteraction, setEditing, setPresenting, setSlide, subscribe, undo } from "../editor/store";
+import { prepareBatch } from "./batch";
 import { lockError, PAUSED, PRESENTING, play } from "./player";
 
 const strip = (d: Deck) => d.slides.map((s) => s.elements.map(({ id: _id, ...rest }) => rest));
@@ -299,8 +300,8 @@ describe("play", () => {
         message: expect.stringMatching(/^presenting: the user is presenting; wait until they exit \(ops 0\.\.0/),
       }));
     it("dragging the next target", async () => {
-      const r = await interrupt(() => setDragging([b]));
-      setDragging([]);
+      const r = await interrupt(() => beginInteraction("drag", [b]));
+      endInteraction(getState().interaction);
       expect(r).toMatchObject({ ok: false, index: 1, message: expect.stringMatching(/^user_editing: .*'B'/) });
     });
   });
@@ -326,11 +327,11 @@ describe("groups", () => {
     commit([{ op: "group", targets: ["A", "B"], name: "g" }]);
     const g = getState().deck.slides[0].elements[0];
     if (g.type !== "group") throw new Error("not a group");
-    setDragging([g.children[0].id]);
+    beginInteraction("drag", [g.children[0].id]);
     expect(await run([{ op: "update", target: "g", props: { x: 5 } }])).toMatchObject({ ok: false, message: expect.stringMatching(/^user_editing: .*'A'/) });
-    setDragging([g.id]);
+    beginInteraction("drag", [g.id]);
     expect(await run([{ op: "update", target: "B", props: { x: 5 } }])).toMatchObject({ ok: false, message: expect.stringMatching(/^user_editing: .*'g'/) });
-    setDragging([]);
+    endInteraction(getState().interaction);
   });
 
   it("refuses an add into a group that is busy, or whose child is busy", async () => {
@@ -338,11 +339,11 @@ describe("groups", () => {
     const g = getState().deck.slides[0].elements[0];
     if (g.type !== "group") throw new Error("not a group");
     const add = [{ op: "add", slide: 0, parent: "g", element: { type: "shape", name: "C" } }];
-    setDragging([g.id]);
+    beginInteraction("drag", [g.id]);
     expect(await run(add)).toMatchObject({ ok: false, message: expect.stringMatching(/^user_editing: .*'g'/) });
-    setDragging([g.children[1].id]);
+    beginInteraction("drag", [g.children[1].id]);
     expect(await run(add)).toMatchObject({ ok: false, message: expect.stringMatching(/^user_editing: .*'B'/) });
-    setDragging([]);
+    endInteraction(getState().interaction);
     expect((await run(add)).ok).toBe(true);
   });
 });
@@ -411,6 +412,23 @@ describe("locked elements", () => {
     expect((await run([{ op: "update", target: "B", props: { x: 5 } }])).ok).toBe(true);
   });
 
+  it("refuses a later op that reaches a locked child through its group, before anything changes", async () => {
+    commit([{ op: "group", targets: ["B", "C"], name: "g" }, { op: "update", target: "C", props: { locked: true } }]);
+    const before = getState().deck;
+    expect(await run([{ op: "update", target: "B", props: { x: 210 } }, { op: "update", target: "A", props: { locked: true } }, { op: "ungroup", target: "g" }])).toEqual({ ok: false, index: 2, message: locked("C") });
+    expect(getState().deck).toBe(before);
+  });
+
+  it("a user drag that starts mid-playback stops the batch at the op touching it", async () => {
+    const c = getState().deck.slides[0].elements.find((e) => e.name === "C")!;
+    const p = play([{ op: "update", target: "B", props: { x: 300 } }, { op: "update", target: "C", props: { x: 300 } }], "label");
+    await vi.advanceTimersByTimeAsync(80); // op 0 applied
+    beginInteraction("drag", [c.id]);
+    await vi.runAllTimersAsync();
+    endInteraction(getState().interaction);
+    expect(await p).toMatchObject({ ok: false, index: 1, message: expect.stringMatching(/^user_editing: .*'C'/) });
+  });
+
   it("a lock the user makes mid-playback stops the batch, and the retry is refused", async () => {
     const p = play([{ op: "update", target: "B", props: { x: 300 } }, { op: "update", target: "C", props: { x: 300 } }], "label");
     await vi.advanceTimersByTimeAsync(80); // op 0 applied
@@ -425,7 +443,7 @@ describe("locked elements", () => {
     const op = { op: "update", target: "B", props: { x: 1 } };
     const r = applyOps(getState().deck, [{ op: "update", target: "B", props: { locked: true } }]);
     if (!r.ok) throw new Error();
-    expect(lockError([op])).toBeNull();
-    expect(lockError([op], r.deck)).toEqual({ index: 0, message: locked("B") });
+    expect(lockError(prepareBatch(getState().deck, [op]).steps)).toBeNull();
+    expect(lockError(prepareBatch(r.deck, [op]).steps)).toEqual({ index: 0, message: locked("B") });
   });
 });

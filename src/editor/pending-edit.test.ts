@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { newDeck, type Paragraph } from "../core/model";
-import { Editable } from "../render/SlideView";
+import { Editable } from "./Editable";
 import { onPendingEdit, pendingEdit } from "./pending-edit";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

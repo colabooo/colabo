@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
-import { commit, getState, select, setAi, setDeck, setDragging, setEditing, setPresenting, setSlide, undo } from "../editor/store";
+import { commit, getState, select, setAi, setDeck, beginInteraction, endInteraction, setEditing, setPresenting, setSlide, undo } from "../editor/store";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
@@ -11,7 +11,9 @@ import { listen } from "@tauri-apps/api/event";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { pointer } from "./pointer";
-import { captureSlide, captureViewport } from "./capture";
+import { captureSlide } from "../render/capture";
+import { captureViewport } from "./capture";
+import { TOOLS } from "./tools";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => {}) }));
@@ -19,7 +21,8 @@ vi.mock("../editor/recovery-lifecycle", () => ({ flushRecovery: vi.fn(async () =
 vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn(), writeBytes: vi.fn(), pathExists: vi.fn(async () => false) }));
 vi.mock("../export/pptx/package", () => ({ exportPptx: vi.fn(() => new Uint8Array([80, 75])) }));
 vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array([37])), exportPng: vi.fn(async () => new Uint8Array([137])) }));
-vi.mock("./capture", () => ({ captureSlide: vi.fn(), captureViewport: vi.fn() }));
+vi.mock("./capture", () => ({ captureViewport: vi.fn() }));
+vi.mock("../render/capture", () => ({ captureSlide: vi.fn() }));
 vi.mock("./pointer", { spy: true });
 vi.mock("../lint/measure", () => ({ measureOverflow: vi.fn(async () => []) }));
 vi.mock("../lint/rules", async (orig) => {
@@ -36,7 +39,7 @@ beforeEach(() => {
   vi.mocked(measureOverflow).mockResolvedValue([]);
   setDeck(newDeck(), null); // also clears dirty (no separate setter exists)
   setEditing(null);
-  setDragging([]);
+  endInteraction(getState().interaction);
   setAi({ paused: false, speed: "instant" });
   setPresenting(false);
   expect(getState().dirty).toBe(false);
@@ -154,7 +157,7 @@ describe("handleTool", () => {
     });
     setEditing(null);
 
-    setDragging([id]);
+    beginInteraction("drag", [id]);
     const r2 = await handleTool("apply", { ops: [{ op: "delete", target: id }], label: "x" });
     expect(!r2.ok && r2.error).toMatch(/^op\[0\]: user_editing:/);
     expect(getState().deck).toBe(before);
@@ -174,6 +177,22 @@ describe("handleTool", () => {
 
   it("unknown tool", async () => {
     expect(await handleTool("nope", {})).toEqual({ ok: false, error: "unknown tool: nope" });
+  });
+
+  it("refuses a call missing any argument tools/list marks required", async () => {
+    const full: Record<string, object> = {
+      deck_open: { path: "/tmp/a.colabo" },
+      slide_get: { slide: 0 },
+      apply: { ops: [], label: "x" },
+      export: { format: "pptx", path: "/tmp/a.pptx" },
+    };
+    for (const { name, inputSchema } of TOOLS) {
+      // apply's label is advertised as required but only shown next to the cursor, so the bridge accepts it missing.
+      for (const arg of inputSchema.required.filter((r) => !(name === "apply" && r === "label"))) {
+        const { [arg]: _, ...rest } = full[name] as Record<string, unknown>;
+        expect((await handleTool(name, rest)).ok, `${name} without ${arg}`).toBe(false);
+      }
+    }
   });
 
   it("deck_new replaces the deck", async () => {
@@ -268,7 +287,7 @@ describe("handleTool", () => {
       setEditing(id);
       for (const r of await tryReplace()) expect(r).toEqual(msg);
       setEditing(null);
-      setDragging([id]);
+      beginInteraction("drag", [id]);
       for (const r of await tryReplace()) expect(r).toEqual(msg);
       expect(getState().deck).toBe(before);
     });
@@ -293,7 +312,7 @@ describe("handleTool", () => {
       const r = await handleTool("apply", { ops: [{ op: "deleteSlide", slide: 0 }], label: "x" });
       expect(!r.ok && r.error).toMatch(/^op\[0\]: user_editing: the user is editing 'Title'/);
       setEditing(null);
-      setDragging([id]);
+      beginInteraction("drag", [id]);
       const r2 = await handleTool("apply", { ops: [{ op: "deleteSlide", slide: before.slides[0].id }], label: "x" });
       expect(!r2.ok && r2.error).toMatch(/^op\[0\]: user_editing:/);
       expect(getState().deck).toBe(before);
@@ -740,6 +759,50 @@ describe("agent name", () => {
   });
 });
 
+describe("user_editing resolves each op against the deck the earlier ops leave", () => {
+  const apply = (...ops: unknown[]) => handleTool("apply", { ops, label: "x" });
+
+  it("an op that only addresses the dragged element's old slide index goes through, leaving it alone", async () => {
+    addText("A");
+    const slide = getState().deck.slides[0];
+    const a = slide.elements[0];
+    beginInteraction("drag", [a.id]);
+    const past = getState().history.past.length;
+    expect(await apply({ op: "addSlide", index: 0 }, { op: "deleteSlide", slide: 0 })).toMatchObject({ ok: true });
+    const { deck, history } = getState();
+    expect(deck.slides).toHaveLength(1);
+    expect(deck.slides[0]).toBe(slide);
+    expect(deck.slides[0].elements[0]).toBe(a);
+    expect(history.past).toHaveLength(past + 1);
+  });
+
+  it("an op that reaches the dragged element's slide by its new index is refused before anything changes", async () => {
+    addText("A");
+    commit([{ op: "addSlide" }]);
+    beginInteraction("drag", [getState().deck.slides[0].elements[0].id]);
+    const before = getState().deck;
+    expect(await apply({ op: "moveSlide", slide: 0, index: 1 }, { op: "deleteSlide", slide: 1 })).toEqual({
+      ok: false,
+      error: "op[1]: user_editing: the user is editing 'A' right now; work on something else or retry shortly",
+    });
+    expect(getState().deck).toBe(before);
+  });
+});
+
+// As at aafc668: the busy and lock checks read `targets`, else `target`, whatever the op kind, ahead of the schema error.
+it("busy and lock checks still come before the schema error of a malformed group", async () => {
+  const a = addText("A");
+  if (!a.ok) throw new Error();
+  const apply = (op: unknown) => handleTool("apply", { ops: [op], label: "x" });
+  beginInteraction("drag", [a.created[0]]);
+  expect(await apply({ op: "group", target: "A" })).toEqual({ ok: false, error: "op[0]: user_editing: the user is editing 'A' right now; work on something else or retry shortly" });
+  endInteraction(getState().interaction);
+  commit([{ op: "update", target: "A", props: { locked: true } }]);
+  expect(await apply({ op: "group", target: "A" })).toEqual({ ok: false, error: "op[0]: locked: 'A' is locked by the user; leave it as is or ask the user to unlock it" });
+  commit([{ op: "update", target: "A", props: { locked: false } }]);
+  expect(await apply({ op: "group", target: "A" })).toEqual({ ok: false, error: "op[0]: op has no prop 'target' (did you mean 'targets'?)" });
+});
+
 describe("stale reads", () => {
   const stale = (what: string) => `stale: ${what} changed since you last read it (the user edited it); call outline or slide_get and retry`;
   const read = () => handleTool("outline", {});
@@ -881,6 +944,49 @@ describe("stale reads", () => {
     expect(await handleTool("deck_open", { path: "/tmp/a.colabo" })).toMatchObject(ok);
     user({ op: "update", target: "Title", props: { x: 10 } });
     expect(await apply({ op: "update", target: "Title", props: { y: 6 } })).toEqual({ ok: false, error: `op[0]: ${stale("'Title'")}` });
+  });
+
+  it("a malformed op reports its schema error, not stale, for a field its kind does not have", async () => {
+    addText("A");
+    await read();
+    user({ op: "update", target: "A", props: { x: 300 } });
+    expect(await apply({ op: "group", target: "A" })).toEqual({ ok: false, error: "op[0]: op has no prop 'target' (did you mean 'targets'?)" });
+  });
+
+  it("a stale element touched by the 3rd op of 5, resolved after the slide an earlier op inserted", async () => {
+    addText("a");
+    addText("c");
+    await read();
+    user({ op: "update", target: "c", props: { x: 300 } });
+    const before = getState().deck;
+    const ops = [
+      { op: "update", target: "a", props: { y: 5 } },
+      { op: "addSlide", index: 0 },
+      { op: "update", target: "c", slide: 1, props: { y: 5 } },
+      { op: "update", target: "a", props: { y: 6 } },
+      { op: "addSlide" },
+    ];
+    expect(await apply(...ops)).toEqual({ ok: false, error: `op[2]: ${stale("'c'")}` });
+    expect(getState().deck).toBe(before);
+  });
+
+  it("a batch stopped after op 2 of 4: a follow-up apply may touch the applied ops' elements, not the user's", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const n of ["A", "B", "C", "D"]) addText(n);
+      await read();
+      setAi({ speed: "fast" });
+      const p = handleTool("apply", { ops: ["A", "B", "C", "D"].map((target) => ({ op: "update", target, props: { x: 300 } })), label: "x" });
+      await vi.advanceTimersByTimeAsync(240); // ops 0 and 1 applied
+      user({ op: "update", target: "C", props: { y: 5 } });
+      await vi.runAllTimersAsync();
+      expect(await p).toMatchObject({ ok: false, error: expect.stringMatching(/^op\[2\]: interrupted:.*ops 0\.\.1 were already applied/) });
+      setAi({ speed: "instant" });
+      expect(await apply({ op: "update", target: "D", props: { y: 9 } }, { op: "update", target: "C", props: { y: 9 } })).toEqual({ ok: false, error: `op[1]: ${stale("'C'")}` });
+      expect(await apply({ op: "update", target: "A", props: { y: 9 } }, { op: "update", target: "B", props: { y: 9 } })).toMatchObject(ok);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a batch stopped midway keeps the agent's applied ops as read, not the user's interrupting edit", async () => {

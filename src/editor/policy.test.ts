@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Element } from "../core/model";
 import { normalize } from "../core/tree";
-import { pickAt, scopeAt } from "./scope";
+import { pickAt, scopeAt } from "./policy";
 
 const box = (id: string, x: number): Element => ({ id, name: id, type: "shape", geometry: "rect", x, y: 0, w: 10, h: 10 });
 // outer(a, inner(b, c)) and a top-level d

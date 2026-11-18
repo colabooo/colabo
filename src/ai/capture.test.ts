@@ -6,7 +6,12 @@ import { WIDE_PNG } from "../core/fixtures/images";
 import { newDeck } from "../core/model";
 import { SlideView } from "../render/SlideView";
 import { afterEach, expect, it, vi } from "vitest";
-import { captureSlide, captureViewport, nextFrame, toBytes, withTimeout } from "./capture";
+import { captureSlide, captureSlideWithText, toBytes } from "../render/capture";
+import { nextFrame, withTimeout } from "../render/offscreen";
+import * as textLayer from "../render/textLayer";
+import { captureViewport } from "./capture";
+
+vi.mock("../render/textLayer", { spy: true });
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -122,22 +127,30 @@ it.each(["slide", "viewport"])("embeds validated image bytes in %s capture when 
   expect(document.querySelector("[data-capture-exclude]")).toBeNull();
 });
 
-it("hands the rendered slide, click state applied, to collect after the image is taken", async () => {
+it("measures the text from the rendered slide, click state applied, after the image is taken", async () => {
   captureMocks();
   const deck = newDeck(), slide = deck.slides[0];
   const box = (id: string, text: string) => ({ type: "text" as const, id, name: id, x: 0, y: 0, w: 100, h: 40, paragraphs: [{ runs: [{ text }] }] });
   slide.elements = [box("t1", "Title"), box("t2", "Later")];
   const seen: { text: string | null; hidden: string; attached: boolean; captured: boolean }[] = [];
-  await captureSlide(slide, deck.theme, {
-    hidden: new Set(["t2"]),
-    collect: (node) => seen.push({
-      text: node.textContent,
-      hidden: node.querySelector<HTMLElement>('[data-el-id="t2"]')!.style.visibility,
-      attached: node.isConnected,
-      captured: vi.mocked(htmlToImage.toSvg).mock.calls.length === 1,
-    }),
-  });
+  const line = { str: "Title", x: 0, y: 0, w: 50, h: 20 };
+  vi.mocked(textLayer.collectText).mockImplementationOnce((node) => (seen.push({
+    text: node.textContent,
+    hidden: node.querySelector<HTMLElement>('[data-el-id="t2"]')!.style.visibility,
+    attached: node.isConnected,
+    captured: vi.mocked(htmlToImage.toSvg).mock.calls.length === 1,
+  }), [line]));
+  await expect(captureSlideWithText(slide, deck.theme, { hidden: new Set(["t2"]) })).resolves.toEqual({ image: "cGl4ZWxz", text: [line] });
   expect(seen).toEqual([{ text: "TitleLater", hidden: "hidden", attached: true, captured: true }]);
+});
+
+it("keeps the image and returns the error when measuring the text fails; a plain capture measures nothing", async () => {
+  captureMocks();
+  const deck = newDeck(), error = Error("layout");
+  vi.mocked(textLayer.collectText).mockImplementationOnce(() => { throw error; });
+  await expect(captureSlideWithText(deck.slides[0], deck.theme)).resolves.toEqual({ image: "cGl4ZWxz", text: [], textError: error });
+  await captureSlide(deck.slides[0], deck.theme);
+  expect(textLayer.collectText).toHaveBeenCalledTimes(1);
 });
 
 it("reports missing image bytes without fetching blob URLs or changing the live editor", async () => {

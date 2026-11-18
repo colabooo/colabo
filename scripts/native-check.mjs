@@ -1,12 +1,12 @@
 // Destructive lifecycle checks belong only on a fresh, disposable hosted runner.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { connect } from "./lib/mcp-client.mjs";
 
 const scripts = dirname(fileURLToPath(import.meta.url));
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -27,29 +27,23 @@ export function run(command, args, options = {}) {
   return result.stdout;
 }
 async function call(binary, cwd, name, args = {}) {
-  const child = spawn(binary, ["mcp"], { cwd, stdio: ["pipe", "pipe", "ignore"] });
+  const client = connect(binary, { cwd });
+  let timer;
+  const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`MCP deadline: ${name}`)), 45_000); });
+  const exchange = async () => {
+    const valid = message => assert.ok(!message.error && !message.result?.isError, `Invalid MCP result: ${name}`);
+    valid(await client.initialize("package-acceptance"));
+    const reply = await client.request("tools/call", { name, arguments: args });
+    valid(reply);
+    return reply.result;
+  };
   try {
-    return await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`MCP deadline: ${name}`)), 45_000);
-      const finish = (error, result) => { clearTimeout(timer); error ? reject(error) : resolve(result); };
-      child.on("error", () => finish(new Error("MCP spawn failed")));
-      child.on("exit", () => finish(new Error("MCP exited before reply")));
-      child.stdin.on("error", () => finish(new Error("MCP input closed")));
-      const send = message => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
-      createInterface({ input: child.stdout }).on("line", line => {
-        try {
-          const message = JSON.parse(line);
-          assert.ok(!message.error && !message.result?.isError, `MCP failed: ${name}`);
-          if (message.id === 1) {
-            send({ method: "notifications/initialized" });
-            send({ id: 2, method: "tools/call", params: { name, arguments: args } });
-          } else if (message.id === 2) finish(null, message.result);
-        } catch { finish(new Error(`Invalid MCP result: ${name}`)); }
-      });
-      send({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "package-acceptance", version: "0" } } });
-    });
+    return await Promise.race([exchange().catch(error => {
+      throw error.message === "MCP wrote a non-JSON line" ? new Error(`Invalid MCP result: ${name}`) : error;
+    }), deadline]);
   } finally {
-    child.kill();
+    clearTimeout(timer);
+    client.close();
   }
 }
 

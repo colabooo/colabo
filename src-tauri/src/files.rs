@@ -1,15 +1,29 @@
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::Path;
+use std::sync::LazyLock;
 use tauri::ipc::{InvokeBody, Request, Response};
 
+use crate::contract::CONTRACT;
+
 // The webview is not trusted with the whole disk: these mirror what the app really opens and saves.
-/// Decks, and the images an import reads (src/editor/images.ts IMAGE_EXTENSIONS).
-const READ_EXTENSIONS: &[&str] = &["colabo", "png", "jpg", "jpeg", "gif", "webp"];
+/// Decks, and the images an import reads.
+static READ_EXTENSIONS: LazyLock<Vec<&str>> = LazyLock::new(|| with_decks(&[&CONTRACT.image_extensions]));
 /// Decks and exports.
-const WRITE_EXTENSIONS: &[&str] = &["colabo", "pptx", "pdf", "png"];
+static WRITE_EXTENSIONS: LazyLock<Vec<&str>> = LazyLock::new(|| with_decks(&[&CONTRACT.export_formats]));
 /// Existence checks guard saves and exports, but may ask about anything readable too.
-const EXISTS_EXTENSIONS: &[&str] = &["colabo", "pptx", "pdf", "png", "jpg", "jpeg", "gif", "webp"];
+static EXISTS_EXTENSIONS: LazyLock<Vec<&str>> =
+    LazyLock::new(|| with_decks(&[&CONTRACT.export_formats, &CONTRACT.image_extensions]));
+
+fn with_decks(lists: &[&'static Vec<String>]) -> Vec<&'static str> {
+    let mut all = vec!["colabo"];
+    for extension in lists.iter().flat_map(|list| list.iter()) {
+        if !all.contains(&extension.as_str()) {
+            all.push(extension);
+        }
+    }
+    all
+}
 const MAX_READ: u64 = 512 * 1024 * 1024;
 
 /// An absolute path with an allowed extension; device namespaces and relative paths are refused
@@ -45,7 +59,7 @@ fn checked_path<'a>(path: &'a str, extensions: &[&str]) -> Result<&'a Path, Stri
 
 #[tauri::command]
 pub fn read_file(path: String) -> Result<Response, String> {
-    let checked = checked_path(&path, READ_EXTENSIONS)?;
+    let checked = checked_path(&path, &READ_EXTENSIONS)?;
     read_capped(checked, MAX_READ)
         .map(Response::new)
         .map_err(|e| format!("{path}: {e}"))
@@ -69,7 +83,7 @@ fn read_capped(path: &Path, max: u64) -> io::Result<Vec<u8>> {
 
 #[tauri::command]
 pub fn path_exists(path: String) -> Result<bool, String> {
-    Ok(checked_path(&path, EXISTS_EXTENSIONS)?.exists())
+    Ok(checked_path(&path, &EXISTS_EXTENSIONS)?.exists())
 }
 
 #[tauri::command]
@@ -89,7 +103,7 @@ pub fn write_file(request: Request<'_>) -> Result<(), String> {
 }
 
 fn write_bytes(path: &str, data: &[u8]) -> Result<(), String> {
-    let target = checked_path(path, WRITE_EXTENSIONS)?;
+    let target = checked_path(path, &WRITE_EXTENSIONS)?;
     // A fresh name opened with create_new never truncates someone's file or follows a planted link.
     let name: String = target.file_name().unwrap_or_default().to_string_lossy().chars().take(48).collect();
     let tmp = target.with_file_name(format!(".{name}.{}.tmp", uuid::Uuid::new_v4().simple()));
@@ -196,6 +210,14 @@ mod tests {
     }
 
     #[test]
+    fn allowed_extensions_are_derived_in_their_listed_order() {
+        // The order shows in the "expected .colabo, ..." error.
+        assert_eq!(*READ_EXTENSIONS, ["colabo", "png", "jpg", "jpeg", "gif", "webp"]);
+        assert_eq!(*WRITE_EXTENSIONS, ["colabo", "pptx", "pdf", "png"]);
+        assert_eq!(*EXISTS_EXTENSIONS, ["colabo", "pptx", "pdf", "png", "jpg", "jpeg", "gif", "webp"]);
+    }
+
+    #[test]
     fn replace_reports_a_missing_source_and_keeps_the_target() {
         let dir = std::env::temp_dir().join(format!("colabo-replace-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -261,7 +283,7 @@ mod tests {
         }
         // A share the user picked in a dialog passes the check.
         #[cfg(windows)]
-        assert!(checked_path(r"\\server\share\deck.colabo", READ_EXTENSIONS).is_ok());
+        assert!(checked_path(r"\\server\share\deck.colabo", &READ_EXTENSIONS).is_ok());
         assert!(error(&text.display().to_string()).contains("file type is not allowed"));
         std::fs::remove_dir_all(dir).unwrap();
     }

@@ -1,3 +1,10 @@
+import { NoticeError } from "../i18n";
+import type { Deck } from "./model";
+import { walk } from "./tree";
+
+export const notAnImage = (detail: string) => new NoticeError(`not an image: ${detail}`, "notAnImage", { path: detail });
+export const invalidImage = (detail: string) => new NoticeError(`invalid image: ${detail}`, "invalidImage");
+
 export type ImageMime = "image/png" | "image/jpeg" | "image/gif";
 export type Asset = { bytes: Uint8Array; mime: ImageMime; width: number; height: number };
 const assets = new Map<string, Asset>();
@@ -19,7 +26,7 @@ export function imageMime(bytes: Uint8Array): ImageMime | "image/webp" {
   if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg";
   if (["GIF87a", "GIF89a"].includes(ascii(bytes, 0, 6))) return "image/gif";
   if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP") return "image/webp";
-  throw new Error("not an image: expected PNG, JPEG, GIF or WebP (SVG is not supported)");
+  throw notAnImage("expected PNG, JPEG, GIF or WebP (SVG is not supported)");
 }
 
 const MAX_PIXELS = 100e6;
@@ -27,7 +34,7 @@ const MAX_PIXELS = 100e6;
 /** Read dimensions without a DOM, so archive loading and tests use the same validation as imports. */
 export function inspectImage(bytes: Uint8Array): Omit<Asset, "bytes"> {
   const mime = imageMime(bytes);
-  const bad = (): never => { throw new Error("invalid image: damaged header or dimensions"); };
+  const bad = (): never => { throw invalidImage("damaged header or dimensions"); };
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let width = 0, height = 0;
   if (mime === "image/png") {
@@ -106,3 +113,6 @@ export function clearAssets(keep: ReadonlySet<string> = new Set()) {
     urls.delete(id); assets.delete(id);
   }
 }
+
+/** Ids of the image assets a deck uses, each once, nested groups included. */
+export const referencedAssets = (deck: Deck): string[] => [...new Set(deck.slides.flatMap((s) => walk(s.elements).flatMap(({ el }) => el.type === "image" ? [el.assetId] : [])))];

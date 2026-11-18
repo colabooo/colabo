@@ -1,8 +1,7 @@
-import { captureSlide, toBytes } from "../ai/capture";
+import { captureSlide, captureSlideWithText, toBytes } from "../render/capture";
 import { SLIDE_H, SLIDE_W, type Deck } from "../core/model";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { writePdf, type PdfPage, type PdfText } from "./pdf";
-import { collectText } from "./textLayer";
 
 const RATIO = 2;
 const PAGE = { w: 960, h: 540 }, PT = PAGE.w / SLIDE_W;
@@ -15,16 +14,10 @@ export async function exportPdf(deck: Deck, { steps = false }: { steps?: boolean
   for (const slide of deck.slides) {
     const states = steps ? Array.from({ length: stepCount(slide) + 1 }, (_, k) => hiddenAt(slide, k)) : [undefined];
     for (const hidden of states) {
-      let text: PdfText[] = [];
-      const collect = (node: HTMLElement) => {
-        try {
-          text = collectText(node).map((t) => ({ ...t, x: t.x * PT, y: t.y * PT, w: t.w * PT, h: t.h * PT }));
-        } catch (e) {
-          console.warn("PDF text layer skipped:", e); // the page still has its image
-        }
-      };
-      const jpeg = toBytes(await captureSlide(slide, deck.theme, { hidden, pixelRatio: RATIO, format: "jpeg", quality: 0.92, collect }));
-      pages.push({ jpeg, width: SLIDE_W * RATIO, height: SLIDE_H * RATIO, text });
+      const { image, text, textError } = await captureSlideWithText(slide, deck.theme, { hidden, pixelRatio: RATIO, format: "jpeg", quality: 0.92 });
+      if (textError !== undefined) console.warn("PDF text layer skipped:", textError); // the page still has its image
+      const jpeg = toBytes(image);
+      pages.push({ jpeg, width: SLIDE_W * RATIO, height: SLIDE_H * RATIO, text: text.map((t): PdfText => ({ ...t, x: t.x * PT, y: t.y * PT, w: t.w * PT, h: t.h * PT })) });
     }
   }
   return writePdf(pages, PAGE);

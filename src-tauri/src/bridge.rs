@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use crate::contract::CONTRACT;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tiny_http::{Header, Request, Response, Server};
 
@@ -19,14 +20,14 @@ pub struct Bridge {
 }
 
 impl Bridge {
-    /// Why tool calls cannot run yet, or None once the editor listens.
-    fn unavailable(&self) -> Option<&'static str> {
+    /// Why tool calls cannot run yet as (code, error), or None once the editor listens.
+    fn unavailable(&self) -> Option<(&'static str, &'static str)> {
         if self.ready.load(Ordering::SeqCst) {
             None
         } else if self.waiting.load(Ordering::SeqCst) {
-            Some("app_waiting_for_user: Colabo is showing a dialog asking whether to recover unsaved changes. Ask the user to answer it in the Colabo window, then retry")
+            Some(("app_waiting_for_user", "app_waiting_for_user: Colabo is showing a dialog asking whether to recover unsaved changes. Ask the user to answer it in the Colabo window, then retry"))
         } else {
-            Some("app_starting")
+            Some(("app_starting", "app_starting"))
         }
     }
 
@@ -103,20 +104,28 @@ fn write_session(port: u16, token: &str) -> std::io::Result<()> {
     write_session_at(&session_path().ok_or(std::io::ErrorKind::NotFound)?, port, token)
 }
 
+/// Published whole (a fresh private file renamed over the old one), so `colabo mcp` never reads it half-written.
 fn write_session_at(path: &Path, port: u16, token: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let body = json!({ "port": port, "token": token, "pid": std::process::id() }).to_string();
+    let tmp = path.with_file_name(format!("session-{}.tmp", new_token()));
     let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
-    let mut f = opts.open(path)?;
-    // mode() only applies on creation; tighten a pre-existing file too.
-    #[cfg(unix)]
-    f.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-    f.write_all(body.as_bytes())
+    let mut f = opts.open(&tmp)?;
+    let result = (|| {
+        f.write_all(body.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        crate::files::replace_file(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
 }
 
 fn handle(app: &AppHandle, token: &str, mut req: Request) {
@@ -133,7 +142,10 @@ fn fail(status: u16, error: impl Into<String>) -> (u16, Value) {
     (status, json!({ "ok": false, "error": error.into() }))
 }
 
-const MAX_BODY: u64 = 8 * 1024 * 1024;
+/// A refusal `colabo mcp` acts on: it goes by `code`; `error` is the text the agent sees.
+fn refuse(code: &str, error: &str) -> (u16, Value) {
+    (503, json!({ "ok": false, "code": code, "error": error }))
+}
 
 // Constant-time compare so the token cannot be guessed byte by byte from timing.
 fn same(a: &[u8], b: &[u8]) -> bool {
@@ -153,14 +165,14 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
         return fail(401, "unauthorized");
     }
     let Some(_slot) = acquire(&IN_FLIGHT, MAX_IN_FLIGHT) else {
-        return fail(503, "app_busy: too many tool calls in flight; retry when one finishes");
+        return refuse("app_busy", "app_busy: too many tool calls in flight; retry when one finishes");
     };
 
     let mut raw = Vec::new();
-    if let Err(e) = req.as_reader().take(MAX_BODY + 1).read_to_end(&mut raw) {
+    if let Err(e) = req.as_reader().take(CONTRACT.max_request_bytes + 1).read_to_end(&mut raw) {
         return fail(400, format!("bad_request: {e}"));
     }
-    if raw.len() as u64 > MAX_BODY {
+    if raw.len() as u64 > CONTRACT.max_request_bytes {
         return fail(413, "too_large");
     }
     let body: Value = match serde_json::from_slice(&raw) {
@@ -179,8 +191,8 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     let mut payload = request_payload(tool, args, body.get("client"));
 
     let bridge = app.state::<Bridge>();
-    if let Some(reason) = bridge.unavailable() {
-        return fail(503, reason);
+    if let Some((code, error)) = bridge.unavailable() {
+        return refuse(code, error);
     }
     let rid = new_token();
     let (tx, rx) = channel();
@@ -188,7 +200,7 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     payload["rid"] = json!(rid);
     let result = match app.emit("ai-request", payload) {
         Err(e) => fail(500, format!("emit failed: {e}")),
-        Ok(()) => match rx.recv_timeout(Duration::from_secs(120)) {
+        Ok(()) => match rx.recv_timeout(Duration::from_secs(CONTRACT.bridge_timeout_secs)) {
             Ok(v) => (200, v),
             Err(_) => fail(504, "app_timeout"),
         },
@@ -258,9 +270,11 @@ mod tests {
     #[test]
     fn unavailable_says_why_until_ready() {
         let bridge = Bridge::default();
-        assert_eq!(bridge.unavailable(), Some("app_starting"));
+        assert_eq!(bridge.unavailable(), Some(("app_starting", "app_starting")));
         bridge.waiting.store(true, Ordering::SeqCst);
-        assert!(bridge.unavailable().unwrap().starts_with("app_waiting_for_user: "));
+        let (code, error) = bridge.unavailable().unwrap();
+        assert_eq!(code, "app_waiting_for_user");
+        assert!(error.starts_with("app_waiting_for_user: "));
         bridge.waiting.store(false, Ordering::SeqCst);
         bridge.ready.store(true, Ordering::SeqCst);
         assert_eq!(bridge.unavailable(), None);
@@ -271,7 +285,11 @@ mod tests {
     fn exit_removes_only_this_process_session_file() {
         let dir = std::env::temp_dir().join(format!("colabo-session-{}", uuid::Uuid::new_v4()));
         let path = dir.join("session.json");
+        write_session_at(&path, 1, "old").unwrap();
         write_session_at(&path, 4242, "tok").unwrap();
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&path).unwrap().permissions()) & 0o777, 0o600);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no temporary file is left behind");
         let session: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(session, json!({ "port": 4242, "token": "tok", "pid": std::process::id() }));
         remove_session_at(&path, std::process::id().wrapping_add(1));

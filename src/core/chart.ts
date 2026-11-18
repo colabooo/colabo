@@ -1,3 +1,4 @@
+import { updated } from "./tree";
 import { ChartElSchema, resolveColor, type ChartEl, type ChartKind, type Color, type Theme } from "./model";
 
 export type Scale = { min: number; max: number; step: number };
@@ -16,6 +17,13 @@ export function niceScale(values: number[]): Scale {
 
 export const scaleTicks = (s: Scale) => Array.from({ length: Math.round((s.max - s.min) / s.step) + 1 }, (_, i) => fix(s.min + i * s.step));
 export const fmtValue = (v: number) => String(fix(v));
+
+/** Appearance shared by the app render and the PPTX chart part. Text is fixed-size like PowerPoint chart text. */
+export const CHART_FONT = 14;
+/** Fraction of each category band the bars fill (side by side); the rest is the gap. */
+export const BAR_FILL = 0.6;
+/** Doughnut hole radius as a fraction of the outer radius. */
+export const DONUT_HOLE = 0.5;
 
 const AUTO = ["accent1", "accent2", "accent3"];
 const SHADES = [0, 0.4, 0.7, 0.2, 0.55, 0.85];
@@ -54,12 +62,8 @@ export function newChart(): Omit<ChartEl, "id" | "name" | "x" | "y"> {
 // Editing helpers: each returns `update` props, or null when the edit would leave the chart invalid.
 type Props = Record<string, unknown>;
 const mapSeries = (c: ChartEl, f: (s: ChartEl["series"][number], j: number) => ChartEl["series"][number]) => ({ series: c.series.map(f) });
-/** Merges props the way `update` does (null deletes a key) and keeps them only if the result is still a valid chart. */
-function valid(c: ChartEl, props: Props): Props | null {
-  const merged: Props = { ...c, ...props };
-  for (const [k, v] of Object.entries(props)) if (v === null) delete merged[k];
-  return ChartElSchema.safeParse(merged).success ? props : null;
-}
+/** Keeps props only if `update` would leave a valid chart (the schema part of its check; editing offers theme colours only). */
+const valid = (c: ChartEl, props: Props): Props | null => (ChartElSchema.safeParse(updated(c, props)).success ? props : null);
 
 export function withKind(c: ChartEl, kind: ChartKind): Props | null {
   const first = c.series[0];

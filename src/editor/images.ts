@@ -1,18 +1,19 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { imageMime, inspectImage, getAsset, putAsset, type ImageMime } from "../core/assets";
+import { imageMime, inspectImage, getAsset, invalidImage, notAnImage, putAsset, type ImageMime } from "../core/assets";
 import { jpegOrientation } from "../core/jpeg";
 import { SLIDE_W, SLIDE_H } from "../core/model";
 import { chainOf, walk } from "../core/tree";
 import { inTauri } from "../env";
-import { t } from "../i18n";
+import { errorText, t } from "../i18n";
+import contract from "../shared/contract.json";
 import { commit, getState, select, setImagesBusy, setTool } from "./store";
 
 type Point = {x:number;y:number};
-export const IMAGE_EXTENSIONS = ["png","jpg","jpeg","gif","webp"];
+export const IMAGE_EXTENSIONS = contract.imageExtensions;
 const absolute = (path:string) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path);
 // \\host\share, \\?\, \\.\ (and their slash spellings) reach the network or raw devices; Windows reads both slashes alike.
-// Only agent-supplied paths refuse them (src/ai/images.ts): the user may drop an image from a network share.
+// Only agent-supplied paths refuse them (src/ai/images.ts, src/ai/bridge.ts): the user may drop an image from a network share.
 export const isNetworkPath = (path:string) => /^[\\/]{2}/.test(path);
 const PATH_MIMES: Record<string, ImageMime | "image/webp"> = {png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp"};
 const pathMime = (path:string) => PATH_MIMES[path.split(".").at(-1)!.toLowerCase()];
@@ -20,10 +21,10 @@ const pathMime = (path:string) => PATH_MIMES[path.split(".").at(-1)!.toLowerCase
 export async function readImagePath(path: string): Promise<Uint8Array> {
   if (!absolute(path)) throw new Error("image path must be absolute");
   const expected = pathMime(path);
-  if (!expected) throw new Error(`not an image: ${path}`);
+  if (!expected) throw notAnImage(path);
   const bytes = new Uint8Array(await invoke<ArrayBuffer>("read_file", {path}));
   try { if (imageMime(bytes) !== expected) throw new Error(); }
-  catch { throw new Error(`not an image: ${path}`); }
+  catch { throw notAnImage(path); }
   return bytes;
 }
 
@@ -36,7 +37,7 @@ export async function importImage(bytes: Uint8Array): Promise<string> {
   // WHATWG ImageBitmap uses from-image; the historical none value did not disable EXIF orientation.
   const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], {type:mime}), {imageOrientation:"from-image"});
   try {
-    if (!bitmap.width || !bitmap.height || (expected && (expected.width !== bitmap.width || expected.height !== bitmap.height))) throw new Error("invalid image: dimensions do not match decoded pixels");
+    if (!bitmap.width || !bitmap.height || (expected && (expected.width !== bitmap.width || expected.height !== bitmap.height))) throw invalidImage("dimensions do not match decoded pixels");
     if (mime === "image/webp" || orientation !== 1) {
       const canvas=document.createElement("canvas"); canvas.width=bitmap.width; canvas.height=bitmap.height;
       const ctx=canvas.getContext("2d"); if (!ctx) throw new Error("image conversion unavailable");
@@ -50,7 +51,7 @@ export async function importImage(bytes: Uint8Array): Promise<string> {
 
 const editable = () => {
   const s=getState();
-  if (s.presenting || s.mode!=="single" || s.editing || s.dragging.length || s.preview) throw new Error(t("finishEditingFirst"));
+  if (s.presenting || s.mode!=="single" || s.editing || s.interaction) throw new Error(t("finishEditingFirst"));
 };
 
 /** Capture before even opening the dialog: a late import must never land in a different document. */
@@ -93,4 +94,4 @@ export function chooseImages(targets?:string[]): Promise<void> {
     return Promise.all(files.map(async file=>new Uint8Array(await file.arrayBuffer())));
   },undefined,targets);
 }
-export const imageError = (error:unknown) => window.dispatchEvent(new CustomEvent("image-error",{detail:error instanceof Error?error.message:String(error)}));
+export const imageError = (error:unknown) => window.dispatchEvent(new CustomEvent("image-error",{detail:errorText(error)}));

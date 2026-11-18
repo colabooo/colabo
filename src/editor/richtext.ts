@@ -1,46 +1,8 @@
-import { resolveColor, type Paragraph, type Run, type Theme } from "../core/model";
+import type { Paragraph, Run, Theme } from "../core/model";
+import { toDom } from "../render/paragraphDom";
 
 type Style = Omit<Run, "text">;
 type Align = Paragraph["align"];
-
-/** Editor DOM for paragraphs: a div per paragraph, a span per run. Spans keep the raw colour/size/font in data-*. */
-export function toDom(ps: Paragraph[], theme: Theme): DocumentFragment {
-  const frag = document.createDocumentFragment();
-  for (const p of ps) {
-    const block = document.createElement("div");
-    // The block's size is its line strut, as SlideView's <p>: the largest run when every run has a size.
-    // With an unsized run the editor's default (inherited) is already one of the run sizes, so no strut is taller.
-    // fromDom reads sizes from the nearest span's data-size first, so this never becomes a run's size.
-    if (p.runs.length && p.runs.every((r) => r.size !== undefined)) block.style.fontSize = `${Math.max(...p.runs.map((r) => r.size!))}px`;
-    if (p.align) {
-      block.dataset.align = p.align;
-      block.style.textAlign = p.align;
-    }
-    const runs = p.runs.filter((r) => r.text);
-    for (const r of runs.length ? runs : [p.runs[0] ?? { text: "" }]) {
-      const span = document.createElement("span");
-      if (r.color) {
-        span.dataset.color = r.color;
-        span.style.color = resolveColor(theme, r.color);
-      }
-      if (r.size !== undefined) {
-        span.dataset.size = String(r.size);
-        span.style.fontSize = `${r.size}px`;
-      }
-      if (r.font) {
-        span.dataset.font = r.font;
-        span.style.fontFamily = `${r.font}, sans-serif`;
-      }
-      if (r.bold) span.style.fontWeight = "700";
-      if (r.italic) span.style.fontStyle = "italic";
-      if (r.underline) span.style.textDecoration = "underline";
-      span.append(r.text || document.createElement("br"));
-      block.append(span);
-    }
-    frag.append(block);
-  }
-  return frag;
-}
 
 const BLOCKS = new Set(["DIV", "P", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE"]);
 const ALIGNS = ["left", "center", "right"];

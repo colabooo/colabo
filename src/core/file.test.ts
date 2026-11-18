@@ -2,12 +2,13 @@ import { describe, it, expect } from "vitest";
 import { strToU8, zipSync } from "fflate";
 import { newDeck } from "./model";
 import { applyOps } from "./ops";
+import { getAsset } from "./assets";
 import { decodeDeck, encodeDeck } from "./file";
 
 describe("encodeDeck/decodeDeck", () => {
   it("round-trips a new deck", async () => {
     const deck = newDeck();
-    expect(await decodeDeck(encodeDeck(deck))).toEqual(deck);
+    expect(decodeDeck(encodeDeck(deck, getAsset)).deck).toEqual(deck);
   });
 
   it("round-trips a deck with text and shape elements", async () => {
@@ -16,20 +17,20 @@ describe("encodeDeck/decodeDeck", () => {
       { op: "add", slide: 0, element: { type: "shape", geometry: "ellipse" } },
     ]);
     if (!r.ok) throw new Error(r.message);
-    expect(await decodeDeck(encodeDeck(r.deck))).toEqual(r.deck);
+    expect(decodeDeck(encodeDeck(r.deck, getAsset)).deck).toEqual(r.deck);
   });
 
   it("rejects garbage bytes", async () => {
-    await expect(decodeDeck(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).rejects.toThrow(/not a \.colabo file/);
+    expect(() => decodeDeck(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).toThrow(/not a \.colabo file/);
   });
 
   it("rejects a zip without deck.json", async () => {
-    await expect(decodeDeck(zipSync({ "other.txt": strToU8("hi") }))).rejects.toThrow(/not a \.colabo file: deck\.json missing/);
+    expect(() => decodeDeck(zipSync({ "other.txt": strToU8("hi") }))).toThrow(/not a \.colabo file: deck\.json missing/);
   });
 
   it("rejects a deck.json that fails the schema", async () => {
     const bytes = zipSync({ "deck.json": strToU8(JSON.stringify({ version: 2, slides: [] })) });
-    await expect(decodeDeck(bytes)).rejects.toThrow(/invalid deck/);
+    expect(() => decodeDeck(bytes)).toThrow(/invalid deck/);
   });
 });
 
@@ -37,7 +38,7 @@ describe("decodeDeck compatibility", () => {
   it("fills animations and transition for decks saved before they existed", async () => {
     const old = newDeck();
     const raw = { ...old, slides: old.slides.map(({ animations: _a, transition: _t, ...s }) => s) };
-    const decoded = await decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(raw)) }));
+    const decoded = decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(raw)) })).deck;
     expect(decoded.slides[0]).toMatchObject({ animations: [], transition: { effect: "none", duration: 0 } });
   });
 
@@ -48,7 +49,7 @@ describe("decodeDeck compatibility", () => {
       { op: "setTransition", slide: 0, transition: { effect: "push" } },
     ]);
     if (!r.ok) throw new Error(r.message);
-    expect(await decodeDeck(encodeDeck(r.deck))).toEqual(r.deck);
+    expect(decodeDeck(encodeDeck(r.deck, getAsset)).deck).toEqual(r.deck);
   });
 
   it("rejects a file with an invalid effect for its kind", async () => {
@@ -57,7 +58,7 @@ describe("decodeDeck compatibility", () => {
       ...d,
       slides: [{ ...d.slides[0], animations: [{ id: "a", target: "e", kind: "entrance", effect: "spin", trigger: "onClick", delay: 0, duration: 1 }] }],
     };
-    await expect(decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(bad)) }))).rejects.toThrow(/invalid deck: slides.0.animations.0: effect 'spin' is not valid for kind 'entrance'/);
+    expect(() => decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(bad)) }))).toThrow(/invalid deck: slides.0.animations.0: effect 'spin' is not valid for kind 'entrance'/);
   });
 
   it("rejects a file whose animation targets an element that is not on the slide", async () => {
@@ -66,7 +67,7 @@ describe("decodeDeck compatibility", () => {
       ...d,
       slides: [{ ...d.slides[0], animations: [{ id: "a_1", target: "e_gone", kind: "entrance", effect: "fade", trigger: "onClick", delay: 0, duration: 1 }] }],
     };
-    await expect(decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(bad)) }))).rejects.toThrow(
+    expect(() => decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(bad)) }))).toThrow(
       "invalid deck: slides.0.animations.0.target: animation 'a_1' targets 'e_gone', which is not on this slide",
     );
   });
@@ -78,7 +79,7 @@ describe("decodeDeck compatibility", () => {
       { id: "g", name: "g", type: "group", x: 0, y: 0, w: 100, h: 100, children: [{ id: "c", name: "c", type: "chart", x: 0, y: 0, w: 100, h: 100, rotation: 45, kind: "bar", categories: ["a"], series: [{ name: "s", values: [1] }] }] },
       { id: "s", name: "s", type: "shape", geometry: "rect", x: 0, y: 0, w: 10, h: 10, rotation: 20 },
     ];
-    const d = await decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(raw)) }));
+    const d = decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(raw)) })).deck;
     const [t, g, s] = d.slides[0].elements as any[];
     expect(t.rotation).toBeUndefined();
     expect(g.children[0].rotation).toBeUndefined();

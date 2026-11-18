@@ -1,3 +1,4 @@
+import { prepareBatch } from "./batch";
 import { prepareImageOps } from "./images";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -5,7 +6,9 @@ import { newDeck, type Deck, type Slide } from "../core/model";
 import { outline, viewLine } from "../core/outline";
 import { walk } from "../core/tree";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
+import { isNetworkPath } from "../editor/images";
 import { fontWarning } from "../export/fonts";
+import contract from "../shared/contract.json";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { flushRecovery } from "../editor/recovery-lifecycle";
@@ -14,9 +17,11 @@ import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { pointer } from "./pointer";
-import { captureSlide, captureViewport } from "./capture";
+import { captureSlide } from "../render/capture";
+import { captureViewport } from "./capture";
 import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
 import { remember, rememberApplied, staleError } from "./seen";
+import type { ToolName } from "./tools";
 
 export type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
 
@@ -25,10 +30,10 @@ const err = (error: string): ToolResult => ({ ok: false, error });
 
 // deck_new / deck_open throw the current deck away; refuse unless that is safe.
 function replaceBlocked(): ToolResult | null {
-  const { ai, editing, dragging, dirty, presenting, imagesBusy } = getState();
+  const { ai, editing, interaction, dirty, presenting, imagesBusy } = getState();
   if (presenting) return err(PRESENTING);
   if (ai.paused) return err(PAUSED);
-  if (editing || dragging.length || imagesBusy) return err("user_editing: the user is editing right now; retry shortly");
+  if (editing || interaction || imagesBusy) return err("user_editing: the user is editing right now; retry shortly");
   if (dirty) return err("unsaved_changes: the current deck has unsaved changes; call deck_save first or ask the user");
   return null;
 }
@@ -74,19 +79,23 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   if (s.presenting) return err(`op[0]: ${PRESENTING}`);
   if (s.ai.paused) return err(`op[0]: ${PAUSED}`);
   if (s.imagesBusy) return err("op[0]: user_editing: an image import is in progress; retry shortly");
-  const busy = busyError(ops) ?? lockError(ops);
-  if (busy) return err(`op[${busy.index}]: ${busy.message}`);
-  const stale = staleError(ops);
-  if (stale) return err(`op[${stale.index}]: ${stale.message}`);
   const prev = s.deck;
-  try { ops = await prepareImageOps(prev, ops); }
+  let { steps } = prepareBatch(prev, ops);
+  const busy = busyError(steps) ?? lockError(steps);
+  if (busy) return err(`op[${busy.index}]: ${busy.message}`);
+  const stale = staleError(steps);
+  if (stale) return err(`op[${stale.index}]: ${stale.message}`);
+  try { steps = await prepareImageOps(prev, steps); }
   catch (e) { return err(e instanceof Error ? e.message : String(e)); }
   if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck during image import; read the outline and retry");
+  ops = steps.map((s) => s.op);
   const theme = JSON.stringify(prev.theme);
   const before = new Map(prev.slides.map((s) => [s.id, JSON.stringify(s)]));
-  const r = await play(ops, label);
+  const r = await play(ops, label, steps);
   if (!r.ok) {
-    if (r.index > 0) rememberApplied(prev, ops.slice(0, r.index));
+    // Ops 0..index-1 were committed: rebuild what they changed here, rare enough not to keep a deck per op.
+    const applied = r.index > 0 && prepareBatch(prev, ops.slice(0, r.index)).deck;
+    if (applied) rememberApplied(prev, applied);
     return err(`op[${r.index}]: ${r.message}`);
   }
   const { deck } = getState();
@@ -115,9 +124,8 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
 const isDeckPath = (path: string) => path.toLowerCase().endsWith(".colabo");
 // A relative path would resolve against the app's working directory, which the agent cannot see.
 const isAbsolute = (path: string) => /^(\/|[A-Za-z]:[\\/])/.test(path);
-// \\host\share, \\?\, \\.\ (and their slash spellings) reach the network or raw devices; Windows reads both slashes alike.
 const pathError = (tool: string, path: string) =>
-  /^[\\/]{2}/.test(path) ? err(`${tool}: network and device paths are not allowed; use a local absolute path`)
+  isNetworkPath(path) ? err(`${tool}: network and device paths are not allowed; use a local absolute path`)
   : !isAbsolute(path) ? err(`${tool}: path must be absolute`) : null;
 
 // A slide by 0-based index or by id.
@@ -128,7 +136,7 @@ function findSlide(ref: unknown) {
 
 // Read-only (no op, no dirty flag), so it runs while paused or presenting.
 async function exportTool({ format, path, steps, slide: ref, overwrite }: any): Promise<ToolResult> {
-  if (!["pptx", "pdf", "png"].includes(format)) return err("export: format must be pptx, pdf or png");
+  if (!contract.exportFormats.includes(format)) return err("export: format must be pptx, pdf or png");
   if (typeof path !== "string" || !path.toLowerCase().endsWith(`.${format}`)) return err(`export: path must end with .${format}`);
   const bad = pathError("export", path);
   if (bad) return bad;
@@ -152,7 +160,8 @@ async function exportTool({ format, path, steps, slide: ref, overwrite }: any): 
 
 export async function handleTool(tool: string, args: any): Promise<ToolResult> {
   args ??= {};
-  switch (tool) {
+  const name = tool as ToolName; // tsc rejects a case missing from the catalog (tools.ts) and a catalog name without a case
+  switch (name) {
     case "deck_new": {
       const blocked = replaceBlocked();
       if (blocked) return blocked;
@@ -258,6 +267,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     case "export":
       return exportTool(args);
     default:
+      name satisfies never;
       return err(`unknown tool: ${tool}`);
   }
 }

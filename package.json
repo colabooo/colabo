@@ -7,12 +7,14 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run --passWithNoTests",
+    "check": "node --test \"scripts/**/*.test.mjs\" && npm run test:mcp && node scripts/release-check.mjs && npm test && npm run build && cargo test --locked --manifest-path src-tauri/Cargo.toml",
     "tauri": "tauri",
     "smoke": "node scripts/mcp-smoke.mjs",
     "check:mcp": "node scripts/mcp-protocol.mjs",
     "test:mcp": "node scripts/mcp-protocol.mjs --self-test",
     "check:pptx": "node scripts/pptx-check.mjs",
-    "build:console": "node scripts/build-console.mjs"
+    "build:console": "node scripts/build-console.mjs",
+    "gen:tools": "vitest run src/ai/tools.test.ts -u"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",

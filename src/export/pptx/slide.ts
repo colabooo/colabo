@@ -2,60 +2,15 @@ import { tableXml } from "./table";
 import { chartFrame } from "./chart";
 import { imageContentBox, imageSourceRect } from "../../core/image";
 import { getAsset } from "../../core/assets";
-// Slide part: ECMA-376 Part 1, 19.3.1.38 (p:sld), shapes 19.3.1.43 (p:sp) and 19.3.1.19 (p:cxnSp),
-// text body 21.1.2. Mirrors src/render/SlideView.tsx: 24px default runs, line-height 1.2, "text" colour,
-// body font, shape text centred, CSS border-box strokes, line from top-left to bottom-right.
-import type { Element, Paragraph, Run, Slide, Theme } from "../../core/model";
-import { NS, XML_DECL, color, el, emu, esc, lnW, rot, solidFill, spcPts, sz } from "./xml";
+// Slide part: ECMA-376 Part 1, 19.3.1.38 (p:sld), shapes 19.3.1.43 (p:sp) and 19.3.1.19 (p:cxnSp).
+// Mirrors src/render/SlideView.tsx: shape text centred, CSS border-box strokes, line from top-left to
+// bottom-right; text bodies in ./text.
+import { shapeStroke, type Element, type Slide, type Theme } from "../../core/model";
+import { LINE_HEIGHT, RUN_SIZE } from "../../core/textLayout";
+import { NS, XML_DECL, color, el, emu, lnW, rot, solidFill } from "./xml";
+import { ANCHOR, txBody } from "./text";
 import { timingXml, type Targets } from "./timing";
 import { transitionXml } from "./transition";
-
-const DEFAULT_SIZE = 24;
-const ANCHOR = { top: "t", middle: "ctr", bottom: "b" } as const;
-const ALGN = { left: "l", center: "ctr", right: "r" } as const;
-
-export const lang = (s: string) => (/[ᄀ-ᇿ㄰-㆏가-힯]/.test(s) ? "ko-KR" : "en-US");
-
-function rPr(r: Run, theme: Theme, opacity: number, tag = "a:rPr") {
-  // No run font: the theme's minor (body) font by reference, so PowerPoint's Design → Fonts applies.
-  return el(tag, { lang: lang(r.text), sz: sz(r.size ?? DEFAULT_SIZE), b: r.bold ? 1 : undefined, i: r.italic ? 1 : undefined, u: r.underline ? "sng" : undefined }, [
-    // Unknown tokens (legacy files only) fall back to the text colour, as the browser inherits it.
-    solidFill(color(theme, r.color ?? "text", opacity) ?? color(theme, "text", opacity)),
-    el("a:latin", { typeface: r.font ?? "+mn-lt" }),
-    el("a:ea", { typeface: r.font ?? "+mn-ea" }),
-  ]);
-}
-
-function paragraph(p: Paragraph, theme: Theme, opacity: number, align: "left" | "center") {
-  // CSS line-height 1.2 is 1.2 × font size; PowerPoint's spcPct is relative to the font's own
-  // line metrics, so exact points are the faithful mapping. SlideView sizes each paragraph to the
-  // same largest run, so its line box matches.
-  const lineH = 1.2 * Math.max(...p.runs.map((r) => r.size ?? DEFAULT_SIZE), p.runs.length ? 0 : DEFAULT_SIZE);
-  const pPr = el("a:pPr", { algn: ALGN[p.align ?? align] }, [el("a:lnSpc", {}, [el("a:spcPts", { val: spcPts(lineH) })])]);
-  const runs = p.runs
-    .filter((r) => r.text)
-    .flatMap((r) =>
-      r.text
-        .replace(/\r/g, "")
-        .split("\n")
-        .map((line, i) => [
-          i > 0 && el("a:br", {}, [rPr(r, theme, opacity)]),
-          line && el("a:r", {}, [rPr(r, theme, opacity), el("a:t", {}, [esc(line)])]),
-        ]),
-    )
-    .flat();
-  const first = p.runs[0] ?? { text: "" };
-  const end = runs.some(Boolean) ? undefined : el("a:endParaRPr", { lang: lang(first.text), sz: sz(first.size ?? DEFAULT_SIZE) });
-  return el("a:p", {}, [pPr, ...runs, end]);
-}
-
-export function txBody(ps: Paragraph[], theme: Theme, opacity: number, anchor: string, align: "left" | "center", tag = "p:txBody") {
-  return el(tag, {}, [
-    el("a:bodyPr", { wrap: "square", lIns: 0, tIns: 0, rIns: 0, bIns: 0, anchor }, [el("a:noAutofit")]),
-    el("a:lstStyle"),
-    ...(ps.length ? ps : [{ runs: [] }]).map((p) => paragraph(p, theme, opacity, align)),
-  ]);
-}
 
 const xfrm = (e: Element, inset = 0) =>
   el("a:xfrm", { rot: e.rotation ? rot(e.rotation) : undefined }, [
@@ -123,11 +78,11 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   // uses, and a connector cannot hold text; so that text rides in its own box directly above the shape
   // (the element's box and rotation, so the label sits level in it as in SlideView).
   // A flat line (h = 0) still needs one line of height for its label, centred on the line.
-  const lineH = 1.2 * Math.max(0, ...ps.flatMap((p) => p.runs.map((r) => r.size ?? DEFAULT_SIZE)));
+  const lineH = LINE_HEIGHT * Math.max(0, ...ps.flatMap((p) => p.runs.map((r) => r.size ?? RUN_SIZE)));
   const boxEl = e.h >= lineH ? e : { ...e, y: e.y + (e.h - lineH) / 2, h: lineH };
   const textBox = () => sp(nextId(true), `${name} text`, [xfrm(boxEl), geom("rect"), el("a:noFill")], centred(), true);
   if (e.geometry === "line") {
-    const s = e.stroke ?? { color: "text", width: 2 };
+    const s = shapeStroke(e)!;
     const ln = s.width > 0 ? el("a:ln", { w: lnW(s.width) }, [solidFill(color(theme, s.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
     const spPr = [xfrm(e), geom("line"), ln, effectLst(e, theme, op)];
     const cxn = el("p:cxnSp", {}, [el("p:nvCxnSpPr", {}, [el("p:cNvPr", { id: nextId(false), name }), el("p:cNvCxnSpPr"), el("p:nvPr")]), el("p:spPr", {}, spPr)]);

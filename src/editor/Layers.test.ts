@@ -3,11 +3,12 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck, newSlide, type Deck, type Element } from "../core/model";
+import { prepareBatch } from "../ai/batch";
 import { busyError } from "../ai/player";
 import { Layers } from "./Layers";
 import { Canvas } from "./Canvas";
 import { SlideList } from "./SlideList";
-import { commit, getState, select, setDeck, setDragging, setSlide, undo } from "./store";
+import { commit, getState, select, setDeck, beginInteraction, setSlide, undo } from "./store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const box = (id: string): Element => ({ id, name: id, type: "shape", geometry: "rect", x: 0, y: 0, w: 10, h: 10 });
@@ -80,13 +81,13 @@ describe("layers interactions", () => {
 
   it("blocks AI edits during rename, commits once, and supports undo", () => {
     const input = startRename("a");
-    expect(busyError([{ op: "update", target: "a", props: { name: "other" } }])).not.toBeNull();
+    expect(busyError(prepareBatch(getState().deck, [{ op: "update", target: "a", props: { name: "other" } }]).steps)).not.toBeNull();
     expect(getState().editing).toBeNull();
     input.value = "renamed";
     key(input, "Enter");
     expect(row("renamed")).toBeDefined();
     expect(getState().history.past).toHaveLength(1);
-    expect(getState().dragging).toEqual([]);
+    expect(getState().interaction).toBeNull();
     expect(document.activeElement).toBe(row("renamed"));
     act(() => undo());
     expect(row("a")).toBeDefined();
@@ -107,7 +108,7 @@ describe("layers interactions", () => {
     key(input, "Escape");
     expect(row("a")).toBeDefined();
     expect(getState().history.past).toHaveLength(0);
-    expect(getState().dragging).toEqual([]);
+    expect(getState().interaction).toBeNull();
   });
 
   it.each(["slide", "deck", "change"])("does not rename stale rows after a %s switch/change", (change) => {
@@ -121,21 +122,21 @@ describe("layers interactions", () => {
     });
     expect(getState().deck.slides[0].elements[0].name).toBe(change === "change" ? "fresh" : "a");
     expect(host.querySelector(".layer input")).toBeNull();
-    expect(getState().dragging).toEqual([]);
+    expect(getState().interaction).toBeNull();
   });
 
   it("reorders siblings as one undo step and clears busy state on dragend", () => {
     drag(row("a"), "dragstart");
-    expect(getState().dragging).toEqual(["a"]);
+    expect(getState().interaction?.ids).toEqual(["a"]);
     drag(row("d"), "drop");
     expect(getState().deck.slides[0].elements.map((el) => el.id)).toEqual(["g", "d", "a"]);
     expect(getState().history.past).toHaveLength(1);
-    expect(getState().dragging).toEqual([]);
+    expect(getState().interaction).toBeNull();
     act(() => undo());
     expect(getState().deck.slides[0].elements.map((el) => el.id)).toEqual(["a", "g", "d"]);
     drag(row("a"), "dragstart");
     drag(row("a"), "dragend");
-    expect(getState().dragging).toEqual([]);
+    expect(getState().interaction).toBeNull();
   });
 
   it.each(["slide", "deck", "change"])("does not drop stale drag rows after a %s switch/change", (change) => {
@@ -148,7 +149,7 @@ describe("layers interactions", () => {
       drag(target, "drop");
     });
     expect(getState().deck.slides[0].elements.map((el) => el.id)).toEqual(change === "change" ? ["d", "a", "g"] : ["a", "g", "d"]);
-    expect(getState().dragging).toEqual([]);
+    expect(getState().interaction).toBeNull();
   });
 
   it("never reparents a dragged row", () => {
@@ -156,14 +157,14 @@ describe("layers interactions", () => {
     drag(row("b"), "dragstart");
     drag(row("a"), "drop");
     expect(getState().history.past).toHaveLength(0);
-    expect(getState().dragging).toEqual([]);
+    expect(getState().interaction).toBeNull();
   });
 
   it("leaves a different gesture's busy state intact on cleanup", () => {
     startRename("a");
-    act(() => setDragging(["d"]));
+    act(() => beginInteraction("drag", ["d"]));
     act(() => root.render(createElement("div")));
-    expect(getState().dragging).toEqual(["d"]);
+    expect(getState().interaction?.ids).toEqual(["d"]);
   });
 
   it("supports keyboard navigation, expansion, rename, and sibling reorder without bubbling canvas keys", () => {
@@ -259,7 +260,7 @@ it("cancels a reorder on lost pointer capture", () => {
   const node = row("a"); drag(node, "dragstart");
   act(() => node.dispatchEvent(new PointerEvent("lostpointercapture", { pointerId: 1 })));
   drag(row("d"), "drop");
-  expect(getState().history.past).toHaveLength(0); expect(getState().dragging).toEqual([]);
+  expect(getState().history.past).toHaveLength(0); expect(getState().interaction).toBeNull();
 });
 
 describe("layer kind icons", () => {

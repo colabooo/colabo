@@ -1,11 +1,12 @@
 import { en, t, type Key } from "../i18n";
-import { dragWithPointer, virtualRef, type VirtualGesture } from "../ai/pointer";
+import { dragWithPointer } from "./gestures";
+import { virtualRef, type VirtualGesture } from "../ai/pointer";
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { DEFAULT_FROM, EFFECTS_BY_KIND, type Animation, type Effect, type From, type Slide, type Transition } from "../core/model";
 import { clampMs, clickLabels, hasFrom, move, toInputs, transitionHasFrom, withRow, withTransition, type AnimInput } from "./animations";
 import { Field, named, Select } from "./Field";
 import { IconButton, SectionHead } from "./SectionHead";
-import { commit, getState, setDragging, setHoverTarget, setPreviewing, useStore } from "./store";
+import { beginInteraction, commit, endInteraction, getState, interactionValid, setHoverTarget, setPreviewing, useStore } from "./store";
 
 const FROMS: From[] = ["left", "right", "top", "bottom"];
 const KINDS = ["entrance", "emphasis", "exit"] as const;
@@ -97,17 +98,16 @@ export function AnimatePanel() {
   }
 
   function startReorder(id: string): VirtualGesture {
-    const owner = getState(), ids = [slide.animations.find(a => a.id === id)!.target];
-    let over = id, dead = false;
-    setDragging(ids);
-    const cancel = () => { dead = true; if (getState().dragging === ids) setDragging([]); };
+    const session = beginInteraction("reorder", [slide.animations.find(a => a.id === id)!.target]);
+    let over = id;
+    const cancel = () => endInteraction(session);
     return {
       move: (at) => {
         const node = document.elementFromPoint(at.x, at.y)?.closest<HTMLElement>("[data-animation-id]");
         over = node && list.current?.contains(node) ? node.dataset.animationId! : "";
       },
       end: () => {
-        const valid = !dead && getState().deck === owner.deck && getState().documentGeneration === owner.documentGeneration && getState().slide === owner.slide && getState().dragging === ids;
+        const valid = interactionValid(session, true);
         cancel();
         if (valid) reorder(id, indexOf(over));
       },

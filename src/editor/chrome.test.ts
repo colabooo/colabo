@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { newDeck, newSlide } from "../core/model";
 import { SlideList } from "./SlideList";
 import { Inspector } from "./Inspector";
-import { ExportMenu } from "./ExportMenu";
 import { Field } from "./Field";
 import { Toolbar } from "./Toolbar";
 import { TopBar } from "./TopBar";
@@ -107,8 +106,8 @@ it("keeps file actions in the file menu with shortcut hints, not as top bar butt
 });
 
 it("opens the export menu with focused items and supports arrows, Home, End and Escape", () => {
-  mount(createElement(ExportMenu, {run:vi.fn(),setStatus:vi.fn()}));
-  const trigger = host.querySelector<HTMLButtonElement>("button")!;
+  mount(createElement(TopBar, { error: null, recoveryError: null, onSave: vi.fn(), onSaveAs: vi.fn(), onOpen: vi.fn(), onDiscardRecovery: vi.fn(), run: vi.fn() }));
+  const trigger = host.querySelector<HTMLButtonElement>(".export-menu > button")!;
   act(() => trigger.click());
   const items = host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
   expect(document.activeElement).toBe(items[0]);

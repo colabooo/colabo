@@ -1,7 +1,7 @@
 // DrawingML chart part (ECMA-376 Part 1 §21.2, c:chartSpace). Child order follows the schema sequences
 // (CT_ChartSpace, CT_Chart, CT_BarChart/CT_LineChart/CT_PieChart/CT_DoughnutChart, CT_*Ser, CT_CatAx, CT_ValAx).
 // The value axis uses niceScale so PowerPoint draws the ticks the app draws.
-import { chartColors, legendShown, niceScale } from "../../core/chart";
+import { BAR_FILL, CHART_FONT, chartColors, DONUT_HOLE, legendShown, niceScale } from "../../core/chart";
 import type { ChartEl, Color, Theme } from "../../core/model";
 import { column } from "./xlsx";
 import { NS, XML_DECL, color, el, emu, esc, lnW, rot, solidFill, sz } from "./xml";
@@ -11,7 +11,7 @@ const v = (tag: string, val: string | number) => el(tag, { val });
 
 function txPr(theme: Theme, clr: string, opacity: number) {
   return el("c:txPr", {}, [el("a:bodyPr"), el("a:lstStyle"), el("a:p", {}, [
-    el("a:pPr", {}, [el("a:defRPr", { sz: sz(14) }, [solidFill(color(theme, clr, opacity)), el("a:latin", { typeface: "+mn-lt" }), el("a:ea", { typeface: "+mn-ea" })])]),
+    el("a:pPr", {}, [el("a:defRPr", { sz: sz(CHART_FONT) }, [solidFill(color(theme, clr, opacity)), el("a:latin", { typeface: "+mn-lt" }), el("a:ea", { typeface: "+mn-ea" })])]),
     el("a:endParaRPr", { lang: "en-US" }),
   ])]);
 }
@@ -49,7 +49,7 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
     const dPts = colors.map((clr, i) => el("c:dPt", {}, [v("c:idx", i), v("c:bubble3D", 0), el("c:spPr", {}, [solidFill(color(theme, clr, opacity)), border])]));
     const one = ser(0, el("c:spPr", {}, [border]), { before: [...dPts, ...labels(c.donut ? undefined : "ctr")] });
     plot = [c.donut
-      ? el("c:doughnutChart", {}, [v("c:varyColors", 1), one, v("c:firstSliceAng", 0), v("c:holeSize", 50)])
+      ? el("c:doughnutChart", {}, [v("c:varyColors", 1), one, v("c:firstSliceAng", 0), v("c:holeSize", DONUT_HOLE * 100)])
       : el("c:pieChart", {}, [v("c:varyColors", 1), one, v("c:firstSliceAng", 0)])];
   } else {
     const s = niceScale(c.series.flatMap((x) => x.values));
@@ -59,10 +59,10 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
       : c.series.map((_, j) => ser(j, el("c:spPr", {}, [el("a:ln", { w: lnW(2), cap: "rnd" }, [solidFill(color(theme, colors[j], opacity)), el("a:round")])]), {
           before: [marker(colors[j]), ...labels("t")], after: [v("c:smooth", 0)],
         }));
-    // Bars take 60% of each category band: gapWidth is the gap as a percentage of one bar's width.
+    // Bars fill BAR_FILL of each category band: gapWidth is the gap as a percentage of one bar's width.
     const chartEl = c.kind === "bar"
       ? el("c:barChart", {}, [v("c:barDir", horiz ? "bar" : "col"), v("c:grouping", "clustered"), v("c:varyColors", 0), ...series,
-          v("c:gapWidth", Math.min(500, Math.round((0.4 / (0.6 / c.series.length)) * 100))), v("c:overlap", 0), v("c:axId", 1), v("c:axId", 2)])
+          v("c:gapWidth", Math.min(500, Math.round(((1 - BAR_FILL) / (BAR_FILL / c.series.length)) * 100))), v("c:overlap", 0), v("c:axId", 1), v("c:axId", 2)])
       : el("c:lineChart", {}, [v("c:grouping", "standard"), v("c:varyColors", 0), ...series, v("c:axId", 1), v("c:axId", 2)]);
     const axisText = txPr(theme, "muted", opacity);
     const catAx = el("c:catAx", {}, [v("c:axId", 1), el("c:scaling", {}, [v("c:orientation", horiz ? "maxMin" : "minMax")]), v("c:delete", 0), v("c:axPos", horiz ? "l" : "b"),

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WIDE_PNG, TALL_PNG, WIDE_JPEG } from "../core/fixtures/images";
 import { newDeck } from "../core/model";
 import { clearAssets, getAsset, putAsset } from "../core/assets";
-import { commit, getState, redo, setDeck, setDragging, setScope, setSlide, undo } from "./store";
+import { commit, getState, redo, setDeck, beginInteraction, endInteraction, setScope, setSlide, undo } from "./store";
 import { insertImages, importImage, readImagePath } from "./images";
 import { invoke } from "@tauri-apps/api/core";
 vi.mock("@tauri-apps/api/core", () => ({invoke:vi.fn()}));
@@ -55,8 +55,8 @@ it("replacement aborts when its target changes or starts being dragged", async (
   const target=getState().selection[0];
   let release!: (bytes:Uint8Array[])=>void;
   const replacing=insertImages(()=>new Promise(resolve=>release=resolve),undefined,[target]);
-  setDragging([target]); release([WIDE_PNG]);
-  await expect(replacing).rejects.toThrow(/editing/); setDragging([]);
+  beginInteraction("drag", [target]); release([WIDE_PNG]);
+  await expect(replacing).rejects.toThrow(/editing/); endInteraction(getState().interaction);
 });
 it("converts WebP to PNG before registering it", async () => {
   const context={drawImage:vi.fn()};
@@ -110,7 +110,7 @@ it("keeps ordinary JPEG bytes and identity and preserves normalized bytes throug
   await insertImages(async () => [orientedJpeg(6)]);
   const deck = getState().deck, el = deck.slides[0].elements[0];
   expect(el).toMatchObject({ type: "image", w: 80, h: 160 });
-  expect(await decodeDeck(encodeDeck(deck))).toEqual(deck);
+  expect(decodeDeck(encodeDeck(deck, getAsset)).deck).toEqual(deck);
   const files = unzipSync(exportPptx(deck));
   expect(files["ppt/media/image1.png"]).toEqual(TALL_PNG);
   expect(getAsset(ordinary)).toBe(old);

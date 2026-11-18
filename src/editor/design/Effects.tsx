@@ -1,7 +1,8 @@
 import { t } from "../../i18n";
 import type { Element, ShapeEl, Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
-import { Num, updateEach } from "../Scrub";
+import { Num } from "../Scrub";
+import { updateEach } from "../policy";
 import { SectionHead } from "../SectionHead";
 
 const DEFAULT = { color: "#00000040", blur: 8, x: 0, y: 4 };

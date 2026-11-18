@@ -16,7 +16,8 @@ import { WIDE_PNG, TALL_PNG } from "../../core/fixtures/images";
 import { writePdf } from "../pdf";
 
 declare const process: { env: Record<string, string | undefined> };
-const OUT = ".superpowers/export-check";
+// pptx-check.mjs passes its output folder; run directly, the test writes where it expects by default.
+const OUT = process.env.COLABO_EXPORT_CHECK_DIR ?? ".superpowers/export-check";
 
 let n = 0;
 const at = (x: number, y: number, w: number, h: number) => ({ id: `e${++n}`, name: `el ${n}`, x, y, w, h });

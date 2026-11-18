@@ -1,6 +1,6 @@
 import { Icon } from "./Icon";
 import { t } from "../i18n";
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { startPresenting } from "../present/Presenter";
 import { ExportMenu, type Status } from "./ExportMenu";
 import { useStore } from "./store";
@@ -9,17 +9,6 @@ import { useMenu } from "./useMenu";
 import { shortcutLabel } from "../env";
 
 type Props = { error: string | null; recoveryError: string | null; onDismissError?: () => void; onDismissRecoveryError?: () => void; onDiscardRecovery: () => void; onSave: () => void; onSaveAs: () => void; onOpen: () => void; run: (f: () => Promise<void>) => void };
-
-// Some messages are also returned to agents, which read English (readImagePath, fontWarning); the user
-// sees them in the UI language. Anything else is shown as is.
-export function localizeNotice(message: string): string {
-  const notImage = /^not an image: (.*)$/s.exec(message);
-  if (notImage) return t("notAnImage", { path: notImage[1] });
-  if (message.startsWith("invalid image")) return t("invalidImage");
-  const fonts = /^Fonts not embedded: (.*)\. PCs without them will substitute another font\.$/s.exec(message);
-  if (fonts) return t("fontsNotEmbedded", { fonts: fonts[1] });
-  return message;
-}
 
 function ErrorCard({ text, onDismiss, children }: { text: string; onDismiss?: () => void; children?: ReactNode }) {
   return (
@@ -57,32 +46,32 @@ function FileMenu({ onOpen, onSave, onSaveAs, onExport }: { onOpen: () => void; 
 
 export function TopBar({ error, recoveryError, onDismissError, onDismissRecoveryError, onDiscardRecovery, onSave, onSaveAs, onOpen, run }: Props) {
   const [status, setStatus] = useState<Status>(null);
-  const bar = useRef<HTMLDivElement>(null);
+  const exportMenu = useMenu();
   const filePath = useStore((s) => s.filePath);
   const dirty = useStore((s) => s.dirty);
   const name = filePath?.split(/[\\/]/).pop() ?? t("untitled");
   return (
-    <div className="topbar" ref={bar}>
-      <FileMenu onOpen={onOpen} onSave={onSave} onSaveAs={onSaveAs} onExport={() => bar.current?.querySelector<HTMLButtonElement>(".export-menu > button")?.click()} />
+    <div className="topbar">
+      <FileMenu onOpen={onOpen} onSave={onSave} onSaveAs={onSaveAs} onExport={() => exportMenu.trigger.ref.current?.disabled || exportMenu.setOpen(true)} />
       <div className="document-info">
         <span className="title" title={filePath ?? name}>{name}</span>
         {dirty && <span className="dirty-dot" aria-hidden>●</span>}
         <span className="save-state" role="status">{dirty ? t("unsavedChanges") : filePath ? t("saved") : t("notSavedYet")}</span>
       </div>
       <div className="notifications" aria-live="polite">
-      {error && <ErrorCard text={localizeNotice(error)} onDismiss={onDismissError} />}
+      {error && <ErrorCard text={error} onDismiss={onDismissError} />}
       {recoveryError && <ErrorCard text={recoveryError} onDismiss={onDismissRecoveryError}><button data-native-action onClick={onDiscardRecovery}>{t("discardStoredRecovery")}</button></ErrorCard>}
       {status && (
-        <span className="status" role="status" title={status.warning ? localizeNotice(status.warning) : undefined}>
+        <span className="status" role="status" title={status.warning || undefined}>
           {status.text}
-          {status.warning && <small>{localizeNotice(status.warning)}</small>}
+          {status.warning && <small>{status.warning}</small>}
         </span>
       )}
       </div>
       <div className="spacer" />
       <AvatarStack />
       <button onClick={startPresenting}><Icon name="play" />{t("present")}</button>
-      <ExportMenu run={run} setStatus={setStatus} />
+      <ExportMenu menu={exportMenu} run={run} setStatus={setStatus} />
     </div>
   );
 }

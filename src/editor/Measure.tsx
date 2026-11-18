@@ -2,7 +2,7 @@ import { useEffect, useState, type RefObject } from "react";
 import { SLIDE_H, SLIDE_W, type Element } from "../core/model";
 import { aabb, unionBox } from "./geometry";
 import { Guides } from "./Guides";
-import { pickAt } from "./scope";
+import { pickAt } from "./policy";
 import { measure } from "./snap";
 import { getState, useStore } from "./store";
 import { toSlide, type View } from "./viewport";

@@ -30,7 +30,7 @@ it.each(["draw", "marquee"])("protects an existing physical %s before the first 
   await act(async () => { await expect(pointer({ action: "click", x: 400, y: 300 })).rejects.toThrow("user_editing"); });
   act(() => hit.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 7, clientX: 300, clientY: 250 })));
   const preview = host.querySelector(kind === "draw" ? ".overlay .sel" : ".marquee");
-  expect(preview).not.toBeNull(); expect(getState().dragging).toEqual([]);
+  expect(preview).not.toBeNull(); expect(getState().interaction).toBeNull();
   const deck = getState().deck;
   await act(async () => { await expect(pointer({ action: "click", x: 400, y: 300 })).rejects.toThrow("user_editing"); });
   expect(getState().deck).toBe(deck); expect(preview!.isConnected).toBe(true);
@@ -187,7 +187,7 @@ it("physical input midway through a Canvas move cancels preview and preserves us
   const timer = setTimeout(() => { document.dispatchEvent(new Event("pointerdown")); select([]); }, 70);
   await act(async () => { await expect(pointer({ action: "drag", from: { x: 200, y: 150 }, to: { x: 300, y: 250 } })).rejects.toThrow("interrupted"); });
   clearTimeout(timer);
-  expect(getState().deck).toBe(deck); expect(getState().selection).toEqual([]); expect(getState().dragging).toEqual([]);
+  expect(getState().deck).toBe(deck); expect(getState().selection).toEqual([]); expect(getState().interaction).toBeNull();
   expect(host.querySelector(".marquee")).toBeNull(); expect(getState().history.past).toHaveLength(0);
 });
 it("uses the real scrub adapter and commits once", async () => {
@@ -247,7 +247,7 @@ it("reorders actual Layers and AnimatePanel through their shared actions", async
   const history = getState().history.past.length;
   await act(() => pointer({ action: "drag", from: { x: 10, y: 10 }, to: { x: 50, y: 50 } }));
   expect(getState().deck.slides[0].animations.map(a => a.target)).toEqual(["b", "a"]); expect(getState().history.past).toHaveLength(history + 1);
-  expect(getState().dragging).toEqual([]);
+  expect(getState().interaction).toBeNull();
 });
 it("enforces the bridge limit in UTF-8 bytes", async () => {
   await expect(pointer({ action: "type", text: "한".repeat(3 * 1024 * 1024) })).rejects.toThrow("invalid_request");
@@ -330,12 +330,12 @@ it.each(["draw", "pan", "grid", "scrub", "layer", "animation"])("releases pendin
   const deck = getState().deck;
   act(() => window.dispatchEvent(new Event("blur")));
   await act(() => pointer({ action: "move", x: 400, y: 300 }));
-  expect(getState().deck).toBe(deck); expect(getState().dragging).toEqual([]);
+  expect(getState().deck).toBe(deck); expect(getState().interaction).toBeNull();
   down();
   await expect(pointer({ action: "move", x: 400, y: 300 })).rejects.toThrow("user_editing");
   act(() => root.render(createElement("div")));
   await act(() => pointer({ action: "move", x: 400, y: 300 }));
-  expect(getState().deck).toBe(deck); expect(getState().dragging).toEqual([]);
+  expect(getState().deck).toBe(deck); expect(getState().interaction).toBeNull();
 });
 it.each(["pointercancel", "lostpointercapture"])("releases a Canvas press on %s without committing", async event => {
   canvas(); act(() => setTool("R")); hit = host.querySelector(".canvas")!;

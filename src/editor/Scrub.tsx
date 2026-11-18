@@ -1,49 +1,15 @@
 import { t } from "../i18n";
-import { ownPhysicalGesture, virtualRef } from "../ai/pointer";
+import { ownPhysicalGesture } from "./gestures";
+import { virtualRef } from "../ai/pointer";
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { Element } from "../core/model";
-import { chainOf, walk } from "../core/tree";
 import { Field } from "./Field";
 import { MIXED, evalExpr, mixed } from "./mixed";
-import { commit, getState, setDragging, setPreview, subscribe } from "./store";
+import { BadEntry, live, mayUpdate, updateEach, type Props } from "./policy";
+import { beginInteraction, commit, endInteraction, getState, interactionValid, placeOf, samePlace, setPreview, subscribe, type Interaction } from "./store";
 
-export type Props = Record<string, unknown>;
 /** Builds an element's new props from `f`, which maps a current number to the new one (and throws on a bad entry). */
 export type SetNum = (el: Element, f: (cur: number) => number) => Props;
-
-class BadEntry extends Error {}
-
-/** The given elements as they are in the store now (the AI may have changed them since render). */
-export function live(els: readonly Element[]): Element[] {
-  const all = new Map(getState().deck.slides.flatMap((s) => walk(s.elements).map((n) => [n.el.id, n.el] as const)));
-  return els.flatMap((e) => all.get(e.id) ?? []);
-}
-
-// User transformations share Canvas's locked-ancestor policy; core operations remain unrestricted.
-const transforms = (p: Props) => ["x", "y", "w", "h", "rotation", "columns", "rows"].some((k) => k in p);
-const locked = (id: string) => {
-  const slide = getState().deck.slides.find((s) => walk(s.elements).some((n) => n.el.id === id));
-  return slide ? chainOf(slide, id).some((e) => e.locked) : false;
-};
-const editable = (el: Element, p: Props) => !transforms(p) || !locked(el.id);
-
-/** One commit updating every element with `props(el)`; false if any element refuses or the commit fails. */
-export function updateEach(els: readonly Element[], props: (el: Element) => Props | null, opts?: { history?: boolean }) {
-  try {
-    const ops = live(els).flatMap((el) => {
-      const p = props(el);
-      if (!p) throw new BadEntry();
-      return editable(el, p) ? [{ op: "update", target: el.id, props: p }] : [];
-    });
-    if (!ops.length) return false;
-    const r = commit(ops, opts);
-    if (!r.ok) console.error(r.message);
-    return r.ok;
-  } catch (e) {
-    if (e instanceof BadEntry) return false;
-    throw e;
-  }
-}
 
 const fmt = (v: number) => String(Math.round(v * 100) / 100);
 
@@ -57,51 +23,46 @@ export function shown(vs: (number | string | undefined | typeof MIXED)[]): { val
  * (1 per px, 10 with Shift) in the store's `preview` overlay; `end` commits the result once (one undo
  * step), `cancel` only drops the overlay. The deck is not touched during the drag. */
 export function startScrub(els: readonly Element[], set: SetNum) {
-  const owner = getState();
-  const slide = owner.deck.slides[owner.slide].id;
+  const owner = placeOf(getState());
   const start = live(els);
   const ids = start.map((el) => el.id);
   let total = 0;
-  let props: Record<string, Props> | null = null; // the overlay we last set
+  let session: Interaction | null = null; // begun with the first preview
   let dead = false;
   let unsubscribe = () => {};
   const stop = () => {
     dead = true;
     unsubscribe();
-    if (props && getState().preview === props) setPreview(null);
-    if (getState().dragging === ids) setDragging([]);
-    props = null;
+    endInteraction(session);
+    session = null;
   };
-  // The slide or deck changed under us (the overlay was cleared or replaced): give up, commit nothing.
+  // The slide or deck changed under us (the session was ended or replaced): give up, commit nothing.
   const alive = () => {
-    const s = getState();
-    if (s.documentGeneration !== owner.documentGeneration || s.deck.slides[s.slide]?.id !== slide || s.mode !== owner.mode || (props && s.preview !== props)) stop();
+    if (!(session ? interactionValid(session) : samePlace(owner))) stop();
     return !dead;
   };
   unsubscribe = subscribe(alive);
   return {
-    /** False once the scrub has ended or was aborted; the caller drops its listeners. */
     move(dx: number, shift: boolean): boolean {
       if (!alive()) return false;
       total += dx * (shift ? 10 : 1);
       const d = Math.round(total);
-      if (!props && d === 0) return true;
+      if (!session && d === 0) return true;
       const next = start.flatMap((el) => {
         const p = set(el, (cur) => cur + d);
-        return editable(el, p) ? [[el.id, p] as const] : [];
+        return mayUpdate(el, p) ? [[el.id, p] as const] : [];
       });
       if (!next.length) { stop(); return false; }
-      if (!props) setDragging(ids);
-      props = Object.fromEntries(next);
-      setPreview(props);
+      session ??= beginInteraction("scrub", ids);
+      setPreview(Object.fromEntries(next));
       return true;
     },
     end() {
-      const p = alive() ? props : null;
+      const p = alive() ? session && getState().preview : null;
       stop();
       if (!p) return;
       // Targets deleted meanwhile (by the user; the AI is refused on dragged ids) are left out.
-      const ops = live(start).flatMap((el) => p[el.id] && editable(el, p[el.id]) ? [{ op: "update", target: el.id, props: p[el.id] }] : []);
+      const ops = live(start).flatMap((el) => p[el.id] && mayUpdate(el, p[el.id]) ? [{ op: "update", target: el.id, props: p[el.id] }] : []);
       if (!ops.length) return;
       const r = commit(ops);
       if (!r.ok) console.error(r.message);

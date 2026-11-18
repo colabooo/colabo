@@ -5,8 +5,7 @@ import * as H from "../core/history";
 import { anchorAt } from "../core/table";
 import { fitOps, type TextHeight } from "../core/fit";
 import { walk } from "../core/tree";
-import { clearAssets } from "../core/assets";
-import { referencedAssets } from "../core/file";
+import { clearAssets, referencedAssets } from "../core/assets";
 import { clipboardAssets } from "./clipboard";
 import type { View } from "./viewport";
 
@@ -30,6 +29,11 @@ export type AiState = {
 };
 export type JobOutcome = "done" | "interrupted" | "paused" | "editing" | "failed";
 export type TableCell = {id:string;row:number;col:number;endRow:number;endCol:number};
+/** The user interaction in progress over `ids` (canvas drag, Inspector scrub, layer rename, panel reorder).
+ * The AI waits on and is refused these ids until it ends; `deck` and the place are where it began. A scrub owns `preview`. */
+export type Interaction = { kind: "drag" | "scrub" | "rename" | "reorder"; ids: string[]; deck: Deck } & Place;
+/** Where an interaction runs: it is valid only while the document, the viewed slide and the mode stay. */
+export type Place = { documentGeneration: number; slide: string | undefined; mode: "single" | "grid" };
 export type State = {
   deck: Deck;
   documentGeneration: number; // changes only when a document is opened/replaced, not on edits
@@ -39,7 +43,7 @@ export type State = {
   scope: string | null; // the group the user has entered (double-click / Enter); null = slide level
   editing: string | null;
   tableCell: TableCell | null;
-  dragging: string[];
+  interaction: Interaction | null;
   // Inspector scrub in progress: props shown over these elements; nothing is committed until release.
   preview: Record<string, Record<string, unknown>> | null;
   ai: AiState;
@@ -63,7 +67,7 @@ let state: State = {
   scope: null,
   editing: null,
   tableCell: null,
-  dragging: [],
+  interaction: null,
   preview: null,
   ai: { paused: false, speed: "watch", follow: true, cursor: null, selection: [], agent: { name: null }, job: null, lastJob: null },
   filePath: null,
@@ -163,13 +167,13 @@ export function redo() {
 function replaceDeck(deck: Deck, filePath: string | null, dirty: boolean) {
   clearAssets(new Set([...referencedAssets(deck), ...clipboardAssets()]));
   saved = dirty ? null : deck;
-  set({ deck, documentGeneration: state.documentGeneration + 1, filePath, history: H.emptyHistory(), dirty, slide: 0, selection: [], scope: null, editing: null, tableCell: null, dragging: [], preview: null, previewing: false });
+  set({ deck, documentGeneration: state.documentGeneration + 1, filePath, history: H.emptyHistory(), dirty, slide: 0, selection: [], scope: null, editing: null, tableCell: null, interaction: null, preview: null, previewing: false });
 }
 export const setDeck = (deck: Deck, filePath: string | null) => replaceDeck(deck, filePath, false);
 export const restoreDeck = (deck: Deck, filePath: string | null) => replaceDeck(deck, filePath, true);
-// A live Inspector scrub (preview set) is abandoned with its dragging ids.
+// A live Inspector scrub is abandoned with its preview.
 export const setSlide = (slide: number) =>
-  set({ slide, selection: [], scope: null, editing: null, tableCell: null, preview: null, previewing: false, ...(state.preview && { dragging: [] }) });
+  set({ slide, selection: [], scope: null, editing: null, tableCell: null, preview: null, previewing: false, ...(state.interaction?.kind === "scrub" && { interaction: null }) });
 export const setImagesBusy = (imagesBusy: boolean) => set({ imagesBusy });
 export const setPreview = (preview: State["preview"]) => set({ preview });
 export const select = (selection: string[]) => {
@@ -179,7 +183,20 @@ export const select = (selection: string[]) => {
 export const setTableCell = (tableCell: TableCell | null) => set({tableCell});
 export const setScope = (scope: string | null) => set({ scope });
 export const setEditing = (editing: string | null) => set({ editing });
-export const setDragging = (dragging: string[]) => set({ dragging });
+export const placeOf = (s: State): Place => ({ documentGeneration: s.documentGeneration, slide: s.deck.slides[s.slide]?.id, mode: s.mode });
+export const samePlace = (p: Place, s = state) => p.documentGeneration === s.documentGeneration && p.slide === s.deck.slides[s.slide]?.id && p.mode === s.mode;
+export function beginInteraction(kind: Interaction["kind"], ids: string[]): Interaction {
+  const interaction = { kind, ids, deck: state.deck, ...placeOf(state) };
+  // A replaced scrub is abandoned, so its preview goes with it.
+  set({ interaction, ...(state.interaction?.kind === "scrub" && { preview: null }) });
+  return interaction;
+}
+/** `i` is still the interaction in progress, at its place; with `sameDeck`, nothing changed the deck since it began. */
+export const interactionValid = (i: Interaction, sameDeck = false) => state.interaction === i && samePlace(i) && (!sameDeck || state.deck === i.deck);
+/** Ends `i` (and a scrub's preview) unless another interaction replaced it. */
+export function endInteraction(i: Interaction | null | undefined) {
+  if (i && state.interaction === i) set({ interaction: null, ...(i.kind === "scrub" && { preview: null }) });
+}
 export const setPresenting = (presenting: boolean) => set({ presenting, previewing: false });
 export const setPreviewing = (previewing: boolean) => set({ previewing });
 export const setView = (view: View) => set({ view });

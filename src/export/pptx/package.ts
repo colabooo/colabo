@@ -3,13 +3,12 @@
 // presentation 19.2.1.26, presProps 19.2.1.27, viewProps 19.2.2.18, slideMaster 19.3.1.42,
 // slideLayout 19.3.1.39, tableStyles 20.1.4.2.27, extended properties Part 1 §22.2.
 import { strToU8, zipSync, type Zippable } from "fflate";
-import { getAsset, imageExt } from "../../core/assets";
-import { referencedAssets } from "../../core/file";
+import { getAsset, imageExt, referencedAssets } from "../../core/assets";
 import { walk } from "../../core/tree";
 import { chartWorkbook } from "./xlsx";
 import { chartXml } from "./chart";
-import type { ChartEl, Deck, Element } from "../../core/model";
-import { CLR_MAP, NS, XML_DECL, el } from "./xml";
+import { SLIDE_H, SLIDE_W, type ChartEl, type Deck, type Element } from "../../core/model";
+import { CLR_MAP, NS, XML_DECL, el, emu } from "./xml";
 import { themeXml } from "./theme";
 import { groupHeader, slideXml } from "./slide";
 import { notesMasterXml, notesSlideXml } from "./notes";
@@ -111,7 +110,7 @@ export function exportPptx(deck: Deck): Uint8Array {
         el("p:sldMasterIdLst", {}, [el("p:sldMasterId", { id: 2147483648, "r:id": "rId1" })]),
         hasNotes && el("p:notesMasterIdLst", {}, [el("p:notesMasterId", { "r:id": `rId${n + 2}` })]),
         el("p:sldIdLst", {}, deck.slides.map((_, i) => el("p:sldId", { id: 256 + i, "r:id": slideRel(i) }))),
-        el("p:sldSz", { cx: 12192000, cy: 6858000 }),
+        el("p:sldSz", { cx: emu(SLIDE_W), cy: emu(SLIDE_H) }),
         el("p:notesSz", { cx: 6858000, cy: 9144000 }),
       ]),
   );

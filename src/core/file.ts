@@ -64,13 +64,17 @@ export function decodeDeck(bytes: Uint8Array): { deck: Deck; assets: { id: strin
     const issue = r.error.issues[0];
     throw new Error(`invalid deck: ${issue.path.join(".")}: ${issue.message}`);
   }
-  const assets = referencedAssets(r.data).map((id) => {
+  return { deck: r.data, assets: readAssets(files, referencedAssets(r.data), "invalid deck") };
+}
+
+/** The archive's bytes for each asset id, checked to be the image format its name says. */
+export function readAssets(files: Record<string, Uint8Array>, ids: string[], invalid: string): { id: string; bytes: Uint8Array }[] {
+  return ids.map((id) => {
     const matches = Object.keys(files).filter((p) => p === `assets/${id}.png` || p === `assets/${id}.jpeg` || p === `assets/${id}.gif`);
-    if (matches.length !== 1) throw new Error(`invalid deck: missing asset ${id}`);
+    if (matches.length !== 1) throw new Error(`${invalid}: missing asset ${id}`);
     const bytes = files[matches[0]];
     const meta = inspectImage(bytes);
-    if (!matches[0].endsWith(`.${imageExt(meta.mime)}`)) throw new Error(`invalid deck: asset format mismatch ${id}`);
+    if (!matches[0].endsWith(`.${imageExt(meta.mime)}`)) throw new Error(`${invalid}: asset format mismatch ${id}`);
     return { id, bytes };
   });
-  return { deck: r.data, assets };
 }

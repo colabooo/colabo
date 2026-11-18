@@ -66,6 +66,10 @@ export function ComponentsMenu({ disabled }: { disabled: boolean }) {
     if (!open || virtualActionRunning()) return;
     (pop.current!.querySelector<HTMLElement>("input") ?? pop.current!.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
   }, [open, isNaming]);
+  // Deleting a row removes its focused button and focus falls to the page, where Esc and arrows act on the slide.
+  useLayoutEffect(() => {
+    if (open && document.activeElement === document.body) pop.current!.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+  }, [open, mine.length]);
 
   const selected = () => {
     const s = getState();

@@ -99,6 +99,22 @@ it("saves the selection under a typed name, then renames and deletes it", async 
   expect(getComponent("my-status-badge")).toBeUndefined();
 });
 
+it("keeps the keyboard in the popover after a delete removes the focused row", async () => {
+  commit([{ op: "add", slide: 0, element: { type: "shape", name: "s" } }]);
+  act(() => select([getState().deck.slides[0].elements[0].id]));
+  act(() => trigger().click());
+  act(() => host.querySelector<HTMLButtonElement>(".component-save")!.click());
+  key(host.querySelector("input")!, "Enter");
+  await flush();
+  const del = host.querySelector<HTMLButtonElement>(`[aria-label="${t("deleteComponent", { name: "s" })}"]`)!;
+  act(() => { del.focus(); del.click(); });
+  await flush();
+  expect(getComponent("my-s")).toBeUndefined();
+  expect(pop()!.contains(document.activeElement)).toBe(true);
+  key(document.activeElement!, "Escape");
+  expect(pop()).toBeNull();
+});
+
 it("keeps a component when the delete is not confirmed", async () => {
   commit([{ op: "add", slide: 0, element: { type: "shape", name: "s" } }]);
   act(() => select([getState().deck.slides[0].elements[0].id]));

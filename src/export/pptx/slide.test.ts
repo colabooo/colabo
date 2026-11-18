@@ -25,9 +25,25 @@ describe("slideXml", () => {
     expect(x).toContain('<a:xfrm rot="1800000"><a:off x="95250" y="190500"/><a:ext cx="952500" cy="476250"/></a:xfrm>');
     expect(x).toContain('<a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr">');
     expect(x).toContain('<a:pPr algn="ctr" latinLnBrk="0"><a:lnSpc><a:spcPts val="3600"/></a:lnSpc></a:pPr>');
-    expect(x).toContain('<a:rPr lang="en-US" sz="3000" b="1" i="1" u="sng"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:latin typeface="Inter"/><a:ea typeface="Inter"/></a:rPr><a:t>Hi</a:t>');
+    expect(x).toContain('<a:rPr lang="en-US" sz="3000" b="1" i="1" u="sng"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:latin typeface="Inter"/><a:ea typeface="Pretendard"/></a:rPr><a:t>Hi</a:t>');
     expect(x).toContain("<a:noAutofit/>");
     expect(x).not.toContain("normAutofit");
+  });
+
+  it("writes line height as exact points, letter spacing as spc and weights as static family names", () => {
+    const x = one({ ...base, type: "text", paragraphs: [
+      { lineHeight: 0.95, runs: [{ text: "Big", size: 96, weight: 600, tracking: -20 }] },
+      { runs: [{ text: "가", size: 40, weight: 800, font: "Inter" }, { text: "b", weight: 700 }, { text: "c", font: "Paperlogy", bold: true }] },
+    ] });
+    // 0.95 × 96px = 91.2px = 68.4pt; −20/1000 em of 72pt = −1.44pt = spc −144.
+    expect(x).toContain('<a:lnSpc><a:spcPts val="6840"/></a:lnSpc>');
+    expect(x).toContain('<a:rPr lang="en-US" sz="7200" spc="-144"><a:solidFill><a:schemeClr val="dk1"/></a:solidFill><a:latin typeface="Pretendard SemiBold"/><a:ea typeface="Pretendard SemiBold"/></a:rPr>');
+    // Inter has no 800 face: CSS draws its 700 (Inter Bold); Hangul goes to Pretendard ExtraBold.
+    expect(x).toContain('<a:rPr lang="ko-KR" sz="3000" b="1"><a:solidFill><a:schemeClr val="dk1"/></a:solidFill><a:latin typeface="Inter"/><a:ea typeface="Pretendard ExtraBold"/></a:rPr>');
+    // 700 on the body font keeps the theme reference and b="1", as bold: true always has.
+    expect(x).toContain('<a:rPr lang="en-US" sz="1800" b="1"><a:solidFill><a:schemeClr val="dk1"/></a:solidFill><a:latin typeface="+mn-lt"/><a:ea typeface="+mn-ea"/></a:rPr><a:t>b</a:t>');
+    expect(x).toContain('<a:latin typeface="Paperlogy 7 Bold"/><a:ea typeface="Paperlogy 7 Bold"/></a:rPr><a:t>c</a:t>');
+    expect(x).not.toMatch(/Paperlogy 7 Bold.{0,80}b="1"|b="1".{0,80}Paperlogy 7 Bold/);
   });
 
   it("defaults runs to 24px, text colour and the theme body font, and tags Hangul as ko-KR", () => {

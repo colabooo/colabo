@@ -151,7 +151,7 @@ function editDistance(a: string, b: string): number {
 }
 
 // Run-level style set on the element itself; the fix is a different shape, not a spelling.
-const RUN_KEYS = ["size", "color", "bold", "font", "align", "text", "fontSize"];
+const RUN_KEYS = ["size", "color", "bold", "weight", "tracking", "lineHeight", "font", "align", "text", "fontSize"];
 const RUNS_HINT = 'text and its style live in paragraphs[].runs[] — e.g. {"paragraphs":[{"runs":[{"text":"…","size":48,"color":"accent1"}]}]}';
 
 function unknownKey(label: string, key: string, known: string[]): string {

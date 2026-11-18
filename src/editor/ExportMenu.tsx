@@ -6,7 +6,7 @@ import { inTauri } from "../env";
 import { missingFonts } from "../export/fonts";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
-import { pathExists, writeBytes } from "./fileio";
+import { pathExists, saveFontFiles, writeBytes } from "./fileio";
 import { getState } from "./store";
 import { t, type Key } from "../i18n";
 
@@ -33,6 +33,13 @@ const ITEMS: Item[] = [
     await writeBytes(path, exportPptx(deck));
     const fonts = missingFonts(deck);
     return fonts.length ? t("fontsNotEmbedded", { fonts: fonts.join(", ") }) : null;
+  }],
+  // The same PPTX, plus the bundled font files it uses and their licences in <name>-fonts/ beside it.
+  ["exportPptxFonts", () => saveAs("pptx", "PowerPoint"), async (path) => {
+    const { deck } = getState();
+    await writeBytes(path, exportPptx(deck));
+    const { dir, missing } = await saveFontFiles(deck, path);
+    return [dir && t("fontsSaved", { dir: fileName(dir) }), missing.length && t("fontsNoFile", { fonts: missing.join(", ") })].filter(Boolean).join(" ") || null;
   }],
   ["exportPdf", () => saveAs("pdf", "PDF"), async (path) => writeBytes(path, await exportPdf(getState().deck))],
   ["exportPdfSteps", () => saveAs("pdf", "PDF"), async (path) => writeBytes(path, await exportPdf(getState().deck, { steps: true }))],

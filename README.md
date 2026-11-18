@@ -31,7 +31,7 @@ For an installed app, register Claude Code or Codex using [Install into an agent
 
 `.pptx` aims to look and play like the app; these are the known gaps.
 
-- **Fonts are not embedded.** A PC without Pretendard (or another font you used) substitutes one. PDF and PNG are unaffected.
+- **Fonts are not embedded.** A PC without Pretendard (or another font you used) substitutes one. Export → "PowerPoint + font files" (agents: `export` with `fonts: true`) also saves the bundled fonts the deck uses as installable static TTF/OTF files, with their licences, in `<name>-fonts/` beside the PPTX. Weights other than regular and bold are separate families in PowerPoint ("Pretendard SemiBold"); without that face installed PowerPoint keeps the name and draws a substitute. MaruBuri is not in the hand-off (NAVER's static files are 8 MB a weight; get it from hangeul.naver.com). PDF and PNG are unaffected.
 - **Morph.** PowerPoint also morphs colour and background; the app switches them instantly. The app may stretch text mid-morph; PowerPoint does not. PowerPoint before 2019 and LibreOffice show a fade instead; Keynote shows Magic Move.
 - **Labels on ellipses, triangles and lines** export as a separate text box named `<name> text`.
 - **Element opacity** is applied to each colour (fill, stroke, text) rather than to the element as a whole.

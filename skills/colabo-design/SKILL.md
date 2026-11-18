@@ -20,6 +20,9 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 
 ## Type
 - One font family (the theme's), at most two weights. Sizes from a small scale: 96 / 56 / 36 / 24 / 18.
+- Bundled fonts, drawn the same in the app, PNG and PDF: Pretendard (Korean + Latin; 400–800), Inter (300–700), Geist (400–700), JetBrains Mono (400/500/700; labels, code), Paperlogy (Korean display; 400/700), MaruBuri (Korean serif; 400/700), Instrument Serif (Latin display serif; 400 and italic), Black Han Sans (Korean display, titles only: about 2,600 syllables). The Latin-only ones draw Hangul in Pretendard. Any other font shows only where it is installed (lint: `font-unknown`). Pairing a second family for titles is fine (lint `font-count` counts the theme's heading and body as one).
+- Weight: `weight` 100–900 on a run (`bold: true` is 700). Korean text at 400 and up, never 300 or lighter; Korean titles 700–800.
+- Line height (`lineHeight` on a paragraph, default 1.2): large Latin display 0.95–1.05; multi-line Korean titles 1.3, Korean body 1.5; Latin body 1.4. Letter spacing (`tracking` on a run, 1/1000 em): Latin display −20 to −10, small Latin capital labels +40 to +80, Korean titles 0 to −10, body 0.
 - Three levels on a content slide, not two: title (48–56), a middle level for the lead line, key phrase or number (32–36, or 96 for a single number), body (24–28). 18 px is for captions, sources and axis labels only, never for the main content (lint: `small-text`).
 - The app draws all text in `fonts.body` unless a run sets `font`. `fonts.heading` only reaches the exported PPTX theme, so a different title face needs `font` on the title's runs.
 - Title as a sentence that states the point, not a label. Sentence case, no trailing period, no title case.

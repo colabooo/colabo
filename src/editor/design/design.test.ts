@@ -6,7 +6,7 @@ import { SlideView } from "../../render/SlideView";
 import { slideXml } from "../../export/pptx/slide";
 import { commit, getState, setDeck } from "../store";
 import { strokeColor } from "./Stroke";
-import { flagState, toggleFlag } from "./Text";
+import { flagState, toggleFlag, withWeight } from "./Text";
 
 const line: ShapeEl = { id: "l", name: "l", type: "shape", geometry: "line", x: 0, y: 0, w: 100, h: 0, stroke: { color: "accent1", width: 4 } };
 
@@ -27,6 +27,26 @@ describe("stroke colour", () => {
     expect(strokeColor(rect, "accent1")).toEqual({ stroke: { color: "accent1", width: 1 } });
     // A cleared (0-wide) line given a colour again shows its default 2px.
     expect(strokeColor({ ...line, stroke: { color: "text", width: 0 } }, "muted")).toEqual({ stroke: { color: "muted", width: 2 } });
+  });
+});
+
+describe("text weight", () => {
+  it("keeps 400 and 700 as plain and bold; other weights are exact", () => {
+    expect(withWeight({ text: "x", bold: true }, 400)).toEqual({ text: "x" });
+    expect(withWeight({ text: "x", weight: 600 }, 700)).toEqual({ text: "x", bold: true });
+    expect(withWeight({ text: "x", bold: true }, 600)).toEqual({ text: "x", weight: 600 });
+  });
+
+  it("B is on from 700 and clears an exact weight either way", () => {
+    setDeck(newDeck(), null);
+    const r = commit([{ op: "add", slide: 0, element: { type: "text", paragraphs: [{ runs: [{ text: "a", weight: 800 }, { text: "b", weight: 600 }] }] } }]);
+    if (!r.ok) throw new Error(r.message);
+    const els = () => getState().deck.slides[0].elements;
+    expect(flagState(els(), "bold")).toBe("mixed");
+    toggleFlag(els(), "bold");
+    expect(els()[0].paragraphs![0].runs).toEqual([{ text: "a", bold: true }, { text: "b", bold: true }]);
+    toggleFlag(els(), "bold");
+    expect(els()[0].paragraphs![0].runs).toEqual([{ text: "a" }, { text: "b" }]);
   });
 });
 

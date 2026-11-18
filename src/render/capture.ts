@@ -66,28 +66,39 @@ const capture = (slide: Slide, theme: Theme, { hidden, pixelRatio = 1, format = 
   );
 
 // Web font embed CSS (the bundled Pretendard is ~2 MB of base64): html-to-image would re-read every
-// stylesheet and rebuild it on each capture. Built once for all loaded font faces, as the app's body font
-// already put Pretendard into every capture; rebuilt when the set of faces or stylesheets changes.
-let fontCss: { key: string; css: Promise<string | undefined> } | null = null;
-function fontEmbedCSS(): Promise<string | undefined> {
+// stylesheet and rebuild it on each capture. Built for the font families the captured node uses (their every face),
+// cached per family set, so a Pretendard-only slide embeds Pretendard alone however many fonts the app bundles.
+const fontCss = new Map<string, Promise<string | undefined>>();
+function fontEmbedCSS(node: HTMLElement): Promise<string | undefined> {
   const fonts = (document as { fonts?: Iterable<FontFace> }).fonts;
-  const families = fonts && Symbol.iterator in fonts ? [...new Set(Array.from(fonts, (f) => f.family))] : [];
-  if (!families.length) return Promise.resolve(undefined); // nothing known: html-to-image finds them itself
+  const declared = new Set(fonts && Symbol.iterator in fonts ? Array.from(fonts, (f) => f.family.replace(/^["']|["']$/g, "")) : []);
+  if (!declared.size) return Promise.resolve(undefined); // nothing known: html-to-image finds them itself
+  const families = [...usedFamilies(node)].filter((f) => declared.has(f)).sort();
   const key = `${document.styleSheets.length}|${families.join("|")}`;
-  if (fontCss?.key !== key) {
-    // getFontEmbedCSS embeds the @font-face rules of the families its node uses; this probe uses them all.
+  let css = fontCss.get(key);
+  if (!css) {
+    // getFontEmbedCSS embeds the @font-face rules of the families its node uses; this probe uses exactly these.
     const probe = document.createElement("div");
-    probe.style.fontFamily = families.map((f) => JSON.stringify(f.replace(/^["']|["']$/g, ""))).join(", ");
-    const entry: NonNullable<typeof fontCss> = {
-      key,
-      css: getFontEmbedCSS(probe).catch(() => {
-        if (fontCss === entry) fontCss = null; // try again next capture
-        return undefined;
-      }),
-    };
-    fontCss = entry;
+    probe.style.fontFamily = families.map((f) => JSON.stringify(f)).join(", ") || "serif";
+    css = getFontEmbedCSS(probe).catch(() => {
+      fontCss.delete(key); // try again next capture
+      return undefined;
+    });
+    fontCss.set(key, css);
   }
-  return fontCss.css;
+  return css;
+}
+
+/** Font families named by the computed style of every element holding text under `node`. */
+function usedFamilies(node: HTMLElement): Set<string> {
+  const out = new Set<string>();
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement;
+    if (!el || !n.textContent?.trim()) continue;
+    for (const f of getComputedStyle(el).fontFamily.split(",")) out.add(f.trim().replace(/^["']|["']$/g, ""));
+  }
+  return out;
 }
 
 // Asset ids are content hashes, so an id's data URL never changes; entries for removed assets are dropped.
@@ -193,7 +204,7 @@ export async function rasterize(node: HTMLElement, width: number, height: number
     img.src = await assetDataUrl(img.dataset.assetId ?? "");
     await img.decode();
   }));
-  const fontEmbed = await fontEmbedCSS();
+  const fontEmbed = await fontEmbedCSS(node);
   const keep = (n: Node) => !(n instanceof HTMLElement && n.hasAttribute("data-capture-exclude"));
   const options = { width, height, cacheBust: true, ...(fontEmbed !== undefined && { fontEmbedCSS: fontEmbed }), filter: keep };
   const img = await loadImage(await toSvg(node, options));

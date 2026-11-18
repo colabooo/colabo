@@ -1,4 +1,4 @@
-import type { Paragraph } from "./model";
+import type { Paragraph, Run } from "./model";
 
 // Text layout rules shared by SlideView, PPTX export, lint and table fitting.
 /** Size of a run without one, in px. */
@@ -11,11 +11,13 @@ export const CELL_PAD = 8;
  * A line's label has none: it is centred on the line, which may be flat. */
 export const SHAPE_INSET = { x: 9.6, y: 4.8 };
 export const shapeInset = (el: { type: string; geometry?: string }) => (el.type === "shape" && el.geometry !== "line" ? SHAPE_INSET : { x: 0, y: 0 });
-/** CSS line-height: line box = factor × font size. */
+/** CSS line-height of a paragraph without its own: line box = factor × font size. */
 export const LINE_HEIGHT = 1.2;
+/** A run's font weight: its own, else 700 with bold, else 400. */
+export const runWeight = (r: Run) => r.weight ?? (r.bold ? 700 : 400);
 
 /** A paragraph's line strut: its largest run, the default size with no runs. */
 export const paragraphSize = (p: Paragraph, defaultSize: number) => Math.max(...p.runs.map((r) => r.size ?? defaultSize), p.runs.length ? 0 : defaultSize);
 
 /** Height of one line of `p`, in px. */
-export const lineBox = (p: Paragraph, defaultSize: number) => LINE_HEIGHT * paragraphSize(p, defaultSize);
+export const lineBox = (p: Paragraph, defaultSize: number) => (p.lineHeight ?? LINE_HEIGHT) * paragraphSize(p, defaultSize);

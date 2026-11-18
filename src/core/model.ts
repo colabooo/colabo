@@ -11,17 +11,23 @@ export const Font = z.string().refine((f) => !/url\(|[;{}]/i.test(f), "font name
 
 export const RunSchema = z.strictObject({
   text: z.string(),
-  bold: z.boolean().optional(),
+  bold: z.boolean().optional(), // 700; `weight` wins when both are set
+  /** 100–900. Unset: 700 with bold, else 400. */
+  weight: z.number().int().min(100).max(900).multipleOf(100).optional(),
   italic: z.boolean().optional(),
   underline: z.boolean().optional(),
   color: Color.optional(),
   size: z.number().nonnegative().optional(),
   font: Font.optional(),
+  /** Letter spacing in 1/1000 em (−100…300); PPTX spc = tracking × size(pt) / 10. */
+  tracking: z.number().min(-100).max(300).optional(),
 });
 export type Run = z.infer<typeof RunSchema>;
 
 export const ParagraphSchema = z.strictObject({
   align: z.enum(["left", "center", "right"]).optional(),
+  /** Line box = lineHeight × the paragraph's largest run size (0.8–2.5, default 1.2). */
+  lineHeight: z.number().min(0.8).max(2.5).optional(),
   runs: z.array(RunSchema),
 });
 export type Paragraph = z.infer<typeof ParagraphSchema>;

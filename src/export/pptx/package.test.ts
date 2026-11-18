@@ -99,6 +99,15 @@ describe("exportPptx package", () => {
     for (const slot of ["dk2", "lt2", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"]) expect(theme).toContain(`<a:${slot}>`);
     expect(theme).toMatch(/<a:majorFont><a:latin typeface="Head Font"\/><a:ea typeface="Head Font"\/><a:cs typeface="Head Font"\/>/);
     expect(theme).toMatch(/<a:minorFont><a:latin typeface="Body Font"\/>/);
+    expect(theme).toContain('<a:cs typeface="Body Font"/><a:font script="Hang" typeface="맑은 고딕"/></a:minorFont>');
+  });
+
+  it("gives a Latin-only bundled theme font Pretendard for Hangul", () => {
+    const deck = newDeck();
+    deck.theme.fonts = { heading: "Geist", body: "Inter" };
+    const theme = parts(deck)["ppt/theme/theme1.xml"];
+    expect(theme).toContain('<a:majorFont><a:latin typeface="Geist"/><a:ea typeface="Pretendard"/><a:cs typeface="Geist"/>');
+    expect(theme).toContain('<a:minorFont><a:latin typeface="Inter"/><a:ea typeface="Pretendard"/>');
   });
 
   it("marks only elements paired by a morph transition with !!, on both slides", () => {

@@ -43,6 +43,22 @@ export function withTimeout<T>(p: Promise<T>, ms: number, message: string): Prom
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
+/** Loads every font face the text under `root` asks for. Faces load only once text is laid out in them, so
+ * `document.fonts.ready` alone can resolve before a face the new DOM needs has even started loading. */
+export async function loadFonts(root: HTMLElement): Promise<void> {
+  const fonts = document.fonts as FontFaceSet | undefined;
+  if (!fonts?.load) return;
+  const want = new Set<string>();
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const el = n.parentElement;
+    if (!el || !n.textContent?.trim()) continue;
+    const s = getComputedStyle(el);
+    want.add(`${s.fontStyle} ${s.fontWeight} 16px ${s.fontFamily}`);
+  }
+  await Promise.all([...want].map((f) => fonts.load(f).catch(() => [])));
+}
+
 // Renders the slide at 1280×720 off screen, laid out and with fonts loaded, then hands fn the SlideView root.
 export const withOffscreenSlide = <T>(slide: Slide, theme: Theme, fn: (root: HTMLElement) => Promise<T>, hidden?: Set<string>): Promise<T> =>
   withOffscreen(createElement(SlideView, { slide, theme, scale: 1, hidden }), fn);
@@ -55,6 +71,7 @@ export async function withOffscreen<T>(element: ReactElement, fn: (root: HTMLEle
   const root = createRoot(box);
   try {
     flushSync(() => root.render(element));
+    await loadFonts(box);
     await document.fonts.ready;
     await nextFrame();
     return await fn(box.firstElementChild as HTMLElement);

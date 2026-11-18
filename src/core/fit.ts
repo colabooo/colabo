@@ -3,7 +3,7 @@ import { anchors } from "./table";
 import { walk } from "./tree";
 import { CELL_PAD as PAD } from "./textLayout";
 
-/** Laid-out height of cell text `ps` wrapped at `width` (18px default size, line-height 1.2), in px. */
+/** Laid-out height of cell text `ps` wrapped at `width` (18px default size, the paragraphs' line heights), in px. */
 export type TextHeight = (ps: Paragraph[], width: number, theme: Theme) => number;
 
 const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);

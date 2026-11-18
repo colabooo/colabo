@@ -83,8 +83,9 @@ describe("flip", () => {
 describe("textMorph", () => {
   const text = (id: string, box: Box, size: number, words = "Quarterly results", align?: "left" | "center" | "right", verticalAlign?: "top" | "middle" | "bottom"): TextEl =>
     ({ id, name: "title", type: "text", ...box, verticalAlign, paragraphs: [{ align, runs: [{ text: words, size }] }] });
-  // Where the anchor of `own`'s laid-out text lands, at keyframe k, in slide space.
-  const landing = (own: Box, frames: Keyframe[], k: number, local: number[]) => apply(place(own, parse(frames[k].transform as string)), local);
+  // Where the anchor of `own`'s laid-out text lands, at the start (k 0) or end (k 1), in slide space.
+  const edge = (frames: Keyframe[], k: number) => (k ? frames.at(-1)! : frames[0]);
+  const landing = (own: Box, frames: Keyframe[], k: number, local: number[]) => apply(place(own, parse(edge(frames, k).transform as string)), local);
   const scaleOf = (f: Keyframe) => { const m = parse(f.transform as string); return [Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])]; };
 
   it("scales glyphs uniformly by the font size ratio and keeps each copy's anchor on the moving box", () => {
@@ -93,19 +94,20 @@ describe("textMorph", () => {
     expect(m.crossfade).toBe(true);
     for (const [frames, own] of [[m.from, a], [m.to, b]] as const)
       for (const k of [0, 1]) {
-        const [sx, sy] = scaleOf(frames[k]);
+        const [sx, sy] = scaleOf(edge(frames, k));
         expect(sx).toBeCloseTo(sy, 6); // never stretched
       }
     expect(scaleOf(m.to[0])[0]).toBeCloseTo(96 / 56, 6);
-    expect(scaleOf(m.from[1])[0]).toBeCloseTo(56 / 96, 6);
+    expect(scaleOf(m.from.at(-1)!)[0]).toBeCloseTo(56 / 96, 6);
     // Top-left text: its top-left corner rides the box's top-left corner from start to end.
     const tl = (box: Box) => [-box.w / 2, -box.h / 2];
     expect(landing(b, m.to, 0, tl(b))).toEqual([expect.closeTo(a.x, 6), expect.closeTo(a.y, 6)]);
     expect(landing(b, m.to, 1, tl(b))).toEqual([expect.closeTo(b.x, 6), expect.closeTo(b.y, 6)]);
     expect(landing(a, m.from, 0, tl(a))).toEqual([expect.closeTo(a.x, 6), expect.closeTo(a.y, 6)]);
     expect(landing(a, m.from, 1, tl(a))).toEqual([expect.closeTo(b.x, 6), expect.closeTo(b.y, 6)]);
-    expect(m.from[0].opacity).toBe(1); expect(m.from[1].opacity).toBe(0);
-    expect(m.to[0].opacity).toBe(0); expect(m.to[1].opacity).toBe(1);
+    // Never two half-faded copies: the old text is gone halfway (in eased progress), the new one only starts then.
+    expect(m.from.map((f) => [f.offset, f.opacity])).toEqual([[undefined, 1], [0.5, 0], [undefined, 0]]);
+    expect(m.to.map((f) => [f.offset, f.opacity])).toEqual([[undefined, 0], [0.5, 0], [undefined, 1]]);
   });
 
   it("centred, bottom-aligned and rotated text holds its own anchor", () => {

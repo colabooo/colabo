@@ -74,3 +74,32 @@ it("keeps cropped contain pixels clipped while centering the smaller picture", a
   expect(xml).toContain('<a:xfrm rot="900000"><a:off x="857250" y="190500"/><a:ext cx="1524000" cy="1524000"/>');
   expect(xml).toContain('<a:alphaModFix amt="40000"/>');
 });
+it("maps radius and the ellipse mask to the picture's own geometry and a stroke to its line; crop and fit are kept", async () => {
+  const assetId = await putAsset(WIDE_PNG);
+  const base: ImageEl = {id:"i",name:"photo",type:"image",assetId,fit:"cover",x:0,y:0,w:200,h:100,crop:{l:0.1,t:0,r:0,b:0}};
+  const pic = (extra: Partial<ImageEl>) => { const d = newDeck(); d.slides[0].elements=[{...base,...extra}]; return strFromU8(unzipSync(exportPptx(d))["ppt/slides/slide1.xml"]); };
+  // 12px of the 100px short side: adj 12000 (the corner is a fraction of the shorter side, max 50000).
+  const round = pic({radius:12});
+  expect(round).toContain('<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 12000"/></a:avLst></a:prstGeom>');
+  expect(round).toMatch(/<a:srcRect l="10000" t="\d+" r="0" b="\d+"\/>/);
+  expect(pic({radius:500})).toContain('fmla="val 50000"');
+  expect(pic({radius:12,mask:"ellipse"})).toContain('<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>');
+  expect(pic({})).toContain('<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>');
+  expect(pic({radius:12,stroke:{color:"muted",width:2}})).toContain('</a:prstGeom><a:ln w="19050"><a:solidFill><a:schemeClr val="dk2"/></a:solidFill></a:ln></p:spPr>');
+});
+it("exports an empty image slot as a plain surface shape with a dashed outline, in the slot's geometry", () => {
+  const d = newDeck(); d.slides[0].elements=[{id:"i",name:"photo",type:"image",fit:"cover",x:0,y:0,w:200,h:100,radius:8}];
+  const files = unzipSync(exportPptx(d));
+  const xml = strFromU8(files["ppt/slides/slide1.xml"]);
+  expect(xml).not.toContain("p:pic");
+  expect(xml).toContain('<p:cNvPr id="2" name="photo"/>');
+  expect(xml).toContain('<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 8000"/></a:avLst></a:prstGeom><a:solidFill><a:schemeClr val="lt2"/></a:solidFill><a:ln w="9525"><a:solidFill><a:schemeClr val="dk2"/></a:solidFill><a:prstDash val="dash"/></a:ln>');
+  expect(Object.keys(files).some((p) => p.startsWith("ppt/media/"))).toBe(false);
+});
+it("a contained image with corners, a mask or a stroke has them on the picture it shows, not on the letterbox", () => {
+  const e = {w:200,h:100,fit:"contain" as const};
+  expect(imageContentBox({...e,radius:8},{width:100,height:200})).toEqual({x:75,y:0,w:50,h:100});
+  expect(imageSourceRect({...e,mask:"ellipse"},{width:100,height:200})).toEqual({l:0,t:0,r:0,b:0});
+  expect(imageContentBox({...e,stroke:{color:"muted",width:1}},{width:100,height:200})).toEqual({x:75,y:0,w:50,h:100});
+  expect(imageContentBox(e,{width:100,height:200})).toEqual({x:0,y:0,w:200,h:100});
+});

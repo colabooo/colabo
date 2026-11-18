@@ -47,6 +47,11 @@ export function chartColors(c: ChartEl, theme: Theme): Color[] {
   return Array.from({ length: n }, (_, i) => (c.kind === "pie" ? undefined : c.series[i].color) ?? auto[i] ?? fallback(theme, i - auto.length));
 }
 
+/** With a highlight, whether category `i` keeps its series colour (else it is drawn muted). */
+export const highlighted = (c: ChartEl, i: number) => !c.highlight?.length || c.highlight.includes(c.categories[i]);
+/** Marker size (pt, PPTX c:size) of a highlighted line point; the app draws the same diameter. */
+export const HIGHLIGHT_MARKER = 7;
+
 export const legendShown = (c: ChartEl) => c.legend ?? (c.kind === "pie" || c.series.length > 1);
 
 export function pieSlices(values: number[]): { start: number; end: number }[] {
@@ -67,15 +72,26 @@ const valid = (c: ChartEl, props: Props): Props | null => (ChartElSchema.safePar
 
 export function withKind(c: ChartEl, kind: ChartKind): Props | null {
   const first = c.series[0];
-  return valid(c, { kind, horizontal: null, donut: null, ...(kind === "pie" && { series: [{ ...first, values: first.values.map((v) => Math.max(0, v)) }] }) });
+  return valid(c, { kind, horizontal: null, donut: null, ...(kind === "pie" && { ...(c.highlight && { highlight: null }), series: [{ ...first, values: first.values.map((v) => Math.max(0, v)) }] }) });
 }
-export const renameCategory = (c: ChartEl, i: number, name: string) => valid(c, { categories: c.categories.map((x, k) => (k === i ? name : x)) });
+/** The highlight after the categories change, as an update prop: unchanged (omitted), or the names still present (null if none). */
+const keepHighlight = (c: ChartEl, categories: string[], renamed?: [string, string]) => {
+  if (!c.highlight?.length) return {};
+  const next = [...new Set(c.highlight.map((h) => (renamed && h === renamed[0] && !categories.includes(h) ? renamed[1] : h)).filter((h) => categories.includes(h)))];
+  return JSON.stringify(next) === JSON.stringify(c.highlight) ? {} : { highlight: next.length ? next : null };
+};
+export const renameCategory = (c: ChartEl, i: number, name: string) => {
+  const categories = c.categories.map((x, k) => (k === i ? name : x));
+  return valid(c, { categories, ...keepHighlight(c, categories, [c.categories[i], name]) });
+};
 export const setValue = (c: ChartEl, j: number, i: number, v: number) =>
   valid(c, mapSeries(c, (s, k) => (k === j ? { ...s, values: s.values.map((x, n) => (n === i ? v : x)) } : s)));
 export const addCategory = (c: ChartEl) =>
   valid(c, { categories: [...c.categories, `Category ${c.categories.length + 1}`], ...mapSeries(c, (s) => ({ ...s, values: [...s.values, 0] })) });
-export const removeCategory = (c: ChartEl, i: number) =>
-  valid(c, { categories: c.categories.filter((_, k) => k !== i), ...mapSeries(c, (s) => ({ ...s, values: s.values.filter((_, k) => k !== i) })) });
+export const removeCategory = (c: ChartEl, i: number) => {
+  const categories = c.categories.filter((_, k) => k !== i);
+  return valid(c, { categories, ...keepHighlight(c, categories), ...mapSeries(c, (s) => ({ ...s, values: s.values.filter((_, k) => k !== i) })) });
+};
 export const renameSeries = (c: ChartEl, j: number, name: string) => valid(c, mapSeries(c, (s, k) => (k === j ? { ...s, name } : s)));
 export const setSeriesColor = (c: ChartEl, j: number, color: Color | undefined) =>
   valid(c, mapSeries(c, (s, k) => { if (k !== j) return s; const { color: _old, ...rest } = s; return color ? { ...rest, color } : rest; }));

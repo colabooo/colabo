@@ -16,6 +16,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 - One idea per slide. If a slide needs two headings, it is two slides.
 - Vary the layout between slides to fit the content: a single big number, a quote, a two-column comparison, a full-bleed image area, a short list. Never three equal cards in a row as the default.
 - Leave space empty on purpose, as margins and gaps around the focal element, not as a dead band where the content ran out.
+- Page numbers: a run with `field: "slideNumber"` shows its slide's number and stays right when slides are added, moved or deleted (a live slide-number field in PowerPoint). Put it in the same place on every content slide (bottom right, e.g. x 1120, y 668, w 80, 16 px `muted`, right-aligned), not on the cover or section slides.
 - Built-in components (`insertComponent`) follow these rules; use one when the slide's content has its shape, and fill its slots with real content. Two neighbouring slides should not share a component layout.
 
 ## Type
@@ -34,14 +35,16 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 - The accent means one thing across the whole deck: pick it on the first content slide (the number that matters, the key word, the line to follow) and use it only for that, once per slide.
 - Do not use the accent for large background areas or for every heading.
 - Check contrast: text must pass WCAG AA against what is behind it. Lint does not check text over an image or a translucent shape; judge those in `render`, or put a solid panel behind the text.
-- Charts: no 3D, no dual axes, no decorative gridlines or backgrounds. Bar and line: colour the one series the slide is about `accent1` and the rest `muted`. Pie slice colours are automatic (first slice `accent1`, then any `accent2`/`accent3` the theme sets, then shades of `muted`), so put the slice the slide is about first. Pies: 5 slices or fewer; group the rest into "Other".
+- Charts: no 3D, no dual axes, no decorative gridlines or backgrounds. Bar and line: colour the one series the slide is about `accent1` and the rest `muted`. When the point is one category (the quarter, region or product the title names), set `highlight: ["Q4"]` on the chart: that bar, or a dot on that point of a line, keeps the series colour and everything else goes `muted`; the run naming it in the title may be `accent1` too. Pie slice colours are automatic (first slice `accent1`, then any `accent2`/`accent3` the theme sets, then shades of `muted`), so put the slice the slide is about first. Pies: 5 slices or fewer; group the rest into "Other".
 
 ## Images
 - Product and demo decks show the real product: screenshots of the actual screens, placed with an `add` image op (absolute PNG/JPEG path). To show Colabo itself, call `screenshot` with `path` (an absolute .png) and `chrome: false` (no selection frames or AI cursor), or `render` with `path` for one slide, then add that file; for another app, capture it to a file (on macOS `screencapture -x <path>.png`) or ask the user for screenshots. A real screen beats any icon or mock-up.
 - One image per slide, large enough to read (at least half the content area), with a short caption if it needs one.
+- Corners: `radius` rounds a photo or screenshot (≤ 12), `mask: "ellipse"` crops a portrait to a circle (give it w = h); a 1 px `muted` `stroke` frames a screenshot on a light background. Crop and fit still apply inside the shape, and PowerPoint keeps it as the picture's own shape.
+- An empty image slot (an image with no picture, e.g. from a component) shows as a dashed placeholder panel and exports as that plain panel. Fill it (`insertComponent` `images`, or `update` with `path`) or delete it before you call the slide done (lint `image-slot`). Never fill it with a stock or invented picture; ask the user for the real one.
 
 ## Shapes and decoration
-- Square or slightly rounded corners (radius ≤ 8) consistently across the deck. No pill shapes for everything.
+- Square or slightly rounded corners (radius ≤ 8; images up to 12) consistently across the deck. No pill shapes for everything.
 - Avoid decorative shadows by default; use a subtle shadow only when the user asks or it separates layered content. No glows or glass effects. No decorative blobs or icons that carry no meaning.
 - A shape is there to group, separate or highlight. If you can't say which, remove it.
 - Shape text sits 9.6 px in from the left and right edges and 4.8 px from the top and bottom (PowerPoint's default), so a button or tag can carry its label itself. For a card with more room around its text (16–24 px), put a separate text element inside the shape and `group` the two. Shape text is centred by default; `verticalAlign` moves it.

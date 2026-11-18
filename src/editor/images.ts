@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { imageMime, inspectImage, getAsset, invalidImage, notAnImage, putAsset, type ImageMime } from "../core/assets";
 import { jpegOrientation } from "../core/jpeg";
-import { SLIDE_W, SLIDE_H } from "../core/model";
+import { SLIDE_W, SLIDE_H, type Slide } from "../core/model";
 import { chainOf, walk } from "../core/tree";
 import { inTauri } from "../env";
 import { errorText, t } from "../i18n";
@@ -54,11 +54,21 @@ const editable = () => {
   if (s.presenting || s.mode!=="single" || s.editing || s.interaction) throw new Error(t("finishEditingFirst"));
 };
 
-/** Capture before even opening the dialog: a late import must never land in a different document. */
+/** The topmost element under `p` when it is an unlocked empty image slot: a drop there fills it.
+ * ponytail: unrotated boxes; a rotated slot is hit by its box, not its drawn outline. */
+export function slotAt(slide: Slide, p: Point): string | undefined {
+  const top = walk(slide.elements).map((n) => n.el).filter((e) => e.type !== "group" && p.x >= e.x && p.x <= e.x + e.w && p.y >= e.y && p.y <= e.y + e.h).at(-1);
+  return top?.type === "image" && !top.assetId && !chainOf(slide, top.id).some((c) => c.locked) ? top.id : undefined;
+}
+
+/** Capture before even opening the dialog: a late import must never land in a different document.
+ * Dropped at `point` on an empty image slot, the first image fills the slot instead of being added. */
 export async function insertImages(load:()=>Promise<Uint8Array[]>, point?:Point, targets?:string[]): Promise<void> {
   if (getState().imagesBusy) throw new Error(t("imageImportBusy"));
   editable();
   const start=getState(), slide=start.deck.slides[start.slide];
+  const slot=!targets && point ? slotAt(slide,point) : undefined;
+  if (slot) targets=[slot];
   const selected=targets?.map(id=>walk(slide.elements).find(n=>n.el.id===id)?.el);
   if (selected?.some(e=>!e || e.type!=="image" || chainOf(slide,e.id).some(c=>c.locked))) throw new Error(t("selectUnlockedImages"));
   setImagesBusy(true);
@@ -74,6 +84,7 @@ export async function insertImages(load:()=>Promise<Uint8Array[]>, point?:Point,
     });
     const r=commit(ops); if (!r.ok) throw new Error(r.message);
     if (!targets) select(r.created);
+    else if (slot) select([slot]);
     setTool("V");
   } finally { setImagesBusy(false); }
 }

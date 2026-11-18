@@ -309,6 +309,7 @@ mod tests {
         assert!(ops.contains(r#""op":"duplicateSlide""#) && ops.contains(r#""trigger":"withPrevious","delay":100"#));
         assert_eq!(ops.matches("- setAnimations").count(), 1);
         assert!(ops.contains("add image") && ops.contains("matching extension and magic bytes") && ops.contains("SVG is rejected"));
+        assert!(ops.contains(r#"mask "ellipse""#) && ops.contains(r#""highlight":["Q4"]"#) && ops.contains(r#""images":{"photo":"#) && ops.contains(r#""field":"slideNumber""#));
         assert_eq!(find("render")["inputSchema"]["properties"]["step"]["type"], "integer");
         assert_eq!(find("render")["inputSchema"]["properties"]["transition"]["type"], "number");
         assert_eq!(find("deck_save")["inputSchema"]["properties"]["overwrite"]["type"], "boolean");

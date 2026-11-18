@@ -1,6 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { putAsset } from "../core/assets";
+import { WIDE_PNG } from "../core/fixtures/images";
 import { newDeck, type Element } from "../core/model";
 import { SlideView } from "./SlideView";
 
@@ -124,5 +126,27 @@ describe("SlideView paragraph line box", () => {
     expect(render(text(ko))).toMatch(/data-anim-for="t" style="[^"]*word-break:keep-all/);
     expect(render({ id: "s", name: "s", type: "shape", geometry: "rect", x: 0, y: 0, w: 50, h: 50, paragraphs: ko })).toMatch(/data-anim-for="s" style="[^"]*word-break:keep-all/);
     expect(render(newTable(1, 1, 100, 50))).toMatch(/data-text-for="[^"]*" style="[^"]*word-break:keep-all/);
+  });
+});
+
+describe("SlideView image corners, stroke and empty slots", () => {
+  let assetId = "";
+  beforeAll(async () => { assetId = await putAsset(WIDE_PNG); });
+  const image = (extra: object): Element => ({ id: "i", name: "photo", type: "image", fit: "cover", x: 0, y: 0, w: 200, h: 100, assetId, ...extra }) as Element;
+  it("clips the picture box to the radius or an ellipse, cropped and fitted as before", () => {
+    expect(render(image({ radius: 12, crop: { l: 0.1, t: 0, r: 0, b: 0 } }))).toMatch(/data-anim-for="i" style="[^"]*overflow:hidden;border-radius:12px"/);
+    expect(render(image({ radius: 12, mask: "ellipse" }))).toMatch(/data-anim-for="i" style="[^"]*overflow:hidden;border-radius:50%"/);
+    expect(render(image({}))).not.toContain("border-radius");
+  });
+  it("draws a stroke centred on the picture edge, over the picture", () => {
+    const html = render(image({ radius: 12, stroke: { color: "muted", width: 2 } }));
+    expect(html).toMatch(/data-anim-for="i" style="position:absolute;left:0;top:0;width:200px;height:100px"><div style="position:absolute;inset:0;overflow:hidden;border-radius:12px"><img/);
+    expect(html).toMatch(/<div style="position:absolute;inset:-1px;border:2px solid #71717a;border-radius:13px;pointer-events:none"><\/div>/);
+  });
+  it("draws an empty slot as a surface panel with a dashed muted outline in the slot's shape", () => {
+    const html = render(image({ assetId: undefined, mask: "ellipse" }));
+    expect(html).not.toContain("<img");
+    expect(html).toMatch(/data-image-slot="" style="position:absolute;inset:0;overflow:hidden;border-radius:50%;background:#f4f4f5"/);
+    expect(html).toMatch(/border:1px dashed #71717a;border-radius:50%/);
   });
 });

@@ -6,7 +6,7 @@ import { replaceTextRange } from "./richtext";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { inTauri } from "../env";
-import { imageError, insertImageFiles, insertImagePaths } from "./images";
+import { chooseImages, imageError, insertImageFiles, insertImagePaths } from "./images";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide } from "../core/model";
 import { CELL_RUN_SIZE } from "../core/textLayout";
@@ -668,15 +668,16 @@ export function Canvas() {
           }
           return virtualText(el.id);
         }
-        onDoubleClick({ target: hit });
+        onDoubleClick({ target: hit }, false);
         return;
       }
       return virtualGesture(at, hit).end();
     },
   }));
 
-  // On a group: enter it and select the child under the pointer. Otherwise edit the element's text.
-  function onDoubleClick(e: Pick<MouseEvent, "target">) {
+  // On a group: enter it and select the child under the pointer. Otherwise edit the element's text, or choose the image
+  // for an empty image slot (a native dialog, so not for the virtual pointer).
+  function onDoubleClick(e: Pick<MouseEvent, "target">, physical = true) {
     const leaf = (e.target as HTMLElement).closest("[data-el-id]")?.getAttribute("data-el-id");
     if (!leaf) return;
     const { id } = pick(leaf, false);
@@ -689,6 +690,11 @@ export function Canvas() {
         const row=Number(cell.dataset.cellRow),col=Number(cell.dataset.cellCol);
         select([id]);setTableCell({id,row,col,endRow:row,endCol:col});setEditing(id);
       } else if (el?.type === "text" || el?.type === "shape") setEditing(id);
+      else if (el?.type === "image" && !el.assetId) {
+        if (!physical) throw Error("unsupported_target: choosing an image opens a native dialog; fill the slot with apply (update props {\"path\":\"/absolute/photo.jpg\"})");
+        select([id]);
+        void chooseImages([id]).catch(imageError);
+      }
       return;
     }
     const chain = chainOf(slide, leaf).map((x) => x.id);

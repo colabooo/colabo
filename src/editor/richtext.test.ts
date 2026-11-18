@@ -25,6 +25,18 @@ describe("rich text DOM round trip", () => {
     expect(roundTrip(ps)).toEqual(ps);
   });
 
+  it("keeps a slide-number field whole (not editable inside, never merged with typed text beside it)", () => {
+    const ps: Paragraph[] = [{ runs: [{ text: "Page " }, { text: "3", field: "slideNumber", size: 14 }, { text: " of 9" }] }];
+    const root = document.createElement("div");
+    root.append(toDom(ps, theme));
+    const span = root.querySelector<HTMLElement>("[data-field]")!;
+    expect(span.dataset.field).toBe("slideNumber");
+    expect(span.contentEditable).toBe("false");
+    expect(fromDom(root)).toEqual(ps);
+    span.before("x"); // typed right before it, outside any span
+    expect(fromDom(root)[0].runs.map((r) => [r.text, r.field])).toEqual([["Page x", undefined], ["3", "slideNumber"], [" of 9", undefined]]);
+  });
+
   it("lets a nearer <b> or font-weight: normal win over an exact weight", () => {
     expect(fromDom(html('<div><span data-weight="300" style="font-weight:300">a<b>b</b><span style="font-weight:normal">c</span></span></div>'))).toEqual([
       { runs: [{ text: "a", weight: 300 }, { text: "b", bold: true }, { text: "c" }] },
@@ -118,6 +130,10 @@ it("replaces a cross-paragraph logical range while preserving surrounding run st
     { align: "center", runs: [{ text: "한글", bold: true }, { text: "il", italic: true }] },
   ]);
   expect(replaceTextRange(ps, theme, 0, 14, "")).toEqual([{ align: "center", runs: [{ text: "", bold: true }] }]);
+});
+it("text typed right after a slide-number field is plain text in the field's style", () => {
+  const ps: Paragraph[] = [{ runs: [{ text: "p. " }, { text: "3", field: "slideNumber", size: 14 }] }];
+  expect(replaceTextRange(ps, theme, 4, 4, "!")).toEqual([{ runs: [{ text: "p. " }, { text: "3", field: "slideNumber", size: 14 }, { text: "!", size: 14 }] }]);
 });
 
 // The editor's paragraph blocks carry the same line box as SlideView's <p> (largest run), so entering

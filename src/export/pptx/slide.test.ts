@@ -30,6 +30,11 @@ describe("slideXml", () => {
     expect(x).not.toContain("normAutofit");
   });
 
+  it("writes a slide-number field as a live slidenum field holding the current number", () => {
+    const x = one({ ...base, type: "text", paragraphs: [{ runs: [{ text: "Page " }, { text: "3", field: "slideNumber", size: 14, color: "muted" }] }] });
+    expect(x).toContain('<a:t>Page </a:t></a:r><a:fld id="{5C7A2F1E-3B4D-4E8A-9C1F-6D2B8E0A4F73}" type="slidenum"><a:rPr lang="en-US" sz="1050"><a:solidFill><a:schemeClr val="dk2"/></a:solidFill><a:latin typeface="+mn-lt"/><a:ea typeface="+mn-ea"/></a:rPr><a:t>3</a:t></a:fld>');
+  });
+
   it("writes line height as exact points, letter spacing as spc and weights as static family names", () => {
     const x = one({ ...base, type: "text", paragraphs: [
       { lineHeight: 0.95, runs: [{ text: "Big", size: 96, weight: 600, tracking: -20 }] },

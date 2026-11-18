@@ -8,6 +8,9 @@ import { color, el, emu, esc, solidFill, spcPts, sz } from "./xml";
 export const ANCHOR = { top: "t", middle: "ctr", bottom: "b" } as const;
 const ALGN = { left: "l", center: "ctr", right: "r" } as const;
 
+// Any fixed GUID will do: PowerPoint reads the field by its type and renumbers it.
+const FIELD_ID = "{5C7A2F1E-3B4D-4E8A-9C1F-6D2B8E0A4F73}";
+
 export const lang = (s: string) => (/[ᄀ-ᇿ㄰-㆏가-힯]/.test(s) ? "ko-KR" : "en-US");
 
 /** The East Asian (a:ea) font for `font`: itself, or Pretendard for a bundled family without Hangul (as the app's
@@ -52,7 +55,9 @@ function paragraph(p: Paragraph, theme: Theme, opacity: number, align: "left" | 
         .split("\n")
         .map((line, i) => [
           i > 0 && el("a:br", {}, [rPr(r, theme, opacity, size)]),
-          line && el("a:r", {}, [rPr(r, theme, opacity, size), el("a:t", {}, [esc(line)])]),
+          // A slide-number field stays live in PowerPoint (CT_TextField: rPr, pPr, t); its text is the number at export.
+          line && (r.field ? el("a:fld", { id: FIELD_ID, type: "slidenum" }, [rPr(r, theme, opacity, size), el("a:t", {}, [esc(line)])])
+            : el("a:r", {}, [rPr(r, theme, opacity, size), el("a:t", {}, [esc(line)])])),
         ]),
     )
     .flat();

@@ -4,7 +4,7 @@ import { walk } from "./tree";
 const MAX = 80;
 
 function text(ps: Paragraph[]): string {
-  const t = ps.map((p) => p.runs.map((r) => r.text).join("")).join(" / ");
+  const t = ps.map((p) => p.runs.map((r) => (r.field ? `{${r.field}=${r.text}}` : r.text)).join("")).join(" / ");
   return t.length > MAX ? t.slice(0, MAX) + "…" : t;
 }
 
@@ -13,11 +13,14 @@ function lines(e: Element, pad = "  "): string[] {
   const box = `"${e.name}" [${e.id}] (${r(e.x)},${r(e.y)} ${r(e.w)}×${r(e.h)})${e.locked ? " locked" : ""}`;
   if (e.type === "group") return [`${pad}group ${box}`, ...e.children.flatMap((c) => lines(c, pad + "  "))];
   if (e.type === "text") return [`${pad}text ${box}: ${text(e.paragraphs) || '""'}`];
-  if (e.type === "image") return [`${pad}image ${box} fit=${e.fit} asset=${e.assetId}`];
+  if (e.type === "image") {
+    const corner = e.mask ? ` mask=${e.mask}` : e.radius ? ` radius=${e.radius}` : "";
+    return [`${pad}image ${box} ${e.assetId ? `fit=${e.fit} asset=${e.assetId}` : "empty slot"}${corner}`];
+  }
   if (e.type === "table") return [`${pad}table ${box} ${e.rows.length}×${e.columns.length}: ${text(e.cells[0].flatMap((c) => c.paragraphs))}`];
   if (e.type === "chart") {
     const cats = e.categories.join(", ");
-    return [`${pad}chart:${e.kind} ${box} ${e.categories.length}×${e.series.length}: ${cats.length > MAX ? cats.slice(0, MAX) + "…" : cats}`];
+    return [`${pad}chart:${e.kind} ${box} ${e.categories.length}×${e.series.length}: ${cats.length > MAX ? cats.slice(0, MAX) + "…" : cats}${e.highlight?.length ? `; highlight ${e.highlight.join(", ")}` : ""}`];
   }
   const t = text(e.paragraphs ?? []);
   const sh = e.shadow && ` shadow=${e.shadow.color} ${e.shadow.x},${e.shadow.y} blur ${e.shadow.blur}`;

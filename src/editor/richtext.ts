@@ -80,7 +80,7 @@ export function fromDom(root: HTMLElement): Paragraph[] {
   const add = (text: string, style: Style, align: Block) => {
     const p = open(align);
     const last = p.runs[p.runs.length - 1];
-    if (last && same(last, style)) last.text += text;
+    if (last && !last.field && same(last, style)) last.text += text;
     else p.runs.push({ text, ...style });
   };
   const walk = (node: Node, align: Block) => {
@@ -94,6 +94,10 @@ export function fromDom(root: HTMLElement): Paragraph[] {
       return;
     }
     if (!(node instanceof HTMLElement)) return;
+    if (node.dataset.field === "slideNumber") {
+      open(align).runs.push({ text: node.textContent ?? "", ...styleOf(node.firstChild ?? node, root), field: "slideNumber" });
+      return;
+    }
     if (node.tagName === "BR") {
       add("", styleOf(node, root), align);
       cur = null;
@@ -144,7 +148,8 @@ export function replaceTextRange(ps: Paragraph[], theme: Theme, start: number, e
     });
   };
   let offset = 0;
-  const style = source[a.i].runs.find(r => (offset += r.text.length) >= a.offset) ?? source[a.i].runs[0] ?? { text: "" };
+  // Typed text takes the style at the caret, never a slide-number field's role.
+  const { field: _f, ...style } = source[a.i].runs.find(r => (offset += r.text.length) >= a.offset) ?? source[a.i].runs[0] ?? { text: "" };
   const lines = text.split("\n");
   const inserted = lines.map((text, i): Paragraph => ({
     ...source[a.i],

@@ -1,7 +1,7 @@
 // DrawingML chart part (ECMA-376 Part 1 §21.2, c:chartSpace). Child order follows the schema sequences
 // (CT_ChartSpace, CT_Chart, CT_BarChart/CT_LineChart/CT_PieChart/CT_DoughnutChart, CT_*Ser, CT_CatAx, CT_ValAx).
 // The value axis uses niceScale so PowerPoint draws the ticks the app draws.
-import { BAR_FILL, CHART_FONT, chartColors, DONUT_HOLE, legendShown, niceScale } from "../../core/chart";
+import { BAR_FILL, CHART_FONT, chartColors, DONUT_HOLE, highlighted, HIGHLIGHT_MARKER, legendShown, niceScale } from "../../core/chart";
 import type { ChartEl, Color, Theme } from "../../core/model";
 import { column } from "./xlsx";
 import { NS, XML_DECL, color, el, emu, esc, lnW, rot, solidFill, sz } from "./xml";
@@ -54,10 +54,16 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
   } else {
     const s = niceScale(c.series.flatMap((x) => x.values));
     const horiz = c.kind === "bar" && !!c.horizontal;
+    // A highlight: bars outside it are muted data points (CT_DPt), so the series (and its legend key) keeps its colour;
+    // a line goes muted and each highlighted point gets a marker in the series colour.
+    const lit = c.highlight?.length ? c.categories.map((_, i) => highlighted(c, i)) : [];
+    const dPts = (on: boolean, kids: string[]) => lit.flatMap((l, i) => (l === on ? [el("c:dPt", {}, [v("c:idx", i), ...kids])] : []));
     const series = c.kind === "bar"
-      ? c.series.map((_, j) => ser(j, fill(colors[j]), { before: [v("c:invertIfNegative", 0), ...labels("outEnd")] }))
-      : c.series.map((_, j) => ser(j, el("c:spPr", {}, [el("a:ln", { w: lnW(2), cap: "rnd" }, [solidFill(color(theme, colors[j], opacity)), el("a:round")])]), {
-          before: [marker(colors[j]), ...labels("t")], after: [v("c:smooth", 0)],
+      ? c.series.map((_, j) => ser(j, fill(colors[j]), { before: [v("c:invertIfNegative", 0), ...dPts(false, [v("c:invertIfNegative", 0), v("c:bubble3D", 0), fill("muted")]), ...labels("outEnd")] }))
+      : c.series.map((_, j) => ser(j, el("c:spPr", {}, [el("a:ln", { w: lnW(2), cap: "rnd" }, [solidFill(color(theme, lit.length ? "muted" : colors[j], opacity)), el("a:round")])]), {
+          before: [lit.length ? el("c:marker", {}, [v("c:symbol", "none")]) : marker(colors[j]),
+            ...dPts(true, [el("c:marker", {}, [v("c:symbol", "circle"), v("c:size", HIGHLIGHT_MARKER), el("c:spPr", {}, [solidFill(color(theme, colors[j], opacity)), el("a:ln", {}, [el("a:noFill")])])]), v("c:bubble3D", 0)]),
+            ...labels("t")], after: [v("c:smooth", 0)],
         }));
     // Bars fill BAR_FILL of each category band: gapWidth is the gap as a percentage of one bar's width.
     const chartEl = c.kind === "bar"

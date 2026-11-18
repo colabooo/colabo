@@ -11,7 +11,7 @@ import { contrastRatio, hue, luminance } from "./color";
 
 export type RuleId = "off-canvas" | "text-overlap" | "contrast" | "font-count" | "near-align"
   | "ai-palette" | "emoji-bullet" | "text-density" | "text-overflow" | "chart-series" | "pie-slices"
-  | "vertical-balance" | "weak-hierarchy" | "small-text" | "font-unknown";
+  | "vertical-balance" | "weak-hierarchy" | "small-text" | "font-unknown" | "image-slot";
 export type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
 const paras = (el: Element): Paragraph[] => el.type === "table" ? el.cells.flatMap((row) => row.flatMap((c) => c.paragraphs)) : el.paragraphs ?? [];
@@ -197,6 +197,8 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
           if (ratio < 3) push("contrast", `${q(el)} ${el.kind === "pie" ? `slice "${el.categories[j]}"` : `series "${el.series[j].name}"`} colour ${resolveColor(theme, c)} on ${resolveColor(theme, slide.background)} is ${fmt(ratio)}:1; graphics need 3:1 (WCAG 1.4.11)`, el.id);
         });
       }
+      if (el.type === "image" && !el.assetId)
+        push("image-slot", `image slot ${q(el)} is empty: it exports as a placeholder panel; fill it with update props {"path":"/absolute/photo.jpg"} or delete it`, el.id);
       for (const m of nearAlign(el, below)) push("near-align", m, el.id);
       if (el.type === "shape" && el.geometry !== "line" && el.fill && isPurple(hexOf(theme, el.fill)))
         push("ai-palette", `${q(el)} fill ${resolveColor(theme, el.fill)}: ${PURPLE}`, el.id);

@@ -1,8 +1,9 @@
-import { BAR_FILL, CHART_FONT, chartColors, DONUT_HOLE, fmtValue, legendShown, niceScale, pieSlices, scaleTicks } from "../core/chart";
+import { BAR_FILL, CHART_FONT, chartColors, DONUT_HOLE, fmtValue, highlighted, HIGHLIGHT_MARKER, legendShown, niceScale, pieSlices, scaleTicks } from "../core/chart";
 import { resolveColor, type ChartEl, type Theme } from "../core/model";
 
 // Fixed sizes like PowerPoint chart text: they don't scale with the box.
 const FONT = CHART_FONT, PAD = 8, LEGEND_H = 28, CAT_H = 24, LABEL_H = 20, LABEL_W = 40;
+const DOT = Math.round(((HIGHLIGHT_MARKER * 4) / 3 / 2) * 1000) / 1000; // radius in px of the PPTX marker (pt diameter)
 // ponytail: estimated text width (CJK ≈ 1em, other ≈ 0.6em); measure with canvas if labels clip.
 const textW = (s: string) => [...s].reduce((w, ch) => w + (ch.codePointAt(0)! > 0x2e80 ? FONT : FONT * 0.6), 0);
 
@@ -14,7 +15,8 @@ export function Chart({ el, theme }: { el: ChartEl; theme: Theme }) {
   return (
     <svg width={el.w} height={el.h} style={{ position: "absolute", inset: 0, overflow: "visible" }} fontFamily={`${theme.fonts.body}, sans-serif`} fontSize={FONT}>
       {el.kind === "pie" ? <Pie el={el} colors={colors} tone={tone} bottom={bottom} /> : <Cartesian el={el} colors={colors} tone={tone} bottom={bottom} />}
-      {legend && <Legend names={el.kind === "pie" ? el.categories : el.series.map((s) => s.name)} colors={colors} muted={tone.muted} y={el.h - PAD - LEGEND_H / 2} w={el.w} />}
+      {/* A highlighted line chart draws its lines muted (as PowerPoint's legend keys show them). */}
+      {legend && <Legend names={el.kind === "pie" ? el.categories : el.series.map((s) => s.name)} colors={el.kind === "line" && el.highlight?.length ? colors.map(() => tone.muted) : colors} muted={tone.muted} y={el.h - PAD - LEGEND_H / 2} w={el.w} />}
     </svg>
   );
 }
@@ -53,7 +55,7 @@ function Cartesian({ el, colors, tone, bottom }: { el: ChartEl; colors: string[]
             const a = pos(0), b = pos(v), lo = Math.min(a, b), size = Math.abs(b - a);
             return (
               <g key={`${j}:${i}`}>
-                {horiz ? <rect data-bar="" x={lo} y={start} width={size} height={w} fill={colors[j]} /> : <rect data-bar="" x={start} y={lo} width={w} height={size} fill={colors[j]} />}
+                {horiz ? <rect data-bar="" x={lo} y={start} width={size} height={w} fill={highlighted(el, i) ? colors[j] : tone.muted} /> : <rect data-bar="" x={start} y={lo} width={w} height={size} fill={highlighted(el, i) ? colors[j] : tone.muted} />}
                 {el.labels && (horiz
                   ? label(v < 0 ? lo - 4 : lo + size + 4, start + w / 2, v, v < 0 ? "end" : "start")
                   : label(start + w / 2, v < 0 ? lo + size + LABEL_H / 2 : lo - LABEL_H / 2, v))}
@@ -62,8 +64,10 @@ function Cartesian({ el, colors, tone, bottom }: { el: ChartEl; colors: string[]
           }))
         : el.series.map((ser, j) => (
             <g key={j}>
-              <polyline data-line="" points={ser.values.map((v, i) => `${mid(i)},${pos(v)}`).join(" ")} fill="none" stroke={colors[j]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-              {n === 1 && <circle data-point="" cx={mid(0)} cy={pos(ser.values[0])} r={3} fill={colors[j]} />}
+              <polyline data-line="" points={ser.values.map((v, i) => `${mid(i)},${pos(v)}`).join(" ")} fill="none" stroke={el.highlight?.length ? tone.muted : colors[j]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+              {el.highlight?.length
+                ? ser.values.map((v, i) => highlighted(el, i) && <circle key={i} data-point="" cx={mid(i)} cy={pos(v)} r={DOT} fill={colors[j]} />)
+                : n === 1 && <circle data-point="" cx={mid(0)} cy={pos(ser.values[0])} r={3} fill={colors[j]} />}
               {el.labels && ser.values.map((v, i) => <g key={i}>{label(mid(i), pos(v) - LABEL_H / 2, v)}</g>)}
             </g>
           ))}

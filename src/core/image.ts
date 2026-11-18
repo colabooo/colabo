@@ -1,8 +1,10 @@
 import type { ImageEl } from "./model";
 
-type ImageBox = Pick<ImageEl, "w" | "h" | "fit" | "crop">;
+type ImageBox = Pick<ImageEl, "w" | "h" | "fit" | "crop" | "radius" | "mask" | "stroke">;
 type ImageSize = { width: number; height: number };
-const croppedContain = (e: ImageBox) => e.fit === "contain" && Object.values(e.crop ?? {}).some((v) => v > 0);
+// Contain drawn as the fitted picture in its own box: with a crop, and with corners, a mask or a stroke, which belong on
+// the picture shown, not on the letterbox around it (LibreOffice also ignores negative srcRect on a shaped picture).
+const croppedContain = (e: ImageBox) => e.fit === "contain" && (Object.values(e.crop ?? {}).some((v) => v > 0) || !!e.radius || !!e.mask || !!e.stroke);
 
 /** A single srcRect cannot both clip explicit crop and add contain padding without exposing cropped
  * pixels. Keep the crop and place the cropped picture in a smaller, centred box (same rotation centre). */

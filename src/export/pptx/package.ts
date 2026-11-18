@@ -163,7 +163,7 @@ export function exportPptx(deck: Deck): Uint8Array {
   deck.slides.forEach((s, i) => {
     const k = i + 1;
     const notes = s.notes.trim() ? s.notes : "";
-    const imageIds = [...new Set(walk(s.elements).flatMap(({el}) => el.type === "image" ? [el.assetId] : []))];
+    const imageIds = [...new Set(walk(s.elements).flatMap(({el}) => el.type === "image" && el.assetId ? [el.assetId] : []))];
     const first = notes ? 3 : 2;
     const images = new Map(imageIds.map((id,j) => [id, `rId${j+first}`]));
     const charts = chartsOf(s.elements).map(([c, alpha]) => ({ c, alpha, n: ++chartN }));

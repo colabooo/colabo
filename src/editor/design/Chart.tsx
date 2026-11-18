@@ -36,6 +36,7 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
         <Check label={t("legend")} on={legendShown(c)} toggle={() => set({ legend: !legendShown(c) })} />
         <Check label={t("values")} on={!!c.labels} toggle={() => set({ labels: c.labels ? null : true })} />
       </div>
+      {c.kind !== "pie" && <Highlight c={c} set={set} />}
       <table className="chart-data">
         <thead>
           <tr>
@@ -71,4 +72,12 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
       </div>
     </>
   );
+}
+
+/** One highlighted category (several, set by the agent, show as mixed); option values are category indices. */
+function Highlight({ c, set }: { c: ChartEl; set: (p: Record<string, unknown> | null) => boolean }) {
+  const lit = c.categories.flatMap((cat, i) => (c.highlight?.includes(cat) ? [i] : []));
+  const options = { none: t("highlightNone"), ...Object.fromEntries(c.categories.map((cat, i) => [String(i), cat])) };
+  return <Select label={t("highlight")} name={t("chartHighlight")} value={!lit.length ? "none" : lit.length === 1 ? String(lit[0]) : ""} options={options} placeholder={t("mixed")}
+    onChange={(v) => set({ highlight: v === "none" ? null : [c.categories[Number(v)]] })} />;
 }

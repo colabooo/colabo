@@ -333,7 +333,7 @@ mod tests {
         let second = awake(); // calls overlap
         #[cfg(target_os = "macos")]
         assert!(first.is_some() && second.is_some());
-        drop((first, second));
+        let _ = (first, second); // releases both; `drop` of the `Option<()>` stand-in is a clippy error off macOS
     }
 
     #[test]

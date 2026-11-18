@@ -196,6 +196,23 @@ const chartBad = await call("apply", { label: "Reject bad chart", ops: [{ op: "u
 step("apply rejects mismatched chart data", chartBad.isError && text(chartBad).includes("series 'S' has 1 values but there are 2 categories"), text(chartBad));
 const chartRender = await call("render", { slide: 0 });
 step("render a slide with a chart", !chartRender.isError && chartRender.content?.some((c) => c.type === "image"));
+const lit = await call("apply", { label: "Highlight a bar", ops: [{ op: "update", target: "smoke-chart", props: { highlight: ["B"] } }] });
+step("apply highlights a chart category", !lit.isError && text(lit).includes("highlight B"), text(lit).split("\n")[0]);
+const litBad = await call("apply", { label: "Reject bad highlight", ops: [{ op: "update", target: "smoke-chart", props: { highlight: ["Z"] } }] });
+step("apply lists the categories for a bad highlight", litBad.isError && text(litBad).includes("highlight 'Z' is not a category; categories: A, B"), text(litBad));
+const slotPath = join(tmpdir(), `colabo-smoke-slot-${process.pid}.png`);
+temporary.add(slotPath);
+writeFileSync(slotPath, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==", "base64"));
+const slot = await call("apply", { label: "Smoke image slot", ops: [
+  { op: "add", slide: 0, element: { type: "image", name: "smoke-slot", x: 80, y: 300, w: 160, h: 160, mask: "ellipse" } },
+  { op: "add", slide: 0, element: { type: "text", name: "smoke-page", x: 1120, y: 668, w: 80, h: 24, paragraphs: [{ runs: [{ text: "", field: "slideNumber", size: 16 }] }] } },
+] });
+step("apply adds an empty image slot and lint flags it", !slot.isError && /image "smoke-slot" .* empty slot mask=ellipse/.test(text(slot)) && text(slot).includes("[image-slot]"), text(slot).split("Lint:")[1]?.trim());
+step("a slide-number field shows the slide's number", text(slot).includes('"smoke-page"') && text(slot).includes("{slideNumber=1}"), text(slot).split("\n").find((l) => l.includes("smoke-page")));
+const filled = await call("apply", { label: "Fill the slot", ops: [{ op: "update", target: "smoke-slot", props: { path: slotPath } }] });
+rmSync(slotPath, { force: true });
+step("apply fills an image slot from a path", !filled.isError && /image "smoke-slot" .* fit=cover asset=img_\w+ mask=ellipse/.test(text(filled)), text(filled).split("\n").find((l) => l.includes("smoke-slot")));
+await call("apply", { label: "Remove slot and page number", ops: [{ op: "delete", target: "smoke-slot" }, { op: "delete", target: "smoke-page" }, { op: "update", target: "smoke-chart", props: { highlight: null } }] });
 const comp = await call("apply", { label: "Smoke component", ops: [{ op: "insertComponent", slide: 0, component: "quote", x: 80, y: 500, w: 480, text: { "quote-text": "스모크" } }] });
 step("apply inserts a component as one group", !comp.isError && /group "quote" \[e_\w+\]/.test(text(comp)) && text(comp).includes("스모크"), text(comp).split("\n")[0]);
 const badComp = await call("apply", { label: "Reject unknown component", ops: [{ op: "insertComponent", slide: 0, component: "nope" }] });

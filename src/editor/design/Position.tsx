@@ -22,7 +22,9 @@ export function Position({ els }: { els: Element[] }) {
       set={(el, f) => ({ [k]: Math.max(k === "w" || k === "h" ? (isLine(el) ? 0 : 1) : -Infinity, Math.round(f(el[k]))) })}
     />
   );
-  const round = els.every((el) => el.type === "shape" && el.geometry === "roundRect");
+  // Rounded rectangles, and images not masked to an ellipse (their corner defaults to 0, a shape's to 16).
+  const round = els.every((el) => (el.type === "shape" && el.geometry === "roundRect") || (el.type === "image" && !el.mask));
+  const corner = (el: Element) => (el.type === "shape" ? (el.radius ?? 16) : el.type === "image" ? (el.radius ?? 0) : 0);
   return (
     <>
       <SectionHead title={t("position")} />
@@ -34,8 +36,8 @@ export function Position({ els }: { els: Element[] }) {
             label="◜"
             name={t("radius")}
             els={els}
-            get={(el) => (el.type === "shape" ? (el.radius ?? 16) : undefined)}
-            set={(el, f) => ({ radius: Math.max(0, Math.round(f(el.type === "shape" ? (el.radius ?? 16) : 16))) })}
+            get={corner}
+            set={(el, f) => { const r = Math.max(0, Math.round(f(corner(el)))); return { radius: el.type === "image" && !r ? null : r }; }}
           />
         )}
       </div>

@@ -7,7 +7,11 @@ import { prepareBatch, type Step } from "./batch";
 const imagePaths = (value: any): boolean =>
   !!value && typeof value === "object" &&
   ((value.type === "image" && "path" in value) || (value.type === "group" && Array.isArray(value.children) && value.children.some(imagePaths)));
-const hasPath = (op: any) => (op?.op === "add" && imagePaths(op.element)) || (op?.op === "update" && !!op.props && Object.hasOwn(op.props, "path"));
+// insertComponent images: each value is an asset id, else a path to import.
+const ASSET_ID = /^img_[0-9a-f]{16}$/;
+const slotPaths = (op: any): [string, string][] => op?.op === "insertComponent" && op.images && typeof op.images === "object"
+  ? Object.entries(op.images).filter((e): e is [string, string] => typeof e[1] === "string" && !ASSET_ID.test(e[1])) : [];
+const hasPath = (op: any) => (op?.op === "add" && imagePaths(op.element)) || (op?.op === "update" && !!op.props && Object.hasOwn(op.props, "path")) || slotPaths(op).length > 0;
 
 /** A batch prepared against `deck`, validated and with its disk images imported (on a private op copy). Without image
  * paths it is the batch as prepared; else each op is re-prepared once its images are in, so a later op can target an
@@ -37,6 +41,11 @@ export async function prepareImageOps(deck: Deck, batch: Step[]): Promise<Step[]
     try {
       const op = raw as any;
       if (op?.op === "add") await element(op.element);
+      for (const [slot, path] of slotPaths(op)) {
+        const value: Record<string, unknown> = { path };
+        await load(value);
+        op.images[slot] = value.assetId;
+      }
       if (op?.op === "update" && op.props && Object.hasOwn(op.props, "path")) {
         const at = findElement(draft, op.target, op.slide);
         if (typeof at === "string") throw new Error(at);

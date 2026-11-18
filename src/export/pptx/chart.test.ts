@@ -49,6 +49,18 @@ describe("chart part", () => {
     expect(pie).toContain('<c:legendPos val="b"/>');
     expect(chartXml(chart({ kind: "pie", donut: true }), theme, 1)).toContain('<c:holeSize val="50"/>');
   });
+  it("highlights bar categories with muted data points (the series keeps its colour for the legend)", () => {
+    const xml = chartXml(chart({ highlight: ["Category 2"], labels: true }), theme, 1);
+    const muted = (i: number) => `<c:dPt><c:idx val="${i}"/><c:invertIfNegative val="0"/><c:bubble3D val="0"/><c:spPr><a:solidFill><a:schemeClr val="dk2"/></a:solidFill></c:spPr></c:dPt>`;
+    expect(xml).toContain(`<c:spPr><a:solidFill><a:schemeClr val="accent1"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/>${muted(0)}${muted(2)}<c:dLbls>`);
+    expect(xml.match(/<c:dPt>/g)).toHaveLength(2);
+    expect(chartXml(chart(), theme, 1)).not.toContain("<c:dPt>");
+  });
+  it("highlights line points: a muted line and a series-colour marker on each highlighted point", () => {
+    const xml = chartXml(chart({ kind: "line", highlight: ["Category 3"] }), theme, 1);
+    expect(xml).toContain('<c:spPr><a:ln w="19050" cap="rnd"><a:solidFill><a:schemeClr val="dk2"/></a:solidFill><a:round/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>'
+      + '<c:dPt><c:idx val="2"/><c:marker><c:symbol val="circle"/><c:size val="7"/><c:spPr><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker><c:bubble3D val="0"/></c:dPt><c:cat>');
+  });
 });
 
 describe("chart package", () => {

@@ -43,3 +43,20 @@ it("an update of the image an earlier op adds resolves in the prepared steps, wh
   await expect(prepareSteps(deck,prepareBatch(deck,[{op:"addSlide"},{op:"delete",target:"nope"}]).steps)).rejects.toThrow("op[1]: no element 'nope'");
   expect(invoke).toHaveBeenCalledTimes(1);
 });
+it("imports insertComponent image slot paths and passes asset ids through", async()=>{
+  const { putUserComponent, dropUserComponent } = await import("../core/components");
+  putUserComponent({ id:"my-card", name:"Card", x:0, y:0, w:200, h:100, elements:[
+    { id:"", name:"photo", type:"image", fit:"cover", x:0, y:0, w:100, h:100 },
+    { id:"", name:"logo", type:"image", fit:"contain", x:100, y:0, w:100, h:100 },
+  ] });
+  try {
+    const first=await prepareImageOps(newDeck(),[{op:"insertComponent",slide:0,component:"my-card",images:{photo:"/tmp/a.png"}}]);
+    const id=(first[0] as {images:Record<string,string>}).images.photo;
+    expect(id).toMatch(/^img_[0-9a-f]{16}$/);
+    const ops=await prepareImageOps(newDeck(),[{op:"insertComponent",slide:0,component:"my-card",images:{photo:"/tmp/a.png",logo:id}}]);
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect((ops[0] as {images:Record<string,string>}).images).toEqual({photo:id,logo:id});
+    expect(applyOps(newDeck(),ops).ok).toBe(true);
+    await expect(prepareImageOps(newDeck(),[{op:"insertComponent",slide:0,component:"my-card",images:{photo:"relative.png"}}])).rejects.toThrow("op[0]: image path must be absolute");
+  } finally { dropUserComponent("my-card"); }
+});

@@ -115,4 +115,4 @@ export function clearAssets(keep: ReadonlySet<string> = new Set()) {
 }
 
 /** Ids of the image assets a deck uses, each once, nested groups included. */
-export const referencedAssets = (deck: Deck): string[] => [...new Set(deck.slides.flatMap((s) => walk(s.elements).flatMap(({ el }) => el.type === "image" ? [el.assetId] : [])))];
+export const referencedAssets = (deck: Deck): string[] => [...new Set(deck.slides.flatMap((s) => walk(s.elements).flatMap(({ el }) => el.type === "image" && el.assetId ? [el.assetId] : [])))];

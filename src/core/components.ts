@@ -144,15 +144,19 @@ const reserved = new Set<string>();
 export const reserveComponentId = (id: string) => void reserved.add(id);
 export const takenComponentIds = () => [...componentIds(), ...reserved];
 /** Image assets the library holds, kept when a deck is replaced. */
-export const componentAssets = () => [...mine.values()].flatMap((c) => walk(c.elements).flatMap(({ el }) => (el.type === "image" ? [el.assetId] : [])));
+export const componentAssets = () => [...mine.values()].flatMap((c) => walk(c.elements).flatMap(({ el }) => (el.type === "image" && el.assetId ? [el.assetId] : [])));
 
 /** Names of the parts whose text an insert can fill: text elements and shapes with text. */
 export const slotsOf = (c: Component) =>
   walk(c.elements).flatMap(({ el }) => (el.type === "text" || (el.type === "shape" && el.paragraphs?.length) ? [el.name] : []));
 
-/** `ps` with its text replaced by `value`, one paragraph per line, in the first paragraph's alignment and first run's style. */
+/** Names of the image children an insert can fill (`images`): empty slots and images alike. */
+export const imageSlotsOf = (c: Component) => walk(c.elements).flatMap(({ el }) => (el.type === "image" ? [el.name] : []));
+
+/** `ps` with its text replaced by `value`, one paragraph per line, in the first paragraph's alignment and first run's style
+ * (a slide-number field stays behind: the text is the caller's). */
 export function withText(ps: Paragraph[], value: string): Paragraph[] {
-  const { text: _t, ...style } = ps[0]?.runs[0] ?? { text: "" };
+  const { text: _t, field: _f, ...style } = ps[0]?.runs[0] ?? { text: "" };
   const align = ps[0]?.align;
   return value.split("\n").map((t) => ({ ...(align && { align }), runs: [{ ...style, text: t }] }));
 }
@@ -176,7 +180,7 @@ export function mapColors(el: Element, f: (c: string) => string): Element {
       cells: el.cells.map((row) => row.map((c) => ({ ...c, ...(c.fill && { fill: f(c.fill) }), paragraphs: runs(c.paragraphs) }))),
     };
     case "chart": return { ...el, series: el.series.map((s) => (s.color ? { ...s, color: f(s.color) } : s)) };
-    case "image": return el;
+    case "image": return el.stroke ? { ...el, stroke: { ...el.stroke, color: f(el.stroke.color) } } : el;
   }
 }
 
@@ -247,7 +251,7 @@ export function encodeComponent(c: Component, lookup: (id: string) => Asset | un
   const { use: _u, ...data } = c;
   const files: Zippable = { "component.json": strToU8(JSON.stringify({ version: 1, ...data })) };
   for (const { el } of walk(c.elements)) {
-    if (el.type !== "image") continue;
+    if (el.type !== "image" || el.assetId === undefined) continue; // an empty slot has no file
     const a = lookup(el.assetId);
     if (!a) throw new Error(`missing asset ${el.assetId}`);
     files[`assets/${el.assetId}.${imageExt(a.mime)}`] = [a.bytes, { level: 0 }];
@@ -271,20 +275,20 @@ export function decodeComponent(bytes: Uint8Array): { component: Component; asse
   const r = FileSchema.safeParse(raw);
   if (!r.success) throw new Error(`invalid component: ${r.error.issues[0].path.join(".")}: ${r.error.issues[0].message}`);
   const { version: _v, ...component } = r.data;
-  const ids = [...new Set(walk(component.elements).flatMap(({ el }) => (el.type === "image" ? [el.assetId] : [])))];
+  const ids = [...new Set(walk(component.elements).flatMap(({ el }) => (el.type === "image" && el.assetId ? [el.assetId] : [])))];
   return { component, assets: readAssets(files, ids, "invalid component") };
 }
 
 /** The agent's listing (outline with components: true). */
 export function listComponents(unreadable: { id: string; error: string }[] = []): string {
   const row = (kind: string, c: Component) => {
-    const slots = slotsOf(c), images = walk(c.elements).filter(({ el }) => el.type === "image").length;
+    const slots = slotsOf(c), images = walk(c.elements).flatMap(({ el }) => (el.type === "image" ? [`${el.name}${el.assetId ? "" : " (empty)"}`] : []));
     const r = Math.round;
-    return `${kind} ${c.id} "${c.name}" at ${r(c.x)},${r(c.y)} ${r(c.w)}×${r(c.h)}; text slots: ${slots.join(", ") || "none"}${images ? `; ${images} image${images === 1 ? "" : "s"}` : ""}${c.use ? ` — ${c.use}` : ""}`;
+    return `${kind} ${c.id} "${c.name}" at ${r(c.x)},${r(c.y)} ${r(c.w)}×${r(c.h)}; text slots: ${slots.join(", ") || "none"}${images.length ? `; image slots: ${images.join(", ")}` : ""}${c.use ? ` — ${c.use}` : ""}`;
   };
   const own = userComponents();
   return [
-    `Components. Insert: {"op":"insertComponent","slide":0,"component":"<id>","x":80,"y":200,"w":600,"text":{"<slot>":"…"}} (x, y default to the listed place; w scales it, keeping the aspect, type included). Save: {"op":"saveComponent","target":"<group>","name":"…"}.`,
+    `Components. Insert: {"op":"insertComponent","slide":0,"component":"<id>","x":80,"y":200,"w":600,"text":{"<slot>":"…"},"images":{"<image slot>":"/absolute/photo.jpg"}} (x, y default to the listed place; w scales it, keeping the aspect, type included; an image slot left out stays as it is, an empty one a placeholder). Save: {"op":"saveComponent","target":"<group>","name":"…"}.`,
     ...BUILTIN_COMPONENTS.map((c) => row("built-in", c)),
     ...(own.length ? own.map((c) => row("mine", c)) : ["mine: none yet"]),
     ...unreadable.map((u) => `unreadable: ${u.id}.component (${u.error}); left in place`),

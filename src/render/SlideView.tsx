@@ -123,12 +123,25 @@ function ElementView({ el, theme, edit, hidden, origin = { x: 0, y: 0 } }: ViewP
       </div>
     );
   if (el.type === "image") {
-    const asset = getAsset(el.assetId)!;
-    const box = imageContentBox(el, asset);
-    const c = imageSourceRect(el, asset), sw = 1-c.l-c.r, sh = 1-c.t-c.b;
+    const asset = el.assetId ? getAsset(el.assetId) : undefined;
+    const box = asset ? imageContentBox(el, asset) : { x: 0, y: 0, w: el.w, h: el.h };
+    // Radius and mask clip the picture box (PPTX: the picture's own prstGeom); an empty slot is a surface panel.
+    const corner = el.mask === "ellipse" ? "50%" : el.radius || undefined;
+    const clip: CSSProperties = { overflow: "hidden", borderRadius: corner };
+    let content: ReactNode;
+    if (asset) {
+      const c = imageSourceRect(el, asset), sw = 1-c.l-c.r, sh = 1-c.t-c.b;
+      content = <img data-asset-id={el.assetId} src={assetUrl(el.assetId!)} alt={el.name} draggable={false} style={{position:"absolute",width:`${100/sw}%`,height:`${100/sh}%`,left:`${-c.l*100/sw}%`,top:`${-c.t*100/sh}%`,objectFit:el.fit}} />;
+    }
+    const at: CSSProperties = { position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h };
+    const stroke = el.stroke && el.stroke.width > 0 ? el.stroke : asset ? undefined : { color: "muted", width: 1 };
+    if (!stroke) return <div data-el-id={el.id} style={outer}><div data-anim-for={el.id} style={{ ...at, ...clip }}>{content}</div></div>;
+    // Centred on the picture's edge as DrawingML draws a picture's line (half inside, half outside), over the picture.
+    const w = stroke.width;
     return <div data-el-id={el.id} style={outer}>
-      <div data-anim-for={el.id} style={{position:"absolute",left:box.x,top:box.y,width:box.w,height:box.h,overflow:"hidden"}}>
-        <img data-asset-id={el.assetId} src={assetUrl(el.assetId)} alt={el.name} draggable={false} style={{position:"absolute",width:`${100/sw}%`,height:`${100/sh}%`,left:`${-c.l*100/sw}%`,top:`${-c.t*100/sh}%`,objectFit:el.fit}} />
+      <div data-anim-for={el.id} style={at}>
+        <div data-image-slot={asset ? undefined : ""} style={{ position: "absolute", inset: 0, ...clip, background: asset ? undefined : resolveColor(theme, "surface") }}>{content}</div>
+        <div style={{ position: "absolute", inset: -w / 2, border: `${w}px ${asset ? "solid" : "dashed"} ${resolveColor(theme, stroke.color)}`, borderRadius: typeof corner === "number" ? corner + w / 2 : corner, pointerEvents: "none" }} />
       </div>
     </div>;
   }

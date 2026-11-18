@@ -56,4 +56,22 @@ describe("chart render", () => {
     expect(h).toContain('font-family="Pretendard, sans-serif"');
     expect(h).toContain('fill="#2563eb"');
   });
+  it("highlights categories: bars keep the series colour there and go muted elsewhere; the legend keeps the series colour", () => {
+    const fills = (h: string) => [...h.matchAll(/<rect data-bar=""[^>]*fill="([^"]+)"/g)].map((m) => m[1]);
+    expect(fills(html(chart({ highlight: ["Category 3"] })))).toEqual(["#71717a", "#71717a", "#2563eb"]);
+    const two = html(chart({ highlight: ["Category 1"], series: [{ name: "a", values: [1, 2, 3] }, { name: "b", values: [3, 2, 1], color: "text" }] }));
+    expect(fills(two)).toEqual(["#2563eb", "#71717a", "#71717a", "#18181b", "#71717a", "#71717a"]);
+    expect(two).toMatch(/data-legend=""><rect[^>]*fill="#2563eb"/);
+  });
+  it("highlights line points: the line goes muted and each highlighted point gets a dot in the series colour", () => {
+    const h = html(chart({ kind: "line", highlight: ["Category 2"] }));
+    expect(h).toMatch(/<polyline data-line=""[^>]*stroke="#71717a"/);
+    expect(h.match(/<circle data-point=""[^>]*r="4.667"[^>]*fill="#2563eb"/g)).toHaveLength(1);
+    expect(html(chart({ kind: "line", highlight: ["Category 2"], legend: true }))).toMatch(/data-legend=""><rect[^>]*fill="#71717a"/);
+    const labelY = (h: string, v: string) => Number(new RegExp(`<text x="[\\d.]+" y="([\\d.]+)"[^>]*>${v}</text>`).exec(h)![1]);
+    const series = [{ name: "a", values: [1.5, 2.5, 3.5] }];
+    const plain = html(chart({ kind: "line", labels: true, series })), lit = html(chart({ kind: "line", labels: true, series, highlight: ["Category 2"] }));
+    expect(labelY(plain, "2.5") - labelY(lit, "2.5")).toBeCloseTo(4.667, 3); // lifted clear of the dot
+    expect(labelY(lit, "1.5")).toBe(labelY(plain, "1.5"));
+  });
 });

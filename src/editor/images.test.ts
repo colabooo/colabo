@@ -125,3 +125,21 @@ it("rejects genuine decoded-size mismatches and malformed orientation metadata b
   await expect(importImage(broken)).rejects.toThrow(/invalid image:.*EXIF/);
   expect(createImageBitmap).not.toHaveBeenCalled();
 });
+it("a drop on an empty image slot fills that slot (one undo step); elsewhere, or on a locked slot, it adds images", async () => {
+  const r=commit([{op:"add",slide:0,element:{type:"group",name:"card",children:[
+    {type:"shape",name:"panel",x:0,y:0,w:600,h:400},{type:"image",name:"photo",x:100,y:100,w:200,h:200,radius:8},
+  ]}}]);
+  if(!r.ok) throw new Error(r.message);
+  const photo=()=>(getState().deck.slides[0].elements[0] as import("../core/model").GroupEl).children[1];
+  await insertImages(async()=>[WIDE_PNG,WIDE_PNG],{x:150,y:150});
+  expect(photo()).toMatchObject({name:"photo",assetId:expect.stringMatching(/^img_/),x:100,w:200,radius:8});
+  expect(getState().deck.slides[0].elements).toHaveLength(1);
+  undo(); expect(photo()).not.toHaveProperty("assetId");
+  await insertImages(async()=>[WIDE_PNG],{x:500,y:350});
+  expect(getState().deck.slides[0].elements).toHaveLength(2);
+  undo();
+  commit([{op:"update",target:"card",props:{locked:true}}]);
+  await insertImages(async()=>[WIDE_PNG],{x:150,y:150});
+  expect(photo()).not.toHaveProperty("assetId");
+  expect(getState().deck.slides[0].elements).toHaveLength(2);
+});

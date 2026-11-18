@@ -43,6 +43,11 @@ export function toDom(ps: Paragraph[], theme: Theme): DocumentFragment {
         span.dataset.tracking = String(r.tracking);
         span.style.letterSpacing = `${r.tracking / 1000}em`;
       }
+      // A slide-number field is one atom: not editable inside, read back whole (fromDom).
+      if (r.field) {
+        span.dataset.field = r.field;
+        span.contentEditable = "false";
+      }
       if (r.italic) span.style.fontStyle = "italic";
       if (r.underline) span.style.textDecoration = "underline";
       span.append(r.text || document.createElement("br"));

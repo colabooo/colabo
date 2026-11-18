@@ -21,6 +21,8 @@ export const RunSchema = z.strictObject({
   font: Font.optional(),
   /** Letter spacing in 1/1000 em (−100…300); PPTX spc = tracking × size(pt) / 10. */
   tracking: z.number().min(-100).max(300).optional(),
+  /** A live field: its text is kept equal to the slide's number (core renumbers after every op); PPTX a:fld slidenum. */
+  field: z.enum(["slideNumber"]).optional(),
 });
 export type Run = z.infer<typeof RunSchema>;
 
@@ -52,12 +54,13 @@ export const TextElSchema = z.strictObject({
 });
 export type TextEl = z.infer<typeof TextElSchema>;
 
+const StrokeSchema = z.strictObject({ color: Color, width: z.number().nonnegative() });
 export const ShapeElSchema = z.strictObject({
   ...base,
   type: z.literal("shape"),
   geometry: z.enum(["rect", "roundRect", "ellipse", "triangle", "line"]),
   fill: Color.optional(),
-  stroke: z.strictObject({ color: Color, width: z.number().nonnegative() }).optional(),
+  stroke: StrokeSchema.optional(),
   radius: z.number().nonnegative().optional(),
   shadow: z.strictObject({ color: Color, blur: z.number().nonnegative(), x: z.number(), y: z.number() }).optional(),
   paragraphs: z.array(ParagraphSchema).optional(),
@@ -72,7 +75,12 @@ export const shapeStroke = (el: ShapeEl) => el.stroke ?? (el.geometry === "line"
 
 export const CropSchema = z.strictObject({ l: z.number().min(0).max(1), t: z.number().min(0).max(1), r: z.number().min(0).max(1), b: z.number().min(0).max(1) })
   .refine((c) => c.l + c.r < 1 && c.t + c.b < 1, "crop sums must be less than 1");
-export const ImageElSchema = z.strictObject({ ...base, type: z.literal("image"), assetId: z.string(), fit: z.enum(["cover", "contain", "fill"]), crop: CropSchema.optional() });
+/** No assetId: an empty image slot, drawn as a placeholder panel until an image fills it. `mask: "ellipse"` wins over
+ * `radius`; both clip the picture's box (PPTX prstGeom ellipse / roundRect). The stroke is centred on that edge. */
+export const ImageElSchema = z.strictObject({
+  ...base, type: z.literal("image"), assetId: z.string().optional(), fit: z.enum(["cover", "contain", "fill"]), crop: CropSchema.optional(),
+  radius: z.number().nonnegative().optional(), mask: z.enum(["ellipse"]).optional(), stroke: StrokeSchema.optional(),
+});
 export type ImageEl = z.infer<typeof ImageElSchema> & { paragraphs?: undefined };
 
 export const CellSchema = z.strictObject({
@@ -123,6 +131,8 @@ export const ChartElSchema = z.strictObject({
   series: z.array(ChartSeriesSchema).min(1, "a chart needs at least one series"),
   legend: z.boolean().optional(),
   labels: z.boolean().optional(),
+  /** Categories drawn in their series colour while the rest go muted (bar, line). */
+  highlight: z.array(z.string()).optional(),
 }).superRefine((c, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
   if (c.rotation) ctx.addIssue({ code: "custom", path: ["rotation"], message: NO_FRAME_ROTATION });
@@ -133,6 +143,8 @@ export const ChartElSchema = z.strictObject({
   }
   if (c.horizontal && c.kind !== "bar") issue("horizontal applies only to bar charts");
   if (c.donut && c.kind !== "pie") issue("donut applies only to pie charts");
+  if (c.highlight?.length && c.kind === "pie") issue("highlight applies only to bar and line charts (pie colours every slice)");
+  for (const h of c.highlight ?? []) if (!c.categories.includes(h)) issue(`highlight '${h}' is not a category; categories: ${c.categories.join(", ")}`);
   if (c.kind === "pie") {
     if (c.series.length !== 1) issue(`a pie chart takes exactly one series (got ${c.series.length})`);
     else if (c.series[0].values.some((v) => v < 0) || !(c.series[0].values.reduce((a, b) => a + b, 0) > 0)) issue("pie values must be ≥ 0 and add up to more than 0");

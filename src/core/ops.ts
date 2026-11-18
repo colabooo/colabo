@@ -26,7 +26,7 @@ import { newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { NAME_RULE, componentId, componentIds, componentName, takenComponentIds, getComponent, mapColors, scaleType, slotsOf, snapshot, withText, type Component } from "./components";
+import { NAME_RULE, componentId, componentIds, componentName, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, slotsOf, snapshot, withText, type Component } from "./components";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
 
@@ -63,6 +63,7 @@ export const OpSchema = z.discriminatedUnion("op", [
     w: z.number().positive().optional(), // scales the component, keeping its aspect; type scales with it
     name: z.string().min(1).optional(),
     text: z.record(z.string(), z.string()).optional(), // slot (child name) → its new text; lines are paragraphs
+    images: z.record(z.string(), z.string()).optional(), // image slot (image child name) → an asset id (the bridge imports paths)
     index: z.number().int().optional(),
   }),
   // Saves an element to the user's component library; the deck does not change (the bridge writes the file).
@@ -202,7 +203,7 @@ function validateElement(el: Record<string, unknown>, label: string): Element {
     fail(`${label}: ${issue.path.join(".") || "value"}: ${issue.message}`);
   }
   const parsed = r.data as Element;
-  for (const { el } of walk([parsed])) if (el.type === "image" && !getAsset(el.assetId)) fail(`no image asset '${el.assetId}'`);
+  for (const { el } of walk([parsed])) if (el.type === "image" && el.assetId !== undefined && !getAsset(el.assetId)) fail(`no image asset '${el.assetId}'`);
   return parsed;
 }
 
@@ -224,7 +225,7 @@ function checkColor(deck: Deck, c: string | undefined) {
 /** Checks only the given element fields, so untouched legacy colours keep loading and editing. */
 function checkElementColors(deck: Deck, el: Partial<Element>, keys: string[]) {
   if (keys.includes("fill") && el.type === "shape") checkColor(deck, el.fill);
-  if (keys.includes("stroke") && (el.type === "shape" || el.type === "table")) checkColor(deck, el.stroke?.color);
+  if (keys.includes("stroke") && (el.type === "shape" || el.type === "table" || el.type === "image")) checkColor(deck, el.stroke?.color);
   if (keys.includes("shadow") && el.type === "shape") checkColor(deck, el.shadow?.color);
   if (keys.includes("cells") && el.type === "table") for (const row of el.cells ?? []) for (const cell of row) {
     checkColor(deck, cell.fill); for (const p of cell.paragraphs) for (const r of p.runs) checkColor(deck, r.color);
@@ -261,15 +262,15 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): El
   } else if (typeof name === "string" && names.has(name))
     name = top ? taken(name) : uniqueName({ elements: [...names].map((name) => ({ name })) }, name, String(type));
   if (typeof name === "string") names.add(name);
-  const asset = type === "image" ? getAsset(String(g.assetId)) : undefined;
-  if (type === "image" && !asset) fail(`no image asset '${g.assetId}'`);
+  // An image without an asset is an empty slot (a placeholder panel until it is filled).
+  const asset = type === "image" && g.assetId !== undefined ? getAsset(String(g.assetId)) ?? fail(`no image asset '${g.assetId}'`) : undefined;
   const ratio = asset ? asset.width / asset.height : 1;
   const imageSize = asset && { fit: "cover", w: Math.min(640, asset.width), h: Math.min(640, asset.width) / ratio };
   if (imageSize && g.w !== undefined && g.h === undefined) imageSize.h = Number(g.w) / ratio;
   if (imageSize && g.h !== undefined && g.w === undefined) imageSize.w = Number(g.h) * ratio;
   if (imageSize && g.w === undefined && g.h === undefined && imageSize.h > 640) { imageSize.h = 640; imageSize.w = 640 * ratio; }
   const defaults =
-    type === "table" ? newTable(3,3,720,240) : type === "chart" ? newChart() : type === "text" ? { paragraphs: [{ runs: [{ text: "" }] }] } : type === "shape" ? { geometry: "rect", ...(g.stroke === undefined && { fill: "accent1" }) } : {}; // stroke, no fill: an outline
+    type === "table" ? newTable(3,3,720,240) : type === "chart" ? newChart() : type === "text" ? { paragraphs: [{ runs: [{ text: "" }] }] } : type === "image" ? { fit: "cover" } : type === "shape" ? { geometry: "rect", ...(g.stroke === undefined && { fill: "accent1" }) } : {}; // stroke, no fill: an outline
   if (type === "group" && !Array.isArray(g.children)) fail(`${label}: children must be an array of elements`);
   const children = type === "group" && { children: (g.children as unknown[]).map((c) => build(deck, c, names, false)) };
   if (type === "table") Object.assign(g, tableSize(defaults as import("./model").TableEl, g));
@@ -286,6 +287,16 @@ function own(d: Draft, si: number): Slide {
   let s = d.deck.slides[si];
   if (!d.owned.has(s)) d.owned.add((s = d.deck.slides[si] = structuredClone(s)));
   return s;
+}
+
+/** Every slide-number field's text set to its slide's number (1-based); only slides whose numbers change are copied. */
+function numberSlides(d: Draft) {
+  const runs = (s: Slide) => walk(s.elements).flatMap(({ el }) =>
+    (el.type === "table" ? el.cells.flat().flatMap((c) => c.paragraphs) : el.paragraphs ?? []).flatMap((p) => p.runs.filter((r) => r.field)));
+  d.deck.slides.forEach((s, i) => {
+    const n = String(i + 1);
+    if (runs(s).some((r) => r.text !== n)) for (const r of runs(own(d, i))) r.text = n;
+  });
 }
 
 function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
@@ -318,12 +329,19 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         const lines = value.split("\n");
         return to.map((s, i) => [s, (i < to.length - 1 ? lines.slice(i, i + 1) : lines.slice(i)).join("\n")]);
       });
+      const fillIn = (slot: string, f: (el: Element) => Element | null) => {
+        const fill = (el: Element): Element => (el.name === slot && f(el)) || (el.type === "group" ? { ...el, children: el.children.map(fill) } : el);
+        children = children.map(fill);
+      };
       for (const [slot, value] of fills) {
         if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`);
-        const fill = (el: Element): Element =>
-          el.name === slot && (el.type === "text" || el.type === "shape") ? { ...el, paragraphs: withText(el.paragraphs ?? [], value) }
-          : el.type === "group" ? { ...el, children: el.children.map(fill) } : el;
-        children = children.map(fill);
+        fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], value) } : null));
+      }
+      const imageSlots = imageSlotsOf(c);
+      for (const [slot, assetId] of Object.entries(op.images ?? {})) {
+        if (!imageSlots.includes(slot)) fail(`insertComponent: component '${c.id}' has no image slot '${slot}'; image slots: ${imageSlots.join(", ") || "none"}`);
+        if (!getAsset(assetId)) fail(`no image asset '${assetId}'`);
+        fillIn(slot, (el) => (el.type === "image" ? { ...el, assetId } : null));
       }
       // Tokens this deck lacks take the colour they had where the component was saved.
       const lacking = (t: string) => !Object.hasOwn(deck.theme.colors, t) && c.colors && Object.hasOwn(c.colors, t) ? c.colors[t] : t;
@@ -558,5 +576,6 @@ export function applyOps(deck: Deck, ops: unknown[]): ApplyResult {
       throw e;
     }
   }
+  numberSlides(draft);
   return { ok: true, deck: draft.deck, created, ...(saved.length && { saved }) };
 }

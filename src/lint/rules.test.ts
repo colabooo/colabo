@@ -314,3 +314,12 @@ describe("chart rules", () => {
     expect(rules(deck([chart({})]))).not.toContain("contrast");
   });
 });
+
+describe("image-slot", () => {
+  it("warns about an image slot left empty, naming how to fill it", () => {
+    const slot: Element = { id: "i", name: "photo", type: "image", fit: "cover", x: 640, y: 0, w: 640, h: 720 };
+    const w = lintDeck(deck([slot])).filter((x) => x.rule === "image-slot");
+    expect(w).toEqual([{ slide: "s1", element: "i", rule: "image-slot", message: 'image slot "photo" is empty: it exports as a placeholder panel; fill it with update props {"path":"/absolute/photo.jpg"} or delete it' }]);
+    expect(rules(deck([{ ...slot, assetId: "img_x" } as Element]))).not.toContain("image-slot");
+  });
+});

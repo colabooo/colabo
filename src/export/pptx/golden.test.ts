@@ -285,6 +285,39 @@ function chartDeck(): Deck {
   return DeckSchema.parse(d);
 }
 
+// Design system v2 media: rounded and ellipse-masked pictures with crop and fit, a stroke, empty image slots,
+// highlighted bar and line categories, and slide-number fields (numbers 1–3, as core keeps them).
+async function mediaDeck(): Promise<Deck> {
+  const d = newDeck();
+  const [wide, tall] = await Promise.all([putAsset(WIDE_PNG), putAsset(TALL_PNG)]);
+  const img = (x: number, y: number, w: number, h: number, over: Partial<Element & { type: "image" }>): Element => ({ ...at(x, y, w, h), type: "image", fit: "cover", ...over } as Element);
+  const page = (i: number): Element => text(1120, 668, 80, 24, "", { paragraphs: [{ align: "right", runs: [{ text: String(i + 1), field: "slideNumber", size: 16, color: "muted" }] }] });
+  const c = (x: number, y: number, name: string, over: Partial<Element & { type: "chart" }>): Element => ({ id: `e${++n}`, name, x, y, ...newChart(), w: 560, h: 280, ...over } as Element);
+  const quarters = ["Q1", "Q2", "Q3", "Q4"];
+  d.slides = [
+    { ...newSlide(), id: "pictures", elements: [
+      text(60, 30, 400, 30, "radius 24, crop, cover / ellipse, crop / radius 16, contain / stroke"),
+      img(60, 80, 280, 200, { assetId: wide, radius: 24, crop: { l: 0.1, t: 0.1, r: 0.2, b: 0 } }),
+      img(380, 80, 200, 200, { assetId: tall, mask: "ellipse", crop: { l: 0, t: 0.2, r: 0, b: 0.2 } }),
+      img(620, 80, 280, 200, { assetId: tall, fit: "contain", radius: 16 }),
+      img(940, 80, 280, 200, { assetId: wide, radius: 12, stroke: { color: "muted", width: 2 } }),
+      text(60, 330, 400, 30, "empty slots"),
+      img(60, 380, 360, 240, { radius: 8 }),
+      img(480, 380, 240, 240, { mask: "ellipse" }),
+      page(0),
+    ] },
+    { ...newSlide(), id: "highlight", elements: [
+      c(60, 60, "Highlighted column", { categories: quarters, series: [{ name: "Revenue", values: [12, 18, 15, 26] }], highlight: ["Q4"], labels: true }),
+      c(660, 60, "Highlighted bars", { horizontal: true, categories: ["North", "South", "East"], series: [{ name: "Units", values: [40, 25, 33] }], highlight: ["South"] }),
+      c(60, 380, "Highlighted line", { kind: "line", categories: quarters, series: [{ name: "Visitors", values: [1.2, 1.8, 1.6, 2.4] }], highlight: ["Q2", "Q4"] }),
+      c(660, 380, "Two series", { categories: quarters, series: [{ name: "2025", values: [12, 18, 15, 22] }, { name: "2026", values: [14, 21, 4, 26] }], highlight: ["Q4"] }),
+      page(1),
+    ] },
+    { ...newSlide(), id: "third", elements: [text(80, 300, 1120, 80, "Third slide: the field reads 3"), page(2)] },
+  ];
+  return DeckSchema.parse(d);
+}
+
 const defaultFrom = (table: Partial<Record<string, From>>, effect: string, from?: From) => from ?? table[effect];
 
 // The LibreOffice check verifies LibreOffice's reading of the export, not these helpers (unit-tested).
@@ -314,12 +347,12 @@ function expected(deck: Deck) {
 describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", () => {
   it("writes golden decks", async () => {
     mkdirSync(OUT, { recursive: true });
-    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()]] as const) {
+    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()], ["media", await mediaDeck()]] as const) {
       writeFileSync(`${OUT}/${name}.pptx`, exportPptx(deck));
       writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ ...deck, expect: expected(deck) }, null, 2));
       deck.slides.forEach((slide, i) => {
         let body = renderToStaticMarkup(createElement(SlideView, { slide, theme: deck.theme }));
-        for (const {el} of walk(slide.elements)) if (el.type === "image") {
+        for (const {el} of walk(slide.elements)) if (el.type === "image" && el.assetId) {
           const a=getAsset(el.assetId)!;
           body=body.replaceAll(assetUrl(el.assetId), `data:${a.mime};base64,${btoa(String.fromCharCode(...a.bytes))}`);
         }

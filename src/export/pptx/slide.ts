@@ -58,16 +58,24 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
     return [sp(nextId(true), name, [xfrm(e), geom("rect"), el("a:noFill")], txBody(e.paragraphs, theme, op, ANCHOR[textVAlign(e)], "left"), true)];
 
   if (e.type === "image") {
-    const asset = getAsset(e.assetId);
-    if (!asset) throw new Error(`no image asset '${e.assetId}'`);
+    const asset = e.assetId === undefined ? undefined : getAsset(e.assetId);
+    if (e.assetId !== undefined && !asset) throw new Error(`no image asset '${e.assetId}'`);
+    // Radius and mask are the picture's own geometry, so PowerPoint clips it natively (roundRect adj: the corner as a
+    // fraction of the shorter side). Its line is centred on that edge, as the app draws an image's stroke.
+    const shape = (w: number, h: number) => e.mask === "ellipse" ? geom("ellipse")
+      : e.radius ? geom("roundRect", el("a:gd", { name: "adj", fmla: `val ${Math.min(50000, Math.round((e.radius / Math.max(1e-9, Math.min(w, h))) * 100000))}` })) : geom("rect");
+    const line = (s: { color: string; width: number }, dash: boolean) => el("a:ln", { w: lnW(s.width) }, [solidFill(color(theme, s.color, op)), dash && el("a:prstDash", { val: "dash" })]);
+    const stroke = e.stroke && e.stroke.width > 0 ? e.stroke : undefined;
+    // An empty slot exports as what the app draws: a surface panel with a dashed outline (lint warns before export).
+    if (!asset) return [sp(nextId(false), name, [xfrm(e), shape(e.w, e.h), solidFill(color(theme, "surface", op)), line(stroke ?? { color: "muted", width: 1 }, true)])];
     const c = imageSourceRect(e, asset);
     const box = imageContentBox(e, asset);
     const picture = { ...e, x: e.x + box.x, y: e.y + box.y, w: box.w, h: box.h };
     const rect = Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round(v * 100000)]));
     return [el("p:pic", {}, [
       el("p:nvPicPr", {}, [el("p:cNvPr", {id:nextId(false), name}),el("p:cNvPicPr", {}, [el("a:picLocks", {noChangeAspect:1})]),el("p:nvPr")]),
-      el("p:blipFill", {}, [el("a:blip", {"r:embed":images.get(e.assetId)}, [op !== 1 && el("a:alphaModFix", {amt:Math.round(op*100000)})]),el("a:srcRect", rect),el("a:stretch", {}, [el("a:fillRect")])]),
-      el("p:spPr", {}, [xfrm(picture),geom("rect")]),
+      el("p:blipFill", {}, [el("a:blip", {"r:embed":images.get(e.assetId!)}, [op !== 1 && el("a:alphaModFix", {amt:Math.round(op*100000)})]),el("a:srcRect", rect),el("a:stretch", {}, [el("a:fillRect")])]),
+      el("p:spPr", {}, [xfrm(picture),shape(box.w, box.h),stroke && line(stroke, false)]),
     ])];
   }
   if (e.type === "table") return [tableXml(e, nextId(false), name, theme, op)];

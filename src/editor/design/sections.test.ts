@@ -3,6 +3,8 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { newDeck, type ShapeEl } from "../../core/model";
+import { putAsset } from "../../core/assets";
+import { WIDE_PNG } from "../../core/fixtures/images";
 import { AnimatePanel } from "../AnimatePanel";
 import { Inspector } from "../Inspector";
 import { commit, getState, select, setDeck } from "../store";
@@ -111,4 +113,48 @@ it("Text sets a shape's vertical align, middle by default; a line has none", () 
   setDeck(newDeck(), null);
   show(Inspector, { geometry: "line", paragraphs: [{ runs: [{ text: "Label" }] }] });
   expect(q('select[aria-label="Vertical align"]')).toBeNull();
+});
+
+const choose = (label: string, value: string) => act(() => {
+  const s = q(`select[aria-label="${label}"]`) as HTMLSelectElement;
+  s.value = value; s.dispatchEvent(new Event("change", { bubbles: true }));
+});
+const typeInto = (label: string, value: string) => act(() => {
+  const i = q(`input[aria-label="${label}"]`) as HTMLInputElement;
+  i.focus(); i.value = value; i.blur();
+});
+function showOne(element: Record<string, unknown>) {
+  const r = commit([{ op: "add", slide: 0, element }]);
+  if (!r.ok) throw new Error(r.message);
+  act(() => root.render(createElement(Inspector)));
+  act(() => select(r.created));
+  return () => getState().deck.slides[0].elements[0] as unknown as Record<string, unknown>;
+}
+
+it("an image's Shape sets the ellipse mask; Radius (beside the box, as for shapes) rounds it; Stroke + outlines it", async () => {
+  const el = showOne({ type: "image", assetId: await putAsset(WIDE_PNG) });
+  typeInto("Radius", "12");
+  expect(el().radius).toBe(12);
+  choose("Image shape", "ellipse");
+  expect(el().mask).toBe("ellipse");
+  expect(q('input[aria-label="Radius"]')).toBe(null);
+  choose("Image shape", "rect");
+  expect(el().mask).toBeUndefined();
+  click("Add stroke");
+  expect(el().stroke).toEqual({ color: "text", width: 1 });
+});
+
+it("an empty image slot offers Choose… instead of Replace…", () => {
+  showOne({ type: "image", name: "photo" });
+  const buttons = [...host.querySelectorAll("button")].map((b) => b.textContent);
+  expect(buttons).toContain("Choose…");
+  expect(buttons).not.toContain("Replace…");
+});
+
+it("a bar chart's Highlight picks one category and None clears it", () => {
+  const el = showOne({ type: "chart", categories: ["Q1", "Q2", "Q3"], series: [{ name: "s", values: [1, 2, 3] }] });
+  choose("Highlighted category", "2");
+  expect(el().highlight).toEqual(["Q3"]);
+  choose("Highlighted category", "none");
+  expect(el().highlight).toBeUndefined();
 });

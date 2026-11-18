@@ -9,7 +9,7 @@ import { currentCell, mapCell } from "./Table";
 import { Num, shown } from "../Scrub";
 import { updateEach } from "../policy";
 import { CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, runWeight } from "../../core/textLayout";
-import { FONTS, bundled, weightsOf } from "../../fonts/registry";
+import { FONTS, bundled, runType, weightsOf } from "../../fonts/registry";
 
 export type Flag = "bold" | "italic" | "underline";
 const ALIGN = ["left", "center", "right"] as const;
@@ -63,9 +63,9 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
   if (!els.every((el) => paras(el, c).length)) return null;
   const all = els.flatMap((el) => runs(el, c));
   const font = shown(all.map((r) => r.font));
-  const weight = mixed(all.map(runWeight));
+  const weight = mixed(all.map((r) => runType(r, theme).weight));
   // The weights each run's font has, and the one shown when it is not among them (set by the agent).
-  const weights = [...new Set([...all.flatMap((r) => weightsOf(bundled(r.font ?? theme.fonts.body))), ...(weight === MIXED || weight === undefined ? [] : [weight])])].sort((a, b) => a - b);
+  const weights = [...new Set([...all.flatMap((r) => weightsOf(bundled(runType(r, theme).font))), ...(weight === MIXED || weight === undefined ? [] : [weight])])].sort((a, b) => a - b);
   const setRuns = (f: (r: Run) => Run) => updateEach(els, (el) => mapRuns(el, c, f));
   const flag = (k: Flag, label: string) => {
     return (
@@ -87,6 +87,8 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
         value={font.placeholder ? "" : font.value || THEME_FONT}
         options={{
           [THEME_FONT]: t("fontTheme", { font: theme.fonts.body }),
+          heading: t("fontHeading", { font: theme.fonts.heading }),
+          ...(theme.fonts.mono && { mono: t("fontMono", { font: theme.fonts.mono }) }),
           ...Object.fromEntries(FONTS.map((f) => [f.family, t(`font.${f.id}` as Key)])),
           ...Object.fromEntries(all.flatMap((r) => (r.font && !bundled(r.font) ? [[r.font, r.font]] : []))),
         }}

@@ -4,7 +4,7 @@ import { anchors, cellKey } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
 import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, SHAPE_INSET, paragraphSize } from "../core/textLayout";
-import { cssFamily } from "../fonts/registry";
+import { cssFamily, isFontToken, runCss, runType } from "../fonts/registry";
 import { Chart } from "./Chart";
 
 /** The element (or table cell) being typed in, and the editor's text field that replaces its paragraphs.
@@ -24,14 +24,15 @@ const justify = { top: "flex-start", middle: "center", bottom: "flex-end" } as c
 // Generic fallback so a missing font drops to sans, not the serif default (bundled Latin fonts: Pretendard first).
 const family = cssFamily;
 
+// A theme-font run ("heading", "mono") takes the theme's family and, for headings, its weight.
 const runStyle = (r: Run, theme: Theme, defaultSize: number): CSSProperties => ({
-  fontWeight: r.weight ?? (r.bold ? 700 : undefined),
+  fontWeight: isFontToken(r.font) ? runType(r, theme).weight : r.weight ?? (r.bold ? 700 : undefined),
   letterSpacing: r.tracking ? `${r.tracking / 1000}em` : undefined,
   fontStyle: r.italic ? "italic" : undefined,
   textDecoration: r.underline ? "underline" : undefined,
   color: r.color && resolveColor(theme, r.color),
   fontSize: r.size ?? defaultSize,
-  fontFamily: family(r.font ?? theme.fonts.body),
+  fontFamily: r.font ? runCss(r, theme) : family(theme.fonts.body),
 });
 
 // The paragraph's own size is its line strut: its line height (1.2 unless set) of the largest run (the default with no runs), as

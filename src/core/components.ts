@@ -4,7 +4,7 @@ import { strFromU8, strToU8, zipSync, type Zippable } from "fflate";
 import { z } from "zod";
 import { imageExt, type Asset } from "./assets";
 import { MB, readAssets, unzipCapped } from "./file";
-import { ElementSchema, HexColor, type Element, type Paragraph, type Run, type ShapeEl, type TextEl, type Theme } from "./model";
+import { ElementSchema, HexColor, type Element, type ImageEl, type Paragraph, type Run, type ShapeEl, type TextEl, type Theme } from "./model";
 import { CELL_RUN_SIZE, RUN_SIZE } from "./textLayout";
 import { normalize, walk } from "./tree";
 
@@ -12,7 +12,14 @@ import { normalize, walk } from "./tree";
  * `colors` is the saving deck's palette, for tokens the inserting deck lacks. `use` is agent-facing (built-ins). */
 export type Component = { id: string; name: string; x: number; y: number; w: number; h: number; elements: Element[]; colors?: Record<string, string>; use?: string;
   /** Older slot names (built-ins): a value's lines go one per listed slot, the rest into the last. */
-  aliases?: Record<string, string[]> };
+  aliases?: Record<string, string[]>;
+  /** Built-ins: "slide", a whole-slide layout with its own title; "furniture", small text in the head and foot bands
+   * of content slides; else a body under a slide title. */
+  kind?: "slide" | "furniture" };
+
+const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
+// The type roles' Latin line heights and their Korean ones (spec v2 §2): Hangul needs more room between lines.
+const KO_LINE: Record<string, number> = { "0.95": 1.2, "1": 1.2, "1.05": 1.3, "1.2": 1.4, "1.35": 1.45, "1.4": 1.55 };
 
 const box = (elements: Element[]) => {
   const { x, y, w, h } = normalize([{ id: "", name: "box", type: "group", x: 0, y: 0, w: 0, h: 0, children: elements }])[0];
@@ -20,17 +27,25 @@ const box = (elements: Element[]) => {
 };
 
 // Built-in parts. Only bg, surface, text, muted and accent1 (every built-in theme and newDeck() set them), one accent at
-// most, radius ≤ 8. Each is drawn to sit under a 56px title (y 64) and fill the body below it; components.test.ts lints
-// each alone on a slide under every theme.
+// most, radius ≤ 8 (images 12). Type goes by role (spec v2 §2): display, title and number runs use the theme's heading
+// font ("heading", at its weight), labels the theme's mono ("mono"), the rest the body. Body parts sit under a 56px
+// title at y 64 and fill the space below it; `slide` ones are a whole slide with their own title. components.test.ts
+// lints each alone on a slide under every theme.
 const at = (name: string, x: number, y: number, w: number, h: number) => ({ id: "", name, x, y, w, h });
-const text = (name: string, x: number, y: number, w: number, h: number, value: string, run: Omit<Run, "text"> = {}, extra: Partial<TextEl> = {}): TextEl =>
-  ({ ...at(name, x, y, w, h), type: "text", paragraphs: value.split("\n").map((t): Paragraph => ({ runs: [{ text: t, ...run }] })), ...extra });
+type Style = Omit<Run, "text"> & { lh?: number; align?: Paragraph["align"] };
+const text = (name: string, x: number, y: number, w: number, h: number, value: string, style: Style = {}, extra: Partial<TextEl> = {}): TextEl => {
+  const { lh, align, ...run } = style;
+  return { ...at(name, x, y, w, h), type: "text", paragraphs: value.split("\n").map((t): Paragraph => ({ ...(align && { align }), ...(lh && { lineHeight: lh }), runs: [{ text: t, ...run }] })), ...extra };
+};
 const rect = (name: string, x: number, y: number, w: number, h: number, fill: string, extra: Partial<ShapeEl> = {}): ShapeEl =>
-  ({ ...at(name, x, y, w, h), type: "shape", geometry: "rect", fill, radius: 4, ...extra });
+  ({ ...at(name, x, y, w, h), type: "shape", geometry: "rect", fill, ...extra });
 const line = (name: string, x: number, y: number, w: number, h: number, color = "muted", width = 1): ShapeEl =>
   ({ ...at(name, x, y, w, h), type: "shape", geometry: "line", stroke: { color, width } });
 const dot = (name: string, x: number, y: number, d: number, fill: string, extra: Partial<ShapeEl> = {}): ShapeEl =>
   ({ ...at(name, x, y, d, d), type: "shape", geometry: "ellipse", fill, ...extra });
+/** An empty image slot (insertComponent `images` fills it). */
+const image = (name: string, x: number, y: number, w: number, h: number, extra: Partial<ImageEl> = {}): ImageEl =>
+  ({ ...at(name, x, y, w, h), type: "image", fit: "cover", ...extra });
 // A short right-pointing arrow centred on y: a line and a triangle turned 90° as its head.
 const arrow = (name: string, x: number, y: number, w: number, color = "muted"): ShapeEl[] => [
   line(name, x, y, w - 10, 0, color, 2),
@@ -38,106 +53,273 @@ const arrow = (name: string, x: number, y: number, w: number, color = "muted"): 
   { ...at(`${name}-head`, x + w - 14, y - 7, 14, 14), type: "shape", geometry: "triangle", fill: color, rotation: 90 },
 ];
 
-const def = (id: string, name: string, use: string, elements: Element[], aliases?: Record<string, string[]>): Component =>
-  ({ id, name, use, ...box(elements), elements, ...(aliases && { aliases }) });
+// Type roles (spec v2 §2). Line heights and tracking are the Latin ones; a fill with Hangul takes the Korean ones.
+const display = (size: number, more: Style = {}): Style => ({ font: "heading", size, tracking: -20, lh: 0.95, ...more });
+const title = (size = 56, more: Style = {}): Style => ({ font: "heading", size, tracking: -10, lh: 1.05, ...more });
+const number = (size = 96, more: Style = {}): Style => ({ font: "heading", size, tracking: -20, lh: 1, ...more });
+const lead = (size = 28, more: Style = {}): Style => ({ size, weight: 600, lh: 1.2, ...more });
+const body = (size = 24, more: Style = {}): Style => ({ size, lh: 1.4, ...more });
+const label = (size = 16, more: Style = {}): Style => ({ font: "mono", size, weight: 500, color: "muted", lh: 1.2, ...more });
+const caption = (size = 18, more: Style = {}): Style => ({ size, color: "muted", lh: 1.35, ...more });
+
+const def = (id: string, name: string, use: string, elements: Element[], opts: { aliases?: Record<string, string[]>; kind?: Component["kind"] } = {}): Component =>
+  ({ id, name, use, ...box(elements), elements, ...(opts.aliases && { aliases: opts.aliases }), ...(opts.kind && { kind: opts.kind }) });
 const cols = (n: number, gap: number) => Array.from({ length: n }, (_, i) => 80 + i * ((1120 - (n - 1) * gap) / n + gap));
 const n3 = [0, 1, 2], n4 = [0, 1, 2, 3];
 
+// A number slot's placeholder set as a fill would set it (unit at half size).
+const unitText = (el: TextEl): TextEl => ({ ...el, paragraphs: withText(el.paragraphs, el.paragraphs[0].runs[0].text, { unit: true }) });
+const metricGrid = (n: 2 | 3 | 4): Element[] => {
+  // 2 and 3 side by side; 4 as 2 × 2.
+  const cells = n === 4 ? [[80, 192], [656, 192], [80, 416], [656, 416]] : cols(n, 48).map((x) => [x, 248]);
+  const w = n === 3 ? 342 : 544, size = n === 4 ? 96 : 128, examples = ["38%", "1.2억", "4.6×", "12곳"];
+  return [
+    ...cells.flatMap(([x, y], i) => [
+      line(`rule-${i + 1}`, x, y, w, 0, "text", 2),
+      unitText(text(`metric-${i + 1}`, x, y + 16, w, size * 1.25, examples[i], number(size, i === 0 ? { color: "accent1" } : {}))),
+      text(`label-${i + 1}`, x, y + 32 + size * 1.25, w, n === 4 ? 64 : 96, "What this number measures", body(24, { color: "muted" })),
+    ]),
+    text("source", 80, 636, 1120, 28, "Source: name, date", caption(16)),
+  ];
+};
+
 export const BUILTIN_COMPONENTS: Component[] = [
-  def("big-number", "Big number", "one key figure at display size over a rule, a sentence on what it measures and its source", [
-    text("number", 80, 192, 1120, 240, "00%", { size: 200, bold: true, color: "accent1" }),
+  // ---- whole-slide layouts: the deck's skeleton (open, turn, prove, close) ----
+  def("cover", "Cover", "title set large and low, subtitle, hairline, meta lines", [
+    text("label", 80, 30, 1120, 24, "Event or series name", label()),
+    text("title", 80, 184, 1080, 320, "A title that says\nwhat this is about", display(112), { verticalAlign: "bottom" }),
+    text("subtitle", 80, 532, 960, 44, "One line on who it is for and why now", lead(28, { weight: 500, color: "muted" })),
+    line("rule", 80, 624, 1120, 0, "text", 1),
+    text("meta-left", 80, 644, 560, 24, "Presenter, team", label(16, { color: "text" })),
+    text("meta-right", 640, 644, 560, 24, "Month 2027", label(16, { color: "text", align: "right" })),
+  ], { kind: "slide" }),
+  def("cover-image", "Cover with image", "cover with an image filling the right half", [
+    image("image", 720, 0, 560, 720),
+    text("label", 80, 30, 560, 24, "Event or series name", label()),
+    text("title", 80, 176, 576, 336, "A title that says what this is about", display(80), { verticalAlign: "bottom" }),
+    text("subtitle", 80, 536, 576, 64, "One line on who it is for", lead(24, { weight: 500, color: "muted" })),
+    line("rule", 80, 624, 576, 0, "text", 1),
+    text("meta-left", 80, 644, 576, 24, "Presenter · Month 2027", label(16, { color: "text" })),
+  ], { kind: "slide" }),
+  def("statement", "Statement", "one claim at display size; label above, one supporting line", [
+    text("label", 80, 112, 1040, 24, "Context", label()),
+    text("claim", 80, 152, 1080, 400, "One claim, said plainly, that the room should remember", display(88, { lh: 1 }), { verticalAlign: "middle" }),
+    text("support", 80, 584, 880, 64, "One sentence of evidence or what follows from it", body(24, { color: "muted" })),
+  ], { kind: "slide" }),
+  def("split-image", "Image half", "image fills the right half; title and short text left", [
+    image("image", 640, 0, 640, 720),
+    text("label", 80, 136, 496, 24, "Context", label()),
+    text("title", 80, 176, 496, 176, "A short title for what the picture shows", title(48)),
+    text("body", 80, 384, 496, 208, "Two or three sentences that say what to notice in the picture and why it matters", body(24)),
+  ], { kind: "slide" }),
+  def("section", "Section", "section opener on the slide background; big number in the accent", [
+    text("number", 80, 96, 400, 136, "01", number(128, { color: "accent1" })),
+    text("title", 80, 304, 1080, 200, "Section title", display(96), { verticalAlign: "bottom" }),
+    line("rule", 80, 536, 1120, 0, "text", 1),
+    ...n3.map((i) => text(`next-${i + 1}`, 680, 556 + i * 40, 520, 36, ["What comes first", "What comes next", "Where it ends"][i], body(22, { color: "muted" }))),
+  ], { kind: "slide" }),
+  def("section-panel", "Section divider", "louder section opener on a full-bleed text-colour panel (or accent1)", [
+    rect("panel", 0, 0, 1280, 720, "text"),
+    text("number", 80, 96, 400, 136, "01", number(128, { color: "bg" })),
+    text("title", 80, 304, 1080, 240, "Section title", display(96, { color: "bg" }), { verticalAlign: "bottom" }),
+    text("subtitle", 80, 576, 1080, 64, "What this section covers", body(24, { color: "bg" })),
+  ], { kind: "slide" }),
+  def("closing", "Closing", "last slide: the sentence to remember, then who / what / when rows", [
+    text("message", 80, 112, 1080, 232, "The one sentence the audience should leave with", title(56), { verticalAlign: "bottom" }),
+    line("rule", 80, 392, 1120, 0, "text", 2),
+    ...n3.flatMap((i) => [
+      text(`who-${i + 1}`, 80, 412 + i * 64, 208, 44, ["Team", "Owner", "Everyone"][i], label(16, { color: "text", weight: 700 }), { verticalAlign: "middle" }),
+      text(`step-${i + 1}`, 320, 412 + i * 64, 640, 44, ["What they do next", "The decision we need", "When we meet again"][i], body(28, { lh: 1.2 }), { verticalAlign: "middle" }),
+      text(`when-${i + 1}`, 1000, 412 + i * 64, 200, 44, "Date", body(24, { color: "muted", align: "right", lh: 1.2 }), { verticalAlign: "middle" }),
+      line(`rule-${i + 1}`, 80, 464 + i * 64, 1120, 0, "muted", 1),
+    ]),
+    text("contact", 80, 648, 1120, 24, "name@company.com", caption(18)),
+  ], { kind: "slide" }),
+  def("report-page", "Report page", "Korean report/IR page: section label, topic title, head message, body, source, page number", [
+    text("section-label", 80, 30, 760, 24, "1. Section", label(14, { color: "text", weight: 700 })),
+    text("page-number", 1120, 666, 80, 24, "", label(14, { align: "right", field: "slideNumber" })),
+    text("title", 80, 64, 1120, 52, "Topic of this page", title(40)),
+    text("headline", 80, 132, 1120, 72, "The conclusion of this page in one sentence, with the number that proves it", lead(26, { weight: 700, color: "accent1", lh: 1.3 })),
+    line("rule", 80, 220, 1120, 0, "text", 2),
+    text("body", 80, 244, 1120, 368, "First finding, in a line\nSecond finding, with its figure\nThird finding", body(24, { lh: 1.6 })),
+    text("source", 80, 666, 960, 24, "Source: name, date", caption(14)),
+  ], { kind: "slide" }),
+  def("screenshot", "Screenshot", "a real product screen large on a surface band, cropped at the foot", [
+    text("title", 80, 64, 760, 72, "What this screen lets you do", title(48)),
+    text("caption", 880, 72, 320, 64, "One line on what to look at", caption(18)),
+    rect("band", 0, 168, 1280, 552, "surface"),
+    image("image", 160, 208, 960, 512, { radius: 12, stroke: { color: "muted", width: 1 } }),
+  ], { kind: "slide" }),
+  // ---- body layouts, under a slide title ----
+  def("metric-grid", "Numbers", "three key numbers over hairlines, each with what it measures; source", metricGrid(3)),
+  def("metric-grid-2", "Two numbers", "two key numbers", metricGrid(2)),
+  def("metric-grid-4", "Four numbers", "four key numbers, 2 × 2", metricGrid(4)),
+  def("chart-focus", "Chart with takeaway", "bar chart with one highlighted category beside its takeaway; replace the placeholder data", [
+    { ...at("chart", 80, 176, 760, 440), type: "chart", kind: "bar", categories: ["A", "B", "C", "D"], labels: true, highlight: ["D"],
+      series: [{ name: "Placeholder", values: [1, 2, 3, 4], color: "accent1" }] },
+    text("takeaway", 880, 192, 320, 216, "What the chart shows, as a sentence", lead(32, { weight: 700, lh: 1.2 })),
+    text("note", 880, 424, 320, 168, "One line on why it matters", body(22)),
+    text("source", 880, 604, 320, 28, "Source: name, date", caption(16)),
+  ]),
+  def("bento", "Bento", "feature or results summary: a hero tile and four tiles, one in the accent", [
+    rect("hero", 80, 168, 552, 308, "surface", { radius: 8 }),
+    text("hero-title", 112, 200, 488, 152, "The main thing, in a few words", title(40)),
+    text("hero-body", 112, 368, 488, 84, "One or two sentences about it", body(22)),
+    ...([[648, 168, 552, 146, "accent1"], [648, 330, 268, 310, "surface"], [932, 330, 268, 310, "surface"], [80, 492, 552, 148, "surface"]] as const).flatMap(([x, y, w, h, fill], i) => [
+      rect(`tile-${i + 1}`, x, y, w, h, fill, { radius: 8 }),
+      text(`tile-${i + 1}-title`, x + 24, y + 22, w - 48, 36, ["Second point", "Third", "Fourth", "Fifth point"][i], lead(24, fill === "accent1" ? { color: "bg" } : {})),
+      text(`tile-${i + 1}-body`, x + 24, y + 68, w - 48, h - 92, "A short line", body(20, fill === "accent1" ? { color: "bg" } : {}), h > 200 ? { verticalAlign: "bottom" } : {}),
+    ]),
+  ]),
+  def("label-list", "Label and list", "heading left, three or four parallel points right", [
+    text("heading", 80, 176, 480, 280, "What the points have in common", title(48)),
+    ...n4.flatMap((i) => [
+      line(`rule-${i + 1}`, 640, 176 + i * 120, 560, 0, i === 0 ? "text" : "muted", i === 0 ? 2 : 1),
+      text(`item-${i + 1}`, 640, 190 + i * 120, 560, 40, ["First point", "Second point", "Third point", "Fourth point"][i], lead(28)),
+      text(`item-${i + 1}-body`, 640, 236 + i * 120, 560, 56, "One sentence that explains it", body(20, { color: "muted" })),
+    ]),
+  ]),
+  def("process", "Steps", "four steps in order, the current one in the accent", [
+    ...cols(4, 32).flatMap((x, i) => [
+      line(`track-${i + 1}`, x, 280, 256, 0, i === 0 ? "accent1" : "text", i === 0 ? 4 : 2),
+      text(`num-${i + 1}`, x, 300, 256, 24, `0${i + 1}`, label(16, i === 0 ? { color: "text", weight: 700 } : {})),
+      text(`step-${i + 1}`, x, 328, 256, 96, ["Define the problem", "Try two fixes", "Measure both", "Roll out the winner"][i], title(32, { lh: 1.2 }), { verticalAlign: "bottom" }),
+      text(`step-${i + 1}-body`, x, 440, 256, 168, "What this step involves", body(22, { color: "muted" })),
+    ]),
+  ]),
+  def("timeline-years", "Timeline", "five years or dates on an axis, the current span marked", [
+    line("axis", 80, 400, 1120, 0, "text", 1),
+    rect("now", 80, 392, 208, 8, "accent1"),
+    ...[0, 1, 2, 3, 4].flatMap((i) => [
+      text(`year-${i + 1}`, 80 + i * 228, 304, 208, 72, String(2025 + i), number(56, { tracking: -10, ...(i === 0 ? {} : { color: "muted" }) })),
+      text(`event-${i + 1}`, 80 + i * 228, 432, 208, 144, "What happens that year", body(22, i === 0 ? {} : { color: "muted" })),
+    ]),
+  ], { aliases: Object.fromEntries(n4.map((i) => [`date-${i + 1}`, [`year-${i + 1}`]])) }),
+  def("team", "Team", "three or four people: photo, name, role", [
+    ...cols(4, 32).flatMap((x, i) => [
+      image(`photo-${i + 1}`, x, 176, 256, 256, { radius: 8 }),
+      text(`name-${i + 1}`, x, 450, 256, 36, "Name Surname", lead(24)),
+      text(`role-${i + 1}`, x, 492, 256, 48, "Role, one line", caption(18)),
+    ]),
+  ]),
+  def("quote-portrait", "Quote with portrait", "quotation beside the speaker's photo", [
+    image("photo", 0, 0, 448, 720),
+    text("quote-text", 528, 112, 672, 416, "The exact words, as the person said them, short enough to read aloud", title(44, { lh: 1.2 }), { verticalAlign: "bottom" }),
+    line("mark", 528, 564, 48, 0, "accent1", 4),
+    text("attribution", 528, 584, 672, 72, "Name\nRole, organisation", body(20, { color: "muted" })),
+  ], { kind: "slide" }),
+  def("image-full", "Full image", "image across the slide above a caption band", [
+    image("image", 0, 0, 1280, 640),
+    text("caption", 80, 660, 840, 40, "What and where this is", caption(18, { color: "text" }), { verticalAlign: "middle" }),
+    text("label", 920, 660, 280, 40, "Credit or date", label(14, { align: "right" }), { verticalAlign: "middle" }),
+  ], { kind: "slide" }),
+  def("image-grid", "Image grid", "three examples, a 4:3 image and caption each", [
+    ...cols(3, 48).flatMap((x, i) => [
+      image(`image-${i + 1}`, x, 176, 342, 256),
+      text(`caption-${i + 1}`, x, 450, 342, 36, "Name of the example", lead(24)),
+      text(`sub-${i + 1}`, x, 492, 342, 52, "What it shows, one line", caption(18)),
+    ]),
+  ]),
+  def("matrix-2x2", "2 × 2 matrix", "positioning on two axes; ours a larger accent dot", [
+    line("x-axis", 160, 404, 960, 0, "muted", 1),
+    line("y-axis", 640, 168, 0, 472, "muted", 1),
+    text("x-label", 880, 412, 240, 24, "Axis label →", label(16, { align: "right" })),
+    text("y-label", 656, 168, 200, 24, "↑ Axis label", label(16)),
+    ...([[160, 184, "left"], [880, 184, "right"], [160, 604, "left"], [880, 604, "right"]] as const).map(([x, y, align], i) =>
+      text(`q${i + 1}`, x, y, 240, 32, ["Quadrant one", "Quadrant two", "Quadrant three", "Quadrant four"][i], body(20, { align, color: "muted" }))),
+    dot("us", 840, 248, 28, "accent1"),
+    text("us-label", 888, 240, 196, 44, "Us", lead(28, { weight: 700 }), { verticalAlign: "middle" }),
+    ...([[320, 300], [440, 520], [760, 520]] as const).flatMap(([x, y], i) => [
+      dot(`item-${i + 1}`, x, y, 16, "text"),
+      text(`item-${i + 1}-label`, x + 32, y - 12, 176, 40, `Option ${["A", "B", "C"][i]}`, body(22), { verticalAlign: "middle" }),
+    ]),
+  ]),
+  def("feature-matrix", "Feature comparison", "features against us and two alternatives (● / –)", [
+    text("head-feature", 80, 184, 400, 24, "Feature", label(16)),
+    ...["Us", "Option A", "Option B"].map((h, j) => text(`head-${j + 1}`, 520 + j * 240, 184, 200, 24, h, label(16, { align: "center", ...(j === 0 && { color: "accent1", weight: 700 }) }))),
+    line("head-rule", 80, 224, 1120, 0, "text", 2),
+    ...n4.flatMap((i) => [
+      text(`feature-${i + 1}`, 80, 244 + i * 80, 400, 40, ["First capability", "Second capability", "Third capability", "Fourth capability"][i], body(24)),
+      ...[0, 1, 2].map((j) => text(`mark-${i + 1}-${j + 1}`, 520 + j * 240, 244 + i * 80, 200, 40, j === 0 || (i + j) % 2 ? "●" : "–", j === 0 ? title(28, { align: "center", lh: 1.2 }) : body(24, { align: "center", color: "muted", lh: 1.2 }), { verticalAlign: "middle" })),
+      line(`rule-${i + 1}`, 80, 304 + i * 80, 1120, 0, "muted", 1),
+    ]),
+  ]),
+  // ---- kept from v1, set in the type roles ----
+  def("big-number", "Big number", "one key figure at display size, what it measures, source", [
+    unitText(text("number", 80, 176, 1120, 264, "00%", number(200, { color: "accent1" }))),
     line("rule", 80, 464, 1120, 0, "text", 2),
-    text("caption", 80, 488, 1120, 88, "What the number measures, in one sentence", { size: 36 }),
-    text("source", 80, 600, 1120, 24, "Source: name, date", { size: 18, color: "muted" }),
+    text("caption", 80, 488, 1120, 96, "What the number measures, in one sentence", body(36, { lh: 1.2 })),
+    text("source", 80, 600, 1120, 28, "Source: name, date", caption(18)),
   ]),
-  def("quote", "Quote", "a short quotation (up to about 25 words) set large under an accent quotation mark, with who said it", [
-    text("mark", 72, 256, 96, 240, "“", { size: 200, color: "accent1" }),
-    text("quote-text", 176, 296, 1024, 176, "The exact words, as the person said them, kept short enough to read aloud", { size: 48 }),
+  def("quote", "Quote", "a short quotation large under an accent quotation mark", [
+    text("mark", 72, 240, 96, 264, "“", display(200, { color: "accent1", tracking: 0, lh: 1 })),
+    text("quote-text", 176, 296, 1024, 176, "The exact words, as the person said them, kept short enough to read aloud", title(48, { lh: 1.2 })),
     line("rule", 176, 520, 40, 0, "text", 2),
-    text("attribution", 232, 504, 968, 32, "Name, role", { size: 24, color: "muted" }),
+    text("attribution", 232, 504, 968, 32, "Name, role", body(24, { color: "muted", lh: 1.2 })),
   ]),
-  def("comparison", "Two columns", "two options side by side, the second on a panel; a heading and three points in aligned rows each", [
-    rect("right-panel", 640, 192, 560, 392, "surface"),
+  def("comparison", "Two columns", "two options side by side, the second on a panel", [
+    rect("right-panel", 640, 192, 560, 392, "surface", { radius: 4 }),
     ...["left", "right"].flatMap((side, i) => {
       const x = i ? 680 : 80, w = i ? 480 : 512;
       return [
-        text(`${side}-title`, x, 224, w, 44, ["Option A", "Option B"][i], { size: 36, bold: true }),
+        text(`${side}-title`, x, 220, w, 52, ["Option A", "Option B"][i], title(36, { lh: 1.2 })),
         line(`${side}-rule`, x, 296, w, 0, "text", 2),
         ...n3.flatMap((r) => [
-          text(`${side}-${r + 1}`, x, 310 + r * 88, w, 60, ["First difference", "Second difference", "Third difference"][r], { size: 24 }, { verticalAlign: "middle" }),
+          text(`${side}-${r + 1}`, x, 310 + r * 88, w, 60, ["First difference", "Second difference", "Third difference"][r], body(24, { lh: 1.2 }), { verticalAlign: "middle" }),
           ...(r < 2 ? [line(`${side}-rule-${r + 1}`, x, 384 + r * 88, w, 0)] : []),
         ]),
       ];
     }),
-  ], { "left-body": ["left-1", "left-2", "left-3"], "right-body": ["right-1", "right-2", "right-3"] }),
-  def("steps", "Steps", "three numbered steps on a line, the first marked as current; a title and a sentence each", [
-    line("track", 108, 308, 784, 0, "muted", 2),
-    ...cols(3, 56).flatMap((x, i) => [
-      { ...dot(`marker-${i + 1}`, x, 280, 56, i === 0 ? "accent1" : "bg", i === 0 ? {} : { stroke: { color: "text", width: 2 } }),
-        paragraphs: [{ align: "center" as const, runs: [{ text: String(i + 1), size: 24, bold: true, color: i === 0 ? "bg" : "text" }] }] },
-      text(`step-${i + 1}`, x, 368, 336, 44, ["Define the problem", "Try two fixes", "Roll out the winner"][i], { size: 36, bold: true }),
-      text(`step-${i + 1}-body`, x, 432, 336, 120, "What this step involves", { size: 24 }),
-    ]),
+  ], { aliases: { "left-body": ["left-1", "left-2", "left-3"], "right-body": ["right-1", "right-2", "right-3"] } }),
+  def("callout", "Callout", "one point not to miss, large on a text-colour panel", [
+    rect("panel", 80, 216, 1120, 320, "text", { radius: 4 }),
+    text("heading", 128, 248, 1024, 168, "The one thing to remember, said in a sentence", title(56, { color: "bg", lh: 1.2 }), { verticalAlign: "bottom" }),
+    text("body", 128, 440, 1024, 64, "One sentence on why it matters", body(24, { color: "bg", lh: 1.2 })),
   ]),
-  def("timeline", "Timeline", "four dated milestones on an axis; the last is emphasised", [
-    line("line", 80, 440, 1120, 0, "text", 2),
-    ...cols(4, 32).flatMap((x, i) => [
-      i === 3 ? dot(`dot-${i + 1}`, x, 424, 32, "accent1") : dot(`dot-${i + 1}`, x, 432, 16, "text"),
-      // Bottom-aligned so a two-line date grows away from the axis.
-      text(`date-${i + 1}`, x, 320, 256, 88, "Month 2027", { size: 36 }, { verticalAlign: "bottom" }),
-      text(`event-${i + 1}`, x, 480, 256, 96, "What happens at this point", { size: 24, ...(i === 3 && { bold: true }) }),
-    ]),
-  ]),
-  def("callout", "Callout", "one point the audience must not miss, set large on a panel in the text colour", [
-    rect("panel", 80, 216, 1120, 320, "text"),
-    text("heading", 128, 248, 1024, 168, "The one thing to remember, said in a sentence", { size: 56, bold: true, color: "bg" }, { verticalAlign: "bottom" }),
-    text("body", 128, 440, 1024, 64, "One sentence on why it matters", { size: 24, color: "bg" }),
-  ]),
-  def("section-title", "Section divider", "a full-slide section opener: full-bleed panel in the text colour, a large title and a line on what follows", [
-    rect("panel", 0, 0, 1280, 720, "text", { radius: 0 }),
-    text("title", 80, 312, 1120, 240, "Section title", { size: 96, bold: true, color: "bg" }, { verticalAlign: "bottom" }),
-    line("rule", 80, 584, 120, 0, "bg", 2),
-    text("subtitle", 80, 608, 1120, 32, "What this section covers", { size: 24, color: "bg" }),
-  ]),
-  def("spec-list", "Key–value list", "four label and value rows in aligned columns, for specs or terms", [
+  def("spec-list", "Key–value list", "four label–value rows", [
     line("top-rule", 80, 216, 1120, 0, "text", 2),
     ...n4.flatMap((i) => [
-      text(`key-${i + 1}`, 80, 250 + i * 88, 336, 32, "Label", { size: 24, color: "muted" }),
-      text(`value-${i + 1}`, 448, 240 + i * 88, 752, 44, "Value", { size: 36 }),
+      text(`key-${i + 1}`, 80, 250 + i * 88, 336, 32, "Label", body(24, { color: "muted", lh: 1.2 })),
+      text(`value-${i + 1}`, 448, 236 + i * 88, 752, 52, "Value", title(36, { lh: 1.2 })),
       line(`rule-${i + 1}`, 80, 304 + i * 88, 1120, 0),
     ]),
   ]),
-  def("before-after", "Before and after", "two states side by side; the after side is larger, on a panel, and carries the accent", [
+  def("before-after", "Before and after", "two states; the after side larger, on a panel, in the accent", [
     line("before-rule", 80, 248, 416, 0),
-    text("before-label", 80, 288, 416, 32, "Before", { size: 24, color: "muted" }),
-    text("before", 80, 336, 416, 144, "How it was, in a short sentence", { size: 36, color: "muted" }),
+    text("before-label", 80, 288, 416, 32, "Before", body(24, { color: "muted", lh: 1.2 })),
+    text("before", 80, 336, 416, 144, "How it was, in a short sentence", body(36, { color: "muted", lh: 1.2 })),
     ...arrow("arrow", 520, 384, 56, "text"),
-    rect("after-panel", 600, 248, 600, 272, "surface"),
-    text("after-label", 640, 288, 520, 32, "After", { size: 24, bold: true, color: "accent1" }),
-    text("after", 640, 336, 520, 144, "How it is now, in a short sentence", { size: 36, bold: true }),
+    rect("after-panel", 600, 248, 600, 272, "surface", { radius: 4 }),
+    text("after-label", 640, 288, 520, 32, "After", body(24, { weight: 700, color: "accent1", lh: 1.2 })),
+    text("after", 640, 336, 520, 144, "How it is now, in a short sentence", title(36, { lh: 1.2 })),
   ]),
-  def("agenda", "Agenda", "a contents list of five numbered sections; the first in the accent (move it to the current one)", [
+  def("agenda", "Agenda", "contents list of five numbered sections", [
     ...[0, 1, 2, 3, 4].flatMap((i) => [
-      text(`number-${i + 1}`, 80, 212 + i * 80, 64, 44, String(i + 1), { size: 36, bold: true, color: i === 0 ? "accent1" : "muted" }),
-      text(`item-${i + 1}`, 176, 212 + i * 80, 1024, 44, ["Where we are", "What we found", "What we propose", "What it costs", "Next steps"][i], { size: 36 }),
+      text(`number-${i + 1}`, 80, 208 + i * 80, 64, 52, String(i + 1), number(36, { tracking: 0, lh: 1.2, color: i === 0 ? "accent1" : "muted" })),
+      text(`item-${i + 1}`, 176, 208 + i * 80, 1024, 52, ["Where we are", "What we found", "What we propose", "What it costs", "Next steps"][i], title(36, { lh: 1.2 })),
       line(`rule-${i + 1}`, 176, 272 + i * 80, 1024, 0),
     ]),
   ]),
-  def("chart-takeaway", "Chart with takeaway", "a bar chart with placeholder data beside the sentence it proves; replace the data before use", [
-    text("takeaway", 80, 216, 352, 176, "What the chart shows, as a sentence", { size: 36, bold: true }),
-    text("note", 80, 416, 352, 96, "One line on why it matters", { size: 24 }),
-    text("source", 80, 568, 352, 24, "Source: name, date", { size: 18, color: "muted" }),
-    { ...at("chart", 480, 200, 720, 400), type: "chart", kind: "bar", categories: ["A", "B", "C", "D"],
-      series: [{ name: "Placeholder", values: [1, 2, 3, 4], color: "accent1" }] },
-  ]),
+  // ---- page furniture: the same small text in the same place on every content slide ----
+  def("page-furniture", "Page furniture", "section name, deck name, slide number", [
+    text("section-label", 80, 30, 520, 24, "Section name", label(14)),
+    text("deck-name", 680, 30, 520, 24, "Deck name", label(14, { align: "right" })),
+    text("page-number", 1120, 666, 80, 24, "", label(14, { align: "right", field: "slideNumber" })),
+  ], { kind: "furniture" }),
+  def("agenda-tracker", "Section tracker", "the deck's sections across the top, the current one in the text colour", [
+    ...[0, 1, 2, 3, 4].map((i) => text(`item-${i + 1}`, 80 + i * 224, 30, 208, 24, ["Context", "Findings", "Proposal", "Cost", "Next steps"][i], label(14, i === 0 ? { color: "text", weight: 700 } : {}))),
+  ], { kind: "furniture" }),
 ];
+
+// v1 ids that were redrawn under a new one: an insert by the old id gets the new design.
+const RENAMED: Record<string, string> = { "section-title": "section-panel", "chart-takeaway": "chart-focus", steps: "process", timeline: "timeline-years" };
 
 // ---- the user's library, registered by src/editor/library.ts once read from disk ----
 const mine = new Map<string, Component>();
 export const userComponents = () => [...mine.values()].sort((a, b) => a.name.localeCompare(b.name));
 export const putUserComponent = (c: Component) => void mine.set(c.id, c);
 export const dropUserComponent = (id: string) => void mine.delete(id);
-export const getComponent = (id: string) => BUILTIN_COMPONENTS.find((c) => c.id === id) ?? mine.get(id);
+export const getComponent = (id: string) => BUILTIN_COMPONENTS.find((c) => c.id === (RENAMED[id] ?? id)) ?? mine.get(id);
 export const componentIds = () => [...BUILTIN_COMPONENTS.map((c) => c.id), ...mine.keys()];
 // Ids of library files that could not be read: a new component must not take (and overwrite) them.
 const reserved = new Set<string>();
@@ -153,12 +335,37 @@ export const slotsOf = (c: Component) =>
 /** Names of the image children an insert can fill (`images`): empty slots and images alike. */
 export const imageSlotsOf = (c: Component) => walk(c.elements).flatMap(({ el }) => (el.type === "image" ? [el.name] : []));
 
-/** `ps` with its text replaced by `value`, one paragraph per line, in the first paragraph's alignment and first run's style
- * (a slide-number field stays behind: the text is the caller's). */
-export function withText(ps: Paragraph[], value: string): Paragraph[] {
+/** `p` set for Hangul: the Korean line height of its role, no letter spacing wider than 0 or tighter than −10. */
+export function koreanType(p: Paragraph): Paragraph {
+  const lineHeight = p.lineHeight === undefined ? undefined : KO_LINE[String(p.lineHeight)] ?? p.lineHeight;
+  const runs = p.runs.map((r) => (r.tracking === undefined ? r : { ...r, tracking: Math.min(0, Math.max(-10, r.tracking)) || undefined }));
+  return { ...p, ...(lineHeight !== undefined && { lineHeight }), runs: runs.map(({ tracking, ...r }) => (tracking ? { ...r, tracking } : r)) };
+}
+
+/** "38%" → "38" and "%" at half size; "1.2억", "$4.2M", "2,400만 원" alike. Null when there is no unit after the digits. */
+export function splitUnit(t: string): [string, string] | null {
+  const m = /^(\D{0,2}?[\d.,]*\d)\s*([^\d.,\s].{0,5})$/u.exec(t.trim());
+  return m ? [m[1], m[2]] : null;
+}
+
+/** `ps` with its text replaced by `value` (lines are paragraphs, or paragraphs given as such), in the first paragraph's
+ * alignment and line height and the first run's style, runs keeping what they set themselves; a slide-number field
+ * stays behind (the text is the caller's). Hangul takes the Korean line height and tracking (koreanType); with `unit`
+ * (a number slot) a unit after the digits is set at half size. */
+export function withText(ps: Paragraph[], value: string | Paragraph[], opts: { unit?: boolean } = {}): Paragraph[] {
   const { text: _t, field: _f, ...style } = ps[0]?.runs[0] ?? { text: "" };
-  const align = ps[0]?.align;
-  return value.split("\n").map((t) => ({ ...(align && { align }), runs: [{ ...style, text: t }] }));
+  const { align, lineHeight } = ps[0] ?? {};
+  const base = { ...(align && { align }), ...(lineHeight !== undefined && { lineHeight }) };
+  const half = style.size === undefined ? undefined : Math.round(style.size * 5) / 10;
+  const lines: Paragraph[] = typeof value === "string"
+    ? value.split("\n").map((t) => {
+      const u = opts.unit && half ? splitUnit(t) : null;
+      return { ...base, runs: u ? [{ ...style, text: u[0] }, { ...style, text: u[1], size: half }] : [{ ...style, text: t }] };
+    })
+    : value.map((p) => ({ ...base, ...p, runs: p.runs.map((r) => ({ ...style, ...r })) }));
+  // A number keeps its Latin line height: one line, and a row of numbers shares one baseline whatever the unit.
+  const text = lines.flatMap((p) => p.runs.map((r) => r.text)).join("");
+  return HANGUL.test(text) && !opts.unit ? lines.map(koreanType) : lines;
 }
 
 /** Every colour field of `el` (and its children) mapped through `f`. */

@@ -4,6 +4,8 @@ import {
   Color,
   DEFAULT_FROM,
   Font,
+  RECIPE_IDS,
+  ThemeFontsSchema,
   GroupElSchema,
   ImageElSchema,
   HexColor,
@@ -13,6 +15,7 @@ import {
   TableElSchema,
   CellSchema,
   ChartElSchema,
+  ParagraphSchema,
   TransitionSchema,
   newId,
   newSlide,
@@ -20,6 +23,7 @@ import {
   type Element,
   type From,
   type GroupEl,
+  type Paragraph,
   type Slide,
 } from "./model";
 import { newTable, tableSize, anchorAt } from "./table";
@@ -62,7 +66,8 @@ export const OpSchema = z.discriminatedUnion("op", [
     y: z.number().optional(),
     w: z.number().positive().optional(), // scales the component, keeping its aspect; type scales with it
     name: z.string().min(1).optional(),
-    text: z.record(z.string(), z.string()).optional(), // slot (child name) → its new text; lines are paragraphs
+    // slot (child name) → its new text (lines are paragraphs), or paragraphs whose runs override the slot's style
+    text: z.record(z.string(), z.union([z.string(), z.array(ParagraphSchema)])).optional(),
     images: z.record(z.string(), z.string()).optional(), // image slot (image child name) → an asset id (the bridge imports paths)
     index: z.number().int().optional(),
   }),
@@ -94,8 +99,10 @@ export const OpSchema = z.discriminatedUnion("op", [
     preset: z.string().optional(), // a built-in theme id (themes.ts); `theme` then overrides it
     theme: z.strictObject({
       colors: z.record(z.string(), HexColor).optional(),
-      fonts: z.strictObject({ heading: Font, body: Font }).partial().optional(),
+      fonts: ThemeFontsSchema.partial().optional(),
     }).optional(),
+    recipe: z.string().optional(), // the deck's style recipe (recipes.ts), recorded for the agent
+
   }),
 ]);
 export type Op = z.infer<typeof OpSchema>;
@@ -323,9 +330,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       let children = structuredClone(c.elements);
       const slots = slotsOf(c);
       // An older slot name spreads its lines over the slots that replaced it.
-      const fills = Object.entries(op.text ?? {}).flatMap(([slot, value]): [string, string][] => {
+      const fills = Object.entries(op.text ?? {}).flatMap(([slot, value]): [string, string | Paragraph[]][] => {
         const to = c.aliases?.[slot];
-        if (!to) return [[slot, value]];
+        if (!to || typeof value !== "string") return [[slot, value]];
         const lines = value.split("\n");
         return to.map((s, i) => [s, (i < to.length - 1 ? lines.slice(i, i + 1) : lines.slice(i)).join("\n")]);
       });
@@ -335,7 +342,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       };
       for (const [slot, value] of fills) {
         if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`);
-        fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], value) } : null));
+        // A number slot (metric-N, number) sets a unit after its digits at half size: "38%", "1.2억".
+        const unit = /^(metric-\d+|number)$/.test(slot);
+        fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], value, { unit }) } : null));
       }
       const imageSlots = imageSlotsOf(c);
       for (const [slot, assetId] of Object.entries(op.images ?? {})) {
@@ -549,7 +558,11 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       break;
     }
     case "setTheme": {
-      if (op.preset === undefined && !op.theme) fail("setTheme needs a preset or a theme");
+      if (op.preset === undefined && !op.theme && op.recipe === undefined) fail("setTheme needs a preset, a theme or a recipe");
+      if (op.recipe !== undefined && !(RECIPE_IDS as readonly string[]).includes(op.recipe))
+        fail(`setTheme: unknown recipe '${op.recipe}'; use one of ${RECIPE_IDS.join(", ")}`);
+      if (op.recipe !== undefined) deck.recipe = op.recipe as Deck["recipe"];
+      if (op.preset === undefined && !op.theme) break;
       if (op.preset !== undefined && !(THEME_IDS as string[]).includes(op.preset))
         fail(`setTheme: unknown preset '${op.preset}'; use one of ${THEME_IDS.join(", ")}`);
       const base = op.preset ? presetTheme(op.preset as ThemeId) : deck.theme;

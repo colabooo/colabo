@@ -25,6 +25,17 @@ describe("rich text DOM round trip", () => {
     expect(roundTrip(ps)).toEqual(ps);
   });
 
+  it("draws a heading run in the theme's weight without storing it", () => {
+    const ps: Paragraph[] = [{ runs: [{ text: "Title", font: "heading", size: 56 }] }];
+    const t = { ...theme, fonts: { heading: "Geist", headingEa: "Pretendard", body: "Pretendard", headingWeight: 600, headingEaWeight: 800 } };
+    const root = document.createElement("div");
+    root.append(toDom(ps, t));
+    const span = root.querySelector("span")!;
+    expect(span.style.fontWeight).toBe("600");
+    expect(span.style.fontFamily).toContain("Pretendard@800");
+    expect(fromDom(root)).toEqual(ps);
+  });
+
   it("keeps a slide-number field whole (not editable inside, never merged with typed text beside it)", () => {
     const ps: Paragraph[] = [{ runs: [{ text: "Page " }, { text: "3", field: "slideNumber", size: 14 }, { text: " of 9" }] }];
     const root = document.createElement("div");

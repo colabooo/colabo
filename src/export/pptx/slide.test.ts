@@ -35,6 +35,19 @@ describe("slideXml", () => {
     expect(x).toContain('<a:t>Page </a:t></a:r><a:fld id="{5C7A2F1E-3B4D-4E8A-9C1F-6D2B8E0A4F73}" type="slidenum"><a:rPr lang="en-US" sz="1050"><a:solidFill><a:schemeClr val="dk2"/></a:solidFill><a:latin typeface="+mn-lt"/><a:ea typeface="+mn-ea"/></a:rPr><a:t>3</a:t></a:fld>');
   });
 
+  it("writes theme-font runs with the theme's faces: a heading's Latin and Hangul weights apart, +mj-lt when it is the major font", async () => {
+    const { presetTheme } = await import("../../core/themes");
+    const { themeXml } = await import("./theme");
+    const run = (theme: ReturnType<typeof presetTheme>, r: object) => slideXml({ ...newSlide(), elements: [{ ...base, type: "text", paragraphs: [{ runs: [{ text: "가A", ...r }] }] } as Element] }, theme);
+    const noir = presetTheme("noir");
+    expect(run(noir, { font: "heading" })).toContain('<a:latin typeface="Geist SemiBold"/><a:ea typeface="Pretendard ExtraBold"/>');
+    expect(run(noir, { font: "heading" })).not.toContain('b="1"');
+    expect(run(noir, { font: "mono", weight: 500 })).toContain('<a:latin typeface="JetBrains Mono Medium"/><a:ea typeface="Pretendard Medium"/>');
+    expect(run(presetTheme("ink"), { font: "heading" })).toMatch(/b="1".*<a:latin typeface="\+mj-lt"\/><a:ea typeface="\+mj-ea"\/>/);
+    expect(run(presetTheme("paper"), { font: "heading" })).toContain('<a:latin typeface="+mj-lt"/><a:ea typeface="MaruBuri Regular"/>');
+    expect(themeXml(presetTheme("paper"))).toContain('<a:majorFont><a:latin typeface="Instrument Serif"/><a:ea typeface="MaruBuri"/>');
+  });
+
   it("writes line height as exact points, letter spacing as spc and weights as static family names", () => {
     const x = one({ ...base, type: "text", paragraphs: [
       { lineHeight: 0.95, runs: [{ text: "Big", size: 96, weight: 600, tracking: -20 }] },

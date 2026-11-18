@@ -1,7 +1,6 @@
 import type { Deck, Paragraph } from "../core/model";
 import { leaves } from "../core/tree";
-import { runWeight } from "../core/textLayout";
-import { handoffFiles } from "../fonts/registry";
+import { handoffFiles, runType } from "../fonts/registry";
 import { eaFont, lang, runFaces } from "./pptx/text";
 
 // Fonts PowerPoint users usually have; anything else (including the app-bundled ones) is not embedded.
@@ -18,7 +17,7 @@ export const commonFont = (name: string) => COMMON.has(name.trim().toLowerCase()
 const paragraphsOf = (deck: Deck): Paragraph[] =>
   deck.slides.flatMap((s) => leaves(s).flatMap((e) => (e.type === "table" ? e.cells.flatMap((row) => row.flatMap((c) => c.paragraphs)) : e.paragraphs ?? [])));
 
-// The heading font is not rendered anywhere (text uses body or a run font), so it is not checked.
+// The heading font counts only where a run uses it ("heading"), as the app draws it nowhere else.
 /** The typefaces the PPTX names (static names per weight, Pretendard for Hangul in a Latin-only font) that are not
  * common system fonts, body font first. */
 export function missingFonts(deck: Deck): string[] {
@@ -35,8 +34,8 @@ export function missingFonts(deck: Deck): string[] {
  * Colabo has no installable file for. */
 export function deckFontFiles(deck: Deck) {
   return handoffFiles(paragraphsOf(deck).flatMap((p) => p.runs.filter((r) => r.text).flatMap((r) => {
-    const font = r.font ?? deck.theme.fonts.body, face = { weight: runWeight(r), italic: !!r.italic };
-    return [{ font, ...face }, ...(lang(r.text) === "ko-KR" && eaFont(font) !== font ? [{ font: eaFont(font), ...face }] : [])];
+    const t = runType(r, deck.theme), italic = !!r.italic;
+    return [{ font: t.font, weight: t.weight, italic }, ...(lang(r.text) === "ko-KR" && t.ea !== t.font ? [{ font: t.ea, weight: t.eaWeight, italic }] : [])];
   })));
 }
 

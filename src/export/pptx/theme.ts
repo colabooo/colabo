@@ -3,7 +3,7 @@
 // the schema minimum: fmtScheme needs >= 3 entries in each of its four style lists (20.1.4.1.14).
 import { newDeck, type Theme } from "../../core/model";
 import { NS, XML_DECL, el, parseHex } from "./xml";
-import { eaFont } from "./text";
+import { eaFont, majorEa } from "./text";
 
 const DEFAULTS = newDeck().theme.colors;
 
@@ -24,8 +24,8 @@ export function themeXml(theme: Theme): string {
   ];
   // a:ea: the font itself, or Pretendard for a bundled Latin-only one (as the app draws Hangul). The Hang script entry
   // names Malgun Gothic, Windows' Korean font, for Hangul as Office's own themes do (spec v2 4.3.7).
-  const font = (tag: string, face: string) => el(tag, {}, [
-    el("a:latin", { typeface: face }), el("a:ea", { typeface: eaFont(face) }), el("a:cs", { typeface: face }),
+  const font = (tag: string, face: string, ea = eaFont(face)) => el(tag, {}, [
+    el("a:latin", { typeface: face }), el("a:ea", { typeface: ea }), el("a:cs", { typeface: face }),
     el("a:font", { script: "Hang", typeface: "맑은 고딕" }),
   ]);
   const phFill = el("a:solidFill", {}, [el("a:schemeClr", { val: "phClr" })]);
@@ -35,7 +35,7 @@ export function themeXml(theme: Theme): string {
     el("a:theme", { "xmlns:a": NS.a, name: "Colabo" }, [
       el("a:themeElements", {}, [
         el("a:clrScheme", { name: "Colabo" }, slots.map(([slot, clr]) => el(`a:${slot}`, {}, [clr]))),
-        el("a:fontScheme", { name: "Colabo" }, [font("a:majorFont", theme.fonts.heading), font("a:minorFont", theme.fonts.body)]),
+        el("a:fontScheme", { name: "Colabo" }, [font("a:majorFont", theme.fonts.heading, majorEa(theme)), font("a:minorFont", theme.fonts.body)]),
         el("a:fmtScheme", { name: "Colabo" }, [
           el("a:fillStyleLst", {}, three(phFill)),
           el("a:lnStyleLst", {}, three(el("a:ln", { w: 9525 }, [phFill]))),

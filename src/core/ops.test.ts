@@ -175,7 +175,16 @@ describe("theme and helpers", () => {
     expect(r.deck.theme).toEqual({ colors: { ...presetTheme("forest").colors, brand: "#123456" }, fonts: presetTheme("forest").fonts });
     const o = ok(d, [{ op: "setTheme", preset: "harbor", theme: { colors: { accent1: "#2ab3a3" }, fonts: { heading: "Inter" } } }]);
     expect(o.deck.theme.colors).toMatchObject({ bg: presetTheme("harbor").colors.bg, accent1: "#2ab3a3", brand: "#123456" });
-    expect(o.deck.theme.fonts).toEqual({ heading: "Inter", body: "Pretendard" });
+    expect(o.deck.theme.fonts).toEqual({ ...presetTheme("harbor").fonts, heading: "Inter" });
+  });
+
+  it("setTheme records the deck's recipe, alone or with a preset, and rejects an unknown one", () => {
+    const d = ok(newDeck(), [{ op: "setTheme", preset: "noir", recipe: "keynote" }]).deck;
+    expect(d.recipe).toBe("keynote");
+    expect(d.theme.fonts).toMatchObject({ heading: "Geist", headingEa: "Pretendard", headingEaWeight: 800 });
+    expect(ok(d, [{ op: "setTheme", recipe: "report" }]).deck).toMatchObject({ recipe: "report", theme: d.theme });
+    const r = applyOps(d, [{ op: "setTheme", recipe: "poster" }]);
+    expect(!r.ok && r.message).toMatch(/unknown recipe 'poster'; use one of keynote, pitch, editorial, report, lesson/);
   });
 
   it("setTheme rejects an unknown preset, listing the valid ones, and needs preset or theme", () => {

@@ -3,8 +3,8 @@ import { prepareImageOps } from "./images";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { type Deck, type Slide } from "../core/model";
-import { startingDeck } from "../core/themes";
-import { outline, viewLine } from "../core/outline";
+import { matchPreset, startingDeck } from "../core/themes";
+import { outline, styleLine, viewLine } from "../core/outline";
 import { walk } from "../core/tree";
 import { applyOps } from "../core/ops";
 import { listComponents } from "../core/components";
@@ -17,7 +17,7 @@ import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { flushRecovery } from "../editor/recovery-lifecycle";
 import { getState, markSaved, setAi, setDeck } from "../editor/store";
-import { measureOverflow } from "../lint/measure";
+import { measureText } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { prefersReducedMotion } from "../motion/play";
 import { hiddenAt, stepCount } from "../motion/timeline";
@@ -46,15 +46,15 @@ function replaceBlocked(): ToolResult | null {
 // Lint lines for the given slides; text overflow is measured in the DOM first, since lintDeck is synchronous.
 // A measure failure only loses the overflow check, not the other rules.
 async function lintLines(deck: Deck, slides: Slide[]): Promise<string[]> {
-  const overflow = new Map<string, string[]>();
+  const measured = new Map<string, { overflow: string[]; orphans: string[] }>();
   let unmeasured: string | undefined;
   try {
-    for (const s of slides) overflow.set(s.id, await measureOverflow(s, deck.theme));
+    for (const s of slides) measured.set(s.id, await measureText(s, deck.theme));
   } catch (e) {
     unmeasured = e instanceof Error ? e.message : String(e);
-    overflow.clear();
+    measured.clear();
   }
-  const lines = lintDeck(deck, { slides: slides.map((s) => s.id), overflow: (id) => overflow.get(id) ?? [] }).map((w) => {
+  const lines = lintDeck(deck, { slides: slides.map((s) => s.id), overflow: (id) => measured.get(id)?.overflow ?? [], orphans: (id) => measured.get(id)?.orphans ?? [] }).map((w) => {
     const i = deck.slides.findIndex((s) => s.id === w.slide);
     const el = w.element && walk(deck.slides[i].elements).find((n) => n.el.id === w.element)?.el;
     return `- [${w.rule}] slide ${i + 1} [${w.slide}]${el ? ` "${el.name}" [${el.id}]` : ""}: ${w.message}`;
@@ -265,7 +265,8 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       }
       const s = getState();
       remember(s.deck.slides);
-      return ok([viewLine(s.deck, s), ...callStatus(), outline(s.deck)].join("\n"));
+      const style = styleLine(s.deck, matchPreset(s.deck.theme));
+      return ok([viewLine(s.deck, s), ...callStatus(), ...(style ? [style] : []), outline(s.deck)].join("\n"));
     }
     case "slide_get": {
       const s = findSlide(args.slide);

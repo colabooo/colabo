@@ -1,6 +1,6 @@
 import { resolveColor, type Paragraph, type Theme } from "../core/model";
 import { paragraphSize } from "../core/textLayout";
-import { cssFamily } from "../fonts/registry";
+import { isFontToken, runCss, runType } from "../fonts/registry";
 
 /** Editor DOM for paragraphs: a div per paragraph, a span per run. Spans keep the raw colour/size/font in data-*. */
 export function toDom(ps: Paragraph[], theme: Theme): DocumentFragment {
@@ -32,13 +32,18 @@ export function toDom(ps: Paragraph[], theme: Theme): DocumentFragment {
       }
       if (r.font) {
         span.dataset.font = r.font;
-        span.style.fontFamily = cssFamily(r.font);
+        span.style.fontFamily = runCss(r, theme);
       }
       // An exact weight rides in data-weight (Cmd+B inside it still wins, being nearer); plain bold stays CSS bold.
       if (r.weight !== undefined) {
         span.dataset.weight = String(r.weight);
         span.style.fontWeight = String(r.weight);
       } else if (r.bold) span.style.fontWeight = "700";
+      // A heading's theme weight is drawn but not stored (no data-weight), so it stays the theme's.
+      else if (isFontToken(r.font)) {
+        span.dataset.themeWeight = "";
+        span.style.fontWeight = String(runType(r, theme).weight);
+      }
       if (r.tracking) {
         span.dataset.tracking = String(r.tracking);
         span.style.letterSpacing = `${r.tracking / 1000}em`;

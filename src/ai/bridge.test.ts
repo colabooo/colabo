@@ -9,7 +9,7 @@ import { exportPdf, exportPng } from "../export/raster";
 import { flushRecovery } from "../editor/recovery-lifecycle";
 import { agentName, enqueue, handleTool, startBridge } from "./bridge";
 import { listen } from "@tauri-apps/api/event";
-import { measureOverflow } from "../lint/measure";
+import { measureText } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { pointer } from "./pointer";
 import { captureSlide, captureTransition } from "../render/capture";
@@ -25,7 +25,7 @@ vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array
 vi.mock("./capture", () => ({ captureViewport: vi.fn() }));
 vi.mock("../render/capture", () => ({ captureSlide: vi.fn(), captureTransition: vi.fn(), toBytes: (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)) }));
 vi.mock("./pointer", { spy: true });
-vi.mock("../lint/measure", () => ({ measureOverflow: vi.fn(async () => []) }));
+vi.mock("../lint/measure", () => ({ measureText: vi.fn(async () => ({ overflow: [], orphans: [] })) }));
 vi.mock("../lint/rules", async (orig) => {
   const real = await orig<typeof import("../lint/rules")>();
   return { ...real, lintDeck: vi.fn(real.lintDeck) };
@@ -37,7 +37,7 @@ const addText = (name = "Title") =>
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(pathExists).mockResolvedValue(false);
-  vi.mocked(measureOverflow).mockResolvedValue([]);
+  vi.mocked(measureText).mockResolvedValue({ overflow: [], orphans: [] });
   setDeck(newDeck(), null); // also clears dirty (no separate setter exists)
   setEditing(null);
   endInteraction(getState().interaction);
@@ -524,12 +524,12 @@ describe("handleTool", () => {
       commit([{ op: "add", slide: 0, element: text("Stray", -50) }]);
       const { deck } = getState();
       const body = deck.slides[1].elements[0];
-      vi.mocked(measureOverflow).mockImplementation(async (s) => (s.id === deck.slides[1].id ? [body.id] : []));
+      vi.mocked(measureText).mockImplementation(async (s) => ({ overflow: s.id === deck.slides[1].id ? [body.id] : [], orphans: [] }));
       setAi({ paused: true });
       const r = await handleTool("lint", { slide: deck.slides[1].id });
       expect(r).toEqual({ ok: true, text: `- [text-overflow] slide 2 [${deck.slides[1].id}] "Body" [${body.id}]: "Body" text overflows its box; shorten it, lower the font size or enlarge the box` });
-      expect(measureOverflow).toHaveBeenCalledTimes(1);
-      expect(measureOverflow).toHaveBeenCalledWith(deck.slides[1], deck.theme);
+      expect(measureText).toHaveBeenCalledTimes(1);
+      expect(measureText).toHaveBeenCalledWith(deck.slides[1], deck.theme);
       expect(await handleTool("lint", { slide: 9 })).toEqual({ ok: false, error: "slide not found: 9" });
     });
 
@@ -538,7 +538,7 @@ describe("handleTool", () => {
       commit([{ op: "add", slide: 1, element: text("Stray", -50) }]);
       const clean = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: text("Ok", 40) }], label: "x" });
       expect(clean.ok && clean.text).not.toContain("Lint:");
-      expect(measureOverflow).toHaveBeenCalledTimes(1);
+      expect(measureText).toHaveBeenCalledTimes(1);
       const bad = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: text("Off", -20) }], label: "y" });
       const s = getState().deck.slides[0];
       expect(bad.ok && bad.text).toContain(`\n\nLint:\n- [off-canvas] slide 1 [${s.id}] "Off" [${s.elements[1].id}]: "Off" extends off the slide (left 20px)`);
@@ -549,18 +549,18 @@ describe("handleTool", () => {
       commit([{ op: "addSlide" }]);
       const r = await handleTool("apply", { ops: [{ op: "setTheme", theme: { colors: { accent1: "#7c3aed" } } }], label: "x" });
       expect(r.ok && r.text!.split("Lint:")[1]).toContain(`- [ai-palette] slide 1 [${getState().deck.slides[0].id}]: theme accent1 #7c3aed`);
-      expect(measureOverflow).toHaveBeenCalledTimes(2);
+      expect(measureText).toHaveBeenCalledTimes(2);
     });
 
     it("apply reports measured overflow in the Lint block", async () => {
-      vi.mocked(measureOverflow).mockImplementation(async (s) => s.elements.map((e) => e.id));
+      vi.mocked(measureText).mockImplementation(async (s) => ({ overflow: s.elements.map((e) => e.id), orphans: [] }));
       const r = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: text("Long", 40) }], label: "x" });
       const s = getState().deck.slides[0];
       expect(r.ok && r.text).toContain(`\n\nLint:\n- [text-overflow] slide 1 [${s.id}] "Long" [${s.elements[0].id}]: "Long" text overflows its box`);
     });
 
     it("a measure failure keeps the other rules and says overflow was not checked", async () => {
-      vi.mocked(measureOverflow).mockRejectedValue(new Error("boom"));
+      vi.mocked(measureText).mockRejectedValue(new Error("boom"));
       const r = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: text("Off", -20) }], label: "x" });
       expect(r.ok).toBe(true);
       const block = (r.ok && r.text!.split("\n\nLint:\n")[1]) || "";

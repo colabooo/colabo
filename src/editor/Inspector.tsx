@@ -1,3 +1,4 @@
+import { undoRedoKey } from "../env";
 import { t } from "../i18n";
 import { Fragment, useState, type KeyboardEvent } from "react";
 import type { Element, Theme } from "../core/model";
@@ -36,7 +37,7 @@ function ElementPanel({ els, theme }: { els: Element[]; theme: Theme }) {
 function ThemePicker({ theme }: { theme: Theme }) {
   const current = matchPreset(theme);
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "Tab") e.stopPropagation(); // the list's keys, not App's shortcuts
+    if (e.key !== "Tab" && !undoRedoKey(e)) e.stopPropagation(); // the list's keys, not App's shortcuts
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (!step && e.key !== "Home" && e.key !== "End") return;
     e.preventDefault();

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { SLIDE_H, SLIDE_W, resolveColor, shapeStroke, type Element, type Paragraph, type Run, type Slide, type Theme } from "../core/model";
+import { SLIDE_H, SLIDE_W, resolveColor, shapeStroke, textVAlign, type Element, type Paragraph, type Run, type Slide, type Theme } from "../core/model";
 import { anchors, cellKey } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
@@ -158,7 +158,7 @@ function ElementView({ el, theme, edit, hidden, origin = { x: 0, y: 0 } }: ViewP
     inset: 0,
     display: "flex",
     flexDirection: "column",
-    justifyContent: isText ? justify[el.verticalAlign ?? "top"] : "center",
+    justifyContent: el.type === "text" || el.type === "shape" ? justify[textVAlign(el)] : "center",
     textAlign: isText ? undefined : "center",
     whiteSpace: "pre-wrap",
     // A word wider than the box breaks inside it, as in PowerPoint and table cells (editor DOM inherits it).

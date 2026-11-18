@@ -1,6 +1,6 @@
 import { t } from "../../i18n";
 import { SectionHead } from "../SectionHead";
-import type { Element, Paragraph, Run, Theme } from "../../core/model";
+import { textVAlign, type Element, type Paragraph, type Run, type Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
 import { Field, named, Select } from "../Field";
 import { mixed, MIXED } from "../mixed";
@@ -58,7 +58,8 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
     );
   };
   const align = mixed(els.flatMap((el) => paras(el, c).map((p) => p.align ?? (el.type === "text" || el.type === "table" ? "left" : "center"))));
-  const valign = els.every((el) => el.type === "text" || el.type === "table") ? mixed(els.map((el) => el.type === "table" ? currentCell(el, c)?.verticalAlign??"top" : el.type === "text" ? el.verticalAlign??"top" : "top")) : null;
+  const vOf = (el: Element) => el.type === "table" ? currentCell(el, c)?.verticalAlign ?? "top" : el.type === "text" || (el.type === "shape" && el.geometry !== "line") ? textVAlign(el) : null;
+  const valign = els.every((el) => vOf(el) !== null) ? mixed(els.map(vOf)) : null;
   return (
     <>
       <SectionHead title={t("toolText")} />

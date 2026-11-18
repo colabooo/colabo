@@ -10,6 +10,16 @@ const render = (el: Element) => {
 };
 const line = (w: number, h: number): Element => ({ id: "e1", name: "line", type: "shape", geometry: "line", x: 10, y: 10, w, h });
 
+describe("SlideView shape text", () => {
+  const box = (extra: object): Element => ({ id: "e1", name: "box", type: "shape", geometry: "rect", x: 0, y: 0, w: 200, h: 100, paragraphs: [{ runs: [{ text: "A" }] }], ...extra }) as Element;
+  it("places text by verticalAlign, centred by default; a line's label stays centred", () => {
+    expect(render(box({}))).toContain("justify-content:center");
+    expect(render(box({ verticalAlign: "top" }))).toContain("justify-content:flex-start");
+    expect(render(box({ verticalAlign: "bottom" }))).toContain("justify-content:flex-end");
+    expect(render(box({ geometry: "line", verticalAlign: "top" }))).toContain("justify-content:center");
+  });
+});
+
 describe("SlideView line", () => {
   // A zero-height viewBox disables SVG rendering, so a flat line must be drawn in px without one.
   it("draws a flat line", () => {

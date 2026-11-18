@@ -99,3 +99,16 @@ it("the Animations heading + adds an animation for the selected element", () => 
   expect([...host.querySelectorAll("button")].some((b) => b.textContent?.includes("Add animation"))).toBe(false);
   expect(q('button[aria-label="Preview animations"]')).not.toBe(null);
 });
+
+it("Text sets a shape's vertical align, middle by default; a line has none", () => {
+  show(Inspector, { paragraphs: [{ runs: [{ text: "Label" }] }] });
+  const valign = () => q('select[aria-label="Vertical align"]') as HTMLSelectElement | null;
+  expect(valign()!.value).toBe("middle");
+  act(() => { valign()!.value = "top"; valign()!.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(shapes()[0].verticalAlign).toBe("top");
+  expect(valign()!.value).toBe("top");
+  act(() => root.unmount()); root = createRoot(host);
+  setDeck(newDeck(), null);
+  show(Inspector, { geometry: "line", paragraphs: [{ runs: [{ text: "Label" }] }] });
+  expect(q('select[aria-label="Vertical align"]')).toBeNull();
+});

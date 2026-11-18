@@ -380,6 +380,11 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 }
 .color-pop [role="listbox"] { display: flex; flex-direction: column; }
 .color-pop [role="option"] { display: flex; align-items: center; gap: 8px; text-align: left; white-space: nowrap; }
+.theme-list { display: flex; flex-direction: column; }
+.theme-list [role="option"] { display: flex; align-items: center; gap: 8px; text-align: left; white-space: nowrap; }
+.theme-list .check { width: 14px; flex: none; }
+.theme-swatch { display: flex; align-items: flex-end; overflow: hidden; }
+.theme-swatch > i { flex: 1; height: 5px; }
 .color-pop-row { display: flex; align-items: center; gap: 6px; padding: 4px 4px 0 8px; border-top: 1px solid var(--border); }
 .color-pop-row > .field { flex: 1; min-width: 0; }
 .color-remove { text-align: left; }

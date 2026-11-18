@@ -51,7 +51,7 @@ describe("tool catalog", () => {
 
   it("every example op in the apply description is a valid op", () => {
     const ops = exampleOps(APPLY_OPS);
-    expect(ops.length).toBe(18);
+    expect(ops.length).toBe(19);
     for (const op of ops) expect(OpSchema.safeParse(op).error, JSON.stringify(op)).toBeUndefined();
     // Every op kind has an example.
     expect(new Set(ops.map((o: any) => o.op))).toEqual(new Set(OpSchema.options.map((o) => o.shape.op.value)));

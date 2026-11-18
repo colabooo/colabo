@@ -52,6 +52,14 @@ describe("slideXml", () => {
     expect(x).toContain('algn="ctr"');
   });
 
+  it("anchors shape text by verticalAlign (middle by default), split text boxes too, lines always middle", () => {
+    const text = [{ runs: [{ text: "A" }] }];
+    expect(one({ ...base, type: "shape", geometry: "rect", verticalAlign: "top", paragraphs: text })).toContain('anchor="t"');
+    expect(one({ ...base, type: "shape", geometry: "roundRect", verticalAlign: "bottom", paragraphs: text })).toContain('anchor="b"');
+    expect(one({ ...base, type: "shape", geometry: "ellipse", verticalAlign: "top", paragraphs: text })).toContain('anchor="t"');
+    expect(one({ ...base, type: "shape", geometry: "line", verticalAlign: "top", paragraphs: text })).toContain('anchor="ctr"');
+  });
+
   it("insets stroked boxes by half the stroke so the stroke stays inside, like CSS border-box", () => {
     const x = one({ ...base, type: "shape", geometry: "rect", stroke: { color: "text", width: 4 } });
     expect(x).toContain('<a:off x="114300" y="209550"/><a:ext cx="914400" cy="438150"/>');

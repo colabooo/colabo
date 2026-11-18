@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { newDeck, type Deck } from "../core/model";
+import type { Deck } from "../core/model";
+import { startingDeck } from "../core/themes";
 import { applyOps, type ApplyResult } from "../core/ops";
 import * as H from "../core/history";
 import { anchorAt } from "../core/table";
@@ -59,7 +60,7 @@ export type State = {
 };
 
 let state: State = {
-  deck: newDeck(),
+  deck: startingDeck(),
   documentGeneration: 0,
   history: H.emptyHistory(),
   slide: 0,

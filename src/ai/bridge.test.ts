@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
+import { DEFAULT_THEME, matchPreset } from "../core/themes";
 import { commit, getState, select, setAi, setDeck, beginInteraction, endInteraction, setEditing, setPresenting, setSlide, undo } from "../editor/store";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { exportPptx } from "../export/pptx/package";
@@ -199,6 +200,7 @@ describe("handleTool", () => {
     const before = getState().deck;
     const r = await handleTool("deck_new", {});
     expect(getState().deck).not.toBe(before);
+    expect(matchPreset(getState().deck.theme)).toBe(DEFAULT_THEME);
     expect(r.ok && r.text).toMatch(/^New deck created\.\nSlide 1 \[/);
   });
 

@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { contrastRatio, hue } from "../lint/color";
+import { lintDeck } from "../lint/rules";
+import { en, ko } from "../i18n";
+import { newDeck, type Theme } from "./model";
+import { DEFAULT_THEME, THEMES, matchPreset, presetTheme, startingDeck } from "./themes";
+import { getState } from "../editor/store";
+
+describe("built-in themes", () => {
+  for (const { id } of THEMES) {
+    const c = presetTheme(id).colors;
+    it(`${id}: WCAG AA for text, muted and text on the accent`, () => {
+      expect(contrastRatio(c.text, c.bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(c.text, c.surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(c.muted, c.bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(c.muted, c.surface)).toBeGreaterThanOrEqual(4.5);
+      // Accent as text on the background, and white or bg-coloured text on an accent fill.
+      expect(contrastRatio(c.accent1, c.bg)).toBeGreaterThanOrEqual(4.5);
+      expect(Math.max(contrastRatio("#ffffff", c.accent1), contrastRatio(c.bg, c.accent1))).toBeGreaterThanOrEqual(4.5);
+      // Chart series and pie slices are graphics: 3:1 (WCAG 1.4.11).
+      for (const a of [c.accent2, c.accent3]) expect(contrastRatio(a, c.bg)).toBeGreaterThanOrEqual(3);
+    });
+    it(`${id}: no purple or indigo, and lint has nothing to say about it`, () => {
+      for (const hex of Object.values(c)) {
+        const { h, s } = hue(hex);
+        expect(h >= 235 && h <= 290 && s >= 20, `${hex} is purple-blue`).toBe(false);
+      }
+      const d = newDeck();
+      d.theme = presetTheme(id);
+      expect(lintDeck(d)).toEqual([]);
+    });
+    it(`${id}: has a name in both languages`, () => {
+      expect(Object.hasOwn(en, `theme.${id}`) && Object.hasOwn(ko, `theme.${id}`)).toBe(true);
+    });
+  }
+
+  it("sets the same tokens in every theme, ids unique", () => {
+    const keys = THEMES.map((p) => Object.keys(p.colors).sort().join());
+    expect(new Set(keys).size).toBe(1);
+    expect(keys[0]).toBe("accent1,accent2,accent3,bg,muted,surface,text");
+    expect(new Set(THEMES.map((p) => p.id)).size).toBe(THEMES.length);
+  });
+
+  it("has light and dark themes", () => {
+    const dark = THEMES.filter((p) => contrastRatio(p.colors.bg, "#000000") < contrastRatio(p.colors.bg, "#ffffff"));
+    expect(dark.length).toBeGreaterThanOrEqual(2);
+    expect(THEMES.length - dark.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("matchPreset finds the preset a theme is, and none after an override", () => {
+    for (const { id } of THEMES) expect(matchPreset(presetTheme(id))).toBe(id);
+    const t: Theme = presetTheme("forest");
+    expect(matchPreset({ ...t, colors: { ...t.colors, brand: "#123456" } })).toBe("forest");
+    expect(matchPreset({ ...t, colors: { ...t.colors, accent1: "#000000" } })).toBeUndefined();
+    expect(matchPreset({ ...t, fonts: { heading: "Georgia", body: "Pretendard" } })).toBeUndefined();
+  });
+
+  it("decks the user or agent start use the default built-in theme; newDeck keeps the plain palette", () => {
+    expect(matchPreset(startingDeck().theme)).toBe(DEFAULT_THEME);
+    expect(matchPreset(getState().deck.theme)).toBe(DEFAULT_THEME); // the app's first deck
+    expect(newDeck().theme.colors.accent1).toBe("#2563eb");
+  });
+
+  it("presetTheme returns a copy", () => {
+    presetTheme("ink").colors.bg = "#000000";
+    expect(presetTheme("ink").colors.bg).toBe("#fbf9f6");
+  });
+});

@@ -10,35 +10,44 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 ## Layout
 - Canvas is 1280×720. Use a margin of 80 px left/right and 64 px top/bottom. Nothing touches the edge unless it bleeds on purpose.
 - Pick a grid (12 columns of 1120 px with 24 px gutters works) and put every left edge on it. Elements either align exactly or are clearly apart.
+- Compose over the whole canvas. Under the title, centre the content block optically in the space that is left (a little above true centre), or anchor it on purpose to the bottom margin. Content that simply stops halfway down, leaving the bottom quarter empty, looks unfinished (lint: `vertical-balance`).
+- One focal element per slide, clearly the biggest thing after the title or bigger than it: a key number, a short phrase, an image, a chart. Everything else is smaller and supports it (lint: `weak-hierarchy`).
 - Left-align text. Centre only a short title on a section or cover slide.
 - One idea per slide. If a slide needs two headings, it is two slides.
 - Vary the layout between slides to fit the content: a single big number, a quote, a two-column comparison, a full-bleed image area, a short list. Never three equal cards in a row as the default.
-- Leave space empty. Empty space is what makes the important thing look important.
+- Leave space empty on purpose, as margins and gaps around the focal element, not as a dead band where the content ran out.
 
 ## Type
-- One font family (the theme's), at most two weights. Sizes from a small scale: 96 / 56 / 36 / 24 / 18. Body text never below 18.
+- One font family (the theme's), at most two weights. Sizes from a small scale: 96 / 56 / 36 / 24 / 18.
+- Three levels on a content slide, not two: title (48–56), a middle level for the lead line, key phrase or number (32–36, or 96 for a single number), body (24–28). 18 px is for captions, sources and axis labels only, never for the main content (lint: `small-text`).
 - The app draws all text in `fonts.body` unless a run sets `font`. `fonts.heading` only reaches the exported PPTX theme, so a different title face needs `font` on the title's runs.
 - Title as a sentence that states the point, not a label. Sentence case, no trailing period, no title case.
 - At most ~30 words on a slide. Detail goes in notes.
 - Bullets only for genuinely parallel items, 3–5 of them, no sub-bullets. No emoji as bullets or decoration.
 
 ## Colour
-- Background near white or near black; text near black or near white. One accent colour, used for one thing per slide (the number, the key word, the line that matters).
-- Choose the accent from the subject (a bank: deep green or navy-teal; a food brand: tomato; a climate topic: moss). Not purple, not indigo, not a purple-to-blue gradient — those read as "made by AI".
+- Start from a built-in theme: `setTheme` with `preset` ink, forest, harbor, tomato, moss or graphite (moods in the `apply` description). Each is a checked palette (background, surface, text, muted, three accents). Pick the one that fits the subject; only then adjust `accent1` if the subject needs its own colour (a bank: deep green or navy-teal; a food brand: tomato; a climate topic: moss). Not purple, not indigo, not a purple-to-blue gradient — those read as "made by AI".
+- The accent means one thing across the whole deck: pick it on the first content slide (the number that matters, the key word, the line to follow) and use it only for that, once per slide.
 - Do not use the accent for large background areas or for every heading.
 - Check contrast: text must pass WCAG AA against what is behind it. Lint does not check text over an image or a translucent shape; judge those in `render`, or put a solid panel behind the text.
 - Charts: no 3D, no dual axes, no decorative gridlines or backgrounds. Bar and line: colour the one series the slide is about `accent1` and the rest `muted`. Pie slice colours are automatic (first slice `accent1`, then any `accent2`/`accent3` the theme sets, then shades of `muted`), so put the slice the slide is about first. Pies: 5 slices or fewer; group the rest into "Other".
+
+## Images
+- Product and demo decks show the real product: screenshots of the actual screens, placed with an `add` image op (absolute PNG/JPEG path). Colabo's `screenshot` tool returns the Colabo window to you, not a file; for another app, capture it to a file (on macOS `screencapture -x <path>.png`) or ask the user for screenshots. A real screen beats any icon or mock-up.
+- One image per slide, large enough to read (at least half the content area), with a short caption if it needs one.
 
 ## Shapes and decoration
 - Square or slightly rounded corners (radius ≤ 8) consistently across the deck. No pill shapes for everything.
 - Avoid decorative shadows by default; use a subtle shadow only when the user asks or it separates layered content. No glows or glass effects. No decorative blobs or icons that carry no meaning.
 - A shape is there to group, separate or highlight. If you can't say which, remove it.
+- Shape text has no inner padding and touches the edges. For a labelled box, put a separate text element inset 16–24 px inside the shape and `group` the two. Shape text is centred by default; `verticalAlign` moves it.
 
 ## Words
 - Write like the presenter talks: concrete, specific, short. Numbers with units and sources.
 - Banned: "unlock", "leverage", "seamless", "revolutionize", "game-changer", "in today's fast-paced world", "not just X — it's Y", "Key Takeaways", "Let's dive in", and their Korean equivalents ("혁신적인", "~의 힘", "단순한 X가 아닌 Y", "한눈에 보는", "핵심 요약").
 - No invented statistics, quotes, logos or customer names. If the user didn't give you a number, don't make one up — leave a clearly marked placeholder and tell them.
 - No kicker line above every title.
+- End on one sentence the audience should remember plus the next step (who does what, by when). Not "Thank you" or "Questions?" alone.
 
 ## Before you call a slide done
 Render it and ask: would a good designer at a real company ship this? Is there one clear focal point? Is anything there only because generators always put it there? Fix it, then move on.

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { DeckSchema, newDeck, resolveColor, type Deck } from "./model";
 import { applyOps, findElement } from "./ops";
+import { THEME_IDS, presetTheme } from "./themes";
 
 function ok(deck: Deck, ops: unknown[]) {
   const r = applyOps(deck, ops);
@@ -154,6 +155,24 @@ describe("theme and helpers", () => {
     expect(r.deck.theme.colors.bg).toBe("#ffffff");
     expect(resolveColor(r.deck.theme, "accent1")).toBe("#000000");
     expect(resolveColor(r.deck.theme, "#123456")).toBe("#123456");
+  });
+
+  it("setTheme preset replaces the palette and fonts, keeps custom tokens, then applies overrides", () => {
+    const d = ok(newDeck(), [{ op: "setTheme", theme: { colors: { brand: "#123456" }, fonts: { body: "Georgia" } } }]).deck;
+    const r = ok(d, [{ op: "setTheme", preset: "forest" }]);
+    expect(r.deck.theme).toEqual({ colors: { ...presetTheme("forest").colors, brand: "#123456" }, fonts: presetTheme("forest").fonts });
+    const o = ok(d, [{ op: "setTheme", preset: "harbor", theme: { colors: { accent1: "#2ab3a3" }, fonts: { heading: "Inter" } } }]);
+    expect(o.deck.theme.colors).toMatchObject({ bg: presetTheme("harbor").colors.bg, accent1: "#2ab3a3", brand: "#123456" });
+    expect(o.deck.theme.fonts).toEqual({ heading: "Inter", body: "Pretendard" });
+  });
+
+  it("setTheme rejects an unknown preset, listing the valid ones, and needs preset or theme", () => {
+    const r = applyOps(newDeck(), [{ op: "setTheme", preset: "purple" }]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toBe(`setTheme: unknown preset 'purple'; use one of ${THEME_IDS.join(", ")}`);
+    const empty = applyOps(newDeck(), [{ op: "setTheme" }]);
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) expect(empty.message).toMatch(/preset.*theme/);
   });
 
   it("findElement returns message when missing", () => {

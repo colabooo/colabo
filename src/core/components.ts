@@ -25,8 +25,12 @@ const rect = (name: string, x: number, y: number, w: number, h: number, fill: st
   ({ ...at(name, x, y, w, h), type: "shape", geometry: "rect", fill, radius: 4, ...extra });
 const line = (name: string, x: number, y: number, w: number, h: number, color = "muted", width = 1): ShapeEl =>
   ({ ...at(name, x, y, w, h), type: "shape", geometry: "line", stroke: { color, width } });
-// A right-pointing arrowhead: a triangle turned 90°.
-const arrow = (name: string, x: number, y: number): ShapeEl => ({ ...at(name, x, y, 16, 16), type: "shape", geometry: "triangle", fill: "muted", rotation: 90 });
+// A short right-pointing arrow centred on y: a line and a triangle turned 90° as its head.
+const arrow = (name: string, x: number, y: number, w: number): ShapeEl[] => [
+  line(name, x, y, w - 10, 0, "muted", 2),
+  // 14 px tall so its box edge is clearly apart from the line's y (lint near-align).
+  { ...at(`${name}-head`, x + w - 14, y - 7, 14, 14), type: "shape", geometry: "triangle", fill: "muted", rotation: 90 },
+];
 
 const def = (id: string, name: string, use: string, elements: Element[]): Component => ({ id, name, use, ...box(elements), elements });
 const cols = (n: number, gap: number) => Array.from({ length: n }, (_, i) => 80 + i * ((1120 - (n - 1) * gap) / n + gap));
@@ -37,22 +41,20 @@ export const BUILTIN_COMPONENTS: Component[] = [
     text("caption", 80, 428, 548, 64, "What the number measures, in one line", { size: 24 }),
     text("source", 80, 524, 548, 24, "Source: name it", { size: 18, color: "muted" }),
   ]),
-  def("quote", "Quote", "a quotation with a short accent rule and who said it", [
-    text("quote-text", 80, 264, 1120, 176, "“The exact words, as the person said them.”", { size: 36 }),
-    line("rule", 80, 472, 48, 0, "accent1", 2),
-    text("attribution", 80, 496, 1120, 32, "Name, role", { size: 24, color: "muted" }),
+  def("quote", "Quote", "a short quotation (up to about 25 words) set large, a short accent rule and who said it", [
+    { ...text("quote-text", 80, 176, 1120, 272, "“The exact words, as the person said them.”", { size: 56 }), verticalAlign: "bottom" },
+    line("rule", 80, 480, 48, 0, "accent1", 2),
+    text("attribution", 80, 504, 1120, 32, "Name, role", { size: 24, color: "muted" }),
   ]),
-  def("comparison", "Two columns", "two options side by side, each with a heading and short points, split by a rule", [
-    text("left-title", 80, 216, 548, 44, "Option A", { size: 36, bold: true }),
-    text("left-body", 80, 284, 548, 240, "First point\nSecond point\nThird point", { size: 24 }),
-    line("divider", 640, 216, 0, 360),
-    text("right-title", 652, 216, 548, 44, "Option B", { size: 36, bold: true }),
-    text("right-body", 652, 284, 548, 240, "First point\nSecond point\nThird point", { size: 24 }),
-  ]),
+  def("comparison", "Two columns", "two options side by side, each a heading over a rule and a few short points", ["left", "right"].flatMap((side, i) => [
+    text(`${side}-title`, 80 + i * 572, 296, 548, 44, ["Option A", "Option B"][i], { size: 36, bold: true }),
+    line(`${side}-rule`, 80 + i * 572, 356, 548, 0),
+    text(`${side}-body`, 80 + i * 572, 380, 548, 156, "First point\nSecond point\nThird point", { size: 24 }),
+  ])),
   def("steps", "Steps", "three labelled steps in a row joined by arrows", cols(3, 56).flatMap((x, i) => [
     text(`step-${i + 1}`, x, 408, 336, 44, ["First step", "Second step", "Third step"][i], { size: 36, bold: true }),
     text(`step-${i + 1}-body`, x, 468, 336, 96, "What happens here", { size: 24 }),
-    ...(i < 2 ? [arrow(`arrow-${i + 1}`, x + 356, 422)] : []),
+    ...(i < 2 ? arrow(`arrow-${i + 1}`, x + 348, 430, 32) : []),
   ])),
   def("timeline", "Timeline", "four dated milestones on a line", [
     line("line", 80, 400, 1120, 0, "muted", 2),

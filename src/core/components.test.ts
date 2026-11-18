@@ -113,7 +113,7 @@ describe("insertComponent", () => {
     const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", text: { "quote-text": "말은 짧게,\n뜻은 길게", attribution: "김 대표" } }]).deck);
     const q = named(g, "quote-text") as TextEl;
     expect(textOf(q)).toBe("말은 짧게,\n뜻은 길게");
-    expect(q.paragraphs.map((p) => p.runs[0].size)).toEqual([36, 36]);
+    expect(q.paragraphs.map((p) => p.runs[0].size)).toEqual([56, 56]);
     expect(textOf(named(g, "attribution"))).toBe("김 대표");
     expect((named(g, "attribution") as TextEl).paragraphs[0].runs[0].color).toBe("muted");
   });
@@ -139,7 +139,7 @@ describe("insertComponent", () => {
     putUserComponent(snapshot(src.theme, [group(src)], "Card", "my-card"));
     const dark = newDeck(); dark.theme = presetTheme("harbor");
     const g = group(ok(dark, [{ op: "insertComponent", slide: 0, component: "my-card" }]).deck);
-    expect(g.name).toBe("card");
+    expect(g.name).toBe("Card"); // yours are named as you named them
     expect(g.children.map((e) => e.name)).toEqual(["a", "b"]);
     expect((g.children[0] as { fill: string }).fill).toBe("accent1");
     expect((g.children[1] as TextEl).paragraphs[0].runs[0].color).toBe("#123456");

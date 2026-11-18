@@ -64,7 +64,7 @@ it("a batch may build a group, then save it and insert it again", async () => {
   expect(getState().history.past).toHaveLength(1);
   const again = await handleTool("apply", { ops: [{ op: "insertComponent", slide: 1, component: "my-pair" }], label: "again" });
   expect(again.ok, JSON.stringify(again)).toBe(true);
-  expect(getState().deck.slides[1].elements[0]).toMatchObject({ type: "group", name: "pair", x: 64, w: 836 });
+  expect(getState().deck.slides[1].elements[0]).toMatchObject({ type: "group", name: "Pair", x: 64, w: 836 });
 });
 
 it("saving a locked group is allowed (a copy, unlocked); one the user is editing is refused", async () => {

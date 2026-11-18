@@ -322,7 +322,8 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       const lacking = (t: string) => !Object.hasOwn(deck.theme.colors, t) && c.colors && Object.hasOwn(c.colors, t) ? c.colors[t] : t;
       children = children.map((el) => mapColors(el, lacking));
       const names = namesOn(slide);
-      const name = op.name ?? uniqueName({ elements: [...names].map((name) => ({ name })) }, c.id.replace(/^my-/, ""));
+      // A built-in's group is named by its id, one of yours by the name you gave it.
+      const name = op.name ?? uniqueName({ elements: [...names].map((name) => ({ name })) }, c.id.startsWith("my-") ? c.name : c.id);
       const built = normalize([build(deck, { type: "group", name, children }, names, true)])[0];
       const w = op.w ?? built.w, k = built.w ? w / built.w : 1;
       const el = scale(built, built, { x: op.x ?? built.x, y: op.y ?? built.y, w: built.w * k, h: built.h * k });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { DeckSchema, newDeck, resolveColor, type Deck } from "./model";
+import { DeckSchema, newDeck, resolveColor, type Deck, type ShapeEl } from "./model";
 import { applyOps, findElement } from "./ops";
 import { THEME_IDS, presetTheme } from "./themes";
 
@@ -26,6 +26,18 @@ describe("add", () => {
     expect(els.map((e) => e.name)).toEqual(["text-1", "text-2", "shape-1"]);
     expect(els[0]).toMatchObject({ x: 64, y: 64, w: 400, h: 100, paragraphs: [{ runs: [{ text: "" }] }] });
     expect(els[2]).toMatchObject({ geometry: "rect", fill: "accent1" });
+  });
+
+  it("a shape with a stroke and no fill is an outline; with neither it gets the accent fill", () => {
+    const r = ok(newDeck(), [
+      { op: "add", slide: 0, element: { type: "shape", stroke: { color: "text", width: 2 } } },
+      { op: "add", slide: 0, element: { type: "shape", stroke: { color: "text", width: 2 }, fill: "surface" } },
+      { op: "add", slide: 0, element: { type: "shape" } },
+    ]);
+    const [outline, filled, plain] = r.deck.slides[0].elements as ShapeEl[];
+    expect(outline.fill).toBeUndefined();
+    expect(filled.fill).toBe("surface");
+    expect(plain.fill).toBe("accent1");
   });
 
   it("rejects duplicate name in the same slide", () => {

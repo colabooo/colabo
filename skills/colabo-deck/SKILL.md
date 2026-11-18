@@ -33,7 +33,7 @@ The user is watching the Colabo window while you work. Every `apply` is animated
 
 ## Components
 
-- Before hand-building a common pattern (one key number, a quote, two columns, steps, a timeline, a callout, a section divider, a key–value list, before/after), look for a component: the `apply` description lists the built-ins; `outline` with `components: true` lists them with the user's own (`my-…`), each with its text slots and size. `insertComponent` it with `text` filled, then adjust it like any group (it is an ordinary group, named after the component). Render it: a `w` that shrinks it keeps the font sizes.
+- Before hand-building a common pattern (one key number, a quote, two columns, steps, a timeline, a callout, a section divider, a key–value list, before/after, an agenda, a chart with its takeaway), look for a component: the `apply` description lists the built-ins; `outline` with `components: true` lists them with the user's own (`my-…`), each with its text slots and size. `insertComponent` it with `text` filled, then adjust it like any group (it is an ordinary group, named after the component). Each built-in is drawn as the body under a 56px title at y 64; a `w` scales it with its type, so render a small one.
 - Components are a start, not a template. Use one where the content has that shape, change what the content needs, and keep varying layouts; never build a whole deck out of them.
 - When you built a group well that the user will reuse (their card, header, chart frame), offer to keep it; `saveComponent` it when they agree or asked, with a plain name. Never save or delete the user's components unasked. For a Figma frame, see colabo-figma.
 

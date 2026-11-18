@@ -8,7 +8,7 @@ import {
   BUILTIN_COMPONENTS, componentId, componentName, decodeComponent, dropUserComponent, encodeComponent, getComponent,
   listComponents, putUserComponent, slotsOf, snapshot, userComponents, type Component,
 } from "./components";
-import { newDeck, type Deck, type Element, type GroupEl, type TextEl } from "./model";
+import { newDeck, type Deck, type Element, type GroupEl, type Paragraph, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { THEMES, presetTheme } from "./themes";
 import { walk } from "./tree";
@@ -23,6 +23,7 @@ const fail = (deck: Deck, ops: unknown[]) => {
   if (r.ok) throw new Error("expected a failure");
   return r.message;
 };
+const TITLE = { op: "add", slide: 0, element: { type: "text", name: "title", x: 80, y: 64, w: 1120, h: 72, paragraphs: [{ runs: [{ text: "A title that states the point", size: 56, bold: true }] }] } };
 const group = (d: Deck, i = 0) => d.slides[0].elements[i] as GroupEl;
 const textOf = (el: Element) => (el as TextEl).paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n");
 const named = (g: GroupEl, name: string) => walk(g.children).find((n) => n.el.name === name)!.el;
@@ -55,6 +56,14 @@ describe("built-in components", () => {
         expect(lintDeck(r.deck), c.id).toEqual([]);
       }
     });
+    // They are drawn as the body under a slide title (the section divider is a slide of its own).
+    it(`each lints clean under a slide title (${theme} theme)`, () => {
+      for (const c of BUILTIN_COMPONENTS.filter((c) => c.id !== "section-title")) {
+        const d = newDeck();
+        if (theme !== "plain") d.theme = presetTheme(theme as (typeof THEMES)[number]["id"]);
+        expect(lintDeck(ok(d, [TITLE, { op: "insertComponent", slide: 0, component: c.id }]).deck), c.id).toEqual([]);
+      }
+    });
   }
 
   it("use only the five base tokens, radius ≤ 8 and the accent at most once", () => {
@@ -76,8 +85,11 @@ describe("built-in components", () => {
     const files = unzipSync(exportPptx(ok(d, ops).deck));
     const quote = strFromU8(files["ppt/slides/slide2.xml"]);
     expect(quote).toContain("<p:grpSp>");
-    expect(quote).toContain("The exact words, as the person said them.");
+    expect(quote).toContain("The exact words, as the person said them, kept short enough to read aloud");
     expect(quote).not.toContain("<p:pic>");
+    const chart = strFromU8(files[`ppt/slides/slide${BUILTIN_COMPONENTS.findIndex((c) => c.id === "chart-takeaway") + 1}.xml`]);
+    expect(chart).toContain("<p:graphicFrame>");
+    expect(chart).not.toContain("<p:pic>");
   });
 });
 
@@ -96,32 +108,49 @@ describe("insertComponent", () => {
     expect(g).toMatchObject({ type: "group", name: "quote-2" });
     const c = getComponent("quote")!;
     expect([g.x, g.y, g.w, g.h]).toEqual([c.x, c.y, c.w, c.h]);
-    expect(g.children.map((e) => e.name)).toEqual(["quote-text", "rule", "attribution"]);
-    expect(new Set(walk(r.deck.slides[0].elements).map((n) => n.el.id)).size).toBe(5);
+    expect(g.children.map((e) => e.name)).toEqual(["mark", "quote-text", "rule", "attribution"]);
+    expect(new Set(walk(r.deck.slides[0].elements).map((n) => n.el.id)).size).toBe(6);
   });
 
-  it("moves to x, y and scales by w keeping the aspect; font sizes stay", () => {
+  it("moves to x, y and scales by w keeping the aspect, type included (unset sizes from the default)", () => {
     const c = getComponent("big-number")!;
     const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "big-number", x: 100, y: 50, w: c.w / 2, name: "kpi" }]).deck);
     expect(g).toMatchObject({ name: "kpi", x: 100, y: 50 });
     expect(g.w).toBeCloseTo(c.w / 2);
     expect(g.h).toBeCloseTo(c.h / 2);
-    expect((named(g, "number") as TextEl).paragraphs[0].runs[0].size).toBe(96);
+    expect((named(g, "number") as TextEl).paragraphs[0].runs[0].size).toBe(100);
+    expect((named(g, "rule") as { stroke: { width: number } }).stroke.width).toBe(2); // strokes stay
+    const same = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "big-number" }]).deck);
+    expect((named(same, "number") as TextEl).paragraphs[0].runs[0].size).toBe(200);
+    putUserComponent({ id: "my-t", name: "T", x: 0, y: 0, w: 200, h: 100, elements: [
+      { id: "a", name: "a", type: "text", x: 0, y: 0, w: 200, h: 50, paragraphs: [{ runs: [{ text: "x" }] }] },
+      { id: "b", name: "b", type: "table", x: 0, y: 50, w: 200, h: 50, columns: [200], rows: [50], cells: [[{ paragraphs: [{ runs: [{ text: "y", size: 30 }] }] }]] },
+    ] });
+    const t = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "my-t", w: 300 }]).deck);
+    expect((named(t, "a") as TextEl).paragraphs[0].runs[0].size).toBe(36);
+    expect((named(t, "b") as { cells: { paragraphs: Paragraph[] }[][] }).cells[0][0].paragraphs[0].runs[0].size).toBe(45);
   });
 
   it("fills text slots, keeping the slot's style; lines become paragraphs; Korean is fine", () => {
     const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", text: { "quote-text": "말은 짧게,\n뜻은 길게", attribution: "김 대표" } }]).deck);
     const q = named(g, "quote-text") as TextEl;
     expect(textOf(q)).toBe("말은 짧게,\n뜻은 길게");
-    expect(q.paragraphs.map((p) => p.runs[0].size)).toEqual([56, 56]);
+    expect(q.paragraphs.map((p) => p.runs[0].size)).toEqual([48, 48]);
     expect(textOf(named(g, "attribution"))).toBe("김 대표");
     expect((named(g, "attribution") as TextEl).paragraphs[0].runs[0].color).toBe("muted");
+  });
+
+  it("fills an older slot name through its alias: one line per new slot, the rest in the last, missing lines empty", () => {
+    const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "comparison", text: { "left-body": "a\nb\nc\nd", "right-body": "x" } }]).deck);
+    expect(["left-1", "left-2", "left-3"].map((n) => textOf(named(g, n)))).toEqual(["a", "b", "c\nd"]);
+    expect(["right-1", "right-2", "right-3"].map((n) => textOf(named(g, n)))).toEqual(["x", "", ""]);
+    expect((named(g, "right-1") as TextEl).paragraphs[0].runs[0].size).toBe(24);
   });
 
   it("refuses an unknown component, slot, a taken name, a bad width and a bad index, listing what is valid", () => {
     expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "nope" }])).toMatch(/unknown component 'nope'; use one of big-number, quote, .*before-after/);
     expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", text: { author: "x" } }]))
-      .toBe("insertComponent: component 'quote' has no text slot 'author'; slots: quote-text, attribution");
+      .toBe("insertComponent: component 'quote' has no text slot 'author'; slots: mark, quote-text, attribution");
     const d = ok(newDeck(), [{ op: "add", slide: 0, element: { type: "text", name: "kpi" } }]).deck;
     expect(fail(d, [{ op: "insertComponent", slide: 0, component: "quote", name: "kpi" }])).toBe("element name 'kpi' already exists on this slide");
     expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", w: 0 }])).toMatch(/^invalid op: w:/);
@@ -219,7 +248,7 @@ describe("component files", () => {
   it("are listed for the agent with slots, sizes and unreadable files", () => {
     putUserComponent(card());
     const text = listComponents([{ id: "my-broken", error: "not a component file: x" }]);
-    expect(text).toContain('built-in big-number "Big number" at 80,296 548×252; text slots: number, caption, source — one key figure');
+    expect(text).toContain('built-in big-number "Big number" at 80,192 1120×432; text slots: number, caption, source — one key figure');
     expect(text).toContain('mine my-card "Card" at 10,20 100×40; text slots: t');
     expect(text).toContain("unreadable: my-broken.component (not a component file: x); left in place");
   });

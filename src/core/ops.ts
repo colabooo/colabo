@@ -26,7 +26,7 @@ import { newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { NAME_RULE, componentId, componentIds, componentName, takenComponentIds, getComponent, mapColors, slotsOf, snapshot, withText, type Component } from "./components";
+import { NAME_RULE, componentId, componentIds, componentName, takenComponentIds, getComponent, mapColors, scaleType, slotsOf, snapshot, withText, type Component } from "./components";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
 
@@ -60,7 +60,7 @@ export const OpSchema = z.discriminatedUnion("op", [
     component: z.string(),
     x: z.number().optional(),
     y: z.number().optional(),
-    w: z.number().positive().optional(), // scales the component, keeping its aspect (font sizes stay)
+    w: z.number().positive().optional(), // scales the component, keeping its aspect; type scales with it
     name: z.string().min(1).optional(),
     text: z.record(z.string(), z.string()).optional(), // slot (child name) → its new text; lines are paragraphs
     index: z.number().int().optional(),
@@ -311,7 +311,14 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       const slide = own(d, slideIndex(deck, op.slide));
       let children = structuredClone(c.elements);
       const slots = slotsOf(c);
-      for (const [slot, value] of Object.entries(op.text ?? {})) {
+      // An older slot name spreads its lines over the slots that replaced it.
+      const fills = Object.entries(op.text ?? {}).flatMap(([slot, value]): [string, string][] => {
+        const to = c.aliases?.[slot];
+        if (!to) return [[slot, value]];
+        const lines = value.split("\n");
+        return to.map((s, i) => [s, (i < to.length - 1 ? lines.slice(i, i + 1) : lines.slice(i)).join("\n")]);
+      });
+      for (const [slot, value] of fills) {
         if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`);
         const fill = (el: Element): Element =>
           el.name === slot && (el.type === "text" || el.type === "shape") ? { ...el, paragraphs: withText(el.paragraphs ?? [], value) }
@@ -326,7 +333,8 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       const name = op.name ?? uniqueName({ elements: [...names].map((name) => ({ name })) }, c.id.startsWith("my-") ? c.name : c.id);
       const built = normalize([build(deck, { type: "group", name, children }, names, true)])[0];
       const w = op.w ?? built.w, k = built.w ? w / built.w : 1;
-      const el = scale(built, built, { x: op.x ?? built.x, y: op.y ?? built.y, w: built.w * k, h: built.h * k });
+      // A component at another width is the same design at another size, type included (resizing a group keeps it).
+      const el = scaleType(scale(built, built, { x: op.x ?? built.x, y: op.y ?? built.y, w: built.w * k, h: built.h * k }), k);
       const index = op.index ?? slide.elements.length;
       checkIndex(index, slide.elements.length);
       slide.elements.splice(index, 0, el);

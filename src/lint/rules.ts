@@ -132,7 +132,8 @@ function composition(els: Element[]): [RuleId, string, string?][] {
   const out: [RuleId, string, string?][] = [];
 
   const words = texts.reduce((n, e) => n + wordCount(paragraphsToText(paras(e))), 0);
-  const cover = texts.length <= 3 && !rich && words <= 20; // a cover or section slide may sit high on purpose
+  const sparse = !rich && words <= 20; // a cover or section slide: little text, the title is the focal element
+  const cover = sparse && texts.length <= 3; // and may sit high on purpose
   const content = els.filter((e) => e !== title && !fullSlide(e));
   if (!cover && content.length && !els.some((e) => e.type === "image" && fullSlide(e))) {
     const bottom = Math.max(...content.map((e) => e.y + e.h));
@@ -141,13 +142,14 @@ function composition(els: Element[]): [RuleId, string, string?][] {
   }
 
   const others = texts.filter((e) => e !== title);
-  if (texts.length >= 4 && !rich && maxSize(title) >= 48 && others.every((e) => maxSize(e) <= 24))
+  if (texts.length >= 4 && !rich && !sparse && maxSize(title) >= 48 && others.every((e) => maxSize(e) <= 24))
     out.push(["weak-hierarchy", `${q(title)} is ${fmt(maxSize(title))}px and every other text is 24px or smaller (${texts.length} text elements, no image, chart or table); add one focal element: a key number or phrase at 36–96px, an image or a chart`, title.id]);
 
   const runs = others.flatMap((e) => paras(e).flatMap((p) => p.runs));
   const total = runs.reduce((n, r) => n + wordCount(r.text), 0);
   const small = runs.filter((r) => (r.size ?? RUN_SIZE) <= 18).reduce((n, r) => n + wordCount(r.text), 0);
-  if (total >= 10 && small * 2 > total)
+  // With an image, chart or table as the content, small text up to caption length is a caption or source.
+  if (total >= 10 && small * 2 > total && (!rich || small > 20))
     out.push(["small-text", `${small} of ${total} words outside the title are 18px or smaller; set main text at 24px or more and keep 18px for captions and sources`]);
   return out;
 }

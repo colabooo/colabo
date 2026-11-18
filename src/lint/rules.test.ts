@@ -266,6 +266,18 @@ describe("composition rules", () => {
     expect(only(deck([title(), text("cap", 80, 600, 600, 40, [p(words(6), { size: 14 })])]), "small-text")).toEqual([]); // a caption alone
     expect(only(deck([text("title", 80, 64, 1120, 80, [p(words(20), { size: 18 })])]), "small-text")).toEqual([]); // the title itself is not counted
   });
+
+  it("ordinary slides stay quiet: a four-line cover, a title + chart with a source line, a title + image with a caption", () => {
+    const cover = deck([title(96), text("sub", 80, 200, 1120, 40, [p("Growth team quarterly update", { size: 24 })]),
+      text("who", 80, 560, 600, 30, [p("Jane Doe", { size: 20 })]), text("when", 80, 600, 600, 30, [p("Nov 2026", { size: 18 })])]);
+    expect(lintDeck(cover)).toEqual([]);
+    const chart: Element = { id: "c", name: "c", type: "chart", kind: "bar", x: 80, y: 180, w: 1120, h: 400, categories: ["a", "b"], series: [{ name: "s", values: [1, 2] }] };
+    const source = text("source", 80, 600, 1120, 40, [p(words(14), { size: 16 })]);
+    expect(only(deck([title(), chart, source]), "small-text")).toEqual([]);
+    expect(only(deck([title(), img("shot", 80, 180, 1120, 400), source]), "small-text")).toEqual([]);
+    // More small text than a caption still counts on such a slide.
+    expect(only(deck([title(), chart, text("source", 80, 600, 1120, 80, [p(words(24), { size: 16 })])]), "small-text")).toHaveLength(1);
+  });
 });
 
 describe("chart rules", () => {

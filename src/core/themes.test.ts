@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrastRatio, hue } from "../lint/color";
+import { contrastRatio, hue, luminance } from "../lint/color";
 import { lintDeck } from "../lint/rules";
 import { en, ko } from "../i18n";
 import { newDeck, type Theme } from "./model";
@@ -19,6 +19,12 @@ describe("built-in themes", () => {
       expect(Math.max(contrastRatio("#ffffff", c.accent1), contrastRatio(c.bg, c.accent1))).toBeGreaterThanOrEqual(4.5);
       // Chart series and pie slices are graphics: 3:1 (WCAG 1.4.11).
       for (const a of [c.accent2, c.accent3]) expect(contrastRatio(a, c.bg)).toBeGreaterThanOrEqual(3);
+    });
+    it(`${id}: surface panels stand out from the background`, () => {
+      // CIE L* step; a dark background needs a bigger one to read as a panel (harbor's ~7 does, 5.7 did not).
+      const L = (hex: string) => { const y = luminance(hex); return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y; };
+      const dark = luminance(c.bg) < 0.18;
+      expect(Math.abs(L(c.surface) - L(c.bg))).toBeGreaterThanOrEqual(dark ? 6.5 : 3.5);
     });
     it(`${id}: no purple or indigo, and lint has nothing to say about it`, () => {
       for (const hex of Object.values(c)) {

@@ -228,7 +228,8 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .canvas.panning, .canvas.panning * { cursor: grabbing !important; }
 /* screen = plane × zoom + (x, y); overlay children are placed in screen px with translate(). */
 .plane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.stage { position: relative; box-shadow: var(--shadow); }
+/* A hairline ring at any zoom, so a slide shows its edge even when it is as dark as the canvas. Editor only. */
+.stage { position: relative; box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) var(--border), var(--shadow); }
 .overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .empty-hint { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center; font-size: 13px; line-height: 1.5; }
 .empty-hint p { margin: 0; max-width: 46ch; text-wrap: balance; word-break: keep-all; }
@@ -252,7 +253,7 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .gap-label { position: absolute; left: 50%; top: 50%; padding: 0 4px; border-radius: 2px; background: var(--select-fill); color: var(--on-select); font-size: 11px; line-height: 16px; white-space: nowrap; }
 .gx > .gap-label { transform: translate(-50%, 4px); }
 .gy > .gap-label { transform: translate(4px, -50%); }
-.grid-slide { position: absolute; cursor: default; }
+.grid-slide { position: absolute; cursor: default; box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) var(--border); }
 .grid-slide.picked { outline: solid var(--select); }
 .grid-slide.dragging { opacity: 0.7; }
 .ai-cursor-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }

@@ -7,7 +7,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { inTauri } from "../env";
 import { imageError, insertImageFiles, insertImagePaths } from "./images";
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide } from "../core/model";
 import { CELL_RUN_SIZE } from "../core/textLayout";
 import { anchors, anchorAt, cellKey, insertRow, tableProps } from "../core/table";
@@ -775,7 +775,7 @@ export function Canvas() {
       onPointerCancel={onPointerUp}
       onLostPointerCapture={() => { cancelGesture(); pan.current = null; releasePhysical.current(); setPanning(false); }}
     >
-      <div className="plane" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
+      <div className="plane" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`, "--zoom": view.zoom } as CSSProperties}>
         {single ? (
           <div ref={stage} className="stage">
             <SlideView key={`${documentGeneration}:${epoch}`} slide={shown} theme={deck.theme} edit={slideEdit()} />

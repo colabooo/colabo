@@ -50,11 +50,12 @@ export const TOOLS = [
     label: { type: "string", description: "Short present-tense description shown next to your cursor, e.g. 'Adding title'" },
   }, ["ops", "label"]),
   tool("lint", "Design checks for one slide (id or 0-based index) or the whole deck: overflow, contrast, overlap, off-canvas, alignment near-misses, font count, AI-default palette, emoji bullets, text density, vertical balance (content stopping high with the bottom empty), weak hierarchy (big title over only small text, no focal element), small main text (most words at 18px or less). apply already returns these for the slides you changed; call it with no slide before declaring a deck done.", { slide: slideRef }),
-  tool("render", "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually. With path it also writes the PNG there (e.g. to add it with an image op), under export's path and overwrite rules.", {
+  tool("render", "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually. With transition it shows a still of the transition into the slide, played by the presenter's own animation and paused there: render with transition 0.25, 0.5 and 0.75 to check a morph. With path it also writes the PNG there (e.g. to add it with an image op), under export's path and overwrite rules.", {
     slide: slideRef,
     step: { type: "integer", minimum: 0, description: "step = number of clicks (0 = state on entering the slide); omit to see every element." },
+    transition: { type: "number", minimum: 0, maximum: 1, description: "Progress 0–1 of the transition into this slide from the one before it (0 = start, 1 = end); not with step" },
     path: { type: "string", description: "Absolute file path ending in .png to also write the image to" },
-    overwrite: { type: "boolean", description: "Replace the file at path if it already exists (default false: refuse)" },
+    overwrite: { type: "boolean", description: "With path: replace the file if it already exists (default false: refuse)" },
   }),
   tool("pointer", "Operate the editor with a virtual pointer in viewport CSS pixels, origin top-left, excluding the native title bar. Actions own a separate virtual target and caret; they never move the OS pointer or take physical focus. Native dialogs are unsupported. Prefer apply for document changes. Returns after the visible action and commit complete; user pause, presenting and physical edits take priority.", {}, [], {
     oneOf: [

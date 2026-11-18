@@ -16,9 +16,10 @@ import { flushRecovery } from "../editor/recovery-lifecycle";
 import { getState, markSaved, setAi, setDeck } from "../editor/store";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
+import { prefersReducedMotion } from "../motion/play";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { pointer } from "./pointer";
-import { captureSlide, toBytes } from "../render/capture";
+import { captureSlide, captureTransition, toBytes } from "../render/capture";
 import { captureViewport } from "./capture";
 import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
 import { remember, rememberApplied, staleError } from "./seen";
@@ -137,7 +138,7 @@ const existsError = async (tool: string, path: string, overwrite: unknown) =>
 
 // render / screenshot with `path` also write their PNG there (for an image op), under export's rules.
 async function savePng(tool: string, { path, overwrite }: { path?: unknown; overwrite?: unknown }, capture: () => Promise<ToolResult & { ok: true }>): Promise<ToolResult> {
-  if (path === undefined) return capture();
+  if (path === undefined) return overwrite === undefined ? capture() : err(`invalid_request: ${tool}: overwrite goes only with path`);
   const bad = targetError(tool, path, "png") ?? (await existsError(tool, path as string, overwrite));
   if (bad) return bad;
   const r = await capture();
@@ -250,16 +251,26 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       const ref = args.slide ?? slide;
       const s = findSlide(ref);
       if (!s) return err(`slide not found: ${ref}`);
-      const { step } = args;
+      const { step, transition: at } = args;
       if (step != null && !(Number.isInteger(step) && step >= 0)) return err("render: step must be a non-negative integer");
+      const i = deck.slides.indexOf(s);
+      if (at != null) {
+        if (!(typeof at === "number" && at >= 0 && at <= 1)) return err("render: transition must be a number from 0 to 1");
+        if (step != null) return err("render: pass step or transition, not both");
+        if (i === 0) return err("render: slide 1 is the first slide; nothing transitions into it");
+        if (s.transition.effect === "none") return err(`render: slide ${i + 1} has no transition (effect none)`);
+      }
       const clicks = stepCount(s);
       const k = step == null ? null : Math.min(step, clicks);
       try {
         return await savePng("render", args, async () => {
-          const image = await captureSlide(s, deck.theme, { hidden: k == null ? undefined : hiddenAt(s, k) });
-          const head = `Slide ${deck.slides.indexOf(s) + 1} of ${deck.slides.length} [${s.id}]`;
+          const image = at != null ? await captureTransition(deck.slides[i - 1], s, deck.theme, at) : await captureSlide(s, deck.theme, { hidden: k == null ? undefined : hiddenAt(s, k) });
+          const head = `Slide ${i + 1} of ${deck.slides.length} [${s.id}]`;
+          const { effect, duration } = s.transition;
+          // The presenter swaps every transition for a short fade under reduced motion; so does this frame.
           const text =
-            k != null ? `${head}, step ${k} of ${clicks} (clicks), 1280×720` : `${head}, 1280×720${clicks ? `, ${clicks} click steps` : ""}`;
+            at != null ? `${head}, ${effect} ${duration} ms from slide ${i} at ${at}${prefersReducedMotion() ? " (reduced motion is on: played as a short fade)" : ""}, 1280×720`
+            : k != null ? `${head}, step ${k} of ${clicks} (clicks), 1280×720` : `${head}, 1280×720${clicks ? `, ${clicks} click steps` : ""}`;
           return { ok: true, text, image };
         });
       } catch (e) {
@@ -276,7 +287,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     }
     case "screenshot": {
       const { path, overwrite, chrome, ...rest } = typeof args === "object" && !Array.isArray(args) ? args : { rest: true };
-      if (Object.keys(rest).length || (path !== undefined && typeof path !== "string") || (overwrite !== undefined && (typeof overwrite !== "boolean" || path === undefined)) || (chrome !== undefined && typeof chrome !== "boolean"))
+      if (Object.keys(rest).length || (path !== undefined && typeof path !== "string") || (overwrite !== undefined && typeof overwrite !== "boolean") || (chrome !== undefined && typeof chrome !== "boolean"))
         return err("invalid_request: screenshot takes only path, overwrite and chrome (path: absolute .png; overwrite, only with path, and chrome: booleans)");
       try {
         return await savePng("screenshot", { path, overwrite }, async () => {

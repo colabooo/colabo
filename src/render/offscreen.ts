@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { SLIDE_H, SLIDE_W, type Slide, type Theme } from "../core/model";
@@ -44,13 +44,17 @@ export function withTimeout<T>(p: Promise<T>, ms: number, message: string): Prom
 }
 
 // Renders the slide at 1280×720 off screen, laid out and with fonts loaded, then hands fn the SlideView root.
-export async function withOffscreenSlide<T>(slide: Slide, theme: Theme, fn: (root: HTMLElement) => Promise<T>, hidden?: Set<string>): Promise<T> {
+export const withOffscreenSlide = <T>(slide: Slide, theme: Theme, fn: (root: HTMLElement) => Promise<T>, hidden?: Set<string>): Promise<T> =>
+  withOffscreen(createElement(SlideView, { slide, theme, scale: 1, hidden }), fn);
+
+// Renders `element` in a 1280×720 box off screen, laid out and with fonts loaded, then hands fn its root node.
+export async function withOffscreen<T>(element: ReactElement, fn: (root: HTMLElement) => Promise<T>): Promise<T> {
   const box = document.createElement("div");
   box.style.cssText = `position:fixed;left:-20000px;top:0;width:${SLIDE_W}px;height:${SLIDE_H}px;pointer-events:none`;
   document.body.appendChild(box);
   const root = createRoot(box);
   try {
-    flushSync(() => root.render(createElement(SlideView, { slide, theme, scale: 1, hidden })));
+    flushSync(() => root.render(element));
     await document.fonts.ready;
     await nextFrame();
     return await fn(box.firstElementChild as HTMLElement);

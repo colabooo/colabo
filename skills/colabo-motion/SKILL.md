@@ -9,7 +9,7 @@ Motion should explain, not decorate. Every animation must answer "what does this
 
 ## When to animate
 - **Reveal in speaking order.** Steps of a process, items the presenter talks through one by one, a chart's key bar after the context. One click = one new idea.
-- **Show change.** Before/after, a number that moves, a layout that reorganises — use a **morph transition**: `duplicateSlide`, then on the copy change position, size or rotation (keep element `name`s), clear the copy's animations (`setAnimations` []), and `setTransition` `morph` on the copy. Morph animates position, size, rotation and opacity; text changes size without stretching (text that rewraps or changes cross-fades); in the app colour changes switch instantly; in the exported .pptx PowerPoint also morphs colour.
+- **Show change.** Before/after, a number that moves, a layout that reorganises — use a **morph transition**: `duplicateSlide`, then on the copy change position, size or rotation (keep element `name`s), clear the copy's animations (`setAnimations` []), and `setTransition` `morph` on the copy. Morph animates position, size, rotation and opacity; text changes size without stretching (text that rewraps or changes cross-fades: the old copy fades out over the first half, the new one in over the second); in the app colour changes switch instantly; in the exported .pptx PowerPoint also morphs colour.
 - **Point at something.** One emphasis (`pulse`) on the thing the presenter is about to talk about.
 
 ## When not to
@@ -27,4 +27,5 @@ Motion should explain, not decorate. Every animation must answer "what does this
 1. Build and check the slide content first (`render` without `step`).
 2. `setAnimations` with the full list for the slide, in speaking order. Targets by element name.
 3. `render` with `step: 0`, `1`, … to check each click state looks right on its own (nothing important hidden too long, nothing overlapping mid-sequence).
-4. Tell the user how many clicks the slide now has.
+4. For a transition, `render` the slide with `transition` 0.25, 0.5 and 0.75: each is a paused frame of the presenter's own playback into that slide. Check a morph there (nothing stretched, text readable mid-way, nothing jumping); if it looks wrong, fix the pairing or use `fade`.
+5. Tell the user how many clicks the slide now has.

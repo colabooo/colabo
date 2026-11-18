@@ -1,0 +1,35 @@
+Third-party fonts in Colabo
+
+Colabo bundles the fonts below. Each is licensed under the SIL Open Font License, Version 1.1; the
+licence text with its copyright notice is in the font's folder as OFL.txt (fonts/<id>/OFL.txt). The
+font files are unmodified copies of the files their authors publish. The fonts may be used, bundled
+and redistributed under that licence; they may not be sold by themselves.
+
+Pretendard (fonts/pretendard)
+  Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard), with Reserved Font Name Pretendard.
+  Files: PretendardVariable.woff2 (the app's web font) and the static Pretendard-*.otf files, from npm pretendard 1.3.9.
+
+Inter (fonts/inter)
+  Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter). Version 4.1, extras/ttf.
+
+Geist (fonts/geist)
+  Copyright 2026 The Geist Project Authors (https://github.com/vercel/geist-font). Version 1.9.2, Geist/ttf.
+
+JetBrains Mono (fonts/jetbrains-mono)
+  Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono). Version 2.304, fonts/ttf.
+
+Paperlogy (fonts/paperlogy)
+  Copyright 2024 The PAPERLOGY Authors (https://freesentation.blog/paperlogy). Version 1.001.
+
+MaruBuri (fonts/maruburi)
+  Copyright (c) 2010, NAVER Corporation (https://www.navercorp.com/), with Reserved Font Name MaruBuri (and the
+  other names listed in OFL.txt). © NAVER Corp. © NAVER Cultural Foundation Corp. Licence as stated by NAVER at
+  https://help.naver.com/service/30016/contents/18088 ("네이버 마루 부리 글꼴도 나눔 글꼴과 같은 오픈라이센스 폰트로
+  동일한 저작권 규정을 적용받습니다"). Web fonts from https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/.
+
+Instrument Serif (fonts/instrument-serif)
+  Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif).
+
+Black Han Sans (fonts/black-han-sans)
+  Copyright 2015 The Black Han Sans Project Authors (https://github.com/zesstype/Black-Han-Sans).
+  Version 1.001 as distributed by Google Fonts (https://github.com/google/fonts/tree/main/ofl/blackhansans).

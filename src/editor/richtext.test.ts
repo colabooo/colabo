@@ -17,6 +17,24 @@ const roundTrip = (ps: Paragraph[]) => {
 };
 
 describe("rich text DOM round trip", () => {
+  it("keeps line height, exact weights and letter spacing", () => {
+    const ps: Paragraph[] = [
+      { lineHeight: 0.95, runs: [{ text: "Big ", weight: 600, tracking: -20 }, { text: "title", weight: 800 }] },
+      { align: "right", lineHeight: 1.5, runs: [{ text: "label", tracking: 60, bold: true }] },
+    ];
+    expect(roundTrip(ps)).toEqual(ps);
+  });
+
+  it("lets a nearer <b> or font-weight: normal win over an exact weight", () => {
+    expect(fromDom(html('<div><span data-weight="300" style="font-weight:300">a<b>b</b><span style="font-weight:normal">c</span></span></div>'))).toEqual([
+      { runs: [{ text: "a", weight: 300 }, { text: "b", bold: true }, { text: "c" }] },
+    ]);
+  });
+
+  it("reads a pasted CSS weight as bold or not, never as an exact weight", () => {
+    expect(fromDom(html('<div><span style="font-weight:600">a</span><span style="font-weight:300">b</span></div>'))).toEqual([{ runs: [{ text: "a", bold: true }, { text: "b" }] }]);
+  });
+
   it("keeps a partly bold paragraph and its align", () => {
     const ps: Paragraph[] = [{ align: "center", runs: [{ text: "one " }, { text: "two", bold: true }, { text: " three" }] }];
     expect(roundTrip(ps)).toEqual(ps);

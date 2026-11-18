@@ -60,6 +60,28 @@ function textDeck(): Deck {
   return DeckSchema.parse(deck);
 }
 
+// Design system v2 text: line height, weights other than 400/700 (static family names) and letter spacing.
+function typeDeck(): Deck {
+  const deck = newDeck();
+  const lines = (lineHeight: number, t: string, run: object) => ({ lineHeight, runs: [{ text: t, ...run }] });
+  deck.slides = [{
+    ...deck.slides[0],
+    elements: [
+      text(80, 40, 1120, 220, "", { paragraphs: [lines(0.9, "Display 0.9 SemiBold", { size: 88, weight: 600, tracking: -20 }), lines(0.9, "tight lines −2%", { size: 88, weight: 600, tracking: -20 })] }),
+      text(80, 280, 540, 400, "", { paragraphs: [
+        lines(1.3, "여러 줄 한글 제목은 행간 1.3으로 넓게 둡니다", { size: 44, weight: 800 }),
+        lines(1.5, "본문은 1.5. 굵기 500, 자간 0으로 씁니다. 줄이 넘어가면 간격이 보입니다.", { size: 24, weight: 500 }),
+      ] }),
+      text(660, 280, 540, 400, "", { paragraphs: [
+        lines(1.0, "LABEL +8%", { size: 18, weight: 600, tracking: 80 }),
+        lines(1.2, "Paperlogy 7 Bold 제목", { size: 40, font: "Paperlogy", bold: true }),
+        lines(1.4, "Light 300 at 1.4, a long enough line to wrap once here", { size: 28, weight: 300 }),
+      ] }),
+    ],
+  }];
+  return DeckSchema.parse(deck);
+}
+
 function shapeDeck(): Deck {
   const deck = newDeck();
   const shape = (x: number, y: number, w: number, h: number, extra: Partial<Element & { type: "shape" }>): Element => ({
@@ -292,7 +314,7 @@ function expected(deck: Deck) {
 describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", () => {
   it("writes golden decks", async () => {
     mkdirSync(OUT, { recursive: true });
-    for (const [name, deck] of [["text", textDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()]] as const) {
+    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()]] as const) {
       writeFileSync(`${OUT}/${name}.pptx`, exportPptx(deck));
       writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ ...deck, expect: expected(deck) }, null, 2));
       deck.slides.forEach((slide, i) => {

@@ -230,29 +230,35 @@ const withFonts = (families: string[]) => {
   const faces = families.map((family) => ({ family }));
   Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve(), [Symbol.iterator]: () => faces[Symbol.iterator]() } });
 };
-it("builds the web font embed CSS once and passes it to every capture until the fonts change", async () => {
-  captureMocks(); withFonts(["FontA"]);
-  const embed = vi.spyOn(htmlToImage, "getFontEmbedCSS").mockResolvedValue("@font-face{font-family:FontA}");
+const textSlide = (font: string) => {
   const deck = newDeck();
-  await captureSlide(deck.slides[0], deck.theme);
-  await captureSlide(deck.slides[0], deck.theme);
-  document.body.innerHTML = '<div class="app">editor</div>';
-  await captureViewport();
+  deck.theme.fonts.body = "FontA";
+  deck.slides[0].elements = [{ type: "text", id: "t", name: "t", x: 0, y: 0, w: 100, h: 40, paragraphs: [{ runs: [{ text: "Hi", ...(font !== "FontA" && { font }) }] }] }];
+  return deck;
+};
+it("builds the web font embed CSS once per set of families a capture uses", async () => {
+  captureMocks(); withFonts(["FontA", "FontB", "FontUnused"]);
+  const embed = vi.spyOn(htmlToImage, "getFontEmbedCSS").mockResolvedValue("@font-face{font-family:FontA}");
+  const a = textSlide("FontA");
+  await captureSlide(a.slides[0], a.theme);
+  await captureSlide(a.slides[0], a.theme);
   expect(embed).toHaveBeenCalledTimes(1);
-  expect((embed.mock.calls[0][0] as HTMLElement).style.fontFamily).toContain("FontA");
+  const probe = (i: number) => (embed.mock.calls[i][0] as HTMLElement).style.fontFamily.replace(/"/g, "");
+  expect(probe(0)).toBe("FontA");
   const calls = vi.mocked(htmlToImage.toSvg).mock.calls;
-  expect(calls).toHaveLength(3);
   for (const [, opts] of calls) expect(opts).toMatchObject({ fontEmbedCSS: "@font-face{font-family:FontA}" });
-  withFonts(["FontA", "FontB"]);
   embed.mockResolvedValue("@font-face{font-family:FontA}@font-face{font-family:FontB}");
-  await captureSlide(deck.slides[0], deck.theme);
+  const b = textSlide("FontB");
+  await captureSlide(b.slides[0], b.theme);
   expect(embed).toHaveBeenCalledTimes(2);
-  expect(calls[3][1]).toMatchObject({ fontEmbedCSS: "@font-face{font-family:FontA}@font-face{font-family:FontB}" });
+  // Only the families text is drawn in: not the container's body font, never the unused face.
+  expect(probe(1)).toBe("FontB");
+  expect(calls.at(-1)![1]).toMatchObject({ fontEmbedCSS: "@font-face{font-family:FontA}@font-face{font-family:FontB}" });
 });
 it("lets html-to-image embed fonts itself when building the CSS failed, and retries next time", async () => {
   captureMocks(); withFonts(["FontC"]);
   const embed = vi.spyOn(htmlToImage, "getFontEmbedCSS").mockRejectedValueOnce(Error("offline")).mockResolvedValue("css-c");
-  const deck = newDeck();
+  const deck = textSlide("FontC");
   await captureSlide(deck.slides[0], deck.theme);
   expect(vi.mocked(htmlToImage.toSvg).mock.calls[0][1]?.fontEmbedCSS).toBeUndefined();
   await captureSlide(deck.slides[0], deck.theme);

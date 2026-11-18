@@ -1,5 +1,6 @@
 import { resolveColor, type Paragraph, type Theme } from "../core/model";
 import { paragraphSize } from "../core/textLayout";
+import { cssFamily } from "../fonts/registry";
 
 /** Editor DOM for paragraphs: a div per paragraph, a span per run. Spans keep the raw colour/size/font in data-*. */
 export function toDom(ps: Paragraph[], theme: Theme): DocumentFragment {
@@ -10,6 +11,10 @@ export function toDom(ps: Paragraph[], theme: Theme): DocumentFragment {
     // With an unsized run the editor's default (inherited) is already one of the run sizes, so no strut is taller.
     // fromDom reads sizes from the nearest span's data-size first, so this never becomes a run's size.
     if (p.runs.length && p.runs.every((r) => r.size !== undefined)) block.style.fontSize = `${paragraphSize(p, 0)}px`;
+    if (p.lineHeight !== undefined) {
+      block.dataset.lineHeight = String(p.lineHeight);
+      block.style.lineHeight = String(p.lineHeight);
+    }
     if (p.align) {
       block.dataset.align = p.align;
       block.style.textAlign = p.align;
@@ -27,9 +32,17 @@ export function toDom(ps: Paragraph[], theme: Theme): DocumentFragment {
       }
       if (r.font) {
         span.dataset.font = r.font;
-        span.style.fontFamily = `${r.font}, sans-serif`;
+        span.style.fontFamily = cssFamily(r.font);
       }
-      if (r.bold) span.style.fontWeight = "700";
+      // An exact weight rides in data-weight (Cmd+B inside it still wins, being nearer); plain bold stays CSS bold.
+      if (r.weight !== undefined) {
+        span.dataset.weight = String(r.weight);
+        span.style.fontWeight = String(r.weight);
+      } else if (r.bold) span.style.fontWeight = "700";
+      if (r.tracking) {
+        span.dataset.tracking = String(r.tracking);
+        span.style.letterSpacing = `${r.tracking / 1000}em`;
+      }
       if (r.italic) span.style.fontStyle = "italic";
       if (r.underline) span.style.textDecoration = "underline";
       span.append(r.text || document.createElement("br"));

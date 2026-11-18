@@ -103,7 +103,56 @@ pub fn write_file(request: Request<'_>) -> Result<(), String> {
 }
 
 fn write_bytes(path: &str, data: &[u8]) -> Result<(), String> {
-    let target = checked_path(path, &WRITE_EXTENSIONS)?;
+    write_atomic(checked_path(path, &WRITE_EXTENSIONS)?, data)
+}
+
+/// A bundled font hand-off file, as the webview names it: `/fonts/<family id>/<file>.ttf|otf|txt`.
+fn font_asset_path(path: &str) -> bool {
+    let parts: Vec<&str> = path.split('/').collect();
+    let file_ok = |f: &str| {
+        !f.starts_with('.') && f.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+            && [".ttf", ".otf", ".txt"].iter().any(|e| f.ends_with(e))
+    };
+    matches!(parts.as_slice(), ["", "fonts", id, file] if !id.is_empty() && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') && file_ok(file))
+}
+
+/// The name a hand-off file gets in the folder: the font file's own, a licence prefixed by its family
+/// (`/fonts/inter/OFL.txt` → `inter-OFL.txt`) so families do not overwrite each other's.
+fn handoff_name(path: &str) -> String {
+    let mut parts = path.rsplit('/');
+    let (file, id) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+    if file.ends_with(".txt") { format!("{id}-{file}") } else { file.to_string() }
+}
+
+/// Writes `files` (name → bytes) into `<pptx stem>-fonts/` beside the PPTX; returns that folder.
+fn write_font_folder(pptx: &str, files: &[(String, Vec<u8>)]) -> Result<String, String> {
+    let target = checked_path(pptx, &["pptx"])?;
+    let stem = target.file_stem().unwrap_or_default().to_string_lossy();
+    let dir = target.with_file_name(format!("{stem}-fonts"));
+    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for (name, bytes) in files {
+        write_atomic(&dir.join(name), bytes)?;
+    }
+    Ok(dir.display().to_string())
+}
+
+/// Saves the bundled font files a PPTX uses (and their licences) next to it, for the recipient to install. Only
+/// files the app itself ships are copied: the webview names them, the bytes come from the app's own assets.
+#[tauri::command]
+pub fn save_font_files(app: tauri::AppHandle, pptx: String, files: Vec<String>) -> Result<String, String> {
+    let resolver = app.asset_resolver();
+    let mut out = Vec::new();
+    for path in &files {
+        // The resolver falls back to index.html for unknown paths, so the file must be one of the listed assets.
+        let known = font_asset_path(path) && resolver.iter().any(|(key, _)| key.trim_start_matches('/') == &path[1..]);
+        let asset = known.then(|| resolver.get(path.clone())).flatten().ok_or_else(|| format!("{path}: not a bundled font file"))?;
+        out.push((handoff_name(path), asset.bytes));
+    }
+    write_font_folder(&pptx, &out)
+}
+
+fn write_atomic(target: &Path, data: &[u8]) -> Result<(), String> {
+    let path = target.display().to_string();
     // A fresh name opened with create_new never truncates someone's file or follows a planted link.
     let name: String = target.file_name().unwrap_or_default().to_string_lossy().chars().take(48).collect();
     let tmp = target.with_file_name(format!(".{name}.{}.tmp", uuid::Uuid::new_v4().simple()));
@@ -181,6 +230,25 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn font_files_go_beside_the_pptx_and_nothing_else_passes() {
+        assert!(font_asset_path("/fonts/inter/Inter-Regular.ttf"));
+        assert!(font_asset_path("/fonts/pretendard/OFL.txt"));
+        for bad in ["/fonts/../etc/passwd.txt", "/fonts/inter/../x.ttf", "fonts/inter/a.ttf", "/fonts/Inter/a.ttf", "/fonts/inter/a.html", "/fonts/inter/.a.ttf", "/fonts/inter/a b.ttf", "/index.html"] {
+            assert!(!font_asset_path(bad), "{bad}");
+        }
+        assert_eq!(handoff_name("/fonts/inter/OFL.txt"), "inter-OFL.txt");
+        assert_eq!(handoff_name("/fonts/inter/Inter-Bold.ttf"), "Inter-Bold.ttf");
+        let dir = std::env::temp_dir().join(format!("colabo-fonts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pptx = dir.join("Deck.pptx").display().to_string();
+        let out = write_font_folder(&pptx, &[("OFL.txt".into(), b"licence".to_vec())]).unwrap();
+        assert_eq!(out, dir.join("Deck-fonts").display().to_string());
+        assert_eq!(std::fs::read(dir.join("Deck-fonts/OFL.txt")).unwrap(), b"licence");
+        assert!(write_font_folder(&dir.join("Deck.pdf").display().to_string(), &[]).unwrap_err().contains("file type is not allowed"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn path_exists_reports_files_and_dirs() {

@@ -72,6 +72,7 @@ fn main() {
             files::read_file,
             files::write_file,
             files::path_exists,
+            files::save_font_files,
             recovery::recovery_read,
             recovery::recovery_write,
             recovery::recovery_clear,

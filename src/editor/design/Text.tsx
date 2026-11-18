@@ -1,14 +1,15 @@
-import { t } from "../../i18n";
+import { t, type Key } from "../../i18n";
 import { SectionHead } from "../SectionHead";
 import { textVAlign, type Element, type Paragraph, type Run, type Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
-import { Field, named, Select } from "../Field";
+import { named, Select } from "../Field";
 import { mixed, MIXED } from "../mixed";
 import { useStore, type TableCell } from "../store";
 import { currentCell, mapCell } from "./Table";
 import { Num, shown } from "../Scrub";
 import { updateEach } from "../policy";
-import { CELL_RUN_SIZE, RUN_SIZE } from "../../core/textLayout";
+import { CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, runWeight } from "../../core/textLayout";
+import { FONTS, bundled, weightsOf } from "../../fonts/registry";
 
 export type Flag = "bold" | "italic" | "underline";
 const ALIGN = ["left", "center", "right"] as const;
@@ -31,17 +32,30 @@ const without = (r: Run, k: Exclude<keyof Run, "text">): Run => {
   return c;
 };
 
+// Bold is weight 700 and up, whether it came from bold or weight.
+const isOn = (r: Run, k: Flag) => (k === "bold" ? runWeight(r) >= 700 : !!r[k]);
+
 /** Bold / italic / underline over every run of the selection. */
 export function flagState(els: readonly Element[], k: Flag, c: At = null): boolean | "mixed" {
-  const on = els.flatMap((el) => runs(el, c)).map((r) => !!r[k]);
+  const on = els.flatMap((el) => runs(el, c)).map((r) => isOn(r, k));
   return on.every(Boolean) ? on.length > 0 : on.some(Boolean) ? "mixed" : false;
 }
 
 /** On for all runs unless all are on already (then off); one commit. */
 export const toggleFlag = (els: readonly Element[], k: Flag, c: At = null) => {
   const off = flagState(els, k, c) === true;
-  return updateEach(els, (el) => mapRuns(el, c, (r) => (off ? without(r, k) : { ...r, [k]: true })));
+  const set = (r: Run) => (k === "bold" ? without(r, "weight") : r);
+  return updateEach(els, (el) => mapRuns(el, c, (r) => (off ? without(set(r), k) : { ...set(r), [k]: true })));
 };
+
+/** Weight 400 and 700 stay the plain and bold of every deck; other weights are exact. */
+export const withWeight = (r: Run, w: number): Run => {
+  const plain = without(without(r, "weight"), "bold");
+  return w === 400 ? plain : w === 700 ? { ...plain, bold: true } : { ...plain, weight: w };
+};
+// The Select value for "no run font"; printable, as a NUL in the DOM makes a viewport capture invalid XML.
+const THEME_FONT = "@theme";
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Text formatting for every run of the selected elements (ranges while editing are Cmd+B/I/U). */
 export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
@@ -49,6 +63,9 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
   if (!els.every((el) => paras(el, c).length)) return null;
   const all = els.flatMap((el) => runs(el, c));
   const font = shown(all.map((r) => r.font));
+  const weight = mixed(all.map(runWeight));
+  // The weights each run's font has, and the one shown when it is not among them (set by the agent).
+  const weights = [...new Set([...all.flatMap((r) => weightsOf(bundled(r.font ?? theme.fonts.body))), ...(weight === MIXED || weight === undefined ? [] : [weight])])].sort((a, b) => a - b);
   const setRuns = (f: (r: Run) => Run) => updateEach(els, (el) => mapRuns(el, c, f));
   const flag = (k: Flag, label: string) => {
     return (
@@ -63,15 +80,28 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
   return (
     <>
       <SectionHead title={t("toolText")} />
-      {/* Empty follows the theme body font, shown as the placeholder. */}
-      <Field
+      {/* The theme body font, the bundled ones, and a font this text already names that Colabo does not ship. */}
+      <Select
         label="Aa"
-        aria={t("font")}
-        value={font.value}
-        placeholder={font.placeholder ?? theme.fonts.body}
-        apply={(v) => setRuns((r) => (v ? { ...r, font: v } : without(r, "font")))}
+        name={t("font")}
+        value={font.placeholder ? "" : font.value || THEME_FONT}
+        options={{
+          [THEME_FONT]: t("fontTheme", { font: theme.fonts.body }),
+          ...Object.fromEntries(FONTS.map((f) => [f.family, t(`font.${f.id}` as Key)])),
+          ...Object.fromEntries(all.flatMap((r) => (r.font && !bundled(r.font) ? [[r.font, r.font]] : []))),
+        }}
+        placeholder={t("mixed")}
+        onChange={(v) => setRuns((r) => (v === THEME_FONT ? without(r, "font") : { ...r, font: v }))}
       />
       <div className="grid2">
+        <Select
+          label={t("weightShort")}
+          name={t("fontWeight")}
+          value={weight === MIXED || weight === undefined ? "" : String(weight)}
+          options={named(weights.map(String), (w) => t(`weight.${w}` as Key))}
+          placeholder={t("mixed")}
+          onChange={(w) => setRuns((r) => withWeight(r, Number(w)))}
+        />
         <Num
           label="Sz"
           name={t("fontSize")}
@@ -79,6 +109,28 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
           get={(el) => mixed(runs(el, c).map((r) => r.size ?? defaultSize(el)))}
           set={(el, f) => mapRuns(el, c, (r) => ({ ...r, size: Math.max(1, Math.round(f(r.size ?? defaultSize(el)) * 10) / 10) }))}
         />
+      </div>
+      <div className="grid2">
+        {/* Shown in % of the font size, as Figma does: line height 120 = 1.2, letter spacing −2 = −20/1000 em. */}
+        <Num
+          label={t("lineHeightShort")}
+          name={t("lineHeight")}
+          els={els}
+          get={(el) => mixed(paras(el, c).map((p) => Math.round((p.lineHeight ?? LINE_HEIGHT) * 100)))}
+          set={(el, f) => mapParas(el, c, (ps) => ps.map((p) => ({ ...p, lineHeight: clamp(Math.round(f(Math.round((p.lineHeight ?? LINE_HEIGHT) * 100))), 80, 250) / 100 })))}
+        />
+        <Num
+          label={t("trackingShort")}
+          name={t("letterSpacing")}
+          els={els}
+          get={(el) => mixed(runs(el, c).map((r) => (r.tracking ?? 0) / 10))}
+          set={(el, f) => mapRuns(el, c, (r) => {
+            const v = clamp(Math.round(f((r.tracking ?? 0) / 10) * 10), -100, 300);
+            return v ? { ...r, tracking: v } : without(r, "tracking");
+          })}
+        />
+      </div>
+      <div className="grid2">
         <div className="flags">{[flag("bold", "B"), flag("italic", "I"), flag("underline", "U")]}</div>
       </div>
       <div className="grid2">

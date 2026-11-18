@@ -80,7 +80,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   // uses, and a connector cannot hold text; so that text rides in its own box directly above the shape
   // (the element's box and rotation, so the label sits level in it as in SlideView).
   // A flat line (h = 0) still needs one line of height for its label, centred on the line.
-  const lineH = LINE_HEIGHT * Math.max(0, ...ps.flatMap((p) => p.runs.map((r) => r.size ?? RUN_SIZE)));
+  const lineH = Math.max(0, ...ps.flatMap((p) => p.runs.map((r) => (p.lineHeight ?? LINE_HEIGHT) * (r.size ?? RUN_SIZE))));
   const boxEl = e.h >= lineH ? e : { ...e, y: e.y + (e.h - lineH) / 2, h: lineH };
   const textBox = () => sp(nextId(true), `${name} text`, [xfrm(boxEl), geom("rect"), el("a:noFill")], shapeText(), true);
   if (e.geometry === "line") {

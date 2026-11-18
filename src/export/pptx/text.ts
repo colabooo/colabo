@@ -1,7 +1,8 @@
-// Text body: ECMA-376 Part 1, 21.1.2. Mirrors src/render/SlideView.tsx: line-height 1.2 of the largest run,
-// "text" colour, body font.
+// Text body: ECMA-376 Part 1, 21.1.2. Mirrors src/render/SlideView.tsx: the paragraph's line height (1.2 unless
+// set) of the largest run, "text" colour, body font, the run's weight and letter spacing.
 import type { Paragraph, Run, Theme } from "../../core/model";
-import { lineBox, RUN_SIZE } from "../../core/textLayout";
+import { lineBox, runWeight, RUN_SIZE } from "../../core/textLayout";
+import { FALLBACK, bundled, pptxFace } from "../../fonts/registry";
 import { color, el, emu, esc, solidFill, spcPts, sz } from "./xml";
 
 export const ANCHOR = { top: "t", middle: "ctr", bottom: "b" } as const;
@@ -9,13 +10,30 @@ const ALGN = { left: "l", center: "ctr", right: "r" } as const;
 
 export const lang = (s: string) => (/[ᄀ-ᇿ㄰-㆏가-힯]/.test(s) ? "ko-KR" : "en-US");
 
+/** The East Asian (a:ea) font for `font`: itself, or Pretendard for a bundled family without Hangul (as the app's
+ * CSS falls back). The theme's minor/major ea slots use the same rule. */
+export const eaFont = (font: string) => (bundled(font)?.hangul === 0 ? FALLBACK : font);
+
+/** The faces a run is written with (also what the export's font warning lists). */
+export function runFaces(r: Run, theme: Theme) {
+  const font = r.font ?? theme.fonts.body, weight = runWeight(r), italic = !!r.italic;
+  const latin = pptxFace(font, weight, italic), ea = pptxFace(eaFont(font), weight, italic);
+  return { latin: latin.typeface, ea: ea.typeface, bold: latin.bold };
+}
+
 function rPr(r: Run, theme: Theme, opacity: number, size: number, tag = "a:rPr") {
-  // No run font: the theme's minor (body) font by reference, so PowerPoint's Design → Fonts applies.
-  return el(tag, { lang: lang(r.text), sz: sz(r.size ?? size), b: r.bold ? 1 : undefined, i: r.italic ? 1 : undefined, u: r.underline ? "sng" : undefined }, [
+  // Weights other than 400/700 are static family names ("Pretendard SemiBold"); bold is the family's bold style.
+  // Without a run font and at the body font's own name: the theme's minor font by reference, so PowerPoint's
+  // Design → Fonts applies.
+  const f = runFaces(r, theme), body = theme.fonts.body;
+  const px = r.size ?? size;
+  // tracking is 1/1000 em; spc is 1/100 pt: tracking/1000 × size(pt) × 100.
+  const spc = r.tracking ? Math.max(-400000, Math.min(400000, Math.round((r.tracking * px * 0.75) / 10))) : undefined;
+  return el(tag, { lang: lang(r.text), sz: sz(px), b: f.bold ? 1 : undefined, i: r.italic ? 1 : undefined, u: r.underline ? "sng" : undefined, spc }, [
     // Unknown tokens (legacy files only) fall back to the text colour, as the browser inherits it.
     solidFill(color(theme, r.color ?? "text", opacity) ?? color(theme, "text", opacity)),
-    el("a:latin", { typeface: r.font ?? "+mn-lt" }),
-    el("a:ea", { typeface: r.font ?? "+mn-ea" }),
+    el("a:latin", { typeface: !r.font && f.latin === body ? "+mn-lt" : f.latin }),
+    el("a:ea", { typeface: !r.font && f.ea === eaFont(body) ? "+mn-ea" : f.ea }),
   ]);
 }
 

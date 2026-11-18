@@ -3,13 +3,15 @@ import { chartColors } from "../core/chart";
 import { paragraphsToText } from "../core/text";
 import { anchors, cellBox, cellKey } from "../core/table";
 import { leaves } from "../core/tree";
-import { CELL_RUN_SIZE, RUN_SIZE } from "../core/textLayout";
+import { CELL_RUN_SIZE, RUN_SIZE, runWeight } from "../core/textLayout";
+import { FONTS, bundled } from "../fonts/registry";
+import { commonFont } from "../export/fonts";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 
 export type RuleId = "off-canvas" | "text-overlap" | "contrast" | "font-count" | "near-align"
   | "ai-palette" | "emoji-bullet" | "text-density" | "text-overflow" | "chart-series" | "pie-slices"
-  | "vertical-balance" | "weak-hierarchy" | "small-text";
+  | "vertical-balance" | "weak-hierarchy" | "small-text" | "font-unknown";
 export type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
 const paras = (el: Element): Paragraph[] => el.type === "table" ? el.cells.flatMap((row) => row.flatMap((c) => c.paragraphs)) : el.paragraphs ?? [];
@@ -81,7 +83,7 @@ function contrast(theme: Theme, slide: Slide, els: Element[], i: number): string
   for (const r of paras(el).flatMap((p) => p.runs)) {
     if (!r.text.trim()) continue;
     const size = r.size ?? RUN_SIZE;
-    const need = size >= 24 || (r.bold && size >= 19) ? 3 : 4.5;
+    const need = size >= 24 || (runWeight(r) >= 700 && size >= 19) ? 3 : 4.5;
     const fg = hexOf(theme, r.color ?? "text");
     if (!fg) return unchecked(r.color ?? "text");
     const ratio = contrastRatio(fg, bg);
@@ -206,9 +208,15 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     // Deck-level rules ride on the first linted slide, so linting any slide surfaces them.
     if (first) {
       first = false;
-      const fonts = [...new Set(deck.slides.flatMap((s) => leaves(s).flatMap((e) =>
-        paras(e).flatMap((p) => p.runs.filter((r) => r.text.trim()).map((r) => (r.font ?? theme.fonts.body).trim().toLowerCase())))))];
-      if (fonts.length >= 3) push("font-count", `${fonts.length} fonts in use (${fonts.join(", ")}); stick to 1–2 font families`);
+      const used = [...new Set(deck.slides.flatMap((s) => leaves(s).flatMap((e) =>
+        paras(e).flatMap((p) => p.runs.filter((r) => r.text.trim()).map((r) => (r.font ?? theme.fonts.body).trim())))))];
+      // The theme's heading and body are one pairing; every other family counts on its own.
+      const pair = [theme.fonts.heading, theme.fonts.body].map((f) => f.trim().toLowerCase());
+      const fonts = [...new Set(used.map((f) => f.toLowerCase()))];
+      const count = fonts.filter((f) => !pair.includes(f)).length + (fonts.some((f) => pair.includes(f)) ? 1 : 0);
+      if (count >= 3) push("font-count", `${count} fonts in use (${fonts.join(", ")}); stick to 1–2 font families (the theme's heading and body count as one)`);
+      const unknown = [...new Map(used.filter((f) => !bundled(f) && !commonFont(f)).map((f) => [f.toLowerCase(), f])).values()];
+      if (unknown.length) push("font-unknown", `${unknown.map((f) => `"${f}"`).join(", ")} ${unknown.length === 1 ? "is" : "are"} not bundled with Colabo: drawn only where installed (else a fallback font), and PPTX recipients may not have ${unknown.length === 1 ? "it" : "them"}; use a bundled font: ${FONTS.map((f) => f.family).join(", ")}`);
       for (const [name, hex] of Object.entries(theme.colors))
         if (name.startsWith("accent") && isPurple(hex)) push("ai-palette", `theme ${name} ${hex}: ${PURPLE}`);
     }

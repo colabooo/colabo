@@ -80,10 +80,12 @@ describe("lintDeck", () => {
 
   it("font-count: deck-level warning on the first slide at 3+ fonts", () => {
     const d = deck([text("a", 0, 0, 100, 50, [p("x", { font: "Inter" }), p("z")])],[text("b", 0, 0, 100, 50, [p("y", { font: "Lora" })])]);
-    expect(lintDeck(d)).toEqual([{ slide: "s1", rule: "font-count", message: expect.stringContaining("3 fonts") }]);
+    const unknown = { rule: "font-unknown", message: expect.stringContaining('"Lora" is not bundled with Colabo') };
+    expect(lintDeck(d)).toEqual([{ slide: "s1", rule: "font-count", message: expect.stringContaining("3 fonts") }, { slide: "s1", ...unknown }]);
     expect(lintDeck(d)[0].message).toContain("stick to 1–2 font families");
+    expect(lintDeck(d)[1].message).toContain("use a bundled font: Pretendard, Inter, Geist, JetBrains Mono, Paperlogy, MaruBuri, Instrument Serif, Black Han Sans");
     // deck-level rules attach to the first linted slide, so linting any slide surfaces them
-    expect(lintDeck(d, { slides: ["s2"] })).toEqual([{ slide: "s2", rule: "font-count", message: expect.stringContaining("3 fonts") }]);
+    expect(lintDeck(d, { slides: ["s2"] })).toEqual([{ slide: "s2", rule: "font-count", message: expect.stringContaining("3 fonts") }, { slide: "s2", ...unknown }]);
     expect(rules(deck([text("a", 0, 0, 100, 50, [p("x", { font: "Inter" })])]))).not.toContain("font-count");
   });
 
@@ -196,6 +198,14 @@ describe("lintDeck", () => {
   it("emoji-bullet ignores text symbols like © and ™, catches FE0F emoji", () => {
     expect(rules(deck([text("l", 0, 0, 400, 100, [p("© 2026 Acme"), p("™ mark"), p("‼ wow")])]))).toEqual([]);
     expect(rules(deck([text("l", 0, 0, 400, 100, [p("❤️ love")])]))).toEqual(["emoji-bullet"]);
+  });
+
+  it("font-count counts the theme's heading and body as one, and knows the bundled and common fonts", () => {
+    const d = deck([text("a", 0, 0, 100, 50, [p("x", { font: "Paperlogy" }), p("y", { font: "JetBrains Mono" }), p("z")])]);
+    d.theme.fonts.heading = "Paperlogy";
+    expect(rules(d)).toEqual([]);
+    const e = deck([text("a", 0, 0, 100, 50, [p("x", { font: "Arial" }), p("y", { font: "Malgun Gothic" })])]);
+    expect(rules(e)).not.toContain("font-unknown");
   });
 
   it("font-count normalises names", () => {

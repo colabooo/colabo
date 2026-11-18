@@ -9,7 +9,7 @@ import { walk } from "../core/tree";
 import { applyOps } from "../core/ops";
 import { listComponents } from "../core/components";
 import { loadLibrary, saveComponent, unreadable } from "../editor/library";
-import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
+import { pathExists, readDeckFile, saveFontFiles, writeBytes, writeDeckFile } from "../editor/fileio";
 import { isNetworkPath } from "../editor/images";
 import { fontWarning } from "../export/fonts";
 import contract from "../shared/contract.json";
@@ -179,27 +179,34 @@ function findSlide(ref: unknown) {
 }
 
 // Read-only (no op, no dirty flag), so it runs while paused or presenting.
-async function exportTool({ format, path, steps, slide: ref, overwrite }: any): Promise<ToolResult> {
+async function exportTool({ format, path, steps, slide: ref, overwrite, fonts }: any): Promise<ToolResult> {
   if (!contract.exportFormats.includes(format)) return err("export: format must be pptx, pdf or png");
+  if (fonts !== undefined && (format !== "pptx" || typeof fonts !== "boolean")) return err("export: fonts (true or false) goes only with format pptx");
   const bad = targetError("export", path, format);
   if (bad) return bad;
   const { deck, slide: current } = getState();
   let s: Slide | undefined;
   if (format === "png" && !(s = findSlide(ref ?? current))) return err(`slide not found: ${ref ?? current}`);
   const pdfSteps = format === "pdf" && steps === true;
+  let handoff = "";
   try {
     const exists = await existsError("export", path, overwrite);
     if (exists) return exists;
     const bytes =
       format === "pptx" ? exportPptx(deck) : format === "pdf" ? await exportPdf(deck, { steps: pdfSteps }) : await exportPng(deck, deck.slides.indexOf(s!));
     await writeBytes(path, bytes);
+    if (fonts === true) {
+      const saved = await saveFontFiles(deck, path);
+      handoff = (saved.dir ? `\nSaved ${saved.count} font file${saved.count === 1 ? "" : "s"} and their licences to ${saved.dir}; the recipient installs them before opening the PPTX.` : "\nNo bundled font with an installable file is used, so no font files were saved.")
+        + (saved.missing.length ? `\nColabo has no installable file for: ${saved.missing.join(", ")} (get them from the font's own site).` : "");
+    }
   } catch (e) {
     return err(`export_failed: ${e instanceof Error ? e.message : e}`);
   }
   const n = format === "png" ? 1 : deck.slides.length;
   const pages = pdfSteps ? ` (${deck.slides.reduce((t, x) => t + stepCount(x) + 1, 0)} pages)` : "";
-  const warning = format === "pptx" && fontWarning(deck); // pdf/png carry the fonts as pixels
-  return ok(`Exported ${n} slide${n === 1 ? "" : "s"} to ${path}${pages}${warning ? `\n${warning}` : ""}`);
+  const warning = format === "pptx" && fontWarning(deck, fonts === true); // pdf/png carry the fonts as pixels
+  return ok(`Exported ${n} slide${n === 1 ? "" : "s"} to ${path}${pages}${warning ? `\n${warning}` : ""}${handoff}`);
 }
 
 export async function handleTool(tool: string, args: any): Promise<ToolResult> {

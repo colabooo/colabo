@@ -4,6 +4,7 @@ import { anchors, cellKey } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
 import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, SHAPE_INSET, paragraphSize } from "../core/textLayout";
+import { cssFamily } from "../fonts/registry";
 import { Chart } from "./Chart";
 
 /** The element (or table cell) being typed in, and the editor's text field that replaces its paragraphs.
@@ -20,11 +21,12 @@ type Props = {
 
 const justify = { top: "flex-start", middle: "center", bottom: "flex-end" } as const;
 
-// Generic fallback so a missing font drops to sans, not the serif default.
-const family = (name: string) => `${name}, sans-serif`;
+// Generic fallback so a missing font drops to sans, not the serif default (bundled Latin fonts: Pretendard first).
+const family = cssFamily;
 
 const runStyle = (r: Run, theme: Theme, defaultSize: number): CSSProperties => ({
-  fontWeight: r.bold ? 700 : undefined,
+  fontWeight: r.weight ?? (r.bold ? 700 : undefined),
+  letterSpacing: r.tracking ? `${r.tracking / 1000}em` : undefined,
   fontStyle: r.italic ? "italic" : undefined,
   textDecoration: r.underline ? "underline" : undefined,
   color: r.color && resolveColor(theme, r.color),
@@ -32,12 +34,12 @@ const runStyle = (r: Run, theme: Theme, defaultSize: number): CSSProperties => (
   fontFamily: family(r.font ?? theme.fonts.body),
 });
 
-// The paragraph's own size is its line strut: line-height 1.2 of the largest run (the default with no runs), as
+// The paragraph's own size is its line strut: its line height (1.2 unless set) of the largest run (the default with no runs), as
 // PPTX export spaces lines. Inherited from the container instead, small runs would get a taller line.
 
 export function Paragraphs({ ps, theme, defaultSize = RUN_SIZE }: { ps: Paragraph[]; theme: Theme; defaultSize?: number }) {
   return ps.map((p, i) => (
-    <p key={i} style={{ margin: 0, textAlign: p.align, fontSize: paragraphSize(p, defaultSize) }}>
+    <p key={i} style={{ margin: 0, textAlign: p.align, fontSize: paragraphSize(p, defaultSize), lineHeight: p.lineHeight }}>
       {p.runs.map((r, j) => (
         <span key={j} style={runStyle(r, theme, defaultSize)}>
           {r.text}

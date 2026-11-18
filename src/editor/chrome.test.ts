@@ -127,16 +127,36 @@ it("cancels an Inspector field edit on Escape without applying it", () => {
   expect(input.value).toBe("100"); expect(apply).not.toHaveBeenCalled(); expect(document.activeElement).not.toBe(input);
 });
 
-it("shows the theme body font as the font field's placeholder while runs follow the theme", () => {
+it("picks the font from the theme font, the bundled ones and a custom one the text names", () => {
   const deck = newDeck(); deck.theme.fonts.body = "Noto Sans";
   const el = (font?: string): Element => ({ id: "t", name: "t", type: "text", x: 0, y: 0, w: 1, h: 1, paragraphs: [{ runs: [{ text: "x", ...(font && { font }) }] }] });
+  const field = () => host.querySelector<HTMLSelectElement>('select[aria-label="Font"]')!;
   mount(createElement(Text, { els: [el()], theme: deck.theme }));
-  const field = host.querySelector<HTMLInputElement>('input[aria-label="Font"]')!;
-  expect(field.value).toBe(""); expect(field.placeholder).toBe("Noto Sans");
-  mount(createElement(Text, { els: [el("Inter")], theme: deck.theme }));
-  expect(host.querySelector<HTMLInputElement>('input[aria-label="Font"]')!.value).toBe("Inter");
+  expect(field().selectedOptions[0].textContent).toBe("Theme font (Noto Sans)");
+  // Viewport captures serialise the DOM as XML, where control characters are not allowed.
+  expect([...field().options].every((o) => !/[\u0000-\u001f]/.test(o.value))).toBe(true);
+  expect([...field().options].map((o) => o.textContent)).toContain("Black Han Sans");
+  mount(createElement(Text, { els: [el("Comic Neue")], theme: deck.theme }));
+  expect(field().value).toBe("Comic Neue");
   mount(createElement(Text, { els: [el(), { ...el("Inter"), id: "u" }], theme: deck.theme }));
-  expect(host.querySelector<HTMLInputElement>('input[aria-label="Font"]')!.placeholder).toBe("Mixed");
+  expect(field().selectedOptions[0].textContent).toBe("Mixed");
+});
+
+it("offers the weights of the run's font, and shows line height and letter spacing in %", () => {
+  const deck = newDeck();
+  const el = (run: object, lineHeight?: number): Element => ({ id: "t", name: "t", type: "text", x: 0, y: 0, w: 1, h: 1, paragraphs: [{ ...(lineHeight && { lineHeight }), runs: [{ text: "x", ...run }] }] });
+  const weight = () => host.querySelector<HTMLSelectElement>('select[aria-label="Font weight"]')!;
+  const input = (name: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
+  mount(createElement(Text, { els: [el({ font: "Inter", weight: 300, tracking: -20 }, 0.95)], theme: deck.theme }));
+  expect([...weight().options].map((o) => o.value)).toEqual(["300", "400", "500", "600", "700"]);
+  expect(weight().value).toBe("300");
+  expect(input("Line height (%)").value).toBe("95");
+  expect(input("Letter spacing (%)").value).toBe("-2");
+  mount(createElement(Text, { els: [el({ bold: true })], theme: deck.theme }));
+  expect(weight().value).toBe("700");
+  expect([...weight().options].map((o) => o.value)).toEqual(["400", "500", "600", "700", "800"]);
+  expect(input("Line height (%)").value).toBe("120");
+  expect(input("Letter spacing (%)").value).toBe("0");
 });
 
 it("picks a built-in deck theme from the Inspector when nothing is selected, one undo step per choice", () => {

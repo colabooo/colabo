@@ -8,8 +8,11 @@ import { setTextHeight } from "./editor/store";
 import { cellTextHeight } from "./lint/measure";
 import { inTauri, keepAltRelease } from "./env";
 import { lang, t } from "./i18n";
+import { fontFaceCss } from "./fonts/registry";
 
 document.documentElement.lang = lang;
+// The bundled fonts besides Pretendard (app.css); each face downloads only when text first uses it.
+document.head.append(Object.assign(document.createElement("style"), { id: "bundled-fonts", textContent: fontFaceCss() }));
 initTheme();
 setTextHeight(cellTextHeight); // table rows grow to fit their text on commit
 keepAltRelease();

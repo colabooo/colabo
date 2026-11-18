@@ -1,4 +1,4 @@
-import { nextFrame, withTimeout } from "../render/offscreen";
+import { nextFrame, withTimeout, loadFonts } from "../render/offscreen";
 import { rasterize } from "../render/capture";
 
 /** Visible webview content, in the same CSS-pixel coordinate system as pointer(). `chrome: false` leaves out the
@@ -19,6 +19,7 @@ async function captureApplication(holder: HTMLElement, chrome: boolean) {
   if (!app) throw Error("application root is unavailable");
   const width = innerWidth, height = innerHeight;
   if (!width || !height) throw Error("viewport is empty");
+  await loadFonts(app);
   await document.fonts.ready;
   await Promise.all(Array.from(app.querySelectorAll("img")).map(img => img.decode()));
   await nextFrame();

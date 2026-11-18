@@ -3,6 +3,8 @@ import { toDom } from "../render/paragraphDom";
 
 type Style = Omit<Run, "text">;
 type Align = Paragraph["align"];
+/** Paragraph-level style carried down to the text in a block. */
+type Block = { align?: Align; lineHeight?: number };
 
 const BLOCKS = new Set(["DIV", "P", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE"]);
 const ALIGNS = ["left", "center", "right"];
@@ -44,36 +46,44 @@ function styleOf(node: Node, root: Node): Style {
     const v = d !== undefined ? (k === "size" ? Number(d) : d) : chain.map((n) => fromStyle[k](n.style)).find((x) => x !== undefined);
     if (v !== undefined && v !== "" && !Number.isNaN(v)) (s as Record<string, unknown>)[k] = v;
   }
-  const weight = (st: CSSStyleDeclaration) => {
-    const w = st.fontWeight;
-    return w ? w === "bold" || w === "bolder" || Number(w) >= 600 : undefined;
-  };
+  // Nearest says it: an exact weight (data-weight, from the model), else CSS bold or <b>; pasted CSS weights only mean bold.
+  for (const n of chain) {
+    const d = n.dataset.weight, w = n.style.fontWeight;
+    if (d !== undefined) {
+      const v = Number(d);
+      if (Number.isInteger(v) && v >= 100 && v <= 900 && v % 100 === 0) s.weight = v;
+      break;
+    }
+    if (w) { if (w === "bold" || w === "bolder" || Number(w) >= 600) s.bold = true; break; }
+    if (n.tagName === "B" || n.tagName === "STRONG") { s.bold = true; break; }
+  }
+  const tracking = Number(chain.find((n) => n.dataset.tracking !== undefined)?.dataset.tracking);
+  if (tracking && tracking >= -100 && tracking <= 300) s.tracking = tracking;
   const italic = (st: CSSStyleDeclaration) => (st.fontStyle ? st.fontStyle === "italic" || st.fontStyle === "oblique" : undefined);
   const under = (st: CSSStyleDeclaration) => {
     const d = st.textDecorationLine || st.textDecoration;
     return d ? d.includes("underline") : undefined;
   };
-  if (flag(node, root, ["B", "STRONG"], weight)) s.bold = true;
   if (flag(node, root, ["I", "EM"], italic)) s.italic = true;
   if (flag(node, root, ["U"], under)) s.underline = true;
   return s;
 }
 
 const same = (a: Style, b: Style) =>
-  a.bold === b.bold && a.italic === b.italic && a.underline === b.underline && a.color === b.color && a.size === b.size && a.font === b.font;
+  a.bold === b.bold && a.weight === b.weight && a.tracking === b.tracking && a.italic === b.italic && a.underline === b.underline && a.color === b.color && a.size === b.size && a.font === b.font;
 
 /** Reads the editor DOM back: blocks and <br>/newlines break paragraphs, adjacent runs with one style merge. */
 export function fromDom(root: HTMLElement): Paragraph[] {
   const out: Paragraph[] = [];
   let cur: Paragraph | null = null;
-  const open = (align: Align) => (cur ??= (out.push({ ...(align && { align }), runs: [] }), out[out.length - 1]));
-  const add = (text: string, style: Style, align: Align) => {
+  const open = ({ align, lineHeight }: Block) => (cur ??= (out.push({ ...(align && { align }), ...(lineHeight !== undefined && { lineHeight }), runs: [] }), out[out.length - 1]));
+  const add = (text: string, style: Style, align: Block) => {
     const p = open(align);
     const last = p.runs[p.runs.length - 1];
     if (last && same(last, style)) last.text += text;
     else p.runs.push({ text, ...style });
   };
-  const walk = (node: Node, align: Align) => {
+  const walk = (node: Node, align: Block) => {
     if (node.nodeType === Node.TEXT_NODE) {
       if (!node.textContent) return; // editing leaves empty text nodes behind
       const style = styleOf(node, root);
@@ -94,7 +104,9 @@ export function fromDom(root: HTMLElement): Paragraph[] {
     if (block) {
       cur = null;
       const a = node.dataset.align ?? node.style.textAlign;
-      if (ALIGNS.includes(a)) align = a as Align;
+      if (ALIGNS.includes(a)) align = { ...align, align: a as Align };
+      const lh = Number(node.dataset.lineHeight);
+      if (node.dataset.lineHeight !== undefined && lh >= 0.8 && lh <= 2.5) align = { ...align, lineHeight: lh };
     }
     node.childNodes.forEach((c) => walk(c, align));
     if (!block) return;
@@ -102,7 +114,7 @@ export function fromDom(root: HTMLElement): Paragraph[] {
     if (out.length === before) add("", {}, align);
     cur = null;
   };
-  root.childNodes.forEach((c) => walk(c, undefined));
+  root.childNodes.forEach((c) => walk(c, {}));
   if (!out.length) out.push({ runs: [] });
   for (const p of out) {
     const runs = p.runs.filter((r) => r.text);

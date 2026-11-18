@@ -3,6 +3,7 @@
 // the schema minimum: fmtScheme needs >= 3 entries in each of its four style lists (20.1.4.1.14).
 import { newDeck, type Theme } from "../../core/model";
 import { NS, XML_DECL, el, parseHex } from "./xml";
+import { eaFont } from "./text";
 
 const DEFAULTS = newDeck().theme.colors;
 
@@ -21,7 +22,12 @@ export function themeXml(theme: Theme): string {
     ["hlink", c("accent1")],
     ["folHlink", c("muted")],
   ];
-  const font = (tag: string, face: string) => el(tag, {}, [el("a:latin", { typeface: face }), el("a:ea", { typeface: face }), el("a:cs", { typeface: face })]);
+  // a:ea: the font itself, or Pretendard for a bundled Latin-only one (as the app draws Hangul). The Hang script entry
+  // names Malgun Gothic, Windows' Korean font, for Hangul as Office's own themes do (spec v2 4.3.7).
+  const font = (tag: string, face: string) => el(tag, {}, [
+    el("a:latin", { typeface: face }), el("a:ea", { typeface: eaFont(face) }), el("a:cs", { typeface: face }),
+    el("a:font", { script: "Hang", typeface: "맑은 고딕" }),
+  ]);
   const phFill = el("a:solidFill", {}, [el("a:schemeClr", { val: "phClr" })]);
   const three = (s: string) => [s, s, s];
   return (

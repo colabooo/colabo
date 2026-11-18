@@ -256,6 +256,16 @@ for (const [format, sig] of Object.entries(magic)) {
   step(`export ${format}`, !r.isError && sig.every((b, i) => head[i] === b), text(r));
   step(`export ${format} refuses to overwrite`, again.isError && text(again).includes("pass overwrite: true"), text(again));
 }
+// The font hand-off copies the bundled files the deck uses (here at least Pretendard) and their licences.
+{
+  const base = `colabo-smoke-${process.pid}-fonts`, path = join(tmpdir(), `${base}.pptx`), dir = join(tmpdir(), `${base}-fonts`);
+  const r = await call("export", { format: "pptx", path, fonts: true, overwrite: true });
+  const ok = existsSync(join(dir, "Pretendard-Regular.otf")) && existsSync(join(dir, "pretendard-OFL.txt"));
+  rmSync(path, { force: true }); rmSync(dir, { recursive: true, force: true });
+  step("export pptx with fonts saves the font files and licences beside it", !r.isError && ok, text(r));
+  const pdf = await call("export", { format: "pdf", path: join(tmpdir(), `${base}.pdf`), fonts: true });
+  step("export refuses fonts for pdf", pdf.isError && text(pdf) === "export: fonts (true or false) goes only with format pptx", text(pdf));
+}
 const relative = await call("export", { format: "pdf", path: "out.pdf" });
 step("export rejects a relative path", relative.isError && text(relative) === "export: path must be absolute", text(relative));
 

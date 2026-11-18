@@ -1,0 +1,204 @@
+// The fonts Colabo ships (design system v2, Tier 1). Everything font-specific comes from here: the @font-face CSS,
+// the Inspector's font and weight lists, the PPTX typeface per weight, the export warning and the font hand-off.
+// Files live in public/fonts/<id>/ as the foundries publish them (never subset or converted; RFN fonts must stay so),
+// each folder with its licence as OFL.txt; registry.test.ts checks every file against its SHA-256.
+
+/** One weight (and style) of a family. `pptx`: the family name PowerPoint knows that face by (name ID 1, as
+ * Windows lists installed fonts), with `bold` when it is that family's bold style (written as b="1").
+ * `file`: an installable static TTF/OTF, also used for the web unless `web` names another file or the family is
+ * variable on the web. A face without either is named in PPTX only (the variable web font draws it). */
+export type Face = { weight: number; italic?: true; pptx: string; bold?: true; file?: string; web?: string };
+
+export type FontFamily = {
+  id: string; // t(`font.${id}`), public/fonts/<id>/
+  family: string; // the CSS family name and the run / theme `font` value
+  /** Hangul syllables it covers (of 11,172); 0: Hangul falls back to Pretendard, in the app and in PPTX (a:ea). */
+  hangul: number;
+  faces: Face[];
+  /** Reserved Font Name: the files must stay byte-for-byte as published. */
+  rfn?: string;
+  source: string;
+};
+
+export const FALLBACK = "Pretendard"; // draws Hangul for families without it
+
+export const FONTS: FontFamily[] = [
+  {
+    // The web uses the variable PretendardVariable.woff2 (app.css, from the npm package); the static OTFs are the hand-off.
+    id: "pretendard", family: "Pretendard", hangul: 11172, rfn: "Pretendard", source: "https://github.com/orioncactus/pretendard (npm pretendard 1.3.9)",
+    faces: [
+      { weight: 100, pptx: "Pretendard Thin" },
+      { weight: 200, pptx: "Pretendard ExtraLight" },
+      { weight: 300, pptx: "Pretendard Light" },
+      { weight: 400, pptx: "Pretendard", file: "Pretendard-Regular.otf" },
+      { weight: 500, pptx: "Pretendard Medium", file: "Pretendard-Medium.otf" },
+      { weight: 600, pptx: "Pretendard SemiBold", file: "Pretendard-SemiBold.otf" },
+      { weight: 700, pptx: "Pretendard", bold: true, file: "Pretendard-Bold.otf" },
+      { weight: 800, pptx: "Pretendard ExtraBold", file: "Pretendard-ExtraBold.otf" },
+      { weight: 900, pptx: "Pretendard Black" },
+    ],
+  },
+  {
+    id: "inter", family: "Inter", hangul: 0, source: "https://github.com/rsms/inter/releases/tag/v4.1 (extras/ttf)",
+    faces: [
+      { weight: 300, pptx: "Inter Light", file: "Inter-Light.ttf" },
+      { weight: 400, pptx: "Inter", file: "Inter-Regular.ttf" },
+      { weight: 500, pptx: "Inter Medium", file: "Inter-Medium.ttf" },
+      { weight: 600, pptx: "Inter SemiBold", file: "Inter-SemiBold.ttf" },
+      { weight: 700, pptx: "Inter", bold: true, file: "Inter-Bold.ttf" },
+    ],
+  },
+  {
+    id: "geist", family: "Geist", hangul: 0, source: "https://github.com/vercel/geist-font/releases/tag/v1.9.2 (Geist/ttf)",
+    faces: [
+      { weight: 400, pptx: "Geist", file: "Geist-Regular.ttf" },
+      { weight: 500, pptx: "Geist Medium", file: "Geist-Medium.ttf" },
+      { weight: 600, pptx: "Geist SemiBold", file: "Geist-SemiBold.ttf" },
+      { weight: 700, pptx: "Geist", bold: true, file: "Geist-Bold.ttf" },
+    ],
+  },
+  {
+    id: "jetbrains-mono", family: "JetBrains Mono", hangul: 0, source: "https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304 (fonts/ttf)",
+    faces: [
+      { weight: 400, pptx: "JetBrains Mono", file: "JetBrainsMono-Regular.ttf" },
+      { weight: 500, pptx: "JetBrains Mono Medium", file: "JetBrainsMono-Medium.ttf" },
+      { weight: 700, pptx: "JetBrains Mono", bold: true, file: "JetBrainsMono-Bold.ttf" },
+    ],
+  },
+  {
+    // Every Paperlogy weight is its own family in PowerPoint ("Paperlogy 7 Bold", style Regular).
+    id: "paperlogy", family: "Paperlogy", hangul: 11172, source: "https://github.com/Freesentation/paperlogy (Paperlogy-1.001.zip)",
+    faces: [
+      { weight: 400, pptx: "Paperlogy 4 Regular", file: "Paperlogy-4Regular.ttf" },
+      { weight: 700, pptx: "Paperlogy 7 Bold", file: "Paperlogy-7Bold.ttf" },
+    ],
+  },
+  {
+    // NAVER's own web fonts. Its static TTFs are 8 MB a weight, so MaruBuri is not in the hand-off (hangeul.naver.com).
+    id: "maruburi", family: "MaruBuri", hangul: 11172, rfn: "MaruBuri", source: "https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/",
+    faces: [
+      { weight: 400, pptx: "MaruBuri Regular", web: "MaruBuri-Regular.woff2" },
+      { weight: 700, pptx: "MaruBuri Bold", web: "MaruBuri-Bold.woff2" },
+    ],
+  },
+  {
+    id: "instrument-serif", family: "Instrument Serif", hangul: 0, source: "https://github.com/Instrument/instrument-serif (fonts/ttf)",
+    faces: [
+      { weight: 400, pptx: "Instrument Serif", file: "InstrumentSerif-Regular.ttf" },
+      { weight: 400, italic: true, pptx: "Instrument Serif", file: "InstrumentSerif-Italic.ttf" },
+    ],
+  },
+  {
+    // 2,581 syllables: display use; the rest fall back to Pretendard in the app.
+    id: "black-han-sans", family: "Black Han Sans", hangul: 2581, source: "https://github.com/google/fonts/tree/main/ofl/blackhansans",
+    faces: [{ weight: 400, pptx: "Black Han Sans", file: "BlackHanSans-Regular.ttf" }],
+  },
+];
+
+/** SHA-256 of every shipped file, licences included (registry.test.ts). */
+export const SHA256: Record<string, string> = {
+  "/fonts/black-han-sans/BlackHanSans-Regular.ttf": "31960809284026681774a8e52dc19ebcad26cf69b0ad9d560f288296fbb52739",
+  "/fonts/black-han-sans/OFL.txt": "c324192c8b3a988bae45a9a7e4ac1258b684739003bda114e0523423440457c9",
+  "/fonts/geist/Geist-Bold.ttf": "1c24df313b8ddc9550e060cfe5321c6374997f2892880af303b5ded45fed2582",
+  "/fonts/geist/Geist-Medium.ttf": "e9099e006d4934cae4a8c7d14a1ca2ea724ee2f69f9bdd5b2ffe715baf5524fc",
+  "/fonts/geist/Geist-Regular.ttf": "2c460a7a71063e53491f343d44b382267bc0cf496e31db64865f962af3152e68",
+  "/fonts/geist/Geist-SemiBold.ttf": "01923aa148e5202ae70a2e11b2ab4dc41b80bcc374aedccc913d47bb2f591c06",
+  "/fonts/geist/OFL.txt": "021caa749f89fecd7c2e40a50499de29e84d2bc19251659b47d499c2fbfffc17",
+  "/fonts/instrument-serif/InstrumentSerif-Italic.ttf": "08939b8bdf534afec24ae0ef5e03f948940cd9a8fe08e7fecbad040e62327385",
+  "/fonts/instrument-serif/InstrumentSerif-Regular.ttf": "498efd461f6ddfcb7a111bf9a565709d2085d48201d501ead960d93e84ffbb88",
+  "/fonts/instrument-serif/OFL.txt": "129ed7618959716959f2941fdd5b49e0ad6e6c1d78726761786a00253d865521",
+  "/fonts/inter/Inter-Bold.ttf": "288316099b1e0a47a4716d159098005eef7c0066921f34e3200393dbdb01947f",
+  "/fonts/inter/Inter-Light.ttf": "164414f0aacbe98a7e64addc43f7b3bfd2e32f7b90e101feeab227f14c371bda",
+  "/fonts/inter/Inter-Medium.ttf": "97ad806f526e41546d46365bb3a393145f75b7b1568913db74549ad8b8dba872",
+  "/fonts/inter/Inter-Regular.ttf": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
+  "/fonts/inter/Inter-SemiBold.ttf": "78a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3",
+  "/fonts/inter/OFL.txt": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
+  "/fonts/jetbrains-mono/JetBrainsMono-Bold.ttf": "5590990c82e097397517f275f430af4546e1c45cff408bde4255dad142479dcb",
+  "/fonts/jetbrains-mono/JetBrainsMono-Medium.ttf": "31c92d01a8a08528b718a43addf0ad3df0af2ca4b7b3290a452f70f358e14d3d",
+  "/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf": "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f",
+  "/fonts/jetbrains-mono/OFL.txt": "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad",
+  "/fonts/maruburi/MaruBuri-Bold.woff2": "2fddd698f58d6e105ae5b4273a72036ec646c7e5ff0b257288ee8ba62650bfac",
+  "/fonts/maruburi/MaruBuri-Regular.woff2": "4cf1341cf2f23fb3e263712dfde1d8f25eedcc328b696a2e5a2c8add55e5c17b",
+  "/fonts/maruburi/OFL.txt": "e133b6990c60621fd1af74f3759fe70a35086a34e19d4a884d80284fdc3e5f24",
+  "/fonts/paperlogy/OFL.txt": "603b2e7ef9effb9037b0b67f0530cacdc05e71a4e569032d7e4d98c2e6763135",
+  "/fonts/paperlogy/Paperlogy-4Regular.ttf": "05e1021e3de620dddc97875342e2be1a94c5f8e9b9f792bd16c4c1d0085343b3",
+  "/fonts/paperlogy/Paperlogy-7Bold.ttf": "7effb892621474e9c2a9112f482eb87dd25b65a470e5ae5971be5a68d89ad89b",
+  "/fonts/pretendard/OFL.txt": "b04538c9abec39a3db75108cf0af0fd9c77032fe8aa2cf38345b4d250e98e38e",
+  "/fonts/pretendard/Pretendard-Bold.otf": "2e91915fab54df71cc9598ebf608b2bdb54c6fe3c066ac61dff0bc44fca71cc7",
+  "/fonts/pretendard/Pretendard-ExtraBold.otf": "c35fe941b7568d52a96010561540e47f9d3948dfde66ba25bc1908233e0a40cd",
+  "/fonts/pretendard/Pretendard-Medium.otf": "d39e50e4bb52b4993b6a4eeb821a171254745bd824446af01e1f616b89fface0",
+  "/fonts/pretendard/Pretendard-Regular.otf": "3ffbacde6ab8411f1d2db54bb9b1f0b3ee2a738932033722cf0388c06aed1c93",
+  "/fonts/pretendard/Pretendard-SemiBold.otf": "c89bc43027dc7cde5726e96223376f8eec09302b2fc1f8147fd5b57cfc376118",
+};
+
+const byName = new Map(FONTS.map((f) => [f.family.toLowerCase(), f]));
+/** The bundled family `name` (case-insensitive, as CSS matches families), if it is one. */
+export const bundled = (name: string | undefined) => (name === undefined ? undefined : byName.get(name.trim().toLowerCase()));
+
+export const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900] as const;
+
+/** CSS font matching (CSS Fonts 4, 5.2 step 4) of `weight` among `available`. */
+export function matchWeight(weight: number, available: number[]): number {
+  const ws = [...new Set(available)].sort((a, b) => a - b);
+  if (ws.includes(weight)) return weight;
+  const below = ws.filter((w) => w < weight).reverse(), above = ws.filter((w) => w > weight);
+  if (weight >= 400 && weight <= 500) {
+    const upTo500 = above.filter((w) => w <= 500);
+    return [...upTo500, ...below, ...above.filter((w) => w > 500)][0];
+  }
+  return (weight < 400 ? [...below, ...above] : [...above, ...below])[0];
+}
+
+/** The face the app draws for `weight` (and italic): CSS matching over the family's faces. */
+export function faceFor(f: FontFamily, weight: number, italic = false): Face {
+  const styled = f.faces.filter((x) => !!x.italic === italic);
+  const faces = styled.length ? styled : f.faces;
+  const w = matchWeight(weight, faces.map((x) => x.weight));
+  return faces.find((x) => x.weight === w)!;
+}
+
+/** Weights the Inspector offers for a family: faces Colabo draws from its own files. */
+export const weightsOf = (f: FontFamily | undefined) =>
+  f ? [...new Set(f.faces.filter((x) => (x.file || x.web) && !x.italic).map((x) => x.weight))] : [400, 700];
+
+/** What PowerPoint is told for a run in `font` at `weight`: the face's family name, and b="1" when the face is the
+ * family's bold style or when the browser fakes bold (weight ≥ 600 drawn from a lighter face, as with Instrument
+ * Serif). A font Colabo does not ship keeps its name, bold from 600 up. */
+export function pptxFace(font: string, weight: number, italic = false): { typeface: string; bold: boolean } {
+  const f = bundled(font);
+  if (!f) return { typeface: font, bold: weight >= 600 };
+  const face = faceFor(f, weight, italic);
+  return { typeface: face.pptx, bold: !!face.bold || (weight >= 600 && face.weight < 600) };
+}
+
+/** CSS font-family for a run or theme font: bundled families without Hangul fall back to Pretendard, as their PPTX
+ * a:ea does; other names keep the generic fallback only, as before. */
+export const cssFamily = (name: string) => {
+  const f = bundled(name);
+  return f && f.hangul === 0 ? `${name}, ${FALLBACK}, sans-serif` : `${name}, sans-serif`;
+};
+
+const url = (f: FontFamily, file: string) => `/fonts/${f.id}/${file}`;
+const format = (file: string) => (file.endsWith(".woff2") ? "woff2" : file.endsWith(".otf") ? "opentype" : "truetype");
+
+/** @font-face rules for every bundled face except Pretendard (app.css loads its variable font). The browser fetches a
+ * face only when text uses it, so startup still loads Pretendard alone. */
+export function fontFaceCss(): string {
+  return FONTS.filter((f) => f.id !== "pretendard").flatMap((f) => f.faces.flatMap((x) => {
+    const src = x.web ?? x.file;
+    return src ? [`@font-face{font-family:"${f.family}";font-weight:${x.weight};font-style:${x.italic ? "italic" : "normal"};font-display:block;src:url("${url(f, src)}") format("${format(src)}")}`] : [];
+  })).join("\n");
+}
+
+/** Hand-off files (public paths) for the faces a deck uses, and the faces Colabo has no installable file for. */
+export function handoffFiles(used: { font: string; weight: number; italic?: boolean }[]) {
+  const files = new Set<string>(), missing = new Set<string>();
+  for (const u of used) {
+    const f = bundled(u.font);
+    if (!f) continue;
+    const face = faceFor(f, u.weight, !!u.italic);
+    if (face.file) files.add(url(f, face.file)).add(url(f, "OFL.txt"));
+    else missing.add(face.pptx);
+  }
+  return { files: [...files].sort(), missing: [...missing].sort() };
+}

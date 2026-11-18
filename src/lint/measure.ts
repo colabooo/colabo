@@ -5,10 +5,11 @@ import { paragraphsToText } from "../core/text";
 import { withOffscreenSlide, withTimeout } from "../render/offscreen";
 import { toDom } from "../render/paragraphDom";
 import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, shapeInset } from "../core/textLayout";
+import { cssFamily } from "../fonts/registry";
 
 let probe: HTMLDivElement | null = null;
-// Height of cell text as a table cell lays it out (18px, line-height 1.2, wrapping as SlideView); the editor DOM
-// sizes lines as SlideView's paragraphs do. Synchronous, so a commit can grow rows in its own undo step;
+// Height of cell text as a table cell lays it out (18px, line-height 1.2 unless a paragraph sets its own, wrapping as
+// SlideView); the editor DOM sizes lines, weights and letter spacing as SlideView's paragraphs do. Synchronous, so a commit can grow rows in its own undo step;
 // a font still loading measures with its fallback.
 export function cellTextHeight(ps: Paragraph[], width: number, theme: Theme): number {
   if (!probe?.isConnected) {
@@ -18,7 +19,7 @@ export function cellTextHeight(ps: Paragraph[], width: number, theme: Theme): nu
     document.body.appendChild(probe);
   }
   probe.style.width = `${width}px`;
-  probe.style.fontFamily = `${theme.fonts.body}, sans-serif`;
+  probe.style.fontFamily = cssFamily(theme.fonts.body);
   probe.replaceChildren(toDom(ps, theme));
   return probe.getBoundingClientRect().height;
 }

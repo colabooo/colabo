@@ -221,6 +221,53 @@ describe("lintDeck", () => {
   });
 });
 
+describe("composition rules", () => {
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(" ");
+  const title = (size = 56) => text("title", 80, 64, 1120, 80, [p("Churn fell after onboarding changes", { size, bold: true })]);
+  const img = (id: string, x: number, y: number, w: number, h: number): Element => ({ id, name: id, type: "image", assetId: "a1", fit: "cover", x, y, w, h });
+  const only = (d: Deck, rule: string) => lintDeck(d).filter((w) => w.rule === rule);
+
+  it("vertical-balance: flags content that stops above 70% of the height with the bottom empty", () => {
+    const top = deck([title(), text("body", 80, 180, 1120, 240, [p(words(25))])]);
+    expect(only(top, "vertical-balance")).toEqual([{ slide: "s1", rule: "vertical-balance",
+      message: "content ends at y=420 (58% of the height), leaving the bottom 300px empty; centre the content in the space under the title, anchor it to the bottom, or give the slide one larger focal element" }]);
+    // Reaching 70% (504px) or putting anything lower passes.
+    expect(only(deck([title(), text("body", 80, 180, 1120, 324, [p(words(25))])]), "vertical-balance")).toEqual([]);
+    expect(only(deck([title(), text("body", 80, 180, 1120, 240, [p(words(25))]), text("source", 80, 620, 600, 40, [p("Source: survey", { size: 18 })])]), "vertical-balance")).toEqual([]);
+  });
+
+  it("vertical-balance: skips cover and section slides, full-bleed images and title-only slides", () => {
+    // ≤ 3 short text elements and nothing else: a cover or section slide may sit high on purpose.
+    expect(only(deck([title(96), text("sub", 80, 180, 1120, 60, [p("Q3 review · Nov 2026")])]), "vertical-balance")).toEqual([]);
+    expect(only(deck([img("photo", 0, 0, 1280, 720), title(), text("body", 80, 180, 1120, 240, [p(words(25))])]), "vertical-balance")).toEqual([]);
+    expect(only(deck([title()]), "vertical-balance")).toEqual([]);
+    // A full-slide backdrop shape is not content; a small image high up still is.
+    expect(only(deck([shape("bg", 0, 0, 1280, 720, "surface"), title(), text("body", 80, 180, 1120, 240, [p(words(25))])]), "vertical-balance")).toHaveLength(1);
+    expect(only(deck([title(), img("shot", 80, 180, 400, 200), text("cap", 520, 180, 400, 60, [p("caption")])]), "vertical-balance")).toHaveLength(1);
+  });
+
+  it("weak-hierarchy: a big title over four or more small texts and nothing else asks for a focal element", () => {
+    const steps = [0, 1, 2].map((i) => text(`step-${i}`, 80 + i * 380, 200, 340, 200, [p(words(6), { size: 24 })]));
+    expect(only(deck([title(), ...steps]), "weak-hierarchy")).toEqual([{ slide: "s1", element: "title", rule: "weak-hierarchy",
+      message: '"title" is 56px and every other text is 24px or smaller (4 text elements, no image, chart or table); add one focal element: a key number or phrase at 36–96px, an image or a chart' }]);
+    expect(only(deck([title(), ...steps.slice(1)]), "weak-hierarchy")).toEqual([]); // 3 text elements
+    expect(only(deck([title(44), ...steps]), "weak-hierarchy")).toEqual([]);
+    expect(only(deck([title(), ...steps.slice(1), text("num", 80, 500, 400, 120, [p("18%", { size: 96 })])]), "weak-hierarchy")).toEqual([]);
+    expect(only(deck([title(), ...steps, img("shot", 80, 420, 400, 200)]), "weak-hierarchy")).toEqual([]);
+    // A mid level between title and body is hierarchy enough.
+    expect(only(deck([title(), ...steps.slice(1), text("lead", 80, 420, 800, 60, [p("Most of it in March", { size: 36 })])]), "weak-hierarchy")).toEqual([]);
+  });
+
+  it("small-text: flags slides where most non-title words are 18px or smaller", () => {
+    const d = deck([title(), text("body", 80, 200, 1120, 300, [p(words(12), { size: 18 }), p(words(4), { size: 28 })])]);
+    expect(only(d, "small-text")).toEqual([{ slide: "s1", rule: "small-text",
+      message: "12 of 16 words outside the title are 18px or smaller; set main text at 24px or more and keep 18px for captions and sources" }]);
+    expect(only(deck([title(), text("body", 80, 200, 1120, 300, [p(words(8), { size: 18 }), p(words(8))])]), "small-text")).toEqual([]); // half is fine
+    expect(only(deck([title(), text("cap", 80, 600, 600, 40, [p(words(6), { size: 14 })])]), "small-text")).toEqual([]); // a caption alone
+    expect(only(deck([text("title", 80, 64, 1120, 80, [p(words(20), { size: 18 })])]), "small-text")).toEqual([]); // the title itself is not counted
+  });
+});
+
 describe("chart rules", () => {
   const chart = (over: Record<string, unknown>): Element => ({ id: "c", name: "c", type: "chart", kind: "bar", x: 100, y: 100, w: 640, h: 360, categories: ["a", "b"], series: [{ name: "s", values: [1, 2] }], ...over }) as Element;
   const series = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `s${i}`, values: [1, 2] }));

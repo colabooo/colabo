@@ -49,7 +49,7 @@ export const TOOLS = [
     ops: { type: "array", items: { type: "object" }, description: APPLY_OPS },
     label: { type: "string", description: "Short present-tense description shown next to your cursor, e.g. 'Adding title'" },
   }, ["ops", "label"]),
-  tool("lint", "Design checks for one slide (id or 0-based index) or the whole deck: overflow, contrast, overlap, off-canvas, alignment near-misses, font count, AI-default palette, emoji bullets, text density. apply already returns these for the slides you changed; call it with no slide before declaring a deck done.", { slide: slideRef }),
+  tool("lint", "Design checks for one slide (id or 0-based index) or the whole deck: overflow, contrast, overlap, off-canvas, alignment near-misses, font count, AI-default palette, emoji bullets, text density, vertical balance (content stopping high with the bottom empty), weak hierarchy (big title over only small text, no focal element), small main text (most words at 18px or less). apply already returns these for the slides you changed; call it with no slide before declaring a deck done.", { slide: slideRef }),
   tool("render", "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually.", {
     slide: slideRef,
     step: { type: "integer", minimum: 0, description: "step = number of clicks (0 = state on entering the slide); omit to see every element." },

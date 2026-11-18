@@ -8,7 +8,8 @@ import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 
 export type RuleId = "off-canvas" | "text-overlap" | "contrast" | "font-count" | "near-align"
-  | "ai-palette" | "emoji-bullet" | "text-density" | "text-overflow" | "chart-series" | "pie-slices";
+  | "ai-palette" | "emoji-bullet" | "text-density" | "text-overflow" | "chart-series" | "pie-slices"
+  | "vertical-balance" | "weak-hierarchy" | "small-text";
 export type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
 const paras = (el: Element): Paragraph[] => el.type === "table" ? el.cells.flatMap((row) => row.flatMap((c) => c.paragraphs)) : el.paragraphs ?? [];
@@ -115,6 +116,42 @@ function nearAlign(el: Element, below: Element[]): string[] {
   });
 }
 
+// Largest run size in an element's text (empty runs ignored).
+const maxSize = (el: Element) => Math.max(0, ...paras(el).flatMap((p) => p.runs).filter((r) => r.text.trim()).map((r) => r.size ?? RUN_SIZE));
+const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
+const fullSlide = (el: Element) => el.w * el.h >= 0.9 * SLIDE_W * SLIDE_H;
+
+// Slide composition: where the content sits, whether type has a middle level, how big the main text is.
+// The title is the text with the largest type (topmost on a tie). Boxes, not laid-out text, mark where content ends.
+// ponytail: a tall text box with short text counts as reaching its box bottom; measure text height if that misleads.
+function composition(els: Element[]): [RuleId, string, string?][] {
+  const texts = els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));
+  if (!texts.length) return [];
+  const title = texts.reduce((a, b) => (maxSize(b) > maxSize(a) || (maxSize(b) === maxSize(a) && b.y < a.y) ? b : a));
+  const rich = els.some((e) => e.type === "image" || e.type === "chart" || e.type === "table");
+  const out: [RuleId, string, string?][] = [];
+
+  const words = texts.reduce((n, e) => n + wordCount(paragraphsToText(paras(e))), 0);
+  const cover = texts.length <= 3 && !rich && words <= 20; // a cover or section slide may sit high on purpose
+  const content = els.filter((e) => e !== title && !fullSlide(e));
+  if (!cover && content.length && !els.some((e) => e.type === "image" && fullSlide(e))) {
+    const bottom = Math.max(...content.map((e) => e.y + e.h));
+    if (bottom < 0.7 * SLIDE_H)
+      out.push(["vertical-balance", `content ends at y=${fmt(bottom)} (${Math.round((bottom / SLIDE_H) * 100)}% of the height), leaving the bottom ${fmt(SLIDE_H - bottom)}px empty; centre the content in the space under the title, anchor it to the bottom, or give the slide one larger focal element`]);
+  }
+
+  const others = texts.filter((e) => e !== title);
+  if (texts.length >= 4 && !rich && maxSize(title) >= 48 && others.every((e) => maxSize(e) <= 24))
+    out.push(["weak-hierarchy", `${q(title)} is ${fmt(maxSize(title))}px and every other text is 24px or smaller (${texts.length} text elements, no image, chart or table); add one focal element: a key number or phrase at 36–96px, an image or a chart`, title.id]);
+
+  const runs = others.flatMap((e) => paras(e).flatMap((p) => p.runs));
+  const total = runs.reduce((n, r) => n + wordCount(r.text), 0);
+  const small = runs.filter((r) => (r.size ?? RUN_SIZE) <= 18).reduce((n, r) => n + wordCount(r.text), 0);
+  if (total >= 10 && small * 2 > total)
+    out.push(["small-text", `${small} of ${total} words outside the title are 18px or smaller; set main text at 24px or more and keep 18px for captions and sources`]);
+  return out;
+}
+
 export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slideId: string) => string[] } = {}): Warning[] {
   const { theme } = deck;
   const out: Warning[] = [];
@@ -174,6 +211,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     }
     const words = els.flatMap((e) => paragraphsToText(paras(e)).split(/\s+/).filter(Boolean)).length;
     if (words > 40) push("text-density", `${words} words; aim for ≤ 30 per slide, move detail to notes`);
+    for (const [rule, message, element] of composition(els)) push(rule, message, element);
   }
   return out;
 }

@@ -2,7 +2,8 @@ import { nextFrame, withTimeout } from "../render/offscreen";
 import { rasterize } from "../render/capture";
 
 /** Visible webview content, in the same CSS-pixel coordinate system as pointer(). `chrome: false` leaves out the
- * canvas overlay (selection frames, hover outlines, guides, AI cursor) and the picked outline of grid thumbnails. */
+ * canvas overlay (selection frames, hover outlines, guides, AI cursor), the pointer tool's cursor, the follow frame
+ * and the picked outline of grid thumbnails. */
 export function captureViewport({ chrome = true } = {}): Promise<{ image: string; width: number; height: number }> {
   const holder = document.createElement("div");
   holder.dataset.captureExclude = "";
@@ -44,7 +45,7 @@ async function captureApplication(holder: HTMLElement, chrome: boolean) {
     }
   });
   if (!chrome) {
-    clone.querySelectorAll(".overlay").forEach((n) => n.remove());
+    clone.querySelectorAll(".overlay, .follow-frame, .ai-cursor-layer").forEach((n) => n.remove());
     clone.querySelectorAll(".grid-slide.picked").forEach((n) => n.classList.remove("picked"));
   }
   // The application's transparent panels show the body background in the live webview.

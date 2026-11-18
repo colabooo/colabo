@@ -298,7 +298,7 @@
         },
         "chrome": {
           "type": "boolean",
-          "description": "false leaves out selection frames, hover outlines, guides and the AI cursor (default true)"
+          "description": "false leaves out selection frames, hover outlines, guides, the AI cursor and its follow frame (default true)"
         }
       },
       "required": [],

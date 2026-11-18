@@ -107,12 +107,13 @@ it("captures only the app at viewport CSS size, including the Agent cursor and p
   expect(drawImage).toHaveBeenCalledWith(expect.any(Image), 0, 0, innerWidth, innerHeight);
   expect(document.querySelector("[data-capture-exclude]")).toBeNull(); expect(app.isConnected).toBe(true);
 });
-it("chrome: false leaves out selection frames, the AI cursor and the picked thumbnail outline, not the live editor's", async () => {
+it("chrome: false leaves out selection frames, the AI cursor, the follow frame and the picked thumbnail outline, not the live editor's", async () => {
   captureMocks();
-  document.body.innerHTML = '<div class="app"><div class="grid-slide picked">thumb</div><div class="overlay"><div class="sel"></div><div class="ai-cursor">Agent</div></div></div>';
+  // The pointer tool's cursor lives in its own viewport layer; the follow frame rings the canvas while the agent works.
+  document.body.innerHTML = '<div class="app"><div class="grid-slide picked">thumb</div><div class="overlay"><div class="sel"></div><div class="ai-cursor">Agent</div></div><div class="follow-frame">Following</div><div class="ai-cursor-layer"><div class="ai-cursor">Agent</div></div></div>';
   await captureViewport({ chrome: false });
   const node = vi.mocked(htmlToImage.toSvg).mock.calls[0][0];
-  expect(node.querySelector(".overlay")).toBeNull();
+  expect(node.querySelector(".overlay, .follow-frame, .ai-cursor-layer")).toBeNull();
   expect(node.querySelector(".grid-slide")!.className).toBe("grid-slide");
   expect(document.querySelector(".overlay .sel")).not.toBeNull();
   expect(document.querySelector(".grid-slide")!.className).toBe("grid-slide picked");

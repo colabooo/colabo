@@ -253,20 +253,41 @@ it("encodes each image asset as a data URL once across captures", async () => {
     expect(node.querySelector("img")!.src).toBe(`data:image/png;base64,${btoa(String.fromCharCode(...WIDE_PNG))}`);
 });
 
-it("fails with window_hidden instead of returning blank images when a hidden page never paints them", async () => {
+// Every image read equals its blank (never painted, or covered); `boxShows`: whether an image drawn as a solid box
+// (the probe a hidden page uses to tell the two apart) changes its area.
+const neverPainted = (boxShows: boolean) => {
   captureMocks();
-  const data = new Uint8ClampedArray(4); // every read is the same: the image never differs from its blank
-  vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({ drawImage: vi.fn(), scale: vi.fn(), fillRect: vi.fn(), clearRect: vi.fn(), getImageData: () => ({ data }) } as unknown as CanvasRenderingContext2D);
+  let last = "";
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
+    drawImage: vi.fn((img: HTMLImageElement) => { last = img.src; }), scale: vi.fn(), fillRect: vi.fn(), clearRect: vi.fn(),
+    getImageData: () => ({ data: new Uint8ClampedArray([boxShows && last.includes("box") ? 9 : 0]) }),
+  } as unknown as CanvasRenderingContext2D);
+  vi.mocked(htmlToImage.toSvg).mockImplementation(async (node) =>
+    node.querySelector<HTMLElement>("img")?.style.background ? "data:image/svg+xml,<box/>" : "data:image/svg+xml,<svg/>");
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 } as DOMRect);
   let now = 0;
   vi.spyOn(performance, "now").mockImplementation(() => (now += 400));
   document.body.innerHTML = '<div class="app"><div><img src="data:image/png;base64,AA=="></div></div>';
+  return () => (now = 0);
+};
+
+it("fails with window_hidden instead of returning blank images when a hidden page never paints them", async () => {
+  const restart = neverPainted(true);
   hide("hidden");
   try {
     await expect(captureViewport()).rejects.toThrow("window_hidden: ");
   } finally { hide("visible"); }
-  now = 0;
+  restart();
   await expect(captureViewport()).resolves.toMatchObject({ image: "cGl4ZWxz" }); // visible: the timeout still yields the picture
+});
+
+it("a covered image does not fail a hidden capture: its pixels are right without it", async () => {
+  neverPainted(false);
+  hide("hidden");
+  try {
+    await expect(captureViewport()).resolves.toMatchObject({ image: "cGl4ZWxz" });
+  } finally { hide("visible"); }
+  expect(document.querySelector<HTMLElement>(".app img")!.style.background).toBe(""); // the live editor is untouched
 });
 
 it("building the blank reference does not use up the paint wait: a slow window clone still waits for its images", async () => {

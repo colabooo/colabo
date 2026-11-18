@@ -118,8 +118,10 @@ function imageAreas(node: HTMLElement, k: number, width: number, height: number)
  * still yields the right pixels.
  * ponytail: a fully covered image now always waits for the timeout, and a per-image blank whose other images are
  * still unpainted in that same frame can end the wait early; compare against painted blanks if either bites.
- * False when the wait ended without seeing every image painted. */
-async function imagesPainted(node: HTMLElement, img: HTMLImageElement, width: number, height: number, svgWithout: (hide: (img: HTMLImageElement) => boolean) => Promise<string>): Promise<boolean> {
+ * False when the wait ended without seeing every image painted. On a hidden page, where WebKit may never paint them,
+ * an image still blank at the timeout is redrawn as a solid box (which paints at once): if that leaves its area as
+ * blank too, the image is covered and the picture is right; else the image is shown but unpainted (false). */
+async function imagesPainted(node: HTMLElement, img: HTMLImageElement, width: number, height: number, svgWithout: (hide: (img: HTMLImageElement) => boolean) => Promise<string>, svgBoxes: () => Promise<string>): Promise<boolean> {
   const areas = imageAreas(node, width / node.getBoundingClientRect().width, width, height);
   if (!areas.length) return true;
   const canvas = document.createElement("canvas");
@@ -145,12 +147,17 @@ async function imagesPainted(node: HTMLElement, img: HTMLImageElement, width: nu
   blanks.forEach((b, i) => groups.set(b, [...(groups.get(b) ?? []), i]));
   const all = areas.map((_, i) => i);
   const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray) => a.some((v, i) => v !== b[i]);
+  let real = read(img, all);
   while (performance.now() < until) {
-    const real = read(img, all);
+    real = read(img, all);
     if ([...groups].every(([b, which]) => read(b, which).every((d, j) => differs(real[which[j]], d)))) return true;
     await nextFrame();
   }
-  return false;
+  if (!pageHidden()) return false;
+  const boxes = await withTimeout(svgBoxes().then(loadImage), 5000, "box capture timed out").catch(() => null);
+  if (!boxes) return false;
+  const solid = read(boxes, all);
+  return all.every((i) => { const [blank] = read(blanks[i], [i]); return differs(real[i], blank) || !differs(solid[i], blank); });
 }
 
 export const HIDDEN_CAPTURE =
@@ -167,7 +174,12 @@ export async function rasterize(node: HTMLElement, width: number, height: number
   const keep = (n: Node) => !(n instanceof HTMLElement && n.hasAttribute("data-capture-exclude"));
   const options = { width, height, cacheBust: true, ...(fontEmbed !== undefined && { fontEmbedCSS: fontEmbed }), filter: keep };
   const img = await loadImage(await toSvg(node, options));
-  const painted = await imagesPainted(node, img, Math.round(width * pixelRatio), Math.round(height * pixelRatio), (hide) => toSvg(node, { ...options, filter: (n) => keep(n) && !(n instanceof HTMLImageElement && hide(n)) }));
+  const boxes = async () => {
+    const imgs = Array.from(node.querySelectorAll("img")), was = imgs.map((i) => i.style.background);
+    imgs.forEach((i) => (i.style.background = "#f0f")); // a probe, never shown
+    try { return await toSvg(node, options); } finally { imgs.forEach((i, k) => (i.style.background = was[k])); }
+  };
+  const painted = await imagesPainted(node, img, Math.round(width * pixelRatio), Math.round(height * pixelRatio), (hide) => toSvg(node, { ...options, filter: (n) => keep(n) && !(n instanceof HTMLImageElement && hide(n)) }), boxes);
   // WebKit may not paint them at all for a hidden page: fail rather than return a picture with blank images.
   if (!painted && pageHidden()) throw Error(HIDDEN_CAPTURE);
   const canvas = document.createElement("canvas");

@@ -19,7 +19,7 @@ export type Component = { id: string; name: string; x: number; y: number; w: num
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 // The type roles' Latin line heights and their Korean ones (spec v2 §2): Hangul needs more room between lines.
-const KO_LINE: Record<string, number> = { "0.95": 1.2, "1": 1.2, "1.05": 1.3, "1.2": 1.4, "1.35": 1.45, "1.4": 1.55 };
+const KO_LINE: Record<string, number> = { "0.95": 1.2, "1": 1.2, "1.05": 1.3, "1.1": 1.3, "1.2": 1.4, "1.35": 1.45, "1.4": 1.55 };
 
 const box = (elements: Element[]) => {
   const { x, y, w, h } = normalize([{ id: "", name: "box", type: "group", x: 0, y: 0, w: 0, h: 0, children: elements }])[0];
@@ -165,10 +165,11 @@ export const BUILTIN_COMPONENTS: Component[] = [
     rect("hero", 80, 168, 552, 308, "surface", { radius: 8 }),
     text("hero-title", 112, 200, 488, 152, "The main thing, in a few words", title(40)),
     text("hero-body", 112, 368, 488, 84, "One or two sentences about it", body(22)),
-    ...([[648, 168, 552, 146, "accent1"], [648, 330, 268, 310, "surface"], [932, 330, 268, 310, "surface"], [80, 492, 552, 148, "surface"]] as const).flatMap(([x, y, w, h, fill], i) => [
+    // 2 × 1, two 1 × 1 and a 4 × 1 band: every tile 146 high, so short lines fill them evenly.
+    ...([[648, 168, 552, 146, "accent1"], [648, 330, 268, 146, "surface"], [932, 330, 268, 146, "surface"], [80, 492, 1120, 148, "surface"]] as const).flatMap(([x, y, w, h, fill], i) => [
       rect(`tile-${i + 1}`, x, y, w, h, fill, { radius: 8 }),
       text(`tile-${i + 1}-title`, x + 24, y + 22, w - 48, 36, ["Second point", "Third", "Fourth", "Fifth point"][i], lead(24, fill === "accent1" ? { color: "bg" } : {})),
-      text(`tile-${i + 1}-body`, x + 24, y + 68, w - 48, h - 92, "A short line", body(20, fill === "accent1" ? { color: "bg" } : {}), h > 200 ? { verticalAlign: "bottom" } : {}),
+      text(`tile-${i + 1}-body`, x + 24, y + 66, w - 48, h - 88, "A short line", body(20, fill === "accent1" ? { color: "bg" } : {})),
     ]),
   ]),
   def("label-list", "Label and list", "heading left, three or four parallel points right", [

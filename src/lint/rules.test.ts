@@ -405,5 +405,7 @@ describe("design system v2 rules", () => {
     const t = text("t", 80, 64, 1120, 80, [p("A title that states a point", { size: 56 })]);
     const furniture = [text("a", 80, 30, 520, 24, [p("Section name and deck name here", { size: 14 })]), text("b", 80, 664, 900, 24, [p("Source line with several words in it", { size: 14 })])];
     expect(only(deck([t, ...furniture, body("c", 6)]), "small-text")).toEqual([]);
+    const long = text("long", 80, 664, 1120, 24, [p(Array.from({ length: 45 }, (_, i) => `w${i}`).join(" "), { size: 14 })]);
+    expect(only(deck([t, long, body("c", 6)]), "text-density")).toEqual([]);
   });
 });

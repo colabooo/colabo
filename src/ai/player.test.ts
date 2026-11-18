@@ -64,6 +64,18 @@ describe("play", () => {
     expect(getState().deck).toBe(d0);
   });
 
+  it("a hidden page (occluded window, locked screen) commits at once at any speed: its timers are throttled", async () => {
+    setAi({ speed: "watch" });
+    vi.stubGlobal("document", { visibilityState: "hidden" });
+    try {
+      const dry = applyOps(getState().deck, batch);
+      const r = await play(batch, "label"); // no timer advanced
+      if (!r.ok || !dry.ok) throw new Error("expected ok");
+      expect(strip(getState().deck)).toEqual(strip(dry.deck));
+      expect(getState().history.past).toHaveLength(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("instant: selection tracks a renamed target", async () => {
     setAi({ speed: "instant" });
     const a = commit([{ op: "add", slide: 0, element: { type: "shape", name: "A" } }]);

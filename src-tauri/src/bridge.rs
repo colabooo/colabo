@@ -39,6 +39,40 @@ impl Bridge {
     }
 }
 
+/// Keeps macOS App Nap off while an agent call is in flight: with the window covered or the screen locked,
+/// macOS would otherwise throttle the app's timers and event handling and stretch the call to minutes.
+#[cfg(target_os = "macos")]
+struct Awake(objc2::rc::Retained<objc2::runtime::AnyObject>);
+
+#[cfg(target_os = "macos")]
+fn awake() -> Option<Awake> {
+    use objc2::{class, msg_send, rc::Retained, runtime::AnyObject};
+    // NSActivityUserInitiatedAllowingIdleSystemSleep: no App Nap, but the machine may still sleep.
+    const OPTIONS: u64 = 0x00FF_FFFF;
+    objc2::rc::autoreleasepool(|_| unsafe {
+        let info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
+        let reason: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: c"Agent tool call".as_ptr()];
+        let activity: Option<Retained<AnyObject>> = msg_send![info, beginActivityWithOptions: OPTIONS, reason: reason];
+        activity.map(Awake)
+    })
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for Awake {
+    fn drop(&mut self) {
+        use objc2::{class, msg_send, runtime::AnyObject};
+        objc2::rc::autoreleasepool(|_| unsafe {
+            let info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
+            let _: () = msg_send![info, endActivity: &*self.0];
+        });
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn awake() -> Option<()> {
+    None
+}
+
 fn new_token() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
@@ -194,6 +228,7 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     if let Some((code, error)) = bridge.unavailable() {
         return refuse(code, error);
     }
+    let _awake = awake();
     let rid = new_token();
     let (tx, rx) = channel();
     bridge.pending.lock().unwrap().insert(rid.clone(), tx);
@@ -255,6 +290,15 @@ mod tests {
         assert!(acquire(&COUNT, 3).is_some());
         drop(slots);
         assert_eq!(COUNT.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn app_nap_is_held_off_for_a_call_and_released_after() {
+        let first = awake();
+        let second = awake(); // calls overlap
+        #[cfg(target_os = "macos")]
+        assert!(first.is_some() && second.is_some());
+        drop((first, second));
     }
 
     #[test]

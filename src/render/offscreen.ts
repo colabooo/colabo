@@ -4,13 +4,38 @@ import { createRoot } from "react-dom/client";
 import { SLIDE_H, SLIDE_W, type Slide, type Theme } from "../core/model";
 import { SlideView } from "./SlideView";
 
-// WKWebView stops firing requestAnimationFrame while the window is hidden or minimized,
-// so a frame wait alone can hang forever; the timer still fires there.
-export const nextFrame = () =>
+/** The window is covered, minimized or the screen is locked. WKWebView and WebView2 then stop firing
+ * requestAnimationFrame and throttle timers (to a second, later a minute), so nothing may wait on either. */
+export const pageHidden = () => globalThis.document?.visibilityState === "hidden";
+
+// A message-port task is not throttled on a hidden page; it lets pending work (image decodes, layout) run.
+const nextTask = () =>
   new Promise<void>((resolve) => {
-    requestAnimationFrame(() => resolve());
-    setTimeout(resolve, 50);
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => (port1.close(), resolve());
+    port2.postMessage(null);
   });
+
+/** Waits `ms` to pace something the user watches; ends at once on a hidden page, or when it turns hidden. */
+export function pause(ms: number): Promise<void> {
+  if (ms <= 0 || pageHidden()) return Promise.resolve();
+  const doc = globalThis.document as Document | undefined; // absent in node tests
+  return new Promise((resolve) => {
+    const done = () => (clearTimeout(timer), doc?.removeEventListener("visibilitychange", done), resolve());
+    const timer = setTimeout(done, ms);
+    doc?.addEventListener("visibilitychange", done);
+  });
+}
+
+// WKWebView stops firing requestAnimationFrame while the window is hidden or minimized,
+// so a frame wait alone can hang forever; the timer still fires there while visible.
+export const nextFrame = () =>
+  pageHidden()
+    ? nextTask()
+    : new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+        void pause(50).then(resolve);
+      });
 
 export function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;

@@ -62,8 +62,9 @@ const MORPH_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
 /**
  * Animates from one slide to the next. `from`/`to` are two stacked layers of the same size, each
  * holding a SlideView (`to` above `from` in DOM order); the caller removes `from` afterwards.
+ * `at` (0–1) instead leaves every animation paused at that share of the duration, for a still of the frame.
  */
-export async function playTransition(stage: { from: HTMLElement; to: HTMLElement }, t: Transition, prev: Slide, next: Slide, opts: Opts = {}): Promise<void> {
+export async function playTransition(stage: { from: HTMLElement; to: HTMLElement }, t: Transition, prev: Slide, next: Slide, opts: Opts & { at?: number } = {}): Promise<void> {
   if (t.effect === "none") return;
   const reduce = prefersReducedMotion();
   const timing: KeyframeAnimationOptions = { duration: reduce ? REDUCED_MS : t.duration, fill: "forwards" };
@@ -72,6 +73,13 @@ export async function playTransition(stage: { from: HTMLElement; to: HTMLElement
   else {
     const f = transitionFrames(reduce ? { effect: "fade", duration: REDUCED_MS } : t);
     anims = [stage.from.animate(f.out, { ...timing, easing: f.easing }), stage.to.animate(f.in, { ...timing, easing: f.easing })];
+  }
+  if (opts.at !== undefined) {
+    for (const a of anims) {
+      a.pause();
+      a.currentTime = opts.at * (timing.duration as number);
+    }
+    return;
   }
   await settle(anims, opts.signal);
 }

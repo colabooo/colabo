@@ -61,7 +61,8 @@ function sameLayout(a: TextEl, b: TextEl, k: number) {
  * Morph keyframes for a pair of texts, PowerPoint style: the box moves, resizes and turns, while the glyphs only
  * scale uniformly (by the font size ratio), each copy holding its alignment anchor on the same anchor of the
  * moving box. `to` is laid out at its own box (as for flip), `from` at its. Text that wraps differently or says
- * something else cross-fades (`from` out, `to` in); otherwise only `to` plays and `from` stays hidden.
+ * something else cross-fades: `from` fades out over the first half of the (eased) move and `to` fades in over the
+ * second, so two half-transparent copies never overlap; otherwise only `to` plays and `from` stays hidden.
  */
 export function textMorph(from: TextEl, to: TextEl): { from: Keyframe[]; to: Keyframe[]; crossfade: boolean } {
   const g = (el: TextEl) => glyphSize(el) || 1;
@@ -73,6 +74,9 @@ export function textMorph(from: TextEl, to: TextEl): { from: Keyframe[]; to: Key
     return `translate(${r6(dx * Math.cos(t) + dy * Math.sin(t))}px, ${r6(-dx * Math.sin(t) + dy * Math.cos(t))}px) rotate(${r6((box.rotation ?? 0) - (own.rotation ?? 0))}deg) translate(${r6(ax)}px, ${r6(ay)}px) scale(${r6(u)}, ${r6(u)}) translate(${r6(-bx)}px, ${r6(-by)}px)`;
   };
   const crossfade = !sameLayout(from, to, g(to) / g(from));
-  const frames = (own: TextEl, fade?: [number, number]) => [from, to].map((box, i) => ({ transform: at(own, box), ...(fade && { opacity: fade[i] }) }));
+  const frames = (own: TextEl, fade?: [number, number]): Keyframe[] => {
+    const [a, b] = [from, to].map((box, i) => ({ transform: at(own, box), ...(fade && { opacity: fade[i] }) }));
+    return fade ? [a, { offset: 0.5, opacity: 0 }, b] : [a, b];
+  };
   return { from: frames(from, [1, 0]), to: frames(to, crossfade ? [0, 1] : undefined), crossfade };
 }

@@ -113,7 +113,7 @@
   },
   {
     "name": "render",
-    "description": "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually. With path it also writes the PNG there (e.g. to add it with an image op), under export's path and overwrite rules.",
+    "description": "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually. With transition it shows a still of the transition into the slide, played by the presenter's own animation and paused there: render with transition 0.25, 0.5 and 0.75 to check a morph. With path it also writes the PNG there (e.g. to add it with an image op), under export's path and overwrite rules.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -129,13 +129,19 @@
           "minimum": 0,
           "description": "step = number of clicks (0 = state on entering the slide); omit to see every element."
         },
+        "transition": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Progress 0–1 of the transition into this slide from the one before it (0 = start, 1 = end); not with step"
+        },
         "path": {
           "type": "string",
           "description": "Absolute file path ending in .png to also write the image to"
         },
         "overwrite": {
           "type": "boolean",
-          "description": "Replace the file at path if it already exists (default false: refuse)"
+          "description": "With path: replace the file if it already exists (default false: refuse)"
         }
       },
       "required": []

@@ -1,7 +1,11 @@
+import { createElement } from "react";
 import { getFontEmbedCSS, toSvg } from "html-to-image";
 import { getAsset } from "../core/assets";
 import { resolveColor, SLIDE_H, SLIDE_W, type Slide, type Theme } from "../core/model";
-import { nextFrame, pageHidden, withOffscreenSlide, withTimeout } from "./offscreen";
+import { playTransition } from "../motion/play";
+import { hiddenAt } from "../motion/timeline";
+import { nextFrame, pageHidden, withOffscreen, withOffscreenSlide, withTimeout } from "./offscreen";
+import { SlideView } from "./SlideView";
 import { collectText, type TextLine } from "./textLayer";
 
 export type CaptureOpts = {
@@ -20,6 +24,25 @@ export const captureSlide = (slide: Slide, theme: Theme, opts: CaptureOpts = {})
  * A measuring failure leaves `text` empty and is returned as `textError`; the image still stands. */
 export const captureSlideWithText = (slide: Slide, theme: Theme, opts: CaptureOpts = {}) =>
   withTimeout(capture(slide, theme, opts, true), 10_000, "capture timed out");
+
+/** The frame `at` (0–1) of the transition into `next` from `prev`: the presenter's two layers (Presenter.tsx), `prev`
+ * with every click done and `next` before its first, under the presenter's own animations, paused at that point. */
+export const captureTransition = (prev: Slide, next: Slide, theme: Theme, at: number) =>
+  withTimeout(
+    withOffscreen(
+      createElement("div", { style: { position: "relative", width: SLIDE_W, height: SLIDE_H, overflow: "hidden" } },
+        [prev, next].map((slide, i) =>
+          createElement("div", { key: i, style: { position: "absolute", inset: 0 } },
+            createElement(SlideView, { slide, theme, scale: 1, hidden: hiddenAt(slide, i ? -1 : Infinity) })))),
+      async (root) => {
+        const [from, to] = Array.from(root.children) as HTMLElement[];
+        await playTransition({ from, to }, next.transition, prev, next, { at });
+        return rasterize(root, SLIDE_W, SLIDE_H);
+      },
+    ),
+    10_000,
+    "capture timed out",
+  );
 
 export const toBytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 

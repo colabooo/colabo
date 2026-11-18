@@ -44,10 +44,26 @@ async function captureApplication(holder: HTMLElement, chrome: boolean) {
       child.style.transform = `translate(${-node.scrollLeft}px, ${-node.scrollTop}px)${transform === "none" ? "" : ` ${transform}`}`;
     }
   });
+  unscaleStageShadow(app, clone);
   if (!chrome) {
     clone.querySelectorAll(".overlay, .follow-frame, .ai-cursor-layer").forEach((n) => n.remove());
     clone.querySelectorAll(".grid-slide.picked").forEach((n) => n.classList.remove("picked"));
   }
   // The application's transparent panels show the body background in the live webview.
   return { image: await rasterize(clone, width, height, 1, "png", 0.92, getComputedStyle(document.body).backgroundColor), width, height };
+}
+
+/** WebKit rasterizes a blurred box-shadow inside a scaled element wrongly in an SVG image (as html-to-image makes):
+ * a hard dark band along the left of the zoomed slide and no shadow on its right. So the clone draws the stage's
+ * shadow, scaled to screen px, from an unscaled box at the same place under the canvas plane. */
+function unscaleStageShadow(app: HTMLElement, clone: HTMLElement) {
+  const stage = app.querySelector<HTMLElement>(".canvas .stage"), copy = clone.querySelector<HTMLElement>(".canvas .stage");
+  const canvas = stage?.closest<HTMLElement>(".canvas"), plane = copy?.closest<HTMLElement>(".plane");
+  if (!stage || !copy || !canvas || !plane || !stage.offsetWidth) return;
+  const r = stage.getBoundingClientRect(), c = canvas.getBoundingClientRect(), k = r.width / stage.offsetWidth;
+  const box = document.createElement("div");
+  box.style.cssText = `position:absolute;left:${r.left - c.left - canvas.clientLeft}px;top:${r.top - c.top - canvas.clientTop}px;width:${r.width}px;height:${r.height}px;pointer-events:none`;
+  box.style.boxShadow = getComputedStyle(stage).boxShadow.replace(/(-?[\d.]+)px/g, (_, n: string) => `${+(Number(n) * k).toFixed(2)}px`);
+  copy.style.boxShadow = "none";
+  plane.before(box);
 }

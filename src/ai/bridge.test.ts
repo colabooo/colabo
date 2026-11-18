@@ -12,7 +12,7 @@ import { listen } from "@tauri-apps/api/event";
 import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { pointer } from "./pointer";
-import { captureSlide } from "../render/capture";
+import { captureSlide, captureTransition } from "../render/capture";
 import { captureViewport } from "./capture";
 import { TOOLS } from "./tools";
 
@@ -23,7 +23,7 @@ vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn
 vi.mock("../export/pptx/package", () => ({ exportPptx: vi.fn(() => new Uint8Array([80, 75])) }));
 vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array([37])), exportPng: vi.fn(async () => new Uint8Array([137])) }));
 vi.mock("./capture", () => ({ captureViewport: vi.fn() }));
-vi.mock("../render/capture", () => ({ captureSlide: vi.fn(), toBytes: (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)) }));
+vi.mock("../render/capture", () => ({ captureSlide: vi.fn(), captureTransition: vi.fn(), toBytes: (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)) }));
 vi.mock("./pointer", { spy: true });
 vi.mock("../lint/measure", () => ({ measureOverflow: vi.fn(async () => []) }));
 vi.mock("../lint/rules", async (orig) => {
@@ -385,6 +385,41 @@ describe("handleTool", () => {
       expect(await handleTool("render", { path: "/tmp/slide.png", overwrite: true })).toEqual({ ok: false, error: "render_failed: disk full" });
     });
 
+    it("refuses overwrite without path, in screenshot's words", async () => {
+      vi.mocked(captureSlide).mockResolvedValue("PNG");
+      expect(await handleTool("render", { overwrite: true })).toEqual({ ok: false, error: "invalid_request: render: overwrite goes only with path" });
+      expect(await handleTool("screenshot", { overwrite: true })).toEqual({ ok: false, error: "invalid_request: screenshot: overwrite goes only with path" });
+      expect(captureSlide).not.toHaveBeenCalled();
+    });
+
+    describe("transition", () => {
+      const morphed = () => {
+        twoSlides();
+        commit([{ op: "setTransition", slide: 1, transition: { effect: "morph", duration: 700 } }]);
+        vi.mocked(captureTransition).mockResolvedValue("MID");
+        return getState().deck;
+      };
+
+      it("captures the transition into the slide, from the slide before it, at the given progress", async () => {
+        const deck = morphed();
+        const r = await handleTool("render", { slide: 1, transition: 0.25 });
+        expect(r).toEqual({ ok: true, text: `Slide 2 of 2 [${deck.slides[1].id}], morph 700 ms from slide 1 at 0.25, 1280×720`, image: "MID" });
+        expect(captureTransition).toHaveBeenCalledWith(deck.slides[0], deck.slides[1], deck.theme, 0.25);
+        expect(captureSlide).not.toHaveBeenCalled();
+      });
+
+      it("refuses a progress outside 0–1, with step, on the first slide or a slide without a transition", async () => {
+        morphed();
+        for (const transition of [-0.1, 1.5, "0.5", Number.NaN])
+          expect(await handleTool("render", { slide: 1, transition })).toEqual({ ok: false, error: "render: transition must be a number from 0 to 1" });
+        expect(await handleTool("render", { slide: 1, transition: 0.5, step: 0 })).toEqual({ ok: false, error: "render: pass step or transition, not both" });
+        expect(await handleTool("render", { slide: 0, transition: 0.5 })).toEqual({ ok: false, error: "render: slide 1 is the first slide; nothing transitions into it" });
+        commit([{ op: "setTransition", slide: 1, transition: { effect: "none" } }]);
+        expect(await handleTool("render", { slide: 1, transition: 0.5 })).toEqual({ ok: false, error: "render: slide 2 has no transition (effect none)" });
+        expect(captureTransition).not.toHaveBeenCalled();
+      });
+    });
+
     it("defaults to the slide the user sees", async () => {
       twoSlides();
       setSlide(1);
@@ -727,7 +762,7 @@ describe("viewport tools", () => {
     expect(await handleTool("screenshot", {})).toEqual({ ok: true, image: "base64-png", text: "Viewport 1440×900 CSS px; origin top-left; native title bar excluded" });
     expect(getState()).toBe(before);
   });
-  it.each([{ extra: true }, [], "bad", { chrome: "no" }, { path: 7 }, { overwrite: true }])("rejects screenshot arguments %#", async args => {
+  it.each([{ extra: true }, [], "bad", { chrome: "no" }, { path: 7 }, { path: "/tmp/a.png", overwrite: "yes" }])("rejects screenshot arguments %#", async args => {
     expect(await handleTool("screenshot", args)).toEqual({ ok: false, error: expect.stringMatching(/^invalid_request: screenshot takes only path, overwrite and chrome/) });
     expect(captureViewport).not.toHaveBeenCalled();
   });

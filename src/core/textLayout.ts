@@ -7,6 +7,10 @@ export const RUN_SIZE = 24;
 export const CELL_RUN_SIZE = 18;
 /** Table cell padding on every side, in px. */
 export const CELL_PAD = 8;
+/** Inset of the text inside a shape, in px: PowerPoint's default body insets (0.1in left/right, 0.05in top/bottom).
+ * A line's label has none: it is centred on the line, which may be flat. */
+export const SHAPE_INSET = { x: 9.6, y: 4.8 };
+export const shapeInset = (el: { type: string; geometry?: string }) => (el.type === "shape" && el.geometry !== "line" ? SHAPE_INSET : { x: 0, y: 0 });
 /** CSS line-height: line box = factor × font size. */
 export const LINE_HEIGHT = 1.2;
 

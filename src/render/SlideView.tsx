@@ -3,7 +3,7 @@ import { SLIDE_H, SLIDE_W, resolveColor, shapeStroke, textVAlign, type Element, 
 import { anchors, cellKey } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
-import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, paragraphSize } from "../core/textLayout";
+import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, SHAPE_INSET, paragraphSize } from "../core/textLayout";
 import { Chart } from "./Chart";
 
 /** The element (or table cell) being typed in, and the editor's text field that replaces its paragraphs.
@@ -160,6 +160,7 @@ function ElementView({ el, theme, edit, hidden, origin = { x: 0, y: 0 } }: ViewP
     flexDirection: "column",
     justifyContent: el.type === "text" || el.type === "shape" ? justify[textVAlign(el)] : "center",
     textAlign: isText ? undefined : "center",
+    ...(el.type === "shape" && el.geometry !== "line" && { padding: `${SHAPE_INSET.y}px ${SHAPE_INSET.x}px`, boxSizing: "border-box" }),
     whiteSpace: "pre-wrap",
     // A word wider than the box breaks inside it, as in PowerPoint and table cells (editor DOM inherits it).
     overflowWrap: "anywhere",

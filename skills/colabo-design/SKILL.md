@@ -40,7 +40,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 - Square or slightly rounded corners (radius ≤ 8) consistently across the deck. No pill shapes for everything.
 - Avoid decorative shadows by default; use a subtle shadow only when the user asks or it separates layered content. No glows or glass effects. No decorative blobs or icons that carry no meaning.
 - A shape is there to group, separate or highlight. If you can't say which, remove it.
-- Shape text has no inner padding and touches the edges. For a labelled box, put a separate text element inset 16–24 px inside the shape and `group` the two. Shape text is centred by default; `verticalAlign` moves it.
+- Shape text sits 9.6 px in from the left and right edges and 4.8 px from the top and bottom (PowerPoint's default), so a button or tag can carry its label itself. For a card with more room around its text (16–24 px), put a separate text element inside the shape and `group` the two. Shape text is centred by default; `verticalAlign` moves it.
 
 ## Words
 - Write like the presenter talks: concrete, specific, short. Numbers with units and sources.

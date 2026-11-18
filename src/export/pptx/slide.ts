@@ -6,7 +6,7 @@ import { getAsset } from "../../core/assets";
 // Mirrors src/render/SlideView.tsx: shape text centred, CSS border-box strokes, line from top-left to
 // bottom-right; text bodies in ./text.
 import { shapeStroke, textVAlign, type Element, type Slide, type Theme } from "../../core/model";
-import { LINE_HEIGHT, RUN_SIZE } from "../../core/textLayout";
+import { LINE_HEIGHT, RUN_SIZE, shapeInset } from "../../core/textLayout";
 import { NS, XML_DECL, color, el, emu, lnW, rot, solidFill } from "./xml";
 import { ANCHOR, txBody } from "./text";
 import { timingXml, type Targets } from "./timing";
@@ -73,7 +73,9 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   if (e.type === "table") return [tableXml(e, nextId(false), name, theme, op)];
   if (e.type === "chart") return [chartFrame(e, nextId(false), name, charts.get(e.id)!)];
   const ps = e.paragraphs ?? [];
-  const shapeText = () => txBody(ps, theme, op, ANCHOR[textVAlign(e)], "center");
+  // `less`: how far the text's own box already sits inside the element (a shrunk path), so the text keeps SHAPE_INSET from its edge.
+  const pad = shapeInset(e);
+  const shapeText = (less = 0) => txBody(ps, theme, op, ANCHOR[textVAlign(e)], "center", undefined, undefined, { x: pad.x - less, y: pad.y - less });
   // PowerPoint lays ellipse/triangle text into the inscribed text rectangle, not the full box SlideView
   // uses, and a connector cannot hold text; so that text rides in its own box directly above the shape
   // (the element's box and rotation, so the label sits level in it as in SlideView).
@@ -103,7 +105,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   const ln = stroke ? el("a:ln", { w: lnW(stroke.width) }, [solidFill(color(theme, stroke.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
   const spPr = [xfrm(e, inset), geom(e.geometry, gd), fill, ln, effectLst(e, theme, op)];
   if (splitsText(e)) return [sp(nextId(false), name, spPr), textBox()];
-  return [sp(nextId(true), name, spPr, shapeText())];
+  return [sp(nextId(true), name, spPr, shapeText(inset))];
 }
 
 export const groupHeader = () => [

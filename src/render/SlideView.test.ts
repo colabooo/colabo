@@ -18,6 +18,11 @@ describe("SlideView shape text", () => {
     expect(render(box({ verticalAlign: "bottom" }))).toContain("justify-content:flex-end");
     expect(render(box({ geometry: "line", verticalAlign: "top" }))).toContain("justify-content:center");
   });
+  it("insets shape text by PowerPoint's default 9.6px left/right, 4.8px top/bottom; text boxes have none", () => {
+    expect(render(box({}))).toMatch(/data-anim-for="e1" style="[^"]*padding:4.8px 9.6px;box-sizing:border-box/);
+    expect(render({ id: "t", name: "t", type: "text", x: 0, y: 0, w: 10, h: 10, paragraphs: [] })).not.toContain("padding");
+    expect(render(box({ geometry: "line" }))).not.toContain("padding"); // centred on the line, which may be flat
+  });
 });
 
 describe("SlideView line", () => {

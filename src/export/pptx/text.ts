@@ -2,7 +2,7 @@
 // "text" colour, body font.
 import type { Paragraph, Run, Theme } from "../../core/model";
 import { lineBox, RUN_SIZE } from "../../core/textLayout";
-import { color, el, esc, solidFill, spcPts, sz } from "./xml";
+import { color, el, emu, esc, solidFill, spcPts, sz } from "./xml";
 
 export const ANCHOR = { top: "t", middle: "ctr", bottom: "b" } as const;
 const ALGN = { left: "l", center: "ctr", right: "r" } as const;
@@ -41,10 +41,11 @@ function paragraph(p: Paragraph, theme: Theme, opacity: number, align: "left" | 
   return el("a:p", {}, [pPr, ...runs, end]);
 }
 
-/** `size`: the size of runs without one (24px on slides, 18px in table cells). */
-export function txBody(ps: Paragraph[], theme: Theme, opacity: number, anchor: string, align: "left" | "center", tag = "p:txBody", size = RUN_SIZE) {
+/** `size`: the size of runs without one (24px on slides, 18px in table cells); `inset`: body insets in px. */
+export function txBody(ps: Paragraph[], theme: Theme, opacity: number, anchor: string, align: "left" | "center", tag = "p:txBody", size = RUN_SIZE, inset = { x: 0, y: 0 }) {
+  const [x, y] = [emu(Math.max(0, inset.x)), emu(Math.max(0, inset.y))];
   return el(tag, {}, [
-    el("a:bodyPr", { wrap: "square", lIns: 0, tIns: 0, rIns: 0, bIns: 0, anchor }, [el("a:noAutofit")]),
+    el("a:bodyPr", { wrap: "square", lIns: x, tIns: y, rIns: x, bIns: y, anchor }, [el("a:noAutofit")]),
     el("a:lstStyle"),
     ...(ps.length ? ps : [{ runs: [] }]).map((p) => paragraph(p, theme, opacity, align, size)),
   ]);

@@ -72,7 +72,7 @@ const unitText = (el: TextEl): TextEl => ({ ...el, paragraphs: withText(el.parag
 const metricGrid = (n: 2 | 3 | 4): Element[] => {
   // 2 and 3 side by side; 4 as 2 × 2.
   const cells = n === 4 ? [[80, 192], [656, 192], [80, 416], [656, 416]] : cols(n, 48).map((x) => [x, 248]);
-  const w = n === 3 ? 342 : 544, size = n === 4 ? 96 : 128, examples = ["38%", "1.2억", "4.6×", "12곳"];
+  const w = n === 3 ? 342 : 544, size = n === 4 ? 96 : n === 3 ? 112 : 128, examples = ["38%", "1.2억", "4.6×", "12곳"];
   return [
     ...cells.flatMap(([x, y], i) => [
       line(`rule-${i + 1}`, x, y, w, 0, "text", 2),
@@ -133,7 +133,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
       text(`when-${i + 1}`, 1000, 412 + i * 64, 200, 44, "Date", body(24, { color: "muted", align: "right", lh: 1.2 }), { verticalAlign: "middle" }),
       line(`rule-${i + 1}`, 80, 464 + i * 64, 1120, 0, "muted", 1),
     ]),
-    text("contact", 80, 648, 1120, 24, "name@company.com", caption(18)),
+    text("contact", 80, 644, 1120, 32, "name@company.com", caption(18)),
   ], { kind: "slide" }),
   def("report-page", "Report page", "Korean report/IR page: section label, topic title, head message, body, source, page number", [
     text("section-label", 80, 30, 760, 24, "1. Section", label(14, { color: "text", weight: 700 })),
@@ -145,10 +145,10 @@ export const BUILTIN_COMPONENTS: Component[] = [
     text("source", 80, 666, 960, 24, "Source: name, date", caption(14)),
   ], { kind: "slide" }),
   def("screenshot", "Screenshot", "a real product screen large on a surface band, cropped at the foot", [
-    text("title", 80, 64, 760, 72, "What this screen lets you do", title(48)),
-    text("caption", 880, 72, 320, 64, "One line on what to look at", caption(18)),
-    rect("band", 0, 168, 1280, 552, "surface"),
-    image("image", 160, 208, 960, 512, { radius: 12, stroke: { color: "muted", width: 1 } }),
+    text("title", 80, 56, 760, 120, "What this screen lets you do", title(44, { lh: 1.1 })),
+    text("caption", 880, 64, 320, 96, "One line on what to look at", caption(18)),
+    rect("band", 0, 192, 1280, 528, "surface"),
+    image("image", 160, 224, 960, 496, { radius: 12, stroke: { color: "muted", width: 1 } }),
   ], { kind: "slide" }),
   // ---- body layouts, under a slide title ----
   def("metric-grid", "Numbers", "three key numbers over hairlines, each with what it measures; source", metricGrid(3)),
@@ -197,9 +197,9 @@ export const BUILTIN_COMPONENTS: Component[] = [
   ], { aliases: Object.fromEntries(n4.map((i) => [`date-${i + 1}`, [`year-${i + 1}`]])) }),
   def("team", "Team", "three or four people: photo, name, role", [
     ...cols(4, 32).flatMap((x, i) => [
-      image(`photo-${i + 1}`, x, 176, 256, 256, { radius: 8 }),
-      text(`name-${i + 1}`, x, 450, 256, 36, "Name Surname", lead(24)),
-      text(`role-${i + 1}`, x, 492, 256, 48, "Role, one line", caption(18)),
+      image(`photo-${i + 1}`, x, 200, 256, 256, { radius: 8 }),
+      text(`name-${i + 1}`, x, 476, 256, 36, "Name Surname", lead(24)),
+      text(`role-${i + 1}`, x, 516, 256, 64, "Role, one line", body(20, { color: "muted" })),
     ]),
   ]),
   def("quote-portrait", "Quote with portrait", "quotation beside the speaker's photo", [
@@ -228,7 +228,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     ...([[160, 184, "left"], [880, 184, "right"], [160, 604, "left"], [880, 604, "right"]] as const).map(([x, y, align], i) =>
       text(`q${i + 1}`, x, y, 240, 32, ["Quadrant one", "Quadrant two", "Quadrant three", "Quadrant four"][i], body(20, { align, color: "muted" }))),
     dot("us", 840, 248, 28, "accent1"),
-    text("us-label", 888, 240, 196, 44, "Us", lead(28, { weight: 700 }), { verticalAlign: "middle" }),
+    text("us-label", 888, 240, 180, 44, "Us", lead(28, { weight: 700 }), { verticalAlign: "middle" }),
     ...([[320, 300], [440, 520], [760, 520]] as const).flatMap(([x, y], i) => [
       dot(`item-${i + 1}`, x, y, 16, "text"),
       text(`item-${i + 1}-label`, x + 32, y - 12, 176, 40, `Option ${["A", "B", "C"][i]}`, body(22), { verticalAlign: "middle" }),

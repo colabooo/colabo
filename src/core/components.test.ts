@@ -294,7 +294,7 @@ describe("filling slots", () => {
 
   it("fills metric slots with half-size units through insertComponent; old ids insert the redrawn layout", () => {
     const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { "metric-1": "38%" } }]).deck);
-    expect((named(g, "metric-1") as TextEl).paragraphs[0].runs.map((r) => [r.text, r.size])).toEqual([["38", 128], ["%", 64]]);
+    expect((named(g, "metric-1") as TextEl).paragraphs[0].runs.map((r) => [r.text, r.size])).toEqual([["38", 112], ["%", 56]]);
     for (const [old, now] of [["section-title", "section-panel"], ["chart-takeaway", "chart-focus"], ["steps", "process"], ["timeline", "timeline-years"]]) {
       const n = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: old }]).deck);
       expect(n.name, old).toBe(now);

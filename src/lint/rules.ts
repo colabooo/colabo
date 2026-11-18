@@ -185,7 +185,8 @@ const sparseSlide = (s: Slide) => { const els = leaves(s); return !isRich(els) &
 function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: string | undefined, element?: string) => void, whole: boolean) {
   const i = deck.slides.indexOf(slide);
   const here = layoutOf(slide), before = i > 0 ? layoutOf(deck.slides[i - 1]) : undefined;
-  if (here && here === before) push("layout-repeat", `slide ${i} and this slide both use the "${here}" layout; vary it (another layout for this content, or a statement, number or image slide between)`);
+  // Report pages are the report recipe's running page, repeated on purpose.
+  if (here && here === before && here !== "report-page") push("layout-repeat", `slide ${i} and this slide both use the "${here}" layout; vary it (another layout for this content, or a statement, number or image slide between)`);
   // Furniture: where most slides put it.
   for (const el of leaves(slide).filter((e) => FURNITURE.has(e.name))) {
     const spots = deck.slides.flatMap((s) => leaves(s).filter((e) => e.name === el.name).map((e) => `${Math.round(e.x)},${Math.round(e.y)}`));
@@ -317,7 +318,9 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         const title = texts.reduce((a, b) => (maxSize(b) > maxSize(a) || (maxSize(b) === maxSize(a) && b.y < a.y) ? b : a));
         const t = paragraphsToText(paras(title)).trim(), w = t.split(/\s+/).length;
         const verb = HANGUL.test(t) ? /(다|요|함|임|음|됨|까|죠|자|라)[.!?]?$/.test(t) : false;
-        if (maxSize(title) >= 36 && maxSize(title) < 72 && !/\d/.test(t) && !verb && w <= (HANGUL.test(t) ? 2 : 3))
+        // A report page's title is its topic; its head message ("headline") carries the conclusion.
+        const headline = leaves(slide).some((e) => e.name === "headline");
+        if (!headline && maxSize(title) >= 36 && maxSize(title) < 72 && !/\d/.test(t) && !verb && w <= (HANGUL.test(t) ? 2 : 3))
           push("label-title", `(info) title ${q(title)} "${t}" is a label; write the slide's conclusion as a sentence ("매출이 두 배가 됐습니다", "Churn fell 18%")`, title.id);
       }
     }

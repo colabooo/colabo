@@ -7,7 +7,7 @@ export type Recipe = { id: (typeof RECIPE_IDS)[number]; use: string; themes: The
 
 export const RECIPES: Recipe[] = [
   { id: "keynote", use: "tech talks, launches, conference keynotes", themes: ["noir", "graphite"],
-    cover: "cover (no image)", section: "section (on the background, number in the accent)",
+    cover: "cover (no image)", section: "section on the surface background (updateSlide background surface), number in the accent",
     content: ["statement", "screenshot", "bento", "chart-focus", "metric-grid"], closing: "closing",
     rhythm: "a statement every 2–4 slides; one idea per slide", words: 15 },
   { id: "pitch", use: "investor and sales decks", themes: ["cobalt", "marigold", "tomato", "forest"],

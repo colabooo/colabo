@@ -6,6 +6,9 @@ import { type Deck, type Slide } from "../core/model";
 import { startingDeck } from "../core/themes";
 import { outline, viewLine } from "../core/outline";
 import { walk } from "../core/tree";
+import { applyOps } from "../core/ops";
+import { listComponents } from "../core/components";
+import { loadLibrary, saveComponent, unreadable } from "../editor/library";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { isNetworkPath } from "../editor/images";
 import { fontWarning } from "../export/fonts";
@@ -81,6 +84,11 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   if (s.presenting) return err(`op[0]: ${PRESENTING}`);
   if (s.ai.paused) return err(`op[0]: ${PAUSED}`);
   if (s.imagesBusy) return err("op[0]: user_editing: an image import is in progress; retry shortly");
+  // User component ids must be known before validation; a library that cannot be read leaves the built-ins.
+  const components = ops.some((op: any) => op?.op === "insertComponent" || op?.op === "saveComponent");
+  let library = "";
+  if (components) await loadLibrary().catch((e) => (library = `\n\nComponent library unavailable: ${e instanceof Error ? e.message : e}`));
+  if (getState().deck !== s.deck) return err("op[0]: interrupted: the user changed the deck while the component library was read; read the outline and retry");
   const prev = s.deck;
   let { steps } = prepareBatch(prev, ops);
   const busy = busyError(steps) ?? lockError(steps);
@@ -94,11 +102,14 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   const theme = JSON.stringify(prev.theme);
   const before = new Map(prev.slides.map((s) => [s.id, JSON.stringify(s)]));
   const r = await play(ops, label, steps);
+  // saveComponent ops that ran write their files now (the deck is as it was before them, so replaying gives the same copies).
+  const ran = r.ok ? ops.length : r.ran ?? 0;
+  const saves = components && ran ? await writeComponents(prev, ops.slice(0, ran)) : "";
   if (!r.ok) {
     // Ops 0..index-1 were committed: rebuild what they changed here, rare enough not to keep a deck per op.
     const applied = r.index > 0 && prepareBatch(prev, ops.slice(0, r.index)).deck;
     if (applied) rememberApplied(prev, applied);
-    return err(`op[${r.index}]: ${r.message}`);
+    return err(`op[${r.index}]: ${r.message}${saves}`);
   }
   const { deck } = getState();
   const created = r.created.length ? r.created.join(", ") : "none";
@@ -110,7 +121,7 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   const deleted = ids.filter((id) => !deck.slides.some((s) => s.id === id));
   const n = deck.slides.length;
   const summary = `Deck: ${n} slide${n === 1 ? "" : "s"}${shown.size < n ? "; unchanged slides omitted — call outline to see all" : ""}${deleted.length ? `; deleted: ${deleted.join(", ")}` : ""}`;
-  let text = `Applied ${ops.length} ops (${label}). Created: ${created}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
+  let text = `Applied ${ops.length} ops (${label}). Created: ${created}${saves}${library}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
   try {
     // A theme change can affect every slide (colours, fonts), so lint them all.
     const all = JSON.stringify(deck.theme) !== theme;
@@ -120,6 +131,21 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
     text += `\n\nLint: unavailable (${e instanceof Error ? e.message : e})`;
   }
   return ok(text);
+}
+
+// The components the saveComponent ops among `ops` made, written to the library; a line for the result.
+async function writeComponents(prev: Deck, ops: unknown[]): Promise<string> {
+  const r = applyOps(prev, ops);
+  const lines = [];
+  for (const c of (r.ok && r.saved) || []) {
+    try {
+      await saveComponent(c);
+      lines.push(`saved component ${c.id} ("${c.name}")`);
+    } catch (e) {
+      lines.push(`component "${c.name}" not saved: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  return lines.length ? `\n${lines.join("\n")}` : "";
 }
 
 // Deck paths stay restricted here; image reads have their own extension + magic checks.
@@ -224,6 +250,12 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       return ok(`Saved to ${path}`);
     }
     case "outline": {
+      if (args.components !== undefined && typeof args.components !== "boolean") return err("invalid_request: outline: components must be a boolean");
+      if (args.components) {
+        try { await loadLibrary(); }
+        catch (e) { return err(`component_library_failed: ${e instanceof Error ? e.message : e}`); }
+        return ok(listComponents(unreadable));
+      }
       const s = getState();
       remember(s.deck.slides);
       return ok([viewLine(s.deck, s), ...callStatus(), outline(s.deck)].join("\n"));

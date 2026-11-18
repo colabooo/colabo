@@ -66,7 +66,7 @@ pub fn read_file(path: String) -> Result<Response, String> {
 }
 
 /// Checks the size before allocating, and stops at the cap if the file grows while being read.
-fn read_capped(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+pub(crate) fn read_capped(path: &Path, max: u64) -> io::Result<Vec<u8>> {
     let too_large = || io::Error::new(io::ErrorKind::FileTooLarge, format!("file is too large (limit {} MB)", max >> 20));
     let file = fs::File::open(path)?;
     let len = file.metadata()?.len();

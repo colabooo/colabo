@@ -8,6 +8,7 @@ import { fitOps, type TextHeight } from "../core/fit";
 import { walk } from "../core/tree";
 import { clearAssets, referencedAssets } from "../core/assets";
 import { clipboardAssets } from "./clipboard";
+import { componentAssets } from "../core/components";
 import type { View } from "./viewport";
 
 export type Tool = "V" | "T" | "R" | "O" | "L"; // select, text, rectangle, ellipse, line
@@ -166,7 +167,7 @@ export function redo() {
 }
 
 function replaceDeck(deck: Deck, filePath: string | null, dirty: boolean) {
-  clearAssets(new Set([...referencedAssets(deck), ...clipboardAssets()]));
+  clearAssets(new Set([...referencedAssets(deck), ...clipboardAssets(), ...componentAssets()]));
   saved = dirty ? null : deck;
   set({ deck, documentGeneration: state.documentGeneration + 1, filePath, history: H.emptyHistory(), dirty, slide: 0, selection: [], scope: null, editing: null, tableCell: null, interaction: null, preview: null, previewing: false });
 }

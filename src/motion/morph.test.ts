@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Element, Slide } from "../core/model";
-import { flip, morphPairs } from "./morph";
+import type { Element, Slide, TextEl } from "../core/model";
+import { flip, morphPairs, textMorph } from "./morph";
 
 const el = (id: string, name: string): Element => ({ id, name, type: "shape", geometry: "rect", x: 0, y: 0, w: 10, h: 10 });
 const slide = (elements: Element[]): Slide => ({
@@ -77,5 +77,55 @@ describe("flip", () => {
   it("guards zero-size targets", () => {
     const { transform } = flip({ x: -5, y: -5, w: 10, h: 10 }, { x: 0, y: 0, w: 0, h: 0 });
     expect(transform[0].transform).toBe("translate(0px, 0px) rotate(0deg) scale(1, 1)");
+  });
+});
+
+describe("textMorph", () => {
+  const text = (id: string, box: Box, size: number, words = "Quarterly results", align?: "left" | "center" | "right", verticalAlign?: "top" | "middle" | "bottom"): TextEl =>
+    ({ id, name: "title", type: "text", ...box, verticalAlign, paragraphs: [{ align, runs: [{ text: words, size }] }] });
+  // Where the anchor of `own`'s laid-out text lands, at keyframe k, in slide space.
+  const landing = (own: Box, frames: Keyframe[], k: number, local: number[]) => apply(place(own, parse(frames[k].transform as string)), local);
+  const scaleOf = (f: Keyframe) => { const m = parse(f.transform as string); return [Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])]; };
+
+  it("scales glyphs uniformly by the font size ratio and keeps each copy's anchor on the moving box", () => {
+    const a = { x: 80, y: 120, w: 1120, h: 240 }, b = { x: 80, y: 64, w: 1120, h: 80 };
+    const m = textMorph(text("p", a, 96), text("n", b, 56, "Results"));
+    expect(m.crossfade).toBe(true);
+    for (const [frames, own] of [[m.from, a], [m.to, b]] as const)
+      for (const k of [0, 1]) {
+        const [sx, sy] = scaleOf(frames[k]);
+        expect(sx).toBeCloseTo(sy, 6); // never stretched
+      }
+    expect(scaleOf(m.to[0])[0]).toBeCloseTo(96 / 56, 6);
+    expect(scaleOf(m.from[1])[0]).toBeCloseTo(56 / 96, 6);
+    // Top-left text: its top-left corner rides the box's top-left corner from start to end.
+    const tl = (box: Box) => [-box.w / 2, -box.h / 2];
+    expect(landing(b, m.to, 0, tl(b))).toEqual([expect.closeTo(a.x, 6), expect.closeTo(a.y, 6)]);
+    expect(landing(b, m.to, 1, tl(b))).toEqual([expect.closeTo(b.x, 6), expect.closeTo(b.y, 6)]);
+    expect(landing(a, m.from, 0, tl(a))).toEqual([expect.closeTo(a.x, 6), expect.closeTo(a.y, 6)]);
+    expect(landing(a, m.from, 1, tl(a))).toEqual([expect.closeTo(b.x, 6), expect.closeTo(b.y, 6)]);
+    expect(m.from[0].opacity).toBe(1); expect(m.from[1].opacity).toBe(0);
+    expect(m.to[0].opacity).toBe(0); expect(m.to[1].opacity).toBe(1);
+  });
+
+  it("centred, bottom-aligned and rotated text holds its own anchor", () => {
+    const a = { x: 100, y: 100, w: 400, h: 200, rotation: 30 }, b = { x: 300, y: 50, w: 600, h: 100, rotation: -10 };
+    const m = textMorph(text("p", a, 40, "A", "center", "bottom"), text("n", b, 20, "B", "center", "bottom"));
+    const bottomCentre = (box: Box) => [0, box.h / 2];
+    const want = (box: Box) => apply(place(box), bottomCentre(box));
+    for (const [got, box] of [[landing(b, m.to, 0, bottomCentre(b)), a], [landing(a, m.from, 1, bottomCentre(a)), b]] as const) {
+      expect(got[0]).toBeCloseTo(want(box)[0], 6);
+      expect(got[1]).toBeCloseTo(want(box)[1], 6);
+    }
+  });
+
+  it("the same text scaled with its box (same wrapping) morphs as one copy, without a cross-fade", () => {
+    const m = textMorph(text("p", { x: 0, y: 0, w: 600, h: 120 }, 48), text("n", { x: 40, y: 300, w: 300, h: 60 }, 24));
+    expect(m.crossfade).toBe(false);
+    expect(scaleOf(m.to[0])[0]).toBeCloseTo(2, 6);
+    expect(m.to.every((f) => f.opacity === undefined)).toBe(true);
+    // Rewrapped (narrower box at the same size) or different words: cross-fade.
+    expect(textMorph(text("p", { x: 0, y: 0, w: 600, h: 120 }, 48), text("n", { x: 0, y: 0, w: 300, h: 240 }, 48)).crossfade).toBe(true);
+    expect(textMorph(text("p", { x: 0, y: 0, w: 600, h: 120 }, 48), text("n", { x: 0, y: 0, w: 600, h: 120 }, 48, "Other")).crossfade).toBe(true);
   });
 });

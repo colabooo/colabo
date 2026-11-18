@@ -221,8 +221,8 @@ const after = text(await call("outline"));
 step("outline shows 2 slides and the morph", (after.match(/^Slide \d+ /gm) ?? []).length === 2 && after.includes("transition: morph"), after);
 
 const gridBefore = [await slideJSON(0), await slideJSON(1)];
-// app.css/Toolbar.tsx: 379px toolbar centred under the slide, last 32px button centred 168.5px right.
-await pointerStep("open native Grid view", { action: "click", x: slideBox.x + slideBox.w / 2 + 168, y: viewport.height - 34 });
+// app.css/Toolbar.tsx: 415px toolbar centred under the slide, last 32px button centred 186.5px right.
+await pointerStep("open native Grid view", { action: "click", x: slideBox.x + slideBox.w / 2 + 186, y: viewport.height - 34 });
 const [firstSlide, secondSlide] = gridSlidePoints(slideBox);
 const gridReorder = await call("pointer", { action: "drag", from: firstSlide, to: secondSlide });
 step("native grid slide reorder completes", !gridReorder.isError, text(gridReorder));

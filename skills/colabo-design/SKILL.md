@@ -33,14 +33,14 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 - Charts: no 3D, no dual axes, no decorative gridlines or backgrounds. Bar and line: colour the one series the slide is about `accent1` and the rest `muted`. Pie slice colours are automatic (first slice `accent1`, then any `accent2`/`accent3` the theme sets, then shades of `muted`), so put the slice the slide is about first. Pies: 5 slices or fewer; group the rest into "Other".
 
 ## Images
-- Product and demo decks show the real product: screenshots of the actual screens, placed with an `add` image op (absolute PNG/JPEG path). Colabo's `screenshot` tool returns the Colabo window to you, not a file; for another app, capture it to a file (on macOS `screencapture -x <path>.png`) or ask the user for screenshots. A real screen beats any icon or mock-up.
+- Product and demo decks show the real product: screenshots of the actual screens, placed with an `add` image op (absolute PNG/JPEG path). To show Colabo itself, call `screenshot` with `path` (an absolute .png) and `chrome: false` (no selection frames or AI cursor), or `render` with `path` for one slide, then add that file; for another app, capture it to a file (on macOS `screencapture -x <path>.png`) or ask the user for screenshots. A real screen beats any icon or mock-up.
 - One image per slide, large enough to read (at least half the content area), with a short caption if it needs one.
 
 ## Shapes and decoration
 - Square or slightly rounded corners (radius ≤ 8) consistently across the deck. No pill shapes for everything.
 - Avoid decorative shadows by default; use a subtle shadow only when the user asks or it separates layered content. No glows or glass effects. No decorative blobs or icons that carry no meaning.
 - A shape is there to group, separate or highlight. If you can't say which, remove it.
-- Shape text has no inner padding and touches the edges. For a labelled box, put a separate text element inset 16–24 px inside the shape and `group` the two. Shape text is centred by default; `verticalAlign` moves it.
+- Shape text sits 9.6 px in from the left and right edges and 4.8 px from the top and bottom (PowerPoint's default), so a button or tag can carry its label itself. For a card with more room around its text (16–24 px), put a separate text element inside the shape and `group` the two. Shape text is centred by default; `verticalAlign` moves it.
 
 ## Words
 - Write like the presenter talks: concrete, specific, short. Numbers with units and sources.

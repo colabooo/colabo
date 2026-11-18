@@ -24,7 +24,7 @@ describe("slideXml", () => {
     expect(x).toContain('<p:cNvPr id="2" name="Box"/>');
     expect(x).toContain('<a:xfrm rot="1800000"><a:off x="95250" y="190500"/><a:ext cx="952500" cy="476250"/></a:xfrm>');
     expect(x).toContain('<a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr">');
-    expect(x).toContain('<a:pPr algn="ctr"><a:lnSpc><a:spcPts val="3600"/></a:lnSpc></a:pPr>');
+    expect(x).toContain('<a:pPr algn="ctr" latinLnBrk="0"><a:lnSpc><a:spcPts val="3600"/></a:lnSpc></a:pPr>');
     expect(x).toContain('<a:rPr lang="en-US" sz="3000" b="1" i="1" u="sng"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:latin typeface="Inter"/><a:ea typeface="Inter"/></a:rPr><a:t>Hi</a:t>');
     expect(x).toContain("<a:noAutofit/>");
     expect(x).not.toContain("normAutofit");
@@ -41,7 +41,7 @@ describe("slideXml", () => {
 
   it("writes empty paragraphs with endParaRPr only", () => {
     const x = one({ ...base, type: "text", paragraphs: [{ runs: [{ text: "", size: 32 }] }] });
-    expect(x).toContain('<a:p><a:pPr algn="l"><a:lnSpc><a:spcPts val="2880"/></a:lnSpc></a:pPr><a:endParaRPr lang="en-US" sz="2400"/></a:p>');
+    expect(x).toContain('<a:p><a:pPr algn="l" latinLnBrk="0"><a:lnSpc><a:spcPts val="2880"/></a:lnSpc></a:pPr><a:endParaRPr lang="en-US" sz="2400"/></a:p>');
     expect(x).not.toContain("<a:r>");
   });
 
@@ -122,6 +122,19 @@ describe("slideXml", () => {
     const x = one({ ...base, type: "shape", geometry: "roundRect", paragraphs: [{ runs: [{ text: "A" }] }] });
     expect(x.match(/<p:sp>/g)).toHaveLength(1);
     expect(x).toContain("<a:t>A</a:t>");
+  });
+
+  it("insets shape text by PowerPoint's default 0.1in / 0.05in, measured from the element box (stroke included)", () => {
+    const text = [{ runs: [{ text: "A" }] }];
+    const ins = (x: string) => /<a:bodyPr [^>]*>/.exec(x)![0];
+    expect(ins(one({ ...base, type: "shape", geometry: "rect", paragraphs: text }))).toContain('lIns="91440" tIns="45720" rIns="91440" bIns="45720"');
+    // The path shrinks by half the stroke, so the inset does too: the text stays 9.6 / 4.8 px from the element's edge.
+    expect(ins(one({ ...base, type: "shape", geometry: "rect", stroke: { color: "text", width: 4 }, paragraphs: text }))).toContain('lIns="72390" tIns="26670" rIns="72390" bIns="26670"');
+    for (const geometry of ["ellipse", "triangle"] as const)
+      expect(ins(one({ ...base, type: "shape", geometry, stroke: { color: "text", width: 4 }, paragraphs: text }))).toContain('lIns="91440" tIns="45720" rIns="91440" bIns="45720"');
+    // Text boxes and a line's label (centred on a possibly flat line) have none.
+    for (const e of [{ ...base, type: "text" }, { ...base, type: "shape", geometry: "line" }] as const)
+      expect(ins(one({ ...e, paragraphs: text } as Element))).toContain('lIns="0" tIns="0" rIns="0" bIns="0"');
   });
 
   it("splits ellipse and triangle text into a text box right above the shape", () => {

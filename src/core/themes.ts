@@ -13,11 +13,11 @@ export const THEMES = [
   { id: "harbor", mood: "dark navy with a teal accent; banking, engineering, data, infrastructure",
     colors: { bg: "#0e1b26", surface: "#172a38", text: "#eef3f6", muted: "#9db1be", accent1: "#3cc4b4", accent2: "#7fa7c9", accent3: "#4f6b80" } },
   { id: "tomato", mood: "dark warm espresso with a tomato accent; food, retail, consumer brands, launches",
-    colors: { bg: "#1d1815", surface: "#2a2320", text: "#f6efea", muted: "#b5a89f", accent1: "#ff6b4f", accent2: "#e8b26a", accent3: "#7d6d64" } },
-  { id: "moss", mood: "light, warm linen with a moss-olive accent; climate, agriculture, craft, education",
-    colors: { bg: "#f4f2e9", surface: "#e7e4d6", text: "#22241b", muted: "#5b5d4c", accent1: "#55692a", accent2: "#98702f", accent3: "#7b7d66" } },
+    colors: { bg: "#1d1815", surface: "#332a26", text: "#f6efea", muted: "#b5a89f", accent1: "#ff6b4f", accent2: "#e8b26a", accent3: "#7d6d64" } },
+  { id: "moss", mood: "light, sage-green paper with a moss-olive accent; climate, agriculture, craft, education",
+    colors: { bg: "#e4e8d4", surface: "#d3d9bf", text: "#1d2216", muted: "#4b5240", accent1: "#4a6123", accent2: "#8a6326", accent3: "#6d7559" } },
   { id: "graphite", mood: "dark graphite with an amber accent; product demos, developer tools, technical talks",
-    colors: { bg: "#1b1c1e", surface: "#26282b", text: "#f2f2f0", muted: "#a3a5a8", accent1: "#f0b33c", accent2: "#d0d2d6", accent3: "#6b6e73" } },
+    colors: { bg: "#1b1c1e", surface: "#2f3135", text: "#f2f2f0", muted: "#a3a5a8", accent1: "#f0b33c", accent2: "#d0d2d6", accent3: "#6b6e73" } },
 ] as const;
 export type ThemeId = (typeof THEMES)[number]["id"];
 export const THEME_IDS = THEMES.map((p) => p.id);

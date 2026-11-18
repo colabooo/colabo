@@ -23,7 +23,7 @@ vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn
 vi.mock("../export/pptx/package", () => ({ exportPptx: vi.fn(() => new Uint8Array([80, 75])) }));
 vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array([37])), exportPng: vi.fn(async () => new Uint8Array([137])) }));
 vi.mock("./capture", () => ({ captureViewport: vi.fn() }));
-vi.mock("../render/capture", () => ({ captureSlide: vi.fn() }));
+vi.mock("../render/capture", () => ({ captureSlide: vi.fn(), toBytes: (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)) }));
 vi.mock("./pointer", { spy: true });
 vi.mock("../lint/measure", () => ({ measureOverflow: vi.fn(async () => []) }));
 vi.mock("../lint/rules", async (orig) => {
@@ -325,13 +325,14 @@ describe("handleTool", () => {
     vi.useFakeTimers();
     try {
       setAi({ speed: "fast" });
+      vi.mocked(captureSlide).mockImplementation(async (s) => JSON.stringify(s.elements.map((e) => e.name)));
       const applied = enqueue("apply", { ops: [{ op: "add", slide: 0, element: { type: "text", name: "Late" } }], label: "x" });
       let seen: string | undefined;
-      const read = enqueue("outline", {}).then((r) => (seen = r.ok ? r.text : r.error));
+      const read = enqueue("render", {}).then((r) => (seen = r?.ok ? r.image : r?.error));
       await vi.advanceTimersByTimeAsync(0);
       expect(seen).toBeUndefined(); // still waiting on the playback
       await vi.runAllTimersAsync();
-      expect((await applied).ok).toBe(true);
+      expect((await applied)?.ok).toBe(true);
       await read;
       expect(seen).toContain('"Late"');
     } finally {
@@ -339,8 +340,50 @@ describe("handleTool", () => {
     }
   });
 
+  it("read-only calls do not wait for a running apply, and outline says what is running", async () => {
+    vi.useFakeTimers();
+    try {
+      setAi({ speed: "watch" });
+      vi.mocked(captureViewport).mockResolvedValue({ image: "shot", width: 800, height: 600 });
+      const ops = [1, 2, 3].map((n) => ({ op: "add", slide: 0, element: { type: "text", name: `T${n}` } }));
+      const applied = enqueue("apply", { ops, label: "Adding three" });
+      await vi.advanceTimersByTimeAsync(300); // into the playback
+      const view = await enqueue("outline", {});
+      expect(view?.ok && view.text).toMatch(/^Viewing: slide 1 \[.*\]\nRunning: apply "Adding three" \(\d of 3 ops\), started 0 s ago\nSlide 1/);
+      expect((await enqueue("slide_get", { slide: 0 }))?.ok).toBe(true);
+      expect((await enqueue("lint", {}))?.ok).toBe(true);
+      expect(await enqueue("screenshot", {})).toMatchObject({ ok: true, image: "shot" });
+      await vi.runAllTimersAsync();
+      expect((await applied)?.ok).toBe(true);
+      const after = await enqueue("outline", {});
+      expect(after?.ok && after.text).not.toContain("Running:");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a call the bridge stopped waiting for before it started is dropped, and the queue goes on", async () => {
+    const start = vi.fn(async () => false);
+    expect(await enqueue("apply", { ops: [{ op: "add", slide: 0, element: { type: "text", name: "Never" } }], label: "x" }, start)).toBeNull();
+    expect(start).toHaveBeenCalledOnce();
+    expect(getState().deck.slides[0].elements).toHaveLength(0);
+    expect((await enqueue("apply", { ops: [{ op: "add", slide: 0, element: { type: "text", name: "Next" } }], label: "x" }))?.ok).toBe(true);
+  });
+
   describe("render", () => {
     const twoSlides = () => commit([{ op: "addSlide" }]);
+
+    it("also writes the PNG to an absolute path when asked, refusing to replace a file without overwrite", async () => {
+      vi.mocked(captureSlide).mockResolvedValue("AAH/");
+      const r = await handleTool("render", { path: "/tmp/slide.png" });
+      expect(r).toMatchObject({ ok: true, image: "AAH/", text: expect.stringMatching(/1280×720; saved to \/tmp\/slide\.png$/) });
+      expect(writeBytes).toHaveBeenCalledWith("/tmp/slide.png", new Uint8Array([0, 1, 255]));
+      vi.mocked(pathExists).mockResolvedValue(true);
+      expect(await handleTool("render", { path: "/tmp/slide.png" })).toEqual({ ok: false, error: "render: /tmp/slide.png exists; pass overwrite: true to replace it" });
+      expect(await handleTool("render", { path: "\\\\server\\share\\slide.png" })).toMatchObject({ ok: false, error: expect.stringContaining("network") });
+      vi.mocked(writeBytes).mockRejectedValueOnce(Error("disk full"));
+      expect(await handleTool("render", { path: "/tmp/slide.png", overwrite: true })).toEqual({ ok: false, error: "render_failed: disk full" });
+    });
 
     it("defaults to the slide the user sees", async () => {
       twoSlides();
@@ -684,25 +727,40 @@ describe("viewport tools", () => {
     expect(await handleTool("screenshot", {})).toEqual({ ok: true, image: "base64-png", text: "Viewport 1440×900 CSS px; origin top-left; native title bar excluded" });
     expect(getState()).toBe(before);
   });
-  it.each([{ extra: true }, [], "bad"])("rejects screenshot arguments %#", async args => {
-    expect(await handleTool("screenshot", args)).toEqual({ ok: false, error: "invalid_request: screenshot takes no arguments" });
+  it.each([{ extra: true }, [], "bad", { chrome: "no" }, { path: 7 }, { overwrite: true }])("rejects screenshot arguments %#", async args => {
+    expect(await handleTool("screenshot", args)).toEqual({ ok: false, error: expect.stringMatching(/^invalid_request: screenshot takes only path, overwrite and chrome/) });
     expect(captureViewport).not.toHaveBeenCalled();
+  });
+  it("can leave out the selection chrome and also write the PNG to an absolute path, under export's rules", async () => {
+    vi.mocked(captureViewport).mockResolvedValue({ image: "AAH/", width: 10, height: 20 });
+    const r = await handleTool("screenshot", { path: "/tmp/shot.png", chrome: false });
+    expect(r).toEqual({ ok: true, image: "AAH/", text: "Viewport 10×20 CSS px; origin top-left; native title bar excluded; saved to /tmp/shot.png" });
+    expect(captureViewport).toHaveBeenLastCalledWith({ chrome: false });
+    expect(writeBytes).toHaveBeenCalledWith("/tmp/shot.png", new Uint8Array([0, 1, 255]));
+    expect(await handleTool("screenshot", { path: "shot.png" })).toEqual({ ok: false, error: "screenshot: path must be absolute" });
+    expect(await handleTool("screenshot", { path: "/tmp/shot.jpg" })).toEqual({ ok: false, error: "screenshot: path must end with .png" });
+    vi.mocked(pathExists).mockResolvedValue(true);
+    expect(await handleTool("screenshot", { path: "/tmp/shot.png" })).toEqual({ ok: false, error: "screenshot: /tmp/shot.png exists; pass overwrite: true to replace it" });
+    expect((await handleTool("screenshot", { path: "/tmp/shot.png", overwrite: true })).ok).toBe(true);
+    expect(writeBytes).toHaveBeenCalledTimes(2);
   });
   it("forwards capture failures in the existing result shape", async () => {
     vi.mocked(captureViewport).mockRejectedValueOnce(Error("capture failed"));
     expect(await handleTool("screenshot", {})).toEqual({ ok: false, error: "capture failed" });
   });
-  it("finishes visible pointer work before a queued screenshot", async () => {
+  it("finishes visible pointer work before a queued render; a screenshot does not wait for it", async () => {
     let finish!: () => void;
     vi.mocked(pointer).mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
-    vi.mocked(captureViewport).mockResolvedValueOnce({ image: "after", width: 800, height: 600 });
+    vi.mocked(captureViewport).mockResolvedValueOnce({ image: "now", width: 800, height: 600 });
+    vi.mocked(captureSlide).mockResolvedValueOnce("after");
     let done = false;
     const moving = enqueue("pointer", { action: "move", x: 1, y: 2 }).then(result => { done = true; return result; });
-    const shot = enqueue("screenshot", {});
+    const rendered = enqueue("render", {});
     await vi.waitFor(() => expect(pointer).toHaveBeenCalledOnce());
-    expect(done).toBe(false); expect(captureViewport).not.toHaveBeenCalled();
+    expect(await enqueue("screenshot", {})).toMatchObject({ ok: true, image: "now" });
+    expect(done).toBe(false); expect(captureSlide).not.toHaveBeenCalled();
     finish(); expect(await moving).toEqual({ ok: true, text: "Pointer action completed." });
-    expect(await shot).toMatchObject({ ok: true, image: "after" });
+    expect(await rendered).toMatchObject({ ok: true, image: "after" });
   });
 });
 
@@ -752,6 +810,28 @@ describe("agent name", () => {
     expect(getState().ai.agent.name).toBe("Codex");
     handler({ payload: { rid: "r2", tool: "outline", args: {} } });
     expect(getState().ai.agent.name).toBe("Codex");
+  });
+
+  it("asks the bridge before running a call, and outline reports once a result the bridge no longer waited for", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    (window as any).__TAURI_INTERNALS__ = {};
+    try {
+      await startBridge();
+    } finally {
+      delete (window as any).__TAURI_INTERNALS__;
+    }
+    const handler = vi.mocked(listen).mock.calls[0][1] as (e: { payload: unknown }) => void;
+    vi.mocked(invoke).mockImplementation(async (cmd: string, a?: any) => (cmd === "ai_start" ? a.rid !== "gone" : cmd === "ai_respond" ? a.rid !== "late" : undefined));
+    handler({ payload: { rid: "gone", tool: "apply", args: { ops: [{ op: "addSlide" }], label: "x" } } });
+    handler({ payload: { rid: "late", tool: "apply", args: { ops: [{ op: "add", slide: 0, element: { type: "text", name: "A" } }], label: "Adding A" } } });
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("ai_respond", expect.objectContaining({ rid: "late" })));
+    expect(invoke).not.toHaveBeenCalledWith("ai_respond", expect.objectContaining({ rid: "gone" }));
+    expect(getState().deck.slides).toHaveLength(1);
+    const first = await handleTool("outline", {});
+    expect(first.ok && first.text?.split("\n")[1]).toBe("Finished after app_timeout: apply ok: Applied 1 ops (Adding A). Created: " + getState().deck.slides[0].elements[0].id);
+    const again = await handleTool("outline", {});
+    expect(again.ok && again.text).not.toContain("app_timeout");
+    vi.mocked(invoke).mockReset();
   });
 
   it("opening a deck keeps the agent", () => {

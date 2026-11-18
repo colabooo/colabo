@@ -1,7 +1,7 @@
 import { getFontEmbedCSS, toSvg } from "html-to-image";
 import { getAsset } from "../core/assets";
 import { resolveColor, SLIDE_H, SLIDE_W, type Slide, type Theme } from "../core/model";
-import { nextFrame, withOffscreenSlide, withTimeout } from "./offscreen";
+import { nextFrame, pageHidden, withOffscreenSlide, withTimeout } from "./offscreen";
 import { collectText, type TextLine } from "./textLayer";
 
 export type CaptureOpts = {
@@ -117,11 +117,11 @@ function imageAreas(node: HTMLElement, k: number, width: number, height: number)
  * paint late too. An image that matches what is behind it (or is covered) ends the wait at the timeout, which
  * still yields the right pixels.
  * ponytail: a fully covered image now always waits for the timeout, and a per-image blank whose other images are
- * still unpainted in that same frame can end the wait early; compare against painted blanks if either bites. */
-async function imagesPainted(node: HTMLElement, img: HTMLImageElement, width: number, height: number, svgWithout: (hide: (img: HTMLImageElement) => boolean) => Promise<string>) {
-  const until = performance.now() + 3000;
+ * still unpainted in that same frame can end the wait early; compare against painted blanks if either bites.
+ * False when the wait ended without seeing every image painted. */
+async function imagesPainted(node: HTMLElement, img: HTMLImageElement, width: number, height: number, svgWithout: (hide: (img: HTMLImageElement) => boolean) => Promise<string>): Promise<boolean> {
   const areas = imageAreas(node, width / node.getBoundingClientRect().width, width, height);
-  if (!areas.length) return;
+  if (!areas.length) return true;
   const canvas = document.createElement("canvas");
   canvas.width = width; canvas.height = height;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -136,19 +136,25 @@ async function imagesPainted(node: HTMLElement, img: HTMLImageElement, width: nu
   const pending = areas.map((a) => areas.some((b) => b !== a && overlaps(a, b))
     ? svgWithout((n) => n === a.img).then(loadImage)
     : (shared ??= svgWithout(() => true).then(loadImage)));
-  // A blank that fails or outlasts the deadline ends the wait; the capture goes on as at the timeout.
-  const blanks = await withTimeout(Promise.all(pending), until - performance.now(), "blank capture timed out").catch(() => null);
-  if (!blanks) return;
+  // A blank that fails or takes too long ends the wait; the capture goes on as at the timeout. The paint wait starts
+  // only once the blanks exist: cloning a whole window (a grid of slides) for them can take seconds.
+  const blanks = await withTimeout(Promise.all(pending), 5000, "blank capture timed out").catch(() => null);
+  if (!blanks) return false;
+  const until = performance.now() + 3000;
   const groups = new Map<HTMLImageElement, number[]>(); // each blank → the areas compared against it
   blanks.forEach((b, i) => groups.set(b, [...(groups.get(b) ?? []), i]));
   const all = areas.map((_, i) => i);
   const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray) => a.some((v, i) => v !== b[i]);
   while (performance.now() < until) {
     const real = read(img, all);
-    if ([...groups].every(([b, which]) => read(b, which).every((d, j) => differs(real[which[j]], d)))) return;
+    if ([...groups].every(([b, which]) => read(b, which).every((d, j) => differs(real[which[j]], d)))) return true;
     await nextFrame();
   }
+  return false;
 }
+
+export const HIDDEN_CAPTURE =
+  "window_hidden: the slide's images could not be drawn while the Colabo window is covered, minimized or the screen is locked; ask the user to bring the Colabo window to the front, then retry";
 
 export async function rasterize(node: HTMLElement, width: number, height: number, pixelRatio = 1, format: "png" | "jpeg" = "png", quality = 0.92, background?: string) {
   // Inline stored bytes: WebKit cannot rasterize blob URLs, and CSP blocks fetching them.
@@ -161,7 +167,9 @@ export async function rasterize(node: HTMLElement, width: number, height: number
   const keep = (n: Node) => !(n instanceof HTMLElement && n.hasAttribute("data-capture-exclude"));
   const options = { width, height, cacheBust: true, ...(fontEmbed !== undefined && { fontEmbedCSS: fontEmbed }), filter: keep };
   const img = await loadImage(await toSvg(node, options));
-  await imagesPainted(node, img, Math.round(width * pixelRatio), Math.round(height * pixelRatio), (hide) => toSvg(node, { ...options, filter: (n) => keep(n) && !(n instanceof HTMLImageElement && hide(n)) }));
+  const painted = await imagesPainted(node, img, Math.round(width * pixelRatio), Math.round(height * pixelRatio), (hide) => toSvg(node, { ...options, filter: (n) => keep(n) && !(n instanceof HTMLImageElement && hide(n)) }));
+  // WebKit may not paint them at all for a hidden page: fail rather than return a picture with blank images.
+  if (!painted && pageHidden()) throw Error(HIDDEN_CAPTURE);
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(width * pixelRatio);
   canvas.height = Math.round(height * pixelRatio);

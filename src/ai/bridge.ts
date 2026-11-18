@@ -18,7 +18,7 @@ import { measureOverflow } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { pointer } from "./pointer";
-import { captureSlide } from "../render/capture";
+import { captureSlide, toBytes } from "../render/capture";
 import { captureViewport } from "./capture";
 import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
 import { remember, rememberApplied, staleError } from "./seen";
@@ -129,6 +129,22 @@ const pathError = (tool: string, path: string) =>
   isNetworkPath(path) ? err(`${tool}: network and device paths are not allowed; use a local absolute path`)
   : !isAbsolute(path) ? err(`${tool}: path must be absolute`) : null;
 
+// Where render, screenshot and export write: an absolute local path with the format's extension.
+const targetError = (tool: string, path: unknown, ext: string) =>
+  typeof path !== "string" || !path.toLowerCase().endsWith(`.${ext}`) ? err(`${tool}: path must end with .${ext}`) : pathError(tool, path);
+const existsError = async (tool: string, path: string, overwrite: unknown) =>
+  overwrite !== true && (await pathExists(path)) ? err(`${tool}: ${path} exists; pass overwrite: true to replace it`) : null;
+
+// render / screenshot with `path` also write their PNG there (for an image op), under export's rules.
+async function savePng(tool: string, { path, overwrite }: { path?: unknown; overwrite?: unknown }, capture: () => Promise<ToolResult & { ok: true }>): Promise<ToolResult> {
+  if (path === undefined) return capture();
+  const bad = targetError(tool, path, "png") ?? (await existsError(tool, path as string, overwrite));
+  if (bad) return bad;
+  const r = await capture();
+  await writeBytes(path as string, toBytes(r.image!));
+  return { ...r, text: `${r.text}; saved to ${path}` };
+}
+
 // A slide by 0-based index or by id.
 function findSlide(ref: unknown) {
   const { slides } = getState().deck;
@@ -138,15 +154,15 @@ function findSlide(ref: unknown) {
 // Read-only (no op, no dirty flag), so it runs while paused or presenting.
 async function exportTool({ format, path, steps, slide: ref, overwrite }: any): Promise<ToolResult> {
   if (!contract.exportFormats.includes(format)) return err("export: format must be pptx, pdf or png");
-  if (typeof path !== "string" || !path.toLowerCase().endsWith(`.${format}`)) return err(`export: path must end with .${format}`);
-  const bad = pathError("export", path);
+  const bad = targetError("export", path, format);
   if (bad) return bad;
   const { deck, slide: current } = getState();
   let s: Slide | undefined;
   if (format === "png" && !(s = findSlide(ref ?? current))) return err(`slide not found: ${ref ?? current}`);
   const pdfSteps = format === "pdf" && steps === true;
   try {
-    if (overwrite !== true && (await pathExists(path))) return err(`export: ${path} exists; pass overwrite: true to replace it`);
+    const exists = await existsError("export", path, overwrite);
+    if (exists) return exists;
     const bytes =
       format === "pptx" ? exportPptx(deck) : format === "pdf" ? await exportPdf(deck, { steps: pdfSteps }) : await exportPng(deck, deck.slides.indexOf(s!));
     await writeBytes(path, bytes);
@@ -209,7 +225,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     case "outline": {
       const s = getState();
       remember(s.deck.slides);
-      return ok(`${viewLine(s.deck, s)}\n${outline(s.deck)}`);
+      return ok([viewLine(s.deck, s), ...callStatus(), outline(s.deck)].join("\n"));
     }
     case "slide_get": {
       const s = findSlide(args.slide);
@@ -239,11 +255,13 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       const clicks = stepCount(s);
       const k = step == null ? null : Math.min(step, clicks);
       try {
-        const image = await captureSlide(s, deck.theme, { hidden: k == null ? undefined : hiddenAt(s, k) });
-        const head = `Slide ${deck.slides.indexOf(s) + 1} of ${deck.slides.length} [${s.id}]`;
-        const text =
-          k != null ? `${head}, step ${k} of ${clicks} (clicks), 1280×720` : `${head}, 1280×720${clicks ? `, ${clicks} click steps` : ""}`;
-        return { ok: true, text, image };
+        return await savePng("render", args, async () => {
+          const image = await captureSlide(s, deck.theme, { hidden: k == null ? undefined : hiddenAt(s, k) });
+          const head = `Slide ${deck.slides.indexOf(s) + 1} of ${deck.slides.length} [${s.id}]`;
+          const text =
+            k != null ? `${head}, step ${k} of ${clicks} (clicks), 1280×720` : `${head}, 1280×720${clicks ? `, ${clicks} click steps` : ""}`;
+          return { ok: true, text, image };
+        });
       } catch (e) {
         return err(`render_failed: ${e instanceof Error ? e.message : e}`);
       }
@@ -257,10 +275,14 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       }
     }
     case "screenshot": {
-      if (typeof args !== "object" || Array.isArray(args) || Object.keys(args).length) return err("invalid_request: screenshot takes no arguments");
+      const { path, overwrite, chrome, ...rest } = typeof args === "object" && !Array.isArray(args) ? args : { rest: true };
+      if (Object.keys(rest).length || (path !== undefined && typeof path !== "string") || (overwrite !== undefined && (typeof overwrite !== "boolean" || path === undefined)) || (chrome !== undefined && typeof chrome !== "boolean"))
+        return err("invalid_request: screenshot takes only path, overwrite and chrome (path: absolute .png; overwrite, only with path, and chrome: booleans)");
       try {
-        const { image, width, height } = await captureViewport();
-        return { ok: true, image, text: `Viewport ${width}×${height} CSS px; origin top-left; native title bar excluded` };
+        return await savePng("screenshot", { path, overwrite }, async () => {
+          const { image, width, height } = await captureViewport(chrome === false ? { chrome } : undefined);
+          return { ok: true, image, text: `Viewport ${width}×${height} CSS px; origin top-left; native title bar excluded` };
+        });
       } catch (e) {
         return err(e instanceof Error ? e.message : String(e));
       }
@@ -273,14 +295,37 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
   }
 }
 
-// One call at a time: reads wait for visible apply/pointer work and its commit.
+// Cheap reads of the current state; they answer at once, even while an apply plays (outline says so).
+const READS = new Set(["outline", "slide_get", "lint", "screenshot"]);
+// The queued call now running, and results the bridge no longer waited for (it answered app_timeout).
+let running: { tool: string; at: number } | null = null;
+const late: string[] = [];
 let tail: Promise<unknown> = Promise.resolve();
-export function enqueue(tool: string, args: unknown): Promise<ToolResult> {
-  const run = tail
-    .then(() => handleTool(tool, args))
+
+function callStatus(): string[] {
+  const job = getState().ai.job;
+  const now = running && `Running: ${running.tool}${running.tool === "apply" && job ? ` "${job.label}" (${job.done} of ${job.total} ops)` : ""}, started ${Math.round((Date.now() - running.at) / 1000)} s ago`;
+  return [...(now ? [now] : []), ...late.splice(0).map((l) => `Finished after app_timeout: ${l}`)];
+}
+
+const run = (tool: string, args: unknown, start: () => Promise<boolean>): Promise<ToolResult | null> =>
+  start()
+    .then((go) => (go ? handleTool(tool, args) : null))
     .catch((e): ToolResult => err(String(e instanceof Error ? e.message : e)));
-  tail = run;
-  return run;
+
+/** Other calls run one at a time: a render waits for visible apply/pointer work and its commit. `start` says
+ * whether the bridge still waits for the call; one it gave up on before its turn is dropped (null). */
+export function enqueue(tool: string, args: unknown, start = async () => true): Promise<ToolResult | null> {
+  if (READS.has(tool)) return run(tool, args, start);
+  const next = tail.then(() =>
+    run(tool, args, async () => {
+      if (!(await start())) return false;
+      running = { tool, at: Date.now() };
+      return true;
+    }).finally(() => (running = null)),
+  );
+  tail = next;
+  return next;
 }
 
 /** Display name for an MCP client name; null when the client gave none. */
@@ -295,8 +340,12 @@ export async function startBridge() {
   await listen<{ rid: string; tool: string; args: unknown; client?: string }>("ai-request", ({ payload: { rid, tool, args, client } }) => {
     const name = agentName(client);
     if (name && name !== getState().ai.agent.name) setAi({ agent: { name } });
-    enqueue(tool, args)
-      .then((result) => invoke("ai_respond", { rid, result }))
+    enqueue(tool, args, () => invoke<boolean>("ai_start", { rid }))
+      .then(async (result) => {
+        if (!result || (await invoke<boolean>("ai_respond", { rid, result })) !== false) return;
+        const text = result.ok ? `ok: ${result.text?.split("\n")[0] ?? ""}` : `failed: ${result.error}`;
+        late.push(`${tool} ${text}`);
+      })
       .catch(console.error);
   });
   // A reloading webview drops this listener; tell Rust so callers get app_starting, not a 120 s wait.

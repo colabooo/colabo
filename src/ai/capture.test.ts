@@ -7,7 +7,7 @@ import { newDeck } from "../core/model";
 import { SlideView } from "../render/SlideView";
 import { afterEach, expect, it, vi } from "vitest";
 import { captureSlide, captureSlideWithText, toBytes } from "../render/capture";
-import { nextFrame, withTimeout } from "../render/offscreen";
+import { nextFrame, pause, withTimeout } from "../render/offscreen";
 import * as textLayer from "../render/textLayer";
 import { captureViewport } from "./capture";
 
@@ -30,6 +30,39 @@ it("nextFrame resolves even when requestAnimationFrame never fires (hidden windo
   expect(done).toBe(false);
   await vi.advanceTimersByTimeAsync(1);
   expect(done).toBe(true);
+});
+
+const hide = (state: "hidden" | "visible") => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+
+it("nextFrame on a hidden page needs neither a frame nor a timer (both are suspended or throttled there)", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("requestAnimationFrame", () => 0);
+  hide("hidden");
+  try {
+    await expect(nextFrame()).resolves.toBeUndefined(); // no timer advanced
+  } finally { hide("visible"); }
+});
+
+it("pause waits its time while visible and ends at once when the page is or becomes hidden", async () => {
+  vi.useFakeTimers();
+  let done = false;
+  void pause(250).then(() => (done = true));
+  await vi.advanceTimersByTimeAsync(249);
+  expect(done).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(done).toBe(true);
+  done = false;
+  void pause(250).then(() => (done = true));
+  await vi.advanceTimersByTimeAsync(10);
+  hide("hidden");
+  try {
+    await Promise.resolve();
+    expect(done).toBe(true);
+    await expect(pause(250)).resolves.toBeUndefined(); // no timer advanced
+  } finally { hide("visible"); }
 });
 
 it("withTimeout rejects a promise that never settles", async () => {
@@ -73,6 +106,16 @@ it("captures only the app at viewport CSS size, including the Agent cursor and p
   expect(fillRect).toHaveBeenCalledWith(0, 0, innerWidth, innerHeight);
   expect(drawImage).toHaveBeenCalledWith(expect.any(Image), 0, 0, innerWidth, innerHeight);
   expect(document.querySelector("[data-capture-exclude]")).toBeNull(); expect(app.isConnected).toBe(true);
+});
+it("chrome: false leaves out selection frames, the AI cursor and the picked thumbnail outline, not the live editor's", async () => {
+  captureMocks();
+  document.body.innerHTML = '<div class="app"><div class="grid-slide picked">thumb</div><div class="overlay"><div class="sel"></div><div class="ai-cursor">Agent</div></div></div>';
+  await captureViewport({ chrome: false });
+  const node = vi.mocked(htmlToImage.toSvg).mock.calls[0][0];
+  expect(node.querySelector(".overlay")).toBeNull();
+  expect(node.querySelector(".grid-slide")!.className).toBe("grid-slide");
+  expect(document.querySelector(".overlay .sel")).not.toBeNull();
+  expect(document.querySelector(".grid-slide")!.className).toBe("grid-slide picked");
 });
 it("reports asset decode failures and cleans up transient nodes", async () => {
   captureMocks(); document.body.innerHTML = '<div class="app"><img src="missing.png" /></div>';
@@ -208,4 +251,42 @@ it("encodes each image asset as a data URL once across captures", async () => {
   expect(read).toHaveBeenCalledTimes(1);
   for (const [node] of vi.mocked(htmlToImage.toSvg).mock.calls)
     expect(node.querySelector("img")!.src).toBe(`data:image/png;base64,${btoa(String.fromCharCode(...WIDE_PNG))}`);
+});
+
+it("fails with window_hidden instead of returning blank images when a hidden page never paints them", async () => {
+  captureMocks();
+  const data = new Uint8ClampedArray(4); // every read is the same: the image never differs from its blank
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({ drawImage: vi.fn(), scale: vi.fn(), fillRect: vi.fn(), clearRect: vi.fn(), getImageData: () => ({ data }) } as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 } as DOMRect);
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (now += 400));
+  document.body.innerHTML = '<div class="app"><div><img src="data:image/png;base64,AA=="></div></div>';
+  hide("hidden");
+  try {
+    await expect(captureViewport()).rejects.toThrow("window_hidden: ");
+  } finally { hide("visible"); }
+  now = 0;
+  await expect(captureViewport()).resolves.toMatchObject({ image: "cGl4ZWxz" }); // visible: the timeout still yields the picture
+});
+
+it("building the blank reference does not use up the paint wait: a slow window clone still waits for its images", async () => {
+  captureMocks();
+  let last = "", realReads = 0, now = 0;
+  const ctx = {
+    drawImage: vi.fn((img: HTMLImageElement) => { last = img.src; }), scale: vi.fn(), fillRect: vi.fn(), clearRect: vi.fn(),
+    // The image shows only from the third real read on; the blank never does.
+    getImageData: () => ({ data: new Uint8ClampedArray([last.includes("blank") ? 0 : ++realReads >= 3 ? 9 : 0]) }),
+  };
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 } as DOMRect);
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.mocked(htmlToImage.toSvg).mockImplementation(async (_node, opts) => {
+    if (!opts?.filter || opts.filter(document.createElement("img"))) return "data:image/svg+xml,<svg/>";
+    now += 3500; // cloning the whole window for the blank took longer than the paint wait used to allow
+    await new Promise((r) => setTimeout(r, 10));
+    return "data:image/svg+xml,<blank/>";
+  });
+  document.body.innerHTML = '<div class="app"><div><img src="data:image/png;base64,AA=="></div></div>';
+  await captureViewport();
+  expect(realReads).toBeGreaterThanOrEqual(3);
 });

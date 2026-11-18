@@ -5,6 +5,7 @@ import { getState, setAi } from "../editor/store";
 import { typing } from "../env";
 import contract from "../shared/contract.json";
 import { PAUSED, PRESENTING, STEP_MS } from "./player";
+import { pause } from "../render/offscreen";
 
 export type Point = { x: number; y: number };
 export type VirtualText = {
@@ -86,7 +87,6 @@ function remember(target: VirtualText | void) {
   caret = target ? { target, text: target.read(), start: 0, end: target.read().length, generation: getState().documentGeneration, context: context(), deck: getState().deck } : null;
 }
 const cursor = (p: Point) => setAi({ cursor: { ...p, space: "viewport", slide: "", label: "", at: Date.now() } });
-const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function pointer(input: unknown): Promise<void> {
   const parsed = PointerSchema.safeParse(input);
@@ -137,7 +137,7 @@ export async function pointer(input: unknown): Promise<void> {
     flushSync(() => { work.gesture = target!.begin!(start, hit); });
     const ms = STEP_MS[getState().ai.speed], steps = ms ? Math.max(2, Math.ceil(ms / 16)) : 1;
     for (let i = 1; i <= steps; i++) {
-      if (ms) await wait(ms / steps);
+      if (ms) await pause(ms / steps);
       check();
       if (!visible(hit)) fail("stale_target: drag target was removed");
       const p = { x: start.x + (request.to.x - start.x) * i / steps, y: start.y + (request.to.y - start.y) * i / steps };

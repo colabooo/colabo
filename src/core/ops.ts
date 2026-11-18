@@ -253,7 +253,7 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): El
   if (imageSize && g.h !== undefined && g.w === undefined) imageSize.w = Number(g.h) * ratio;
   if (imageSize && g.w === undefined && g.h === undefined && imageSize.h > 640) { imageSize.h = 640; imageSize.w = 640 * ratio; }
   const defaults =
-    type === "table" ? newTable(3,3,720,240) : type === "chart" ? newChart() : type === "text" ? { paragraphs: [{ runs: [{ text: "" }] }] } : type === "shape" ? { geometry: "rect", fill: "accent1" } : {};
+    type === "table" ? newTable(3,3,720,240) : type === "chart" ? newChart() : type === "text" ? { paragraphs: [{ runs: [{ text: "" }] }] } : type === "shape" ? { geometry: "rect", ...(g.stroke === undefined && { fill: "accent1" }) } : {}; // stroke, no fill: an outline
   if (type === "group" && !Array.isArray(g.children)) fail(`${label}: children must be an array of elements`);
   const children = type === "group" && { children: (g.children as unknown[]).map((c) => build(deck, c, names, false)) };
   if (type === "table") Object.assign(g, tableSize(defaults as import("./model").TableEl, g));

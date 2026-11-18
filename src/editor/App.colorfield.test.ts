@@ -70,3 +70,35 @@ it("Escape in the file menu closes it and keeps the table cell selection", () =>
   expect(document.querySelector('[role="menu"]')).toBeNull();
   expect(getState().tableCell).toEqual(cell);
 });
+
+// Windows / Linux: Ctrl+Z arrives as keydown (no menu bar), so these lists must let undo and redo through.
+const ctrl = (k: string, shiftKey = false) =>
+  act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: k, code: `Key${k.toUpperCase()}`, ctrlKey: true, shiftKey, bubbles: true })); });
+
+it("Ctrl+Z and Ctrl+Shift+Z in the colour popover undo and redo the deck; other keys stay in it", () => {
+  openFill();
+  act(() => options()[1].click());
+  const picked = shape()!.fill;
+  expect(picked).not.toBe("bg");
+  openFill();
+  ctrl("z");
+  expect(shape()!.fill).toBe("bg");
+  ctrl("z", true);
+  expect(shape()!.fill).toBe(picked);
+  key("Delete");
+  expect(shape()).toBeDefined();
+});
+
+it("Ctrl+Z in the theme list undoes a theme change; Delete and letters do not reach the editor", () => {
+  act(() => select([]));
+  const before = getState().deck.theme;
+  const themes = () => [...document.querySelectorAll<HTMLButtonElement>('.theme-list [role="option"]')];
+  act(() => themes()[1].click());
+  expect(getState().deck.theme).not.toBe(before);
+  act(() => themes()[1].focus());
+  key("Delete"); key("r");
+  expect(getState().deck.slides).toHaveLength(1);
+  expect(getState().tool).toBe("V"); // "r" would pick the rectangle tool
+  ctrl("z");
+  expect(getState().deck.theme).toEqual(before);
+});

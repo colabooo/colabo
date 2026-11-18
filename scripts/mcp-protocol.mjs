@@ -93,7 +93,7 @@ function checkProtocol(command, args, deadline = 5000, launch = false) {
       assert.ok(pointer.oneOf.every(variant => variant.type === "object" && variant.additionalProperties === false
         && variant.required?.includes("action")), "pointer variants must be strict objects");
       const screenshot = list.tools.find(tool => tool.name === "screenshot").inputSchema;
-      assert.deepEqual(screenshot.properties, {}, "screenshot takes no arguments");
+      assert.deepEqual(Object.keys(screenshot.properties ?? {}).sort(), ["chrome", "overwrite", "path"], "screenshot takes only path, overwrite and chrome");
       assert.equal(screenshot.additionalProperties, false, "screenshot schema must be strict");
       if (launch) {
         const result = await request("tools/call", { name: "outline", arguments: {} });
@@ -142,7 +142,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     : { tools: (mode === "missing-tool" ? names.slice(1) : names).map(name => ({ name, inputSchema: {
       type: "object",
       ...(name === "pointer" && mode !== "bad-pointer-schema" && { oneOf: ["move", "click", "drag", "type"].map(action => ({ type: "object", properties: { action: { enum: [action] } }, required: ["action"], additionalProperties: false })) }),
-      ...(name === "screenshot" && { properties: {}, additionalProperties: mode === "bad-screenshot-schema" }),
+      ...(name === "screenshot" && { properties: { path: { type: "string" }, overwrite: { type: "boolean" }, chrome: { type: "boolean" } }, additionalProperties: mode === "bad-screenshot-schema" }),
     } })) };
   const message = { jsonrpc: "2.0", id: request.id, result };
   if (mode === "unexpected-id") message.id = 999;

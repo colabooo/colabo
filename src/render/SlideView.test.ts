@@ -18,6 +18,11 @@ describe("SlideView shape text", () => {
     expect(render(box({ verticalAlign: "bottom" }))).toContain("justify-content:flex-end");
     expect(render(box({ geometry: "line", verticalAlign: "top" }))).toContain("justify-content:center");
   });
+  it("insets shape text by PowerPoint's default 9.6px left/right, 4.8px top/bottom; text boxes have none", () => {
+    expect(render(box({}))).toMatch(/data-anim-for="e1" style="[^"]*padding:4.8px 9.6px;box-sizing:border-box/);
+    expect(render({ id: "t", name: "t", type: "text", x: 0, y: 0, w: 10, h: 10, paragraphs: [] })).not.toContain("padding");
+    expect(render(box({ geometry: "line" }))).not.toContain("padding"); // centred on the line, which may be flat
+  });
 });
 
 describe("SlideView line", () => {
@@ -112,5 +117,12 @@ describe("SlideView paragraph line box", () => {
     expect(render(text(long))).toMatch(/data-anim-for="t" style="[^"]*overflow-wrap:anywhere/);
     expect(render({ id: "s", name: "s", type: "shape", geometry: "rect", x: 0, y: 0, w: 50, h: 50, paragraphs: long })).toMatch(/data-anim-for="s" style="[^"]*overflow-wrap:anywhere/);
     expect(render(newTable(1, 1, 100, 50))).toContain("overflow-wrap:anywhere");
+  });
+
+  it("breaks Korean between words, as PowerPoint does with latinLnBrk=\"0\", in text, shapes and table cells", () => {
+    const ko = [{ runs: [{ text: "끼어드는 문장이 있다" }] }];
+    expect(render(text(ko))).toMatch(/data-anim-for="t" style="[^"]*word-break:keep-all/);
+    expect(render({ id: "s", name: "s", type: "shape", geometry: "rect", x: 0, y: 0, w: 50, h: 50, paragraphs: ko })).toMatch(/data-anim-for="s" style="[^"]*word-break:keep-all/);
+    expect(render(newTable(1, 1, 100, 50))).toMatch(/data-text-for="[^"]*" style="[^"]*word-break:keep-all/);
   });
 });

@@ -1,6 +1,6 @@
 import type { Slide, Transition } from "../core/model";
 import { keyframes, transitionFrames } from "./effects";
-import { flip, morphPairs } from "./morph";
+import { flip, morphPairs, textMorph } from "./morph";
 import { buildSteps, hiddenAt, reentering } from "./timeline";
 
 type Opts = { signal?: AbortSignal };
@@ -89,10 +89,21 @@ function morph({ from, to }: { from: HTMLElement; to: HTMLElement }, prev: Slide
     const old = node(from, "data-el-id", p.id);
     const shown = !!old && getComputedStyle(old).visibility !== "hidden";
     if (old) old.style.visibility = "hidden";
-    const f = flip(p, n);
     const inner = node(to, "data-anim-for", n.id);
     const outer = node(to, "data-el-id", n.id);
-    if (inner) anims.push(inner.animate(f.transform, timing));
+    // Text keeps its glyph proportions; a rewrapped or changed text cross-fades with its old copy on top.
+    const t = p.type === "text" && n.type === "text" ? textMorph(p, n) : null;
+    if (t?.crossfade) {
+      const was = node(from, "data-anim-for", p.id);
+      if (inner) anims.push(inner.animate(t.to, timing));
+      if (old && was && shown) {
+        old.style.visibility = "visible";
+        anims.push(was.animate(t.from, timing));
+      }
+      continue;
+    }
+    const f = flip(p, n);
+    if (inner) anims.push(inner.animate(t ? t.to : f.transform, timing));
     if (outer) anims.push(outer.animate([{ opacity: shown ? f.opacity[0] : 0 }, { opacity: f.opacity[1] }], timing));
   }
   for (const e of leaving) {

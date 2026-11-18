@@ -1,18 +1,19 @@
 import { nextFrame, withTimeout } from "../render/offscreen";
 import { rasterize } from "../render/capture";
 
-/** Visible webview content, in the same CSS-pixel coordinate system as pointer(). */
-export function captureViewport(): Promise<{ image: string; width: number; height: number }> {
+/** Visible webview content, in the same CSS-pixel coordinate system as pointer(). `chrome: false` leaves out the
+ * canvas overlay (selection frames, hover outlines, guides, AI cursor) and the picked outline of grid thumbnails. */
+export function captureViewport({ chrome = true } = {}): Promise<{ image: string; width: number; height: number }> {
   const holder = document.createElement("div");
   holder.dataset.captureExclude = "";
   holder.style.cssText = "position:fixed;left:-20000px;top:0;transform:translateZ(0);pointer-events:none";
   document.body.append(holder);
-  return withTimeout(captureApplication(holder), 10_000, "viewport capture timed out while loading fonts or images")
+  return withTimeout(captureApplication(holder, chrome), 10_000, "viewport capture timed out while loading fonts or images")
     .catch(error => { throw Error(`viewport capture failed: ${String(error instanceof Error ? error.message : error)}`); })
     .finally(() => holder.remove());
 }
 
-async function captureApplication(holder: HTMLElement) {
+async function captureApplication(holder: HTMLElement, chrome: boolean) {
   const app = document.querySelector<HTMLElement>(".app");
   if (!app) throw Error("application root is unavailable");
   const width = innerWidth, height = innerHeight;
@@ -42,6 +43,10 @@ async function captureApplication(holder: HTMLElement) {
       child.style.transform = `translate(${-node.scrollLeft}px, ${-node.scrollTop}px)${transform === "none" ? "" : ` ${transform}`}`;
     }
   });
+  if (!chrome) {
+    clone.querySelectorAll(".overlay").forEach((n) => n.remove());
+    clone.querySelectorAll(".grid-slide.picked").forEach((n) => n.classList.remove("picked"));
+  }
   // The application's transparent panels show the body background in the live webview.
   return { image: await rasterize(clone, width, height, 1, "png", 0.92, getComputedStyle(document.body).backgroundColor), width, height };
 }

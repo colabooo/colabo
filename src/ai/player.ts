@@ -3,6 +3,7 @@ import { getAt, walk } from "../core/tree";
 import { prepareBatch, touches, type Hit, type Mark, type Step, type Touch } from "./batch";
 import { commit, getState, pushHistory, setAi, setSlide, type JobOutcome } from "../editor/store";
 import contract from "../shared/contract.json";
+import { pageHidden, pause } from "../render/offscreen";
 
 export const STEP_MS = { watch: 250, fast: 80, instant: 0 };
 
@@ -51,8 +52,6 @@ export function lockError(batch: Touch[]): { index: number; message: string } | 
   }
   return null;
 }
-
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const slideAt = (ref: SlideRef) => {
   const { slides } = getState().deck;
@@ -104,7 +103,7 @@ async function point(id: string, label: string, ms: number) {
   const { el } = hit;
   const slide = getState().deck.slides[hit.slide].id;
   setAi({ cursor: { x: el.x + el.w / 2, y: el.y + el.h / 2, slide, label, at: Date.now() }, selection: [el.id] });
-  await wait(ms);
+  await pause(ms);
 }
 
 // Stopping after op 0 leaves earlier ops applied; say so, so the agent does not blindly resend the batch.
@@ -123,8 +122,9 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
   const bad = steps.findIndex((s) => s.error !== undefined);
   if (bad >= 0) return { ok: false, index: bad, message: steps[bad].error! };
   if (!ops.length) return { ok: true, deck: getState().deck, created: [] }; // nothing to play or record
-  // Two waits per op; the whole playback takes at most half of the bridge's timeout.
-  const ms = Math.min(STEP_MS[getState().ai.speed], (contract.bridgeTimeoutSecs * 1000) / 2 / (2 * ops.length));
+  // Two waits per op; the whole playback takes at most half of the bridge's timeout. Nobody watches a hidden
+  // window, and its throttled timers would stretch each wait to seconds or minutes: commit at once there.
+  const ms = pageHidden() ? 0 : Math.min(STEP_MS[getState().ai.speed], (contract.bridgeTimeoutSecs * 1000) / 2 / (2 * ops.length));
 
   if (ms === 0) {
     // Resolve before commit so renamed targets are still found.

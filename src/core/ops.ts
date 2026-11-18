@@ -26,6 +26,7 @@ import { newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
+import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, siblingsOf, updated, walk, type Path } from "./tree";
 
 const SlideRef = z.union([z.string(), z.number().int()]);
@@ -75,10 +76,11 @@ export const OpSchema = z.discriminatedUnion("op", [
   }),
   z.strictObject({
     op: z.literal("setTheme"),
+    preset: z.string().optional(), // a built-in theme id (themes.ts); `theme` then overrides it
     theme: z.strictObject({
       colors: z.record(z.string(), HexColor).optional(),
       fonts: z.strictObject({ heading: Font, body: Font }).partial().optional(),
-    }),
+    }).optional(),
   }),
 ]);
 export type Op = z.infer<typeof OpSchema>;
@@ -471,7 +473,11 @@ function apply(d: Draft, op: Op, created: string[]) {
       break;
     }
     case "setTheme": {
-      deck.theme = { colors: { ...deck.theme.colors, ...op.theme.colors }, fonts: { ...deck.theme.fonts, ...op.theme.fonts } };
+      if (op.preset === undefined && !op.theme) fail("setTheme needs a preset or a theme");
+      if (op.preset !== undefined && !(THEME_IDS as string[]).includes(op.preset))
+        fail(`setTheme: unknown preset '${op.preset}'; use one of ${THEME_IDS.join(", ")}`);
+      const base = op.preset ? presetTheme(op.preset as ThemeId) : deck.theme;
+      deck.theme = { colors: { ...deck.theme.colors, ...base.colors, ...op.theme?.colors }, fonts: { ...base.fonts, ...op.theme?.fonts } };
       break;
     }
   }

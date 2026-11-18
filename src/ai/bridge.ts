@@ -2,7 +2,8 @@ import { prepareBatch } from "./batch";
 import { prepareImageOps } from "./images";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { newDeck, type Deck, type Slide } from "../core/model";
+import { type Deck, type Slide } from "../core/model";
+import { startingDeck } from "../core/themes";
 import { outline, viewLine } from "../core/outline";
 import { walk } from "../core/tree";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
@@ -165,7 +166,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     case "deck_new": {
       const blocked = replaceBlocked();
       if (blocked) return blocked;
-      setDeck(newDeck(), null);
+      setDeck(startingDeck(), null);
       remember(getState().deck.slides);
       return ok("New deck created.\n" + outline(getState().deck));
     }

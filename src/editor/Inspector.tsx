@@ -1,6 +1,7 @@
 import { t } from "../i18n";
-import { Fragment, useState } from "react";
+import { Fragment, useState, type KeyboardEvent } from "react";
 import type { Element, Theme } from "../core/model";
+import { THEMES, matchPreset } from "../core/themes";
 import { updated, walk } from "../core/tree";
 import { AnimatePanel } from "./AnimatePanel";
 import { ColorField } from "./ColorField";
@@ -27,6 +28,33 @@ function ElementPanel({ els, theme }: { els: Element[]; theme: Theme }) {
         <S key={i} els={els} theme={theme} />
       ))}
     </>
+  );
+}
+
+// Built-in deck themes; the swatch is the theme's background with its accent along the bottom.
+// Arrows only move focus: a click or Enter applies, one undo step.
+function ThemePicker({ theme }: { theme: Theme }) {
+  const current = matchPreset(theme);
+  const keys = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Tab") e.stopPropagation(); // the list's keys, not App's shortcuts
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!step && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const list = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    const i = list.indexOf(document.activeElement as HTMLButtonElement);
+    list[e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : (i + step! + list.length) % list.length].focus();
+  };
+  return (
+    <div className="theme-list" role="listbox" aria-label={t("deckTheme")} onKeyDown={keys}>
+      {THEMES.map((p, i) => (
+        <button key={p.id} role="option" aria-selected={p.id === current} tabIndex={p.id === current || (!current && i === 0) ? 0 : -1}
+          onClick={() => p.id !== current && commit([{ op: "setTheme", preset: p.id }])}>
+          <span className="check" aria-hidden="true">{p.id === current ? "✓" : ""}</span>
+          <i className="swatch theme-swatch" style={{ background: p.colors.bg }}><i style={{ background: p.colors.accent1 }} /></i>
+          {t(`theme.${p.id}`)}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -62,6 +90,8 @@ function DesignPanel() {
         values={[slide.background]}
         apply={(v) => !!v && commit([{ op: "updateSlide", slide: slide.id, props: { background: v } }]).ok}
       />
+      <SectionHead title={t("deckTheme")} />
+      <ThemePicker theme={deck.theme} />
     </Fragment>
   );
 }

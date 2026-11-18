@@ -23,8 +23,8 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 - Bullets only for genuinely parallel items, 3–5 of them, no sub-bullets. No emoji as bullets or decoration.
 
 ## Colour
-- Background near white or near black; text near black or near white. One accent colour, used for one thing per slide (the number, the key word, the line that matters).
-- Choose the accent from the subject (a bank: deep green or navy-teal; a food brand: tomato; a climate topic: moss). Not purple, not indigo, not a purple-to-blue gradient — those read as "made by AI".
+- Start from a built-in theme: `setTheme` with `preset` ink, forest, harbor, tomato, moss or graphite (moods in the `apply` description). Each is a checked palette (background, surface, text, muted, three accents). Pick the one that fits the subject; only then adjust `accent1` if the subject needs its own colour (a bank: deep green or navy-teal; a food brand: tomato; a climate topic: moss). Not purple, not indigo, not a purple-to-blue gradient — those read as "made by AI".
+- The accent means one thing across the whole deck: pick it on the first content slide (the number that matters, the key word, the line to follow) and use it only for that, once per slide.
 - Do not use the accent for large background areas or for every heading.
 - Check contrast: text must pass WCAG AA against what is behind it. Lint does not check text over an image or a translucent shape; judge those in `render`, or put a solid panel behind the text.
 - Charts: no 3D, no dual axes, no decorative gridlines or backgrounds. Bar and line: colour the one series the slide is about `accent1` and the rest `muted`. Pie slice colours are automatic (first slice `accent1`, then any `accent2`/`accent3` the theme sets, then shades of `muted`), so put the slice the slide is about first. Pies: 5 slices or fewer; group the rest into "Other".

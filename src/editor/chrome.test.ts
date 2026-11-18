@@ -3,6 +3,8 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { newDeck, newSlide } from "../core/model";
+import { THEMES, matchPreset } from "../core/themes";
+import { t } from "../i18n";
 import { SlideList } from "./SlideList";
 import { Inspector } from "./Inspector";
 import { Field } from "./Field";
@@ -135,4 +137,27 @@ it("shows the theme body font as the font field's placeholder while runs follow 
   expect(host.querySelector<HTMLInputElement>('input[aria-label="Font"]')!.value).toBe("Inter");
   mount(createElement(Text, { els: [el(), { ...el("Inter"), id: "u" }], theme: deck.theme }));
   expect(host.querySelector<HTMLInputElement>('input[aria-label="Font"]')!.placeholder).toBe("Mixed");
+});
+
+it("picks a built-in deck theme from the Inspector when nothing is selected, one undo step per choice", () => {
+  mount(createElement(Inspector));
+  const group = host.querySelector<HTMLElement>('[role="listbox"][aria-label="Deck theme"]')!;
+  const options = () => [...group.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+  expect(options().map((o) => o.textContent)).toEqual(THEMES.map((p) => t(`theme.${p.id}`)));
+  expect(options().filter((o) => o.getAttribute("aria-selected") === "true")).toEqual([]); // newDeck's plain palette
+  act(() => options()[1].click());
+  expect(matchPreset(getState().deck.theme)).toBe(THEMES[1].id);
+  expect(getState().history.past).toHaveLength(1);
+  expect(options().filter((o) => o.getAttribute("aria-selected") === "true").map((o) => o.textContent)).toEqual([`✓${t(`theme.${THEMES[1].id}`)}`]);
+  act(() => options()[1].click()); // the current one again: nothing to undo
+  expect(getState().history.past).toHaveLength(1);
+  // Keys stay in the list (App must not act on them), except Tab; arrows move focus without applying.
+  const seen = vi.fn(); window.addEventListener("keydown", seen);
+  options()[1].focus(); key(options()[1], "ArrowDown");
+  expect(document.activeElement).toBe(options()[2]);
+  key(options()[2], "Delete");
+  expect(seen).not.toHaveBeenCalled();
+  key(options()[2], "Tab"); expect(seen).toHaveBeenCalledOnce();
+  window.removeEventListener("keydown", seen);
+  expect(matchPreset(getState().deck.theme)).toBe(THEMES[1].id);
 });

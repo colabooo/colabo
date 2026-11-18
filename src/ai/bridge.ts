@@ -209,7 +209,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
     case "outline": {
       const s = getState();
       remember(s.deck.slides);
-      return ok(`${viewLine(s.deck, s)}\n${outline(s.deck)}`);
+      return ok([viewLine(s.deck, s), ...callStatus(), outline(s.deck)].join("\n"));
     }
     case "slide_get": {
       const s = findSlide(args.slide);
@@ -273,14 +273,37 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
   }
 }
 
-// One call at a time: reads wait for visible apply/pointer work and its commit.
+// Cheap reads of the current state; they answer at once, even while an apply plays (outline says so).
+const READS = new Set(["outline", "slide_get", "lint", "screenshot"]);
+// The queued call now running, and results the bridge no longer waited for (it answered app_timeout).
+let running: { tool: string; at: number } | null = null;
+const late: string[] = [];
 let tail: Promise<unknown> = Promise.resolve();
-export function enqueue(tool: string, args: unknown): Promise<ToolResult> {
-  const run = tail
-    .then(() => handleTool(tool, args))
+
+function callStatus(): string[] {
+  const job = getState().ai.job;
+  const now = running && `Running: ${running.tool}${running.tool === "apply" && job ? ` "${job.label}" (${job.done} of ${job.total} ops)` : ""}, started ${Math.round((Date.now() - running.at) / 1000)} s ago`;
+  return [...(now ? [now] : []), ...late.splice(0).map((l) => `Finished after app_timeout: ${l}`)];
+}
+
+const run = (tool: string, args: unknown, start: () => Promise<boolean>): Promise<ToolResult | null> =>
+  start()
+    .then((go) => (go ? handleTool(tool, args) : null))
     .catch((e): ToolResult => err(String(e instanceof Error ? e.message : e)));
-  tail = run;
-  return run;
+
+/** Other calls run one at a time: a render waits for visible apply/pointer work and its commit. `start` says
+ * whether the bridge still waits for the call; one it gave up on before its turn is dropped (null). */
+export function enqueue(tool: string, args: unknown, start = async () => true): Promise<ToolResult | null> {
+  if (READS.has(tool)) return run(tool, args, start);
+  const next = tail.then(() =>
+    run(tool, args, async () => {
+      if (!(await start())) return false;
+      running = { tool, at: Date.now() };
+      return true;
+    }).finally(() => (running = null)),
+  );
+  tail = next;
+  return next;
 }
 
 /** Display name for an MCP client name; null when the client gave none. */
@@ -295,8 +318,12 @@ export async function startBridge() {
   await listen<{ rid: string; tool: string; args: unknown; client?: string }>("ai-request", ({ payload: { rid, tool, args, client } }) => {
     const name = agentName(client);
     if (name && name !== getState().ai.agent.name) setAi({ agent: { name } });
-    enqueue(tool, args)
-      .then((result) => invoke("ai_respond", { rid, result }))
+    enqueue(tool, args, () => invoke<boolean>("ai_start", { rid }))
+      .then(async (result) => {
+        if (!result || (await invoke<boolean>("ai_respond", { rid, result })) !== false) return;
+        const text = result.ok ? `ok: ${result.text?.split("\n")[0] ?? ""}` : `failed: ${result.error}`;
+        late.push(`${tool} ${text}`);
+      })
       .catch(console.error);
   });
   // A reloading webview drops this listener; tell Rust so callers get app_starting, not a 120 s wait.

@@ -44,7 +44,7 @@
   },
   {
     "name": "outline",
-    "description": "Compact text listing of every slide and element (ids, names, boxes, text, locked, image asset ids). The first line says which slide the user is viewing and what they have selected or are editing — use it for \"this slide\" or \"the selected box\". Cheap; call it before editing.",
+    "description": "Compact text listing of every slide and element (ids, names, boxes, text, locked, image asset ids). The first line says which slide the user is viewing and what they have selected or are editing — use it for \"this slide\" or \"the selected box\". Answers at once, even while an earlier call is still running; then a \"Running:\" line names that call (apply with its op progress), and a \"Finished after app_timeout:\" line reports, once, how a call that timed out ended. Cheap; call it before editing.",
     "inputSchema": {
       "type": "object",
       "properties": {},

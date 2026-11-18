@@ -325,18 +325,49 @@ describe("handleTool", () => {
     vi.useFakeTimers();
     try {
       setAi({ speed: "fast" });
+      vi.mocked(captureSlide).mockImplementation(async (s) => JSON.stringify(s.elements.map((e) => e.name)));
       const applied = enqueue("apply", { ops: [{ op: "add", slide: 0, element: { type: "text", name: "Late" } }], label: "x" });
       let seen: string | undefined;
-      const read = enqueue("outline", {}).then((r) => (seen = r.ok ? r.text : r.error));
+      const read = enqueue("render", {}).then((r) => (seen = r?.ok ? r.image : r?.error));
       await vi.advanceTimersByTimeAsync(0);
       expect(seen).toBeUndefined(); // still waiting on the playback
       await vi.runAllTimersAsync();
-      expect((await applied).ok).toBe(true);
+      expect((await applied)?.ok).toBe(true);
       await read;
       expect(seen).toContain('"Late"');
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("read-only calls do not wait for a running apply, and outline says what is running", async () => {
+    vi.useFakeTimers();
+    try {
+      setAi({ speed: "watch" });
+      vi.mocked(captureViewport).mockResolvedValue({ image: "shot", width: 800, height: 600 });
+      const ops = [1, 2, 3].map((n) => ({ op: "add", slide: 0, element: { type: "text", name: `T${n}` } }));
+      const applied = enqueue("apply", { ops, label: "Adding three" });
+      await vi.advanceTimersByTimeAsync(300); // into the playback
+      const view = await enqueue("outline", {});
+      expect(view?.ok && view.text).toMatch(/^Viewing: slide 1 \[.*\]\nRunning: apply "Adding three" \(\d of 3 ops\), started 0 s ago\nSlide 1/);
+      expect((await enqueue("slide_get", { slide: 0 }))?.ok).toBe(true);
+      expect((await enqueue("lint", {}))?.ok).toBe(true);
+      expect(await enqueue("screenshot", {})).toMatchObject({ ok: true, image: "shot" });
+      await vi.runAllTimersAsync();
+      expect((await applied)?.ok).toBe(true);
+      const after = await enqueue("outline", {});
+      expect(after?.ok && after.text).not.toContain("Running:");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a call the bridge stopped waiting for before it started is dropped, and the queue goes on", async () => {
+    const start = vi.fn(async () => false);
+    expect(await enqueue("apply", { ops: [{ op: "add", slide: 0, element: { type: "text", name: "Never" } }], label: "x" }, start)).toBeNull();
+    expect(start).toHaveBeenCalledOnce();
+    expect(getState().deck.slides[0].elements).toHaveLength(0);
+    expect((await enqueue("apply", { ops: [{ op: "add", slide: 0, element: { type: "text", name: "Next" } }], label: "x" }))?.ok).toBe(true);
   });
 
   describe("render", () => {
@@ -692,17 +723,19 @@ describe("viewport tools", () => {
     vi.mocked(captureViewport).mockRejectedValueOnce(Error("capture failed"));
     expect(await handleTool("screenshot", {})).toEqual({ ok: false, error: "capture failed" });
   });
-  it("finishes visible pointer work before a queued screenshot", async () => {
+  it("finishes visible pointer work before a queued render; a screenshot does not wait for it", async () => {
     let finish!: () => void;
     vi.mocked(pointer).mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
-    vi.mocked(captureViewport).mockResolvedValueOnce({ image: "after", width: 800, height: 600 });
+    vi.mocked(captureViewport).mockResolvedValueOnce({ image: "now", width: 800, height: 600 });
+    vi.mocked(captureSlide).mockResolvedValueOnce("after");
     let done = false;
     const moving = enqueue("pointer", { action: "move", x: 1, y: 2 }).then(result => { done = true; return result; });
-    const shot = enqueue("screenshot", {});
+    const rendered = enqueue("render", {});
     await vi.waitFor(() => expect(pointer).toHaveBeenCalledOnce());
-    expect(done).toBe(false); expect(captureViewport).not.toHaveBeenCalled();
+    expect(await enqueue("screenshot", {})).toMatchObject({ ok: true, image: "now" });
+    expect(done).toBe(false); expect(captureSlide).not.toHaveBeenCalled();
     finish(); expect(await moving).toEqual({ ok: true, text: "Pointer action completed." });
-    expect(await shot).toMatchObject({ ok: true, image: "after" });
+    expect(await rendered).toMatchObject({ ok: true, image: "after" });
   });
 });
 
@@ -752,6 +785,28 @@ describe("agent name", () => {
     expect(getState().ai.agent.name).toBe("Codex");
     handler({ payload: { rid: "r2", tool: "outline", args: {} } });
     expect(getState().ai.agent.name).toBe("Codex");
+  });
+
+  it("asks the bridge before running a call, and outline reports once a result the bridge no longer waited for", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    (window as any).__TAURI_INTERNALS__ = {};
+    try {
+      await startBridge();
+    } finally {
+      delete (window as any).__TAURI_INTERNALS__;
+    }
+    const handler = vi.mocked(listen).mock.calls[0][1] as (e: { payload: unknown }) => void;
+    vi.mocked(invoke).mockImplementation(async (cmd: string, a?: any) => (cmd === "ai_start" ? a.rid !== "gone" : cmd === "ai_respond" ? a.rid !== "late" : undefined));
+    handler({ payload: { rid: "gone", tool: "apply", args: { ops: [{ op: "addSlide" }], label: "x" } } });
+    handler({ payload: { rid: "late", tool: "apply", args: { ops: [{ op: "add", slide: 0, element: { type: "text", name: "A" } }], label: "Adding A" } } });
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("ai_respond", expect.objectContaining({ rid: "late" })));
+    expect(invoke).not.toHaveBeenCalledWith("ai_respond", expect.objectContaining({ rid: "gone" }));
+    expect(getState().deck.slides).toHaveLength(1);
+    const first = await handleTool("outline", {});
+    expect(first.ok && first.text?.split("\n")[1]).toBe("Finished after app_timeout: apply ok: Applied 1 ops (Adding A). Created: " + getState().deck.slides[0].elements[0].id);
+    const again = await handleTool("outline", {});
+    expect(again.ok && again.text).not.toContain("app_timeout");
+    vi.mocked(invoke).mockReset();
   });
 
   it("opening a deck keeps the agent", () => {

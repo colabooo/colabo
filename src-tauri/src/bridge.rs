@@ -11,9 +11,15 @@ use crate::contract::CONTRACT;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tiny_http::{Header, Request, Response, Server};
 
+/// A call the bridge waits on; `started` once the editor took it from its queue.
+struct Pending {
+    tx: Sender<Value>,
+    started: bool,
+}
+
 #[derive(Default)]
 pub struct Bridge {
-    pending: Mutex<HashMap<String, Sender<Value>>>,
+    pending: Mutex<HashMap<String, Pending>>,
     ready: AtomicBool,
     /// The app shows a startup dialog (unsaved-change recovery) and calls wait for the user's answer.
     waiting: AtomicBool,
@@ -33,9 +39,32 @@ impl Bridge {
 
     /// A (re)loading webview has lost its listener, so calls still waiting would only time out.
     fn drain(&self) {
-        for (_, tx) in self.pending.lock().unwrap().drain() {
-            let _ = tx.send(json!({ "ok": false, "error": "app_reloaded: the app reloaded; retry the call" }));
+        for (_, p) in self.pending.lock().unwrap().drain() {
+            let _ = p.tx.send(json!({ "ok": false, "error": "app_reloaded: the app reloaded; retry the call" }));
         }
+    }
+
+    /// The editor may run the call only while the bridge still waits for it; a call given up on never runs late.
+    fn start(&self, rid: &str) -> bool {
+        self.pending.lock().unwrap().get_mut(rid).map(|p| p.started = true).is_some()
+    }
+
+    /// Stops waiting for a call: its result if it came just now, else the timeout error saying whether it ran.
+    fn give_up(&self, rid: &str, rx: &std::sync::mpsc::Receiver<Value>) -> (u16, Value) {
+        let started = self.pending.lock().unwrap().remove(rid).is_some_and(|p| p.started);
+        match rx.try_recv() {
+            Ok(v) => (200, v),
+            Err(_) => fail(504, timeout_error(started, CONTRACT.bridge_timeout_secs)),
+        }
+    }
+}
+
+/// Agents go by the app_timeout prefix; the rest says whether the call can still change the deck.
+fn timeout_error(started: bool, secs: u64) -> String {
+    if started {
+        format!("app_timeout: still running: Colabo started this call but it did not finish within {secs} s. It may still complete, so do not resend it blindly; call outline (it does not wait for running work), whose first lines say what is still running and how a call that timed out ended")
+    } else {
+        format!("app_timeout: not run: the call waited {secs} s in Colabo's queue behind earlier work and was cancelled; it will not run later. Call outline to see the deck, then retry")
     }
 }
 
@@ -231,13 +260,13 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     let _awake = awake();
     let rid = new_token();
     let (tx, rx) = channel();
-    bridge.pending.lock().unwrap().insert(rid.clone(), tx);
+    bridge.pending.lock().unwrap().insert(rid.clone(), Pending { tx, started: false });
     payload["rid"] = json!(rid);
     let result = match app.emit("ai-request", payload) {
         Err(e) => fail(500, format!("emit failed: {e}")),
         Ok(()) => match rx.recv_timeout(Duration::from_secs(CONTRACT.bridge_timeout_secs)) {
             Ok(v) => (200, v),
-            Err(_) => fail(504, "app_timeout"),
+            Err(_) => return bridge.give_up(&rid, &rx),
         },
     };
     bridge.pending.lock().unwrap().remove(&rid);
@@ -270,11 +299,16 @@ pub fn ai_waiting(bridge: State<Bridge>, waiting: bool) {
     bridge.waiting.store(waiting, Ordering::SeqCst);
 }
 
+/// Whether the editor may run this call now (false: the bridge already answered app_timeout).
 #[tauri::command]
-pub fn ai_respond(bridge: State<Bridge>, rid: String, result: Value) {
-    if let Some(tx) = bridge.pending.lock().unwrap().get(&rid) {
-        let _ = tx.send(result);
-    }
+pub fn ai_start(bridge: State<Bridge>, rid: String) -> bool {
+    bridge.start(&rid)
+}
+
+/// Whether the caller still waited for this result (false: it was told app_timeout).
+#[tauri::command]
+pub fn ai_respond(bridge: State<Bridge>, rid: String, result: Value) -> bool {
+    bridge.pending.lock().unwrap().get(&rid).is_some_and(|p| p.tx.send(result).is_ok())
 }
 
 #[cfg(test)]
@@ -305,9 +339,35 @@ mod tests {
     fn drain_answers_every_pending_call() {
         let bridge = Bridge::default();
         let (tx, rx) = channel();
-        bridge.pending.lock().unwrap().insert("r1".into(), tx);
+        bridge.pending.lock().unwrap().insert("r1".into(), Pending { tx, started: false });
         bridge.drain();
         assert_eq!(rx.recv().unwrap()["error"], "app_reloaded: the app reloaded; retry the call");
+        assert!(bridge.pending.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_timed_out_call_says_whether_it_ran_and_never_starts_late() {
+        let bridge = Bridge::default();
+        let wait = |rid: &str| {
+            let (tx, rx) = channel();
+            bridge.pending.lock().unwrap().insert(rid.into(), Pending { tx, started: false });
+            rx
+        };
+        let queued = wait("queued");
+        let (status, body) = bridge.give_up("queued", &queued);
+        assert_eq!(status, 504);
+        assert!(body["error"].as_str().unwrap().starts_with("app_timeout: not run: "));
+        assert!(!bridge.start("queued"), "a call given up on is dropped when the editor reaches it");
+
+        let running = wait("running");
+        assert!(bridge.start("running"));
+        let (_, body) = bridge.give_up("running", &running);
+        assert!(body["error"].as_str().unwrap().starts_with("app_timeout: still running: "));
+
+        // The result landing as the wait ends is passed on, not reported as a timeout.
+        let late = wait("late");
+        bridge.pending.lock().unwrap()["late"].tx.send(json!({ "ok": true })).unwrap();
+        assert_eq!(bridge.give_up("late", &late), (200, json!({ "ok": true })));
         assert!(bridge.pending.lock().unwrap().is_empty());
     }
 

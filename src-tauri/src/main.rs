@@ -74,6 +74,7 @@ fn main() {
             bridge::ai_ready,
             bridge::ai_not_ready,
             bridge::ai_waiting,
+            bridge::ai_start,
             bridge::ai_respond,
             set_menu_lang
         ])

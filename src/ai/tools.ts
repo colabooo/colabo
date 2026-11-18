@@ -43,7 +43,7 @@ export const TOOLS = [
     path: { type: "string", description: "Absolute local path ending in .colabo" },
     overwrite: { type: "boolean", description: "Permanently replace an existing file other than the current deck; only with the user's explicit OK" },
   }),
-  tool("outline", "Compact text listing of every slide and element (ids, names, boxes, text, locked, image asset ids). The first line says which slide the user is viewing and what they have selected or are editing — use it for \"this slide\" or \"the selected box\". Cheap; call it before editing."),
+  tool("outline", "Compact text listing of every slide and element (ids, names, boxes, text, locked, image asset ids). The first line says which slide the user is viewing and what they have selected or are editing — use it for \"this slide\" or \"the selected box\". Answers at once, even while an earlier call is still running; then a \"Running:\" line names that call (apply with its op progress), and a \"Finished after app_timeout:\" line reports, once, how a call that timed out ended. Cheap; call it before editing."),
   tool("slide_get", "Full JSON of one slide. slide = slide id or 0-based index.", { slide: slideRef }, ["slide"]),
   tool("apply", "Apply a batch of edit ops to the deck, animated with your cursor.", {
     ops: { type: "array", items: { type: "object" }, description: APPLY_OPS },

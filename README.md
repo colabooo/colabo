@@ -70,7 +70,7 @@ If you installed into `~/Applications`, use that path instead. On Windows, run `
 
 That runs `colabo.com`, a small console front that cmd and PowerShell wait for; it runs `colabo.exe` and returns its output and exit code. `colabo.exe` itself is a window program, so shells return to the prompt before its output and lose its exit code. The current-user installer downloads WebView2 when it is missing, which requires internet access. macOS packages require macOS 12 or later.
 
-The installer copies `colabo-deck`, `colabo-design`, `colabo-motion` and `colabo-figma` (rebuilding a Figma frame as editable elements through the Figma MCP server, which you connect to the agent yourself). Claude skills default to `~/.claude/skills`; Codex skills default to `~/.agents/skills`. It registers the same bundled executable as the `colabo` MCP server using the selected agent's CLI. If that CLI is missing, it prints the command to run after installing it.
+The installer copies `colabo-deck`, `colabo-design`, `colabo-motion` and `colabo-figma` (rebuilding a Figma frame as editable elements, from Figma's MCP server when you have connected one, otherwise from a PNG of the frame and Figma's "Copy as CSS (all layers)"). Claude skills default to `~/.claude/skills`; Codex skills default to `~/.agents/skills`. It registers the same bundled executable as the `colabo` MCP server using the selected agent's CLI. If that CLI is missing, it prints the command to run after installing it.
 
 - `--skills-dir <path>` sets the exact skill root for either agent.
 - `--claude-dir <path>` sets the Claude configuration directory; otherwise `$CLAUDE_CONFIG_DIR` or `~/.claude` is used.

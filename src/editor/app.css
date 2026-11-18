@@ -340,12 +340,12 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
   border: 1px solid var(--border); border-radius: 8px; background: var(--bg-panel); box-shadow: var(--shadow);
 }
 .toolbar .components-pop button { display: flex; align-items: center; gap: 8px; width: auto; height: auto; min-height: 28px; padding: 4px 8px; text-align: left; }
-.toolbar .components-pop .component-item { flex: 1; min-width: 0; padding: 4px; }
+.toolbar .components-pop .component-item { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 4px; }
+.component-item > .component-name { flex: 1; min-width: 0; }
 .component-item > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .component-thumb { position: relative; flex: none; width: 112px; height: 63px; overflow: hidden; border-radius: 2px; outline: 1px solid var(--border); pointer-events: none; }
 .toolbar .components-pop .component-action { flex: none; justify-content: center; width: 28px; padding: 0; color: var(--text-dim); }
 .component-row { display: flex; align-items: center; gap: 2px; }
-.component-row > .component-name { flex: 1; min-width: 0; }
 .component-heading { padding: 8px 8px 2px; color: var(--text-dim); font-size: 11px; }
 .component-empty { margin: 0; padding: 4px 8px 8px; color: var(--text-dim); font-size: 11px; }
 

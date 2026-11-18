@@ -40,6 +40,8 @@ function fail(message: string): never { throw new Error(message); }
 let caret: { target: VirtualText; text: string; start: number; end: number; generation: number; context: string; deck: ReturnType<typeof getState>["deck"] } | null = null;
 type Active = { cancelled: boolean; gesture?: VirtualGesture };
 let active: Active | null = null;
+/** A virtual pointer action is running: UI it opens should not take physical focus (that reads as the user typing). */
+export const virtualActionRunning = () => active !== null;
 let listening = false;
 function listen() {
   if (listening) return;

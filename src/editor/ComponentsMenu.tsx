@@ -7,6 +7,7 @@ import { newDeck, type Theme } from "../core/model";
 import { applyOps } from "../core/ops";
 import { walk } from "../core/tree";
 import { SlideView } from "../render/SlideView";
+import { registerVirtualTarget, virtualActionRunning } from "../ai/pointer";
 import { Icon } from "./Icon";
 import { imageError } from "./images";
 import { deleteComponent, loadLibrary, renameComponent, saveComponent, useLibrary } from "./library";
@@ -20,7 +21,7 @@ const Thumb = memo(function Thumb({ c, theme }: { c: Component; theme: Theme }) 
     const r = applyOps({ ...newDeck(), theme }, [{ op: "insertComponent", slide: 0, component: c.id }]);
     return r.ok ? r.deck.slides[0] : null;
   }, [c, theme]);
-  const s = Math.min(W / Math.max(c.w, 1), H / Math.max(c.h, 1));
+  const s = Math.min((W - 12) / Math.max(c.w, 1), (H - 12) / Math.max(c.h, 1)); // 6 px clear on every side
   return (
     <span className="component-thumb" aria-hidden="true">
       {slide && <span style={{ position: "absolute", left: (W - c.w * s) / 2 - c.x * s, top: (H - c.h * s) / 2 - c.y * s }}><SlideView slide={slide} theme={theme} scale={s} /></span>}
@@ -48,6 +49,7 @@ export function ComponentsMenu({ disabled }: { disabled: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const close = () => { setOpen(false); setNaming(null); button.current?.focus(); };
 
   useEffect(() => { if (open) loadLibrary().catch(imageError); }, [open]);
@@ -57,10 +59,11 @@ export function ComponentsMenu({ disabled }: { disabled: boolean }) {
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
-  // Opening focuses the first enabled control; naming focuses its field, and finishing goes back to the list.
+  // Opening focuses the first enabled control; naming focuses its field, and finishing goes back to the list. Not when
+  // the agent's virtual pointer did it: a focused field would read as the user typing and refuse its next action.
   const isNaming = !!naming;
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || virtualActionRunning()) return;
     (pop.current!.querySelector<HTMLElement>("input") ?? pop.current!.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
   }, [open, isNaming]);
 
@@ -68,9 +71,9 @@ export function ComponentsMenu({ disabled }: { disabled: boolean }) {
     const s = getState();
     return walk(s.deck.slides[s.slide].elements).map((n) => n.el).filter((e) => s.selection.includes(e.id));
   };
-  const finish = async () => {
-    if (!naming) return;
-    const name = componentName(naming.value);
+  const finish = async (value = naming?.value) => {
+    if (!naming || value === undefined) return;
+    const name = componentName(value);
     if (!name) return imageError(t("componentNameInvalid"));
     try {
       if (naming.id) await renameComponent(naming.id, name);
@@ -81,6 +84,24 @@ export function ComponentsMenu({ disabled }: { disabled: boolean }) {
       setNaming(null);
     } catch (e) { imageError(e); }
   };
+  // The agent's virtual pointer types a name the way a Field commits one: the typed text is the name, saved at once.
+  const finishing = useRef(finish);
+  finishing.current = finish;
+  useLayoutEffect(() => {
+    const node = field.current;
+    if (!node) return;
+    return registerVirtualTarget(node, {
+      click: () => ({
+        node, valid: () => field.current === node, read: () => node.value,
+        replace: (text, start, end) => {
+          const next = node.value.slice(0, start) + text + node.value.slice(end);
+          if (!componentName(next)) return false;
+          void finishing.current(next);
+          return true;
+        },
+      }),
+    });
+  }, [isNaming, naming?.id]);
   const remove = async (c: Component) => {
     if (!(await ask(t("deleteComponentAsk", { name: c.name }), { title: t("components"), kind: "warning" }))) return;
     await deleteComponent(c.id).catch(imageError);
@@ -100,7 +121,7 @@ export function ComponentsMenu({ disabled }: { disabled: boolean }) {
   };
 
   const nameInput = (aria: string) => (
-    <input className="component-name" aria-label={aria} value={naming!.value} maxLength={60} onChange={(e) => setNaming({ ...naming!, value: e.target.value })} />
+    <input ref={field} className="component-name" aria-label={aria} value={naming!.value} maxLength={60} onChange={(e) => setNaming({ ...naming!, value: e.target.value })} />
   );
   const item = (c: Component) => (
     <button className="component-item" onClick={() => { insert(c); close(); }}>
@@ -127,9 +148,9 @@ export function ComponentsMenu({ disabled }: { disabled: boolean }) {
           <div className="component-heading">{t("componentsMine")}</div>
           {mine.length ? mine.map((c) => (
             <div key={c.id} className="component-row">
-              {naming?.id === c.id ? nameInput(t("renameComponent", { name: c.name })) : item(c)}
+              {naming?.id === c.id ? <div className="component-item"><Thumb c={c} theme={theme} />{nameInput(t("renameComponent", { name: c.name }))}</div> : item(c)}
               <button className="component-action" title={t("renameComponent", { name: c.name })} aria-label={t("renameComponent", { name: c.name })} onClick={() => setNaming({ id: c.id, value: c.name })}><Icon name="rename" /></button>
-              <button className="component-action" title={t("deleteComponent", { name: c.name })} aria-label={t("deleteComponent", { name: c.name })} onClick={() => void remove(c)}><Icon name="trash" /></button>
+              <button data-native-action className="component-action" title={t("deleteComponent", { name: c.name })} aria-label={t("deleteComponent", { name: c.name })} onClick={() => void remove(c)}><Icon name="trash" /></button>
             </div>
           )) : <p className="component-empty">{t("componentsNoneMine")}</p>}
           <div className="component-heading">{t("componentsBuiltIn")}</div>

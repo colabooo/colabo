@@ -118,4 +118,11 @@ describe("SlideView paragraph line box", () => {
     expect(render({ id: "s", name: "s", type: "shape", geometry: "rect", x: 0, y: 0, w: 50, h: 50, paragraphs: long })).toMatch(/data-anim-for="s" style="[^"]*overflow-wrap:anywhere/);
     expect(render(newTable(1, 1, 100, 50))).toContain("overflow-wrap:anywhere");
   });
+
+  it("breaks Korean between words, as PowerPoint does with latinLnBrk=\"0\", in text, shapes and table cells", () => {
+    const ko = [{ runs: [{ text: "끼어드는 문장이 있다" }] }];
+    expect(render(text(ko))).toMatch(/data-anim-for="t" style="[^"]*word-break:keep-all/);
+    expect(render({ id: "s", name: "s", type: "shape", geometry: "rect", x: 0, y: 0, w: 50, h: 50, paragraphs: ko })).toMatch(/data-anim-for="s" style="[^"]*word-break:keep-all/);
+    expect(render(newTable(1, 1, 100, 50))).toMatch(/data-text-for="[^"]*" style="[^"]*word-break:keep-all/);
+  });
 });

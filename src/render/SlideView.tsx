@@ -145,7 +145,7 @@ function ElementView({ el, theme, edit, hidden, origin = { x: 0, y: 0 } }: ViewP
           const key = cellKey(el.id, row, col), stroke=el.stroke??{color:"muted",width:1};
           const editing = typed?.row===row && typed.col===col;
           return <div key={key} data-cell-row={row} data-cell-col={col} style={{gridRow:`${row+1} / span ${cell.rowSpan??1}`,gridColumn:`${col+1} / span ${cell.colSpan??1}`,minWidth:0,minHeight:0,padding:CELL_PAD,boxSizing:"border-box",outline:`${stroke.width}px solid ${resolveColor(theme,stroke.color)}`,outlineOffset:-stroke.width/2,background:cell.fill?resolveColor(theme,cell.fill):undefined,display:"flex",flexDirection:"column",justifyContent:justify[cell.verticalAlign??"top"]}}>
-            <div data-text-for={key} style={{position:"relative",overflowWrap:"anywhere",fontSize:CELL_RUN_SIZE}}>
+            <div data-text-for={key} style={{position:"relative",overflowWrap:"anywhere",wordBreak:"keep-all",fontSize:CELL_RUN_SIZE}}>
               {editing ? edit?.field(cell.paragraphs) : <Paragraphs ps={cell.paragraphs} theme={theme} defaultSize={CELL_RUN_SIZE}/>}
             </div>
           </div>;
@@ -162,8 +162,10 @@ function ElementView({ el, theme, edit, hidden, origin = { x: 0, y: 0 } }: ViewP
     textAlign: isText ? undefined : "center",
     ...(el.type === "shape" && el.geometry !== "line" && { padding: `${SHAPE_INSET.y}px ${SHAPE_INSET.x}px`, boxSizing: "border-box" }),
     whiteSpace: "pre-wrap",
-    // A word wider than the box breaks inside it, as in PowerPoint and table cells (editor DOM inherits it).
+    // Words (Korean ones too: PowerPoint keeps them whole, latinLnBrk="0") wrap whole; a word wider than the box
+    // breaks inside it, as in PowerPoint and table cells (editor DOM inherits both).
     overflowWrap: "anywhere",
+    wordBreak: "keep-all",
     lineHeight: LINE_HEIGHT,
     color: resolveColor(theme, "text"),
     fontFamily: family(theme.fonts.body),

@@ -20,7 +20,7 @@ it("measures cell text height synchronously in a cell-styled probe", () => {
  let probe: HTMLElement | undefined;
  const rect=vi.spyOn(HTMLElement.prototype,"getBoundingClientRect").mockImplementation(function(this:HTMLElement){probe=this;return {height:43.2,width:0,x:0,y:0,left:0,right:0,top:0,bottom:0,toJSON:()=>{}};});
  expect(cellTextHeight([{runs:[{text:"two"}]},{runs:[{text:"lines",size:24}]}],184,d.theme)).toBe(43.2);
- expect(probe!.style).toMatchObject({width:"184px",fontSize:"18px",lineHeight:"1.2",whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontFamily:"Arial, sans-serif"});
+ expect(probe!.style).toMatchObject({width:"184px",fontSize:"18px",lineHeight:"1.2",whiteSpace:"pre-wrap",overflowWrap:"anywhere",wordBreak:"keep-all",fontFamily:"Arial, sans-serif"});
  expect(probe!.textContent).toBe("twolines");
  expect(probe!.isConnected).toBe(true);
  rect.mockRestore();

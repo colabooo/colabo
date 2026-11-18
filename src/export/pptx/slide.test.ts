@@ -24,7 +24,7 @@ describe("slideXml", () => {
     expect(x).toContain('<p:cNvPr id="2" name="Box"/>');
     expect(x).toContain('<a:xfrm rot="1800000"><a:off x="95250" y="190500"/><a:ext cx="952500" cy="476250"/></a:xfrm>');
     expect(x).toContain('<a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr">');
-    expect(x).toContain('<a:pPr algn="ctr"><a:lnSpc><a:spcPts val="3600"/></a:lnSpc></a:pPr>');
+    expect(x).toContain('<a:pPr algn="ctr" latinLnBrk="0"><a:lnSpc><a:spcPts val="3600"/></a:lnSpc></a:pPr>');
     expect(x).toContain('<a:rPr lang="en-US" sz="3000" b="1" i="1" u="sng"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:latin typeface="Inter"/><a:ea typeface="Inter"/></a:rPr><a:t>Hi</a:t>');
     expect(x).toContain("<a:noAutofit/>");
     expect(x).not.toContain("normAutofit");
@@ -41,7 +41,7 @@ describe("slideXml", () => {
 
   it("writes empty paragraphs with endParaRPr only", () => {
     const x = one({ ...base, type: "text", paragraphs: [{ runs: [{ text: "", size: 32 }] }] });
-    expect(x).toContain('<a:p><a:pPr algn="l"><a:lnSpc><a:spcPts val="2880"/></a:lnSpc></a:pPr><a:endParaRPr lang="en-US" sz="2400"/></a:p>');
+    expect(x).toContain('<a:p><a:pPr algn="l" latinLnBrk="0"><a:lnSpc><a:spcPts val="2880"/></a:lnSpc></a:pPr><a:endParaRPr lang="en-US" sz="2400"/></a:p>');
     expect(x).not.toContain("<a:r>");
   });
 

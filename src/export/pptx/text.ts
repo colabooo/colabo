@@ -23,7 +23,9 @@ function paragraph(p: Paragraph, theme: Theme, opacity: number, align: "left" | 
   // CSS line-height 1.2 is 1.2 × font size; PowerPoint's spcPct is relative to the font's own
   // line metrics, so exact points are the faithful mapping. SlideView sizes each paragraph to the
   // same largest run, so its line box matches.
-  const pPr = el("a:pPr", { algn: ALGN[p.align ?? align] }, [el("a:lnSpc", {}, [el("a:spcPts", { val: spcPts(lineBox(p, size)) })])]);
+  // latinLnBrk="0": words, Korean ones included (lang ko-KR), wrap whole, as SlideView's word-break: keep-all. Office's
+  // default is 0 too, but Korean templates set 1 on their levels, and an explicit value survives pasting into them.
+  const pPr = el("a:pPr", { algn: ALGN[p.align ?? align], latinLnBrk: 0 }, [el("a:lnSpc", {}, [el("a:spcPts", { val: spcPts(lineBox(p, size)) })])]);
   const runs = p.runs
     .filter((r) => r.text)
     .flatMap((r) =>

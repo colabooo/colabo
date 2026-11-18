@@ -14,7 +14,7 @@ export function cellTextHeight(ps: Paragraph[], width: number, theme: Theme): nu
   if (!probe?.isConnected) {
     probe = document.createElement("div");
     probe.setAttribute("aria-hidden", "true");
-    Object.assign(probe.style, { position: "fixed", left: "-20000px", top: "0", visibility: "hidden", pointerEvents: "none", whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: String(LINE_HEIGHT), fontSize: `${CELL_RUN_SIZE}px` });
+    Object.assign(probe.style, { position: "fixed", left: "-20000px", top: "0", visibility: "hidden", pointerEvents: "none", whiteSpace: "pre-wrap", overflowWrap: "anywhere", wordBreak: "keep-all", lineHeight: String(LINE_HEIGHT), fontSize: `${CELL_RUN_SIZE}px` });
     document.body.appendChild(probe);
   }
   probe.style.width = `${width}px`;

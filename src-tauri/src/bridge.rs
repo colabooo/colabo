@@ -77,7 +77,8 @@ struct Awake(objc2::rc::Retained<objc2::runtime::AnyObject>);
 fn awake() -> Option<Awake> {
     use objc2::{class, msg_send, rc::Retained, runtime::AnyObject};
     // NSActivityUserInitiatedAllowingIdleSystemSleep: no App Nap, but the machine may still sleep.
-    const OPTIONS: u64 = 0x00FF_FFFF;
+    // (0x00FF_FFFF is NSActivityUserInitiated, which also holds off idle system sleep: bit 20.)
+    const OPTIONS: u64 = 0x00FF_FFFF & !(1 << 20);
     objc2::rc::autoreleasepool(|_| unsafe {
         let info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
         let reason: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: c"Agent tool call".as_ptr()];

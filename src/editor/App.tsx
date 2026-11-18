@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
-import { inTauri, isMac, shortcutKey, typing } from "../env";
+import { inTauri, isMac, redoYKey, shortcutKey, typing } from "../env";
 import { clearRecovery, discardRecovery, flushRecovery, isRecoveryPaused, startRecovery } from "./recovery-lifecycle";
 import { RenderBoundary } from "./RenderBoundary";
 import { Canvas } from "./Canvas";
@@ -200,6 +200,7 @@ export function App() {
       if (mod && e.key === "Enter") startPresenting();
       else if (mod && (k === "z" || k === "a") && MENU_KEYS && e.metaKey) return; // the menu has them
       else if (mod && k === "z") editCommand(e.shiftKey ? "redo" : "undo");
+      else if (redoYKey(e)) editCommand("redo");
       else if (mod && k === "o") run(openDeck);
       else if (getState().mode === "grid") return; // grid view has its own keys (GridView)
       else if (mod && k === "a") editCommand("selectAll");

@@ -10,10 +10,13 @@ export const shortcutLabel = (key: string, shift = false) =>
 // otherwise the physical key (Hangul input types "ㅊ" for C, Option types "≈" for X).
 export const shortcutKey = (e: { key: string; code: string }) =>
   /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.startsWith("Key") ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
-// Undo / redo (Cmd/Ctrl+Z, with Shift to redo): a focused list or popover that keeps its keys from the editor
+// Ctrl+Y: the Windows / Linux redo, beside Ctrl+Shift+Z. Not on macOS, where Cmd+Y is not redo.
+export const redoYKey = (e: { key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey?: boolean }) =>
+  !isMac() && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && shortcutKey(e) === "y";
+// Undo / redo (Cmd/Ctrl+Z, with Shift to redo; Ctrl+Y): a focused list or popover that keeps its keys from the editor
 // still lets these through; on Windows / Linux there is no menu bar to take them.
-export const undoRedoKey = (e: { key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean }) =>
-  (e.metaKey || e.ctrlKey) && !e.altKey && shortcutKey(e) === "z";
+export const undoRedoKey = (e: { key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey?: boolean }) =>
+  ((e.metaKey || e.ctrlKey) && !e.altKey && shortcutKey(e) === "z") || redoYKey(e);
 // Windows: releasing a lone Alt puts a window without a menu bar into system-menu mode. That swallows the next
 // key and stalls the native event loop (agent calls time out) until a key or click. Alt is only a modifier here
 // (measure, duplicate), so the page keeps its release. Only the Alt release is held back; other keys are untouched.

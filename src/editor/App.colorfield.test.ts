@@ -102,3 +102,34 @@ it("Ctrl+Z in the theme list undoes a theme change; Delete and letters do not re
   ctrl("z");
   expect(getState().deck.theme).toEqual(before);
 });
+
+it("Ctrl+Y redoes on Windows / Linux, also from the theme list and the colour popover; not Cmd+Y on macOS", () => {
+  const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+  act(() => select([]));
+  const themes = () => [...document.querySelectorAll<HTMLButtonElement>('.theme-list [role="option"]')];
+  act(() => themes()[1].click());
+  const picked = getState().deck.theme;
+  act(() => themes()[1].focus());
+  ctrl("z");
+  expect(getState().deck.theme).not.toEqual(picked);
+  ctrl("y");
+  expect(getState().deck.theme).toEqual(picked);
+
+  act(() => select(["box"]));
+  openFill();
+  act(() => options()[1].click());
+  const fill = shape()!.fill;
+  openFill();
+  ctrl("z");
+  expect(shape()!.fill).toBe("bg");
+  ctrl("y");
+  expect(shape()!.fill).toBe(fill);
+
+  platform.mockReturnValue("MacIntel");
+  act(() => (document.activeElement as HTMLElement).blur());
+  ctrl("z");
+  expect(shape()!.fill).toBe("bg");
+  act(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "y", code: "KeyY", metaKey: true, bubbles: true })); });
+  expect(shape()!.fill).toBe("bg");
+  platform.mockRestore();
+});

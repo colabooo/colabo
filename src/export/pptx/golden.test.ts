@@ -367,6 +367,35 @@ async function mediaDeck(): Promise<Deck> {
   return DeckSchema.parse(d);
 }
 
+// Design system v3: chart axis modes and sparse value labels at a larger text size, a framed table column, and
+// shown-deck layouts inserted through the ops (keynote recipe) with a step run.
+function v3Deck(): Deck {
+  const quarters = ["3Q25", "4Q25", "1Q26", "2Q26", "3Q26"], values = [79, 81, 80, 86, 93];
+  const c = (x: number, y: number, name: string, over: Partial<Element & { type: "chart" }>): Element => ({ id: `e${++n}`, name, x, y, ...newChart(), w: 560, h: 280, categories: quarters, series: [{ name: "Revenue", values }], highlight: ["3Q26"], ...over } as Element);
+  const charts = { ...newSlide(), id: "axes", elements: [
+    c(60, 60, "No axis, ends", { axis: "none", labels: "ends" }),
+    c(660, 60, "Grid only, focus", { axis: "minimal", labels: "focus" }),
+    c(60, 380, "No axis, 24px", { axis: "none", labels: "focus", fontSize: 24 }),
+    c(660, 380, "Horizontal, no axis", { horizontal: true, axis: "none", labels: "ends" }),
+  ] };
+  let d: Deck = { ...newDeck(), slides: [charts] };
+  const r = applyOps(d, [
+    { op: "addSlide" },
+    { op: "add", slide: 1, element: { type: "table", name: "Framed column", x: 80, y: 200, columns: [400, 240, 240, 240], rows: [48, 56, 56, 56],
+      cells: [["Item", "2Q26", "3Q26", "YoY"], ["Revenue", "2,210", "2,341", "+6%"], ["Cost", "1,318", "1,377", "+4%"], ["Profit", "178", "197", "+11%"]].map((row) => row.map((t) => ({ paragraphs: [{ runs: [{ text: t }] }] }))),
+      emphasisColumn: { index: 2 } } },
+    { op: "setTheme", recipe: "keynote" },
+    { op: "addSlide" },
+    { op: "insertComponent", slide: 2, component: "hero-stat", text: { number: "71%", caption: "Decks that repeated a layout", footnote: "Source: 310 beta decks" } },
+    { op: "addSlide" },
+    { op: "insertComponent", slide: 3, component: "focus-list", text: { "item-1": "Cover", "item-2": "Number", "item-3": "Close", focus: "1" } },
+    { op: "stepRun", slide: 3, steps: [{ focus: ["item-1"] }, { focus: ["item-2"] }], transition: "morph" },
+  ]);
+  if (!r.ok) throw new Error(r.message);
+  d = r.deck;
+  return DeckSchema.parse(d);
+}
+
 const defaultFrom = (table: Partial<Record<string, From>>, effect: string, from?: From) => from ?? table[effect];
 
 // The LibreOffice check verifies LibreOffice's reading of the export, not these helpers (unit-tested).
@@ -382,7 +411,7 @@ function expected(deck: Deck) {
       transition: { effect: t.effect, from: defaultFrom(DEFAULT_FROM.transition, t.effect, t.from) },
       tables: walk(slide.elements).filter((n)=>n.el.type==="table").map((n)=>({name:n.el.name,rows:n.el.type==="table"?n.el.rows.length:0,cols:n.el.type==="table"?n.el.columns.length:0,merges:n.el.type==="table"?anchors(n.el).filter((a)=>(a.cell.rowSpan??1)>1||(a.cell.colSpan??1)>1).map((a)=>({rows:a.cell.rowSpan??1,cols:a.cell.colSpan??1})):[]})),
       charts: walk(slide.elements).flatMap(({ el }) => el.type === "chart" ? [{ name: el.name, kind: el.kind === "pie" && el.donut ? "donut" : el.kind }] : []),
-      groups: walk(slide.elements).filter((n) => n.el.type === "group").map((n) => n.el.name),
+      groups: walk(slide.elements).filter((n) => n.el.type === "group").map((n) => name(n.el)), // a morphed group exports as !!name
       morphNames: slide.elements.filter((e) => morph[i].has(e.id)).flatMap((e) => [name(e), ...(splitsText(e) ? [`${name(e)} text`] : [])]),
       shapes: slide.animations.flatMap((a) => {
         const e = slide.elements.find((x) => x.id === a.target)!;
@@ -396,7 +425,7 @@ function expected(deck: Deck) {
 describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", () => {
   it("writes golden decks", async () => {
     mkdirSync(OUT, { recursive: true });
-    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()], ["chart-layout", chartLayoutDeck()], ["media", await mediaDeck()], ["design-noir", designDeck("noir")], ["design-paper", designDeck("paper")]] as const) {
+    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()], ["chart-layout", chartLayoutDeck()], ["media", await mediaDeck()], ["design-noir", designDeck("noir")], ["design-paper", designDeck("paper")], ["design-v3", v3Deck()]] as const) {
       writeFileSync(`${OUT}/${name}.pptx`, exportPptx(deck));
       writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ ...deck, expect: expected(deck) }, null, 2));
       deck.slides.forEach((slide, i) => {

@@ -140,7 +140,9 @@ function slideRules(deck: Deck, slide: Slide, els: Element[], push: (rule: RuleI
   if (!recipe) return;
   const content = els.filter((e) => !furnitureBand(e)), t = texts(content);
   const charts = els.filter((e): e is ChartEl => e.type === "chart"), rich = isRich(els);
-  if (!rich && t.length && covers("type.focal.min", recipe)) {
+  // Lists in focus mark their focus by contrast, not size.
+  const list = LISTS.has(layoutOf(slide) ?? "");
+  if (!rich && !list && t.length && covers("type.focal.min", recipe)) {
     const focal = Math.max(...t.map(maxSize)), min = num("type.focal.min", recipe);
     if (focal < min) push("focal-size", `the largest text is ${fmt(focal)}px; a ${recipe} slide without a chart, table or image needs one focal text of ${min}px or more (a number, a name, one claim)`);
   }
@@ -163,6 +165,7 @@ function slideRules(deck: Deck, slide: Slide, els: Element[], push: (rule: RuleI
     if (axisOf(c) !== want) push("chart-axis", `(info) ${q(c)} draws a ${axisOf(c)} axis; ${an(recipe)} deck's charts use "${want}" (update axis)`, c.id);
   }
 }
+const LISTS = new Set(["focus-list", "recap-grid", "agenda-progress", "bar-compare"]);
 /** Words that name a unit (rules.json chart.unitLine). */
 const UNIT = /단위|[%％$€£¥₩]|(^|\s)in (billions|millions|thousands|\$|%)|억|만|원|천|조|명|건|개|곳|배|시간|분|초|billion|million|thousand|percent|hours?|minutes?|days?|users|\bpp\b|%p/i;
 
@@ -201,9 +204,14 @@ function composition(els: Element[], recipe: string | undefined, centred = false
   } else {
     // The focal text should clearly out-size the next one: by the recipe's ratio (shown decks far more than read ones).
     // Peers at the focal size (a row of numbers, a grid of names) share the focus.
-    const top = maxSize(title), next = Math.max(0, ...others.filter((e) => !furnitureBand(e)).map(maxSize).filter((s) => s < top)), ratio = num("type.focalRatio.min", recipe);
-    if (!rich && next > 0 && maxSize(title) / next < ratio)
-      out.push(["weak-hierarchy", `${q(title)} is ${fmt(maxSize(title))}px and the next text ${fmt(next)}px (${fmt(maxSize(title) / next)}×); ${an(recipe)} slide needs its focal text ${ratio}× the next: enlarge it, shrink the rest, or move the rest to notes`, title.id]);
+    // A section number ("01") is a label however large; when the focal text is not the slide's title (a number, a date
+    // row), the title is not what it has to out-size.
+    const seq = (e: Element) => /^\s*\d{1,2}\s*$/.test(paragraphsToText(paras(e)));
+    const focal = texts.filter((e) => !seq(e)).reduce<Element | undefined>((a, b) => (!a || maxSize(b) > maxSize(a) ? b : a), undefined) ?? title;
+    const slideTitle = (e: Element) => e !== focal && e.y < 140 && e.x < 160 && maxSize(e) >= 36 && maxSize(e) <= 64;
+    const top = maxSize(focal), next = Math.max(0, ...texts.filter((e) => e !== focal && !furnitureBand(e) && !seq(e) && !slideTitle(e)).map(maxSize).filter((s) => s < top)), ratio = num("type.focalRatio.min", recipe);
+    if (!rich && next > 0 && top / next < ratio)
+      out.push(["weak-hierarchy", `${q(focal)} is ${fmt(top)}px and the next text ${fmt(next)}px (${fmt(top / next)}×); ${an(recipe)} slide needs its focal text ${ratio}× the next: enlarge it, shrink the rest, or move the rest to notes`, focal.id]);
   }
 
   const min = num("type.body.min", recipe);
@@ -251,7 +259,7 @@ function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: strin
   const here = layoutOf(slide), before = i > 0 ? layoutOf(deck.slides[i - 1]) : undefined;
   // Report pages are the report recipe's running page, repeated on purpose; the steps of a step run are one slide.
   const stepped = i > 0 && runOf(slide) === runOf(deck.slides[i - 1]);
-  if (here && here === before && here !== "report-page" && !stepped) push("layout-repeat", `slide ${i} and this slide both use the "${here}" layout; vary it (another layout for this content, or a statement, number or image slide between)`);
+  if (here && here === before && !READ_PAGES.has(here) && !stepped) push("layout-repeat", `slide ${i} and this slide both use the "${here}" layout; vary it (another layout for this content, or a statement, number or image slide between)`);
   // Furniture: where most slides put it.
   for (const el of leaves(slide).filter((e) => FURNITURE.has(e.name))) {
     const spots = deck.slides.flatMap((s) => leaves(s).filter((e) => e.name === el.name).map((e) => `${Math.round(e.x)},${Math.round(e.y)}`));
@@ -293,7 +301,8 @@ function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: strin
   const states = new Set(deck.slides.map(backState)), most = num("deck.backgroundStates.max"), every = pair("deck.sectionEvery")[1];
   if (states.size > most)
     push("deck-rhythm", `${states.size} slide backgrounds (${[...states].join(", ")}); keep to ${most}: the page background, one for sections and at most one more`);
-  if (deck.slides.length > every && states.size === 1)
+  const oneBackground = KB_RECIPES.find((r) => r.id === deck.recipe)?.background.states === 1;
+  if (deck.slides.length > every && states.size === 1 && !oneBackground)
     push("deck-rhythm", `all ${deck.slides.length} slides share one background; give sections a different one (a section-panel, or the slide background set to surface, text or accent1)`);
   let run = 0;
   for (const [k, s] of deck.slides.entries()) {
@@ -318,6 +327,8 @@ function furnitureMismatch(deck: Deck, slide: Slide): string | undefined {
   if (f.pageNumber && content && !number) return `${an(deck.recipe)} deck numbers every content page; insert page-furniture (or a page-number run with field slideNumber) at the same place as on the other pages`;
 }
 
+// A read deck's running pages, repeated on purpose (rules.json deck.layoutRepeat.max note).
+const READ_PAGES = new Set(["report-page", "kpi-verdict", "exhibit"]);
 /** The step run a slide belongs to: its first slide's id. */
 const runOf = (s: Slide) => s.stepOf ?? s.id;
 /** A title-top-left-over-body composition: the largest text sits at x < 160, y < 140 at 36–64px, and text or a chart
@@ -371,6 +382,7 @@ function doubleRules(els: Element[]): [string, string][] {
 // One element's type checks: display line height, last-line orphans are measured (ko-orphan) in measure.ts.
 function displayLeading(el: Element, recipe: string | undefined): string | undefined {
   if (el.type === "table") return; // cells are lines of their own
+  if (recipe && /^(metric-\d+|number|figure)$/.test(el.name)) return; // a number with its unit is one line
   for (const p of paras(el)) {
     const t = paragraphsToText([p]), size = Math.max(0, ...p.runs.filter((r) => r.text.trim()).map((r) => r.size ?? RUN_SIZE)), lh = p.lineHeight ?? 1.2;
     if (!t.trim()) continue;
@@ -477,7 +489,8 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     }
     deckRules(deck, slide, push, !opts.slides || opts.slides.length === deck.slides.length);
     const n = words(els.filter((e) => !furnitureBand(e))), recipe = deck.recipe, report = recipe === "report";
-    if (n > num("words.max", recipe)) push("text-density", `${n} words; ${recipe ? `${an(recipe)} slide carries at most ${num("words.max", recipe)} (aim ${num("words.target", recipe)})` : `aim for ≤ ${num("words.target")} per slide`}, move detail to notes`);
+    // A recap grid is the one slide that names everything (rules.json words.max applies elsewhere).
+    if (n > num("words.max", recipe) && layoutOf(slide) !== "recap-grid") push("text-density", `${n} words; ${recipe ? `${an(recipe)} slide carries at most ${num("words.max", recipe)} (aim ${num("words.target", recipe)})` : `aim for ≤ ${num("words.target")} per slide`}, move detail to notes`);
     for (const e of els.filter((e) => STATEMENT_SLOTS.has(e.name))) {
       const t = paragraphsToText(paras(e)), w = wordCount(t), most = num("words.statement.max", HANGUL.test(t) ? "hangul" : "latin");
       if (w > most) push("text-density", `${q(e)} is a ${w}-word statement; keep it to ${most} (split it over two slides or move the rest to notes)`, e.id);

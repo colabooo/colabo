@@ -380,7 +380,7 @@ const showStatement: Build = (f, theme, sq) => {
   ], "show", theme, sq, { x: 120, w: 1040 });
 };
 const showSection: Build = (f, theme, sq) => centredBlock(f, [
-  { name: "number", placeholder: "01", role: "label", lines: 1, style: { color: "muted" }, gap: 28 },
+  { name: "number", placeholder: "01", role: "body", lines: 1, style: { color: "muted" }, gap: 24 },
   { name: "title", placeholder: "Section title", role: "display", lines: 2 },
 ], "show", theme, sq);
 const HERO_ROLES = (foot: string): Record<string, Role> => ({ number: "hero", caption: "lead", [foot]: "caption" });
@@ -430,7 +430,8 @@ const statementCenter: Build = (f, theme, sq, scale = "talk") => centredBlock(f,
 
 /** A section or feature named alone: a small kicker over the name at display size, centred. */
 const featureName: Build = (f, theme, sq, scale = "talk") => centredBlock(f, [
-  { name: "kicker", placeholder: "SECTION", role: "label", lines: 1, style: { color: "muted" }, gap: 20 },
+  // On stage the kicker reads from the back of the room: body size, muted.
+  { name: "kicker", placeholder: "SECTION", role: scale === "show" ? "body" : "label", lines: 1, style: { color: "muted" }, gap: 20 },
   { name: "name", placeholder: "Feature name", role: "display", lines: 2 },
 ], scale, theme, sq);
 
@@ -490,10 +491,14 @@ const recapGrid: Build = (f, theme, sq, scale = "talk") => {
   const hasTitle = !!f.title?.trim();
   const { size, st } = roleSize("lead", scale, items, 373 - 24, 1, theme, wideOf(sq, "item-#"));
   const pitch = Math.min(84, Math.floor(((hasTitle ? 520 : 560)) / rows)), top = Math.max(hasTitle ? 136 : 96, snap(372 - (rows * pitch) / 2));
+  // Columns as wide as the longest name (to 373), the three of them centred as one block.
+  const fc = faceOf(theme, { ...st, size }, wideOf(sq, "item-#"));
+  const colW = Math.min(373, Math.ceil(Math.max(...items.map((t) => numberWidth(t, size, fc))) * 1.08) + 16), gapX = Math.min(64, (1120 - 3 * colW) / 2);
+  const x0 = snap(640 - (3 * colW + 2 * gapX) / 2), xs = [0, 1, 2].map((k) => x0 + k * (colW + gapX));
   return [
     // The names are the focus: a title, if any, is a small label over them.
-    ...(hasTitle ? [text("title", 80, top - 56, 1120, 28, "Everything new", roleStyle("label", scale, hangulIn(f.title), { color: "muted" }))] : []),
-    ...items.map((_, i) => text(`item-${i + 1}`, [80, 453, 826][i % 3], top + Math.floor(i / 3) * pitch, 373 - 24, Math.ceil(size * (st.lh ?? 1.2)) + 4, RECAP[i % 6], { ...st, size, weight: 600 })),
+    ...(hasTitle ? [text("title", x0, top - 56, 1120 - (x0 - 80), 28, "Everything new", roleStyle("label", scale, hangulIn(f.title), { color: "muted" }))] : []),
+    ...items.map((_, i) => text(`item-${i + 1}`, xs[i % 3], top + Math.floor(i / 3) * pitch, colW, Math.ceil(size * (st.lh ?? 1.2)) + 4, RECAP[i % 6], { ...st, size, weight: 600 })),
   ];
 };
 
@@ -542,7 +547,7 @@ const kpiVerdict: Build = (f, theme, sq, scale = "read") => {
     text("unit", 80, top, 760, 24, "$ in billions", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" })),
     quarterChart(80, top + 32, 760, 620 - top - 32, { axis: "none", labels: "ends" }),
     text("note", 880, top + 32, 320, 620 - top - 32, "What moved the number, in two or three short lines", roleStyle("body", scale, hangulIn(f.note))),
-    text("source", 80, 664, 960, 24, "Source: company filings", roleStyle("caption", scale, hangulIn(f.source), { color: "muted" })),
+    text("source", 80, 666, 960, 24, "Source: company filings", roleStyle("caption", scale, hangulIn(f.source), { color: "muted" })),
   ];
 };
 
@@ -554,13 +559,13 @@ const exhibit: Build = (f, theme, sq, scale = "read") => {
   const cs = roleStyle("lead", scale, hangulIn(metric)), cw = numberWidth(metric, cs.size!, faceOf(theme, cs));
   return [
     ...readFurniture(scale).filter((e) => e.name !== "section-label"),
-    text("exhibit-label", 80, 32, 400, 20, hangulIn(f.title) ? "그림 1" : "Figure 1", roleStyle("label", scale, hangulIn(f.title, f["exhibit-label"]), { color: "muted" })),
+    text("exhibit-label", 80, 30, 400, 24, hangulIn(f.title) ? "그림 1" : "Figure 1", roleStyle("label", scale, hangulIn(f.title, f["exhibit-label"]), { color: "muted" })),
     text("title", 80, 64, 1120, th, "Teams that review drafts together ship decks in half the time", { ...t.st, size: t.size }),
     text("chart-title", 80, ct, Math.min(900, Math.ceil(cw) + 8), 36, "Time to a finished deck", cs, { verticalAlign: "bottom" }),
     text("unit", 80 + Math.min(900, Math.ceil(cw) + 16), ct, 1120 - Math.min(900, Math.ceil(cw) + 16), 36, "hours, median", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" }), { verticalAlign: "bottom" }),
     quarterChart(80, ct + 44, 1120, 616 - ct - 44, { axis: "minimal", labels: true, categories: ["Alone", "Pairs", "Team review"], highlight: ["Team review"], series: [{ name: "Hours", values: [9.5, 6.8, 4.6], color: "accent1" }] }),
     text("notes", 80, 624, 1120, 32, "Note: 310 decks, 2026", roleStyle("caption", scale, hangulIn(f.notes), { color: "muted" })),
-    text("source", 80, 664, 960, 24, "Source: name, date", roleStyle("caption", scale, hangulIn(f.source), { color: "muted" })),
+    text("source", 80, 666, 960, 24, "Source: name, date", roleStyle("caption", scale, hangulIn(f.source), { color: "muted" })),
   ];
 };
 
@@ -634,7 +639,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     line("rule", 80, 536, 1120, 0, "text", 1),
     // What the section covers, on the grid's three columns under the rule (the first at the title's left edge).
     ...cols(3, 48).slice(0, count(f, /^next-(\d+)/, 0, 3)).map((x, i) => text(`next-${i + 1}`, x, 560, 341, 72, ["What comes first", "What comes next", "Where it ends"][i], body(22, { color: "muted" }))),
-  ], { kind: "slide", fit: { title: [96, 80, 64, 56] }, variants: { show: { build: showSection, slots: ["number"], roles: { number: "label", title: "display" } } } }),
+  ], { kind: "slide", fit: { title: [96, 80, 64, 56] }, variants: { show: { build: showSection, slots: ["number"], roles: { number: "body", title: "display" } } } }),
   def("section-panel", "Section divider", "louder section opener on a full-bleed text-colour panel (or accent1)", [
     rect("panel", 0, 0, 1280, 720, "text"),
     text("number", 80, 96, 400, 136, "01", number(128, { color: "bg" })),
@@ -845,7 +850,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   adaptive("statement-center", "Centred statement", "a short claim centred (two paragraphs: a lead-in and its payoff in accent1); one supporting line", statementCenter,
     { kind: "slide", limits: { claim: [24, 40, 2], support: [40, 80, 1] }, roles: { claim: "statement", support: "lead" } }),
   adaptive("feature-name", "Feature name", "a section or feature named alone at display size: a small kicker over 1–4 words, centred", featureName,
-    { kind: "slide", limits: { kicker: [12, 24], name: [14, 28, 1] }, roles: { kicker: "label", name: "display" } }),
+    { kind: "slide", limits: { kicker: [12, 24], name: [14, 28, 1] }, roles: { name: "display" } }),
   adaptive("focus-list", "Focus list", "a list with the item being discussed lit and the rest dimmed (focus: its number, 1 = first); optional large figure left; step it with stepRun", focusList,
     { kind: "slide", limits: { "item-1..11": [24, 48, 1] }, slots: ["focus", "figure"] }),
   adaptive("bar-compare", "Bar comparison", "two to four options on one measure: name (and a small sub-name), value at the end, a thin bar to scale (bar-N: its relative length), no axis; focus: the row lit", barCompare,

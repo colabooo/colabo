@@ -84,9 +84,9 @@ const unitText = (el: TextEl): TextEl => ({ ...el, paragraphs: withText(el.parag
 
 // ---- layouts that adapt to what is filled in (spec v3 §2): the number of items given, and short or long text ----
 // A small set of variants per layout, chosen once at insert from estimated line counts; never a general layout engine.
-// ponytail: advances are estimates (Pretendard-like: Hangul ~0.96 em, capitals 0.68, digits 0.6), so a variant is
+// ponytail: advances are estimates (Pretendard-like: Hangul ~0.96 em, capitals 0.68, digits 0.7 as wide as Geist draws them), so a variant is
 // only taken with 6% to spare; the real-app lint (text-overflow) is the check.
-const adv = (ch: string) => (HANGUL.test(ch) || ch > "⺀" ? 0.96 : /[A-Z]/.test(ch) ? 0.68 : /\d/.test(ch) ? 0.6 : ch === " " ? 0.28 : /[.,:;'’!|ijlft()·\-]/.test(ch) ? 0.34 : 0.56);
+const adv = (ch: string) => (HANGUL.test(ch) || ch > "⺀" ? 0.96 : /[A-Z]/.test(ch) ? 0.68 : /\d/.test(ch) ? 0.7 : ch === " " ? 0.28 : /[.,:;'’!|ijlft()·\-]/.test(ch) ? 0.34 : 0.56);
 /** Lines `text` takes at `size` px in `width` px, words kept whole (as keep-all) unless one is wider than the line. */
 export function textLines(text: string, size: number, width: number): number {
   return text.split("\n").reduce((n, para) => {

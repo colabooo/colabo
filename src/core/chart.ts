@@ -95,6 +95,10 @@ export function chartPaint(c: ChartEl, theme: Theme): SeriesPaint[] {
     });
   }
   const steps = recededSteps(theme, k);
+  // Several bar series under a category highlight: the highlighted bars in tints of accent1 (a series' own colour wins),
+  // so the highlight reads as one hue against the greys whatever the theme's accent2/3 are (some are greys themselves).
+  const a = rgb(resolveColor(theme, "accent1")), b = rgb(resolveColor(theme, "bg"));
+  if (mode === "category" && c.kind === "bar" && k > 1 && a && b) colors.forEach((_, j) => { colors[j] = c.series[j].color ?? (j ? mix(a, b, Math.min(0.7, (0.6 * j) / (k - 1))) : "accent1"); });
   return c.series.map((_, j) => {
     if (mode !== "category") return { line: colors[j], key: colors[j], fill: () => colors[j], dot: () => false };
     const lit = (i: number) => highlighted(c, i);

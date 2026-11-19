@@ -296,7 +296,7 @@ describe("filling slots", () => {
     const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "metric-grid" }]).deck);
     expect((named(g, "metric-1") as TextEl).paragraphs[0].runs.map((r) => [r.text, r.size])).toEqual([["38", 112], ["%", 56]]);
     const filled = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { "metric-1": "38%", "metric-2": "+2.3%p", "metric-3": "1,284억" } }]).deck);
-    expect((named(filled, "metric-1") as TextEl).paragraphs[0].runs.map((r) => [r.text, r.size])).toEqual([["38", 96], ["%", 48]]); // as large as "1,284억" allows
+    expect((named(filled, "metric-1") as TextEl).paragraphs[0].runs.map((r) => [r.text, r.size])).toEqual([["38", 80], ["%", 40]]); // as large as "1,284억" allows
     for (const [old, now] of [["section-title", "section-panel"], ["chart-takeaway", "chart-focus"], ["steps", "process"], ["timeline", "timeline-years"]]) {
       const n = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: old }]).deck);
       expect(n.name, old).toBe(now);

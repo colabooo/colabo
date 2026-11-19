@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ChartElSchema, newDeck, resolveColor, type ChartEl } from "./model";
 import { contrastRatio } from "../lint/color";
-import { addCategory, addSeries, recededSteps, renameCategory, renameSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
+import { addCategory, addSeries, chartPaint, recededSteps, renameCategory, renameSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
 import { THEMES, presetTheme } from "./themes";
 import { applyOps } from "./ops";
 import { outline } from "./outline";
@@ -52,6 +52,13 @@ describe("chart highlight", () => {
     expect(renameSeries(c, 1, "Real")).toMatchObject({ highlight: ["Real"] });
     expect(removeSeries(c, 1)).toMatchObject({ highlight: null });
     expect(renameCategory(c, 0, "A")).not.toHaveProperty("highlight");
+  });
+  it("tints accent1 for several bar series under a category highlight (a theme whose accent3 is grey still reads)", () => {
+    const c = chart({ series: [...two, { name: "Last", values: [1, 1, 1] }], highlight: ["Category 3"] });
+    const theme = presetTheme("cobalt"), keys = chartPaint(c, theme).map((p) => p.key);
+    expect(keys[0]).toBe("accent1");
+    expect(new Set(keys).size).toBe(3);
+    expect(keys.slice(1).every((k) => k.startsWith("#") && !recededSteps(theme, 3).includes(k))).toBe(true);
   });
   it("recedes several series in tones that stay apart, below muted and visible on every theme", () => {
     for (const t of THEMES) {

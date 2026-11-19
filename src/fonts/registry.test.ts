@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { runCss, runType, FONTS, SHA256, bundled, cssFamily, faceFor, fontFaceCss, handoffFiles, matchWeight, pptxFace, weightsOf } from "./registry";
+import { GENERIC_ADVANCES, familyAdvances, runAdvances, textAdvance, runCss, runType, FONTS, SHA256, bundled, cssFamily, faceFor, fontFaceCss, handoffFiles, matchWeight, pptxFace, weightsOf } from "./registry";
 
 const pub = (path: string) => readFileSync(new URL(`../../public${path}`, import.meta.url));
 
@@ -132,5 +132,44 @@ describe("theme fonts on runs", () => {
     expect(runCss({ text: "", font: "Inter" }, plain)).toBe("Inter, Pretendard, sans-serif");
     // no static file for that weight: same weight as the Latin
     expect(runCss({ text: "", font: "heading" }, { ...noir, fonts: { ...noir.fonts, headingEaWeight: 900 } })).toBe("Geist, Pretendard, sans-serif");
+  });
+});
+
+describe("text-width estimate", () => {
+  // Advance sums measured from the font files (scripts/font-advances.py, fontTools hmtx); Hangul a Latin-only face lacks
+  // is drawn in Pretendard, whose syllables all take the same advance.
+  const measured = JSON.parse(readFileSync(new URL("./advances.measured.json", import.meta.url), "utf8")) as {
+    families: Record<string, Record<string, number>>; samples: Record<string, Record<string, number> & { missing: string[] }> };
+  it("keeps each family's measured class advances", () => {
+    for (const f of FONTS) {
+      const { hangul, ...latin } = measured.families[f.id];
+      expect(f.advances, f.id).toMatchObject(latin);
+      expect(f.advances.hangul, f.id).toBe(hangul);
+    }
+  });
+  it("is close to the measured width of every face, never more than 4% short", () => {
+    const pretendardHangul = measured.families.pretendard.hangul;
+    for (const [face, samples] of Object.entries(measured.samples)) {
+      const f = FONTS.find((x) => x.id === face.split("/")[0])!;
+      const a = familyAdvances(f.family);
+      for (const [s, w] of Object.entries(samples)) {
+        if (s === "missing") continue;
+        const real = (w as number) + [...s].filter((c) => samples.missing.includes(c)).length * pretendardHangul;
+        const est = textAdvance(s, a);
+        expect(est, `${face} "${s}"`).toBeGreaterThanOrEqual(real * 0.96);
+        expect(est, `${face} "${s}"`).toBeLessThanOrEqual(real * 1.2 + 0.3);
+      }
+    }
+  });
+  it("follows the run's theme face: Latin from the heading or body family, Hangul from its own", () => {
+    const paper = { colors: {}, fonts: { heading: "Instrument Serif", headingEa: "MaruBuri", body: "Pretendard", headingWeight: 400 } };
+    expect(runAdvances({ text: "", font: "heading", size: 48 }, paper)).toMatchObject({ upper: 0.483, hangul: 0.97 });
+    expect(runAdvances({ text: "" }, paper)).toMatchObject({ upper: 0.683, hangul: 0.864 });
+    // Black Han Sans' missing syllables are Pretendard 800, the wider of the two
+    const cobalt = { colors: {}, fonts: { heading: "Black Han Sans", body: "Pretendard", headingWeight: 400, headingMin: 56 } };
+    expect(runAdvances({ text: "", font: "heading", size: 96 }, cobalt)).toMatchObject({ upper: 0.696, hangul: 0.864 });
+    expect(runAdvances({ text: "", font: "heading", size: 40 }, cobalt).upper).toBe(0.683); // below headingMin: Pretendard
+    expect(runAdvances({ text: "", font: "Comic Sans" }, paper)).toBe(GENERIC_ADVANCES);
+    expect(textAdvance("가A1 .a%+", GENERIC_ADVANCES)).toBeCloseTo(0.96 + 0.68 + 0.7 + 0.28 + 0.34 + 0.56 * 3);
   });
 });

@@ -6,6 +6,7 @@ import { imageExt, type Asset } from "./assets";
 import { MB, readAssets, unzipCapped } from "./file";
 import { ElementSchema, HexColor, type Element, type ImageEl, type Paragraph, type Run, type ShapeEl, type TextEl, type Theme } from "./model";
 import { CELL_RUN_SIZE, RUN_SIZE } from "./textLayout";
+import { GENERIC_ADVANCES, runAdvances, textAdvance, type Advances } from "../fonts/registry";
 import { keepGrid } from "./table";
 import { normalize, walk } from "./tree";
 
@@ -19,9 +20,11 @@ export type Component = { id: string; name: string; x: number; y: number; w: num
   kind?: "slide" | "furniture";
   /** Built-ins that adapt to what is filled in: the elements for an insert's text (slot → text, lines joined by
    * "\n"); `elements` is build({}), the most items in the standard sizes. Deterministic, chosen once at insert. */
-  build?: (fill: Fill) => Element[];
+  build?: (fill: Fill, theme?: Theme) => Element[];
   /** Built-ins: type sizes a slot steps down through, largest first, until its filled text fits its box. */
-  fit?: Record<string, number[]> };
+  fit?: Record<string, number[]>;
+  /** Built-ins that adapt: text slots of a variant the preview (`elements`) does not draw. */
+  slots?: string[] };
 /** An insert's text by slot (paragraph values as their lines). */
 export type Fill = Record<string, string>;
 
@@ -70,11 +73,11 @@ const body = (size = 24, more: Style = {}): Style => ({ size, lh: 1.4, ...more }
 const label = (size = 16, more: Style = {}): Style => ({ font: "mono", size, weight: 500, color: "muted", lh: 1.2, ...more });
 const caption = (size = 18, more: Style = {}): Style => ({ size, color: "muted", lh: 1.35, ...more });
 
-type DefOpts = { aliases?: Record<string, string[]>; kind?: Component["kind"]; fit?: Record<string, number[]> };
+type DefOpts = { aliases?: Record<string, string[]>; kind?: Component["kind"]; fit?: Record<string, number[]>; slots?: string[] };
 const def = (id: string, name: string, use: string, elements: Element[], opts: DefOpts = {}): Component =>
-  ({ id, name, use, ...box(elements), elements, ...(opts.aliases && { aliases: opts.aliases }), ...(opts.kind && { kind: opts.kind }), ...(opts.fit && { fit: opts.fit }) });
+  ({ id, name, use, ...box(elements), elements, ...(opts.aliases && { aliases: opts.aliases }), ...(opts.kind && { kind: opts.kind }), ...(opts.fit && { fit: opts.fit }), ...(opts.slots && { slots: opts.slots }) });
 /** A built-in drawn from what is filled in (see Component.build). */
-const adaptive = (id: string, name: string, use: string, build: (f: Fill) => Element[], opts: DefOpts = {}): Component =>
+const adaptive = (id: string, name: string, use: string, build: (f: Fill, theme?: Theme) => Element[], opts: DefOpts = {}): Component =>
   ({ ...def(id, name, use, build({}), opts), build });
 const cols = (n: number, gap: number) => Array.from({ length: n }, (_, i) => 80 + i * ((1120 - (n - 1) * gap) / n + gap));
 const n3 = [0, 1, 2], n4 = [0, 1, 2, 3];
@@ -84,25 +87,30 @@ const unitText = (el: TextEl): TextEl => ({ ...el, paragraphs: withText(el.parag
 
 // ---- layouts that adapt to what is filled in (spec v3 §2): the number of items given, and short or long text ----
 // A small set of variants per layout, chosen once at insert from estimated line counts; never a general layout engine.
-// ponytail: advances are estimates (Pretendard-like: Hangul ~0.96 em, capitals 0.68, digits 0.7 as wide as Geist draws them), so a variant is
-// only taken with 6% to spare; the real-app lint (text-overflow) is the check.
-const adv = (ch: string) => (HANGUL.test(ch) || ch > "⺀" ? 0.96 : /[A-Z]/.test(ch) ? 0.68 : /\d/.test(ch) ? 0.7 : ch === " " ? 0.28 : /[.,:;'’!|ijlft()·\-]/.test(ch) ? 0.34 : 0.56);
+// ponytail: advances are per-family class means measured from the bundled fonts (fonts/registry.ts textAdvance; the
+// generic estimate without a theme), not a layout, so a variant is only taken with 6% to spare; the real-app lint
+// (text-overflow) is the check.
+/** A role's advances at a size under the inserting deck's theme (a heading below the theme's headingMin is the body family). */
+type Face = (size: number) => Advances;
+const generic: Face = () => GENERIC_ADVANCES;
+const faceOf = (theme: Theme | undefined, style: Style): Face => (theme ? (size) => runAdvances({ ...style, text: "", size }, theme) : generic);
 /** Lines `text` takes at `size` px in `width` px, words kept whole (as keep-all) unless one is wider than the line. */
-export function textLines(text: string, size: number, width: number): number {
+export function textLines(text: string, size: number, width: number, face: Face = generic): number {
+  const a = face(size);
   return text.split("\n").reduce((n, para) => {
     let lines = 1, x = 0;
     for (const word of para.split(" ")) {
-      const w = [...word].reduce((a, ch) => a + adv(ch), 0) * size, sp = x ? 0.28 * size : 0;
+      const w = textAdvance(word, a) * size, sp = x ? a.space * size : 0;
       if (x && x + sp + w > width) { lines++; x = w; } else x += sp + w;
       if (x > width) { lines += Math.ceil(x / width) - 1; x %= width; }
     }
     return n + lines;
   }, 0);
 }
-const fits = (text: string, size: number, width: number, lines: number) => textLines(text, size, width * 0.94) <= lines;
+const fits = (text: string, size: number, width: number, lines: number, face?: Face) => textLines(text, size, width * 0.94, face) <= lines;
 /** Width of a number slot's value with its unit at half size (splitUnit). */
-const width = (t: string, size: number) => [...t].reduce((a, c) => a + adv(c), 0) * size;
-const numberWidth = (t: string, size: number) => { const u = splitUnit(t); return u ? width(u[0], size) + width(u[1], size / 2) : width(t, size); };
+const width = (t: string, size: number, face: Face) => textAdvance(t, face(size)) * size;
+const numberWidth = (t: string, size: number, face: Face = generic) => { const u = splitUnit(t); return u ? width(u[0], size, face) + width(u[1], size / 2, face) : width(t, size, face); };
 const filled = (f: Fill) => Object.values(f).some((v) => v.trim() !== "");
 /** How many items an insert fills: the highest N among slots matching `re` (N in its first group) that have text,
  * kept within min…max; with no text at all, max (the placeholder preview). */
@@ -119,22 +127,23 @@ const centred = (h: number, min = 176) => Math.max(min, snap(400 - h / 2), Math.
 /** n columns across the 1120px content width with `gap` between: their x and width. */
 const columns = (n: number, gap: number) => ({ xs: range(n).map((i) => 80 + i * ((1120 - (n - 1) * gap) / n + gap)), w: (1120 - (n - 1) * gap) / n });
 /** The largest size in `ladder` at which every text fits `lines` lines in `width`, else the smallest. */
-const sizeFor = (texts: string[], ladder: number[], width: number, lines = 1) => ladder.find((s) => texts.every((t) => fits(t, s, width, lines))) ?? ladder.at(-1)!;
+const sizeFor = (texts: string[], ladder: number[], width: number, lines = 1, face?: Face) => ladder.find((s) => texts.every((t) => fits(t, s, width, lines, face))) ?? ladder.at(-1)!;
 /** For text set larger when short (the standard size last in `ladder`): the largest size in `ladder` at which every text fits `lines` lines and none takes more lines
  * than its siblings (a larger size that wraps one item alone loses to a smaller one that keeps the row even); when no
  * size evens them out, the largest that fits; undefined when none fits. */
-const evenSize = (texts: string[], ladder: number[], width: number, lines: number) => {
-  const ok = ladder.filter((s) => texts.every((t) => fits(t, s, width, lines)));
-  return ok.find((s) => new Set(texts.map((t) => textLines(t, s, width * 0.94))).size === 1) ?? ok[0];
+const evenSize = (texts: string[], ladder: number[], width: number, lines: number, face?: Face) => {
+  const ok = ladder.filter((s) => texts.every((t) => fits(t, s, width, lines, face)));
+  return ok.find((s) => new Set(texts.map((t) => textLines(t, s, width * 0.94, face))).size === 1) ?? ok[0];
 };
 /** Lines the longest of `texts` takes. */
-const most = (texts: string[], size: number, width: number) => Math.max(1, ...texts.map((t) => textLines(t, size, width * 0.94)));
+const most = (texts: string[], size: number, width: number, face?: Face) => Math.max(1, ...texts.map((t) => textLines(t, size, width * 0.94, face)));
 const koLh = (texts: string[], latin: number) => (texts.some((t) => HANGUL.test(t)) ? KO_LINE[String(latin)] ?? latin : latin);
 
 // Two, three or four numbers. A row of two or three (four when every label is one short line), the numbers as large as
 // the widest one allows, the block centred under the title; four with longer labels as 2 × 2.
 const EXAMPLES = ["38%", "1.2억", "4.6×", "12곳"];
-function metricGrid(f: Fill, fixed?: 2 | 4): Element[] {
+function metricGrid(f: Fill, fixed?: 2 | 4, theme?: Theme): Element[] {
+  const num = faceOf(theme, number()), lab = faceOf(theme, body());
   const n = fixed ?? count(f, /^(?:metric|label)-(\d+)/, 2, 3);
   const metric = (i: number) => f[`metric-${i + 1}`] ?? EXAMPLES[i], label = (i: number) => f[`label-${i + 1}`] ?? "What this number measures";
   const source = text("source", 80, 636, 1120, 28, "Source: name, date", caption(16));
@@ -146,13 +155,13 @@ function metricGrid(f: Fill, fixed?: 2 | 4): Element[] {
   const labels = range(n).map(label), metrics = range(n).map(metric);
   if (n === 4) {
     const row = columns(4, 32);
-    if (filled(f) && labels.every((t) => fits(t, 22, row.w, 1))) {
-      const size = [112, 96, 88, 80, 72].find((s) => metrics.every((m) => numberWidth(m, s) <= row.w * 0.94)) ?? 64;
+    if (filled(f) && labels.every((t) => fits(t, 22, row.w, 1, lab))) {
+      const size = [112, 96, 88, 80, 72].find((s) => metrics.every((m) => numberWidth(m, s, num) <= row.w * 0.94)) ?? 64;
       const top = centred(36 + size * 1.25 + 40);
       return [...row.xs.flatMap((x, i) => cell(i, x, top, row.w, size, 22, 40)), source];
     }
     // 2 × 2: labels up to two lines at 22px, or three at 20px under smaller numbers.
-    const long = filled(f) && !labels.every((t) => fits(t, 22, 544, 2));
+    const long = filled(f) && !labels.every((t) => fits(t, 22, 544, 2, lab));
     const size = long ? 80 : 96, mh = long ? 88 : 104, ls = long ? 20 : 22, lh = long ? 96 : 72;
     return [...([[80, 192], [656, 192], [80, 412], [656, 412]] as const).flatMap(([x, y], i) => [
       line(`rule-${i + 1}`, x, y, 544, 0, "text", 2),
@@ -163,9 +172,9 @@ function metricGrid(f: Fill, fixed?: 2 | 4): Element[] {
   const { xs, w } = columns(n, 48);
   const ladder = n === 3 ? [128, 112, 96, 80] : [160, 144, 120, 96];
   if (!filled(f)) return [...xs.flatMap((x, i) => cell(i, x, n === 2 ? 272 : 288, w, ladder[1], 24, 120)), source]; // the placeholder preview, as before
-  const size = ladder.find((s) => metrics.every((m) => numberWidth(m, s) <= w * 0.94)) ?? ladder.at(-1)!;
-  const short = labels.every((t) => fits(t, 28, w, 1));
-  const labelSize = short ? 28 : 24, lines = short ? 1 : Math.min(3, most(labels, 24, w));
+  const size = ladder.find((s) => metrics.every((m) => numberWidth(m, s, num) <= w * 0.94)) ?? ladder.at(-1)!;
+  const short = labels.every((t) => fits(t, 28, w, 1, lab));
+  const labelSize = short ? 28 : 24, lines = short ? 1 : Math.min(3, most(labels, 24, w, lab));
   const labelH = Math.ceil(lines * labelSize * koLh(labels, 1.4)) + 4;
   const top = centred(36 + size * 1.25 + labelH, 208);
   return [...xs.flatMap((x, i) => cell(i, x, top, w, size, labelSize, labelH)), source];
@@ -174,16 +183,17 @@ function metricGrid(f: Fill, fixed?: 2 | 4): Element[] {
 // Steps in order, two to four. Filled, the type follows the text (titles 48 or 40px when every one fits a line, else
 // 32 and smaller past two lines; descriptions 28 or 24px up to two lines, else 22) and the block is centred under the title.
 const STEPS = ["Define the problem", "Try two fixes", "Measure both", "Roll out the winner"];
-function processLayout(f: Fill): Element[] {
+function processLayout(f: Fill, theme?: Theme): Element[] {
+  const head = faceOf(theme, title()), copy = faceOf(theme, body());
   const n = count(f, /^(?:num|step)-(\d+)/, 2, 4), { xs, w } = columns(n, 32);
   const names = range(n).map((i) => f[`step-${i + 1}`] ?? STEPS[i]), descs = range(n).map((i) => f[`step-${i + 1}-body`] ?? "What this step involves");
   let L = { num: 56, numY: 264, numH: 72, track: 352, title: 32, titleY: 368, titleH: 96, body: 22, bodyY: 476, bodyH: 144, bottom: true };
   if (filled(f)) {
-    const one = [48, 40].find((s) => names.every((t) => fits(t, s, w, 1)));
-    const title = one ?? sizeFor(names, [32, 28, 24], w, 2);
+    const one = [48, 40].find((s) => names.every((t) => fits(t, s, w, 1, head)));
+    const title = one ?? sizeFor(names, [32, 28, 24], w, 2, head);
     // Descriptions stay at least 8px under the titles.
-    const bodySize = evenSize(descs, [28, 24, 22].filter((s) => s <= title - 8 || s === 22), w, 2) ?? 22;
-    const tl = Math.min(3, most(names, title, w)), bl = Math.min(4, most(descs, bodySize, w));
+    const bodySize = evenSize(descs, [28, 24, 22].filter((s) => s <= title - 8 || s === 22), w, 2, copy) ?? 22;
+    const tl = Math.min(3, most(names, title, w, head)), bl = Math.min(4, most(descs, bodySize, w, copy));
     const num = title === 48 ? 80 : title === 40 ? 64 : 56, numH = Math.round(num * 1.3), titleH = Math.ceil(tl * title * koLh(names, 1.2)) + 4, bodyH = Math.ceil(bl * bodySize * koLh(descs, 1.4)) + 4;
     const top = centred(numH + 16 + 24 + titleH + 12 + bodyH, 192);
     L = { num, numY: top, numH, track: top + numH + 16, title, titleY: top + numH + 40, titleH, body: bodySize, bodyY: top + numH + 52 + titleH, bodyH, bottom: false };
@@ -198,12 +208,13 @@ function processLayout(f: Fill): Element[] {
 
 // Years or dates on an axis, two to five; the first span marked. Filled, events take 28 or 26px up to two lines (else 22)
 // and the block is centred under the title; a long date ("2026년 1분기") steps down so it stays on one line.
-function timelineLayout(f: Fill): Element[] {
+function timelineLayout(f: Fill, theme?: Theme): Element[] {
+  const num = faceOf(theme, number()), copy = faceOf(theme, body());
   const n = count(f, /^(?:year|event)-(\d+)/, 2, 5), gap = 20, w = (1120 - gap * (n - 1)) / n, xs = range(n).map((i) => 80 + i * (w + gap));
   const years = range(n).map((i) => f[`year-${i + 1}`] ?? String(2025 + i)), events = range(n).map((i) => f[`event-${i + 1}`] ?? "What happens that year");
   let L = { year: 60, yearY: 332, yearH: 80, axis: 428, ev: 22, evY: 460, evH: 160 };
   if (filled(f)) {
-    const year = sizeFor(years, [80, 72, 60, 48, 40, 32], w), ev = evenSize(events, [28, 26, 22], w, 2) ?? 22, el = Math.min(5, most(events, ev, w));
+    const year = sizeFor(years, [80, 72, 60, 48, 40, 32], w, 1, num), ev = evenSize(events, [28, 26, 22], w, 2, copy) ?? 22, el = Math.min(5, most(events, ev, w, copy));
     const yearH = Math.round(year * 1.33), evH = Math.ceil(el * ev * koLh(events, 1.4)) + 4, top = centred(yearH + 20 + 32 + evH, 192);
     L = { year, yearY: top, yearH, axis: top + yearH + 20, ev, evY: top + yearH + 52, evH };
   }
@@ -219,7 +230,8 @@ function timelineLayout(f: Fill): Element[] {
 
 // A heading left and two to four points right, the list centred under the title; long descriptions open the rows up
 // and, when four would not fit, take smaller type.
-function labelList(f: Fill): Element[] {
+function labelList(f: Fill, theme?: Theme): Element[] {
+  const head = faceOf(theme, lead()), copy = faceOf(theme, body());
   const n = count(f, /^item-(\d+)/, 2, 4);
   const points = ["First point", "Second point", "Third point", "Fourth point"];
   if (!filled(f)) return [ // the placeholder preview, as before
@@ -234,7 +246,7 @@ function labelList(f: Fill): Element[] {
   const titles = range(n).map((i) => f[`item-${i + 1}`] ?? points[i]);
   // Titles up to two lines, descriptions up to three; past that the text overflows its box and lint says so.
   const item = (t: number, b: number) => {
-    const tl = Math.min(2, most(titles, t, 560)), bl = Math.min(3, most(descs, b, 560));
+    const tl = Math.min(2, most(titles, t, 560, head)), bl = Math.min(3, most(descs, b, 560, copy));
     const th = Math.ceil(tl * t * koLh(titles, 1.2)) + 2, bh = Math.ceil(bl * b * koLh(descs, 1.4)) + 2;
     return { t, b, th, bh, h: 14 + th + 6 + bh + 20 };
   };
@@ -252,6 +264,14 @@ function labelList(f: Fill): Element[] {
     ]),
   ];
 }
+// The ruled table for figures (table-clean, and a report page's table): header over a 2px rule, hairlines between rows,
+// figure columns right, a total row over a 1px rule; no top rule.
+const ruledTable = (): Element => ({ ...at("table", 80, 244, 1120, 272), type: "table", columns: [448, 224, 224, 224], rows: [48, 56, 56, 56, 56],
+  cells: [["Item", "This year", "Last year", "Change"], ["First", "1,284", "1,180", "+8.8%"], ["Second", "922", "868", "+6.2%"], ["Third", "275", "282", "−2.5%"], ["Total", "2,481", "2,330", "+6.5%"]]
+    .map((row) => row.map((t) => ({ verticalAlign: "middle" as const, paragraphs: [{ runs: [{ text: t }] }] }))),
+  header: true, total: true, padding: 12, columnAlign: ["left", "right", "right", "right"],
+  rules: { header: { color: "text", width: 2 }, rows: { color: "surface", width: 1 }, total: { color: "text", width: 1 }, bottom: { color: "text", width: 1 } } });
+
 export const BUILTIN_COMPONENTS: Component[] = [
   // ---- whole-slide layouts: the deck's skeleton (open, turn, prove, close) ----
   def("cover", "Cover", "title set large and low, subtitle, hairline, meta lines", [
@@ -305,20 +325,25 @@ export const BUILTIN_COMPONENTS: Component[] = [
     ]),
     text("contact", 80, 644, 1120, 32, "name@company.com", caption(18)),
   ], { kind: "slide", fit: { message: [56, 48, 40], ...Object.fromEntries(n3.map((i) => [`step-${i + 1}`, [28, 24, 20]])) } }),
-  // The body area starts at y 244 (table-clean's default place); a few short findings take larger type.
-  adaptive("report-page", "Report page", "Korean report/IR page: section label, topic title, head message, body (or delete it and put table-clean, a chart or metric-grid at y 244), source, page number", (f) => {
+  // The body area starts at y 244 (table-clean's default place); a few short findings take larger type. Filled with a
+  // table (tab-separated), the ruled table takes the body's place and the rule under the head message goes: the table's
+  // own 2px header rule would sit just below it and read as a double line.
+  adaptive("report-page", "Report page", "Korean report/IR page: section label, topic title, head message, body (or fill \"table\" with tab-separated rows for a ruled table there; or delete body and put a chart or metric-grid at y 244), source, page number", (f, theme) => {
     const lines = (f.body ?? "").split("\n").filter((l) => l.trim());
-    const roomy = lines.length > 0 && lines.length <= 5 && lines.every((l) => fits(l, 28, 1120, 1));
+    const roomy = lines.length > 0 && lines.length <= 5 && lines.every((l) => fits(l, 28, 1120, 1, faceOf(theme, body())));
+    const table = !!f.table?.trim();
     return [
       text("section-label", 80, 30, 760, 24, "1. Section", label(14, { color: "text", weight: 700 })),
       text("page-number", 1120, 666, 80, 24, "", label(14, { align: "right", field: "slideNumber" })),
       text("title", 80, 60, 1120, 60, "Topic of this page", title(40)),
       text("headline", 80, 132, 1120, 72, "The conclusion of this page in one sentence, with the number that proves it", lead(26, { weight: 700, color: "accent1", lh: 1.3 })),
-      line("rule", 80, 220, 1120, 0, "text", 2),
-      text("body", 80, 244, 1120, 368, "First finding, in a line\nSecond finding, with its figure\nThird finding", body(roomy ? 30 : 24, { lh: roomy ? 1.8 : 1.6 })),
+      ...(table ? [ruledTable()] : [
+        line("rule", 80, 220, 1120, 0, "text", 2),
+        text("body", 80, 244, 1120, 368, "First finding, in a line\nSecond finding, with its figure\nThird finding", body(roomy ? 30 : 24, { lh: roomy ? 1.8 : 1.6 })),
+      ]),
       text("source", 80, 666, 960, 24, "Source: name, date", caption(14)),
     ];
-  }, { kind: "slide", fit: { title: [40, 36, 32], headline: [26, 24, 22] } }),
+  }, { kind: "slide", fit: { title: [40, 36, 32], headline: [26, 24, 22] }, slots: ["table"] }),
   def("screenshot", "Screenshot", "a real product screen large on a surface band, cropped at the foot", [
     text("title", 80, 56, 760, 120, "What this screen lets you do", title(44, { lh: 1.1 })),
     text("caption", 880, 64, 320, 96, "One line on what to look at", caption(18)),
@@ -326,18 +351,13 @@ export const BUILTIN_COMPONENTS: Component[] = [
     image("image", 160, 224, 960, 496, { radius: 12, stroke: { color: "muted", width: 1 } }),
   ], { kind: "slide", fit: { title: [44, 36, 32], caption: [18, 16] } }),
   // ---- body layouts, under a slide title ----
-  adaptive("metric-grid", "Numbers", "two or three key numbers over hairlines, each with what it measures; source (numbers as large as the widest allows)", (f) => metricGrid(f)),
-  adaptive("metric-grid-2", "Two numbers", "two key numbers", (f) => metricGrid(f, 2)),
-  adaptive("metric-grid-4", "Four numbers", "four key numbers: one row when every label is one short line, else 2 × 2", (f) => metricGrid(f, 4)),
+  adaptive("metric-grid", "Numbers", "two or three key numbers over hairlines, each with what it measures; source (numbers as large as the widest allows)", (f, theme) => metricGrid(f, undefined, theme)),
+  adaptive("metric-grid-2", "Two numbers", "two key numbers", (f, theme) => metricGrid(f, 2, theme)),
+  adaptive("metric-grid-4", "Four numbers", "four key numbers: one row when every label is one short line, else 2 × 2", (f, theme) => metricGrid(f, 4, theme)),
   // A ruled table for figures: header over a 2px rule, hairlines between rows, figure columns right; filled from
   // tab-separated text, it takes the rows and columns given. At y 244, under a report-page's head message too.
-  def("table-clean", "Table", "a ruled table for figures: fill \"table\" with tab-separated rows (first row the header; a last row starting 합계/Total is set as a total); source", [
-    { ...at("table", 80, 244, 1120, 272), type: "table", columns: [448, 224, 224, 224], rows: [48, 56, 56, 56, 56],
-      cells: [["Item", "This year", "Last year", "Change"], ["First", "1,284", "1,180", "+8.8%"], ["Second", "922", "868", "+6.2%"], ["Third", "275", "282", "−2.5%"], ["Total", "2,481", "2,330", "+6.5%"]]
-        .map((row) => row.map((t) => ({ verticalAlign: "middle" as const, paragraphs: [{ runs: [{ text: t }] }] }))),
-      header: true, total: true, padding: 12, columnAlign: ["left", "right", "right", "right"],
-      rules: { header: { color: "text", width: 2 }, rows: { color: "surface", width: 1 }, total: { color: "text", width: 1 }, bottom: { color: "text", width: 1 } } },
-    text("source", 80, 636, 1120, 28, "Source: name, date", caption(16)),
+  def("table-clean", "Table", "a ruled table for figures: fill \"table\" with tab-separated rows (first row the header; a last row starting 합계/Total is set as a total); source; on a report page use its own table slot instead", [
+    ruledTable(), text("source", 80, 636, 1120, 28, "Source: name, date", caption(16)),
   ]),
   def("chart-focus", "Chart with takeaway", "bar chart with one highlighted category beside its takeaway; replace the placeholder data", [
     { ...at("chart", 80, 176, 760, 440), type: "chart", kind: "bar", categories: ["A", "B", "C", "D"], labels: true, highlight: ["D"],
@@ -385,9 +405,9 @@ export const BUILTIN_COMPONENTS: Component[] = [
     text("caption", 80, 660, 840, 40, "What and where this is", caption(18, { color: "text" }), { verticalAlign: "middle" }),
     text("label", 920, 660, 280, 40, "Credit or date", label(14, { align: "right" }), { verticalAlign: "middle" }),
   ], { kind: "slide" }),
-  adaptive("image-grid", "Image grid", "two or three examples, an image and caption each", (f) => {
+  adaptive("image-grid", "Image grid", "two or three examples, an image and caption each", (f, theme) => {
     const n = count(f, /^(?:image|caption|sub)-(\d+)/, 2, 3), { xs, w } = columns(n, 48), ih = n === 3 ? 256 : 300;
-    const caps = range(n).map((i) => f[`caption-${i + 1}`] ?? "Name of the example"), ch = Math.ceil(Math.min(2, most(caps, 24, w)) * 24 * koLh(caps, 1.2)) + 2;
+    const caps = range(n).map((i) => f[`caption-${i + 1}`] ?? "Name of the example"), ch = Math.ceil(Math.min(2, most(caps, 24, w, faceOf(theme, lead()))) * 24 * koLh(caps, 1.2)) + 2;
     return xs.flatMap((x, i) => [
       image(`image-${i + 1}`, x, 176, w, ih),
       text(`caption-${i + 1}`, x, 194 + ih, w, Math.max(36, ch), "Name of the example", lead(24)),
@@ -522,7 +542,7 @@ export const componentAssets = () => [...mine.values()].flatMap((c) => walk(c.el
 
 /** Names of the parts whose text an insert can fill: text elements, shapes with text and tables (tab-separated). */
 export const slotsOf = (c: Component) =>
-  walk(c.elements).flatMap(({ el }) => (el.type === "text" || el.type === "table" || (el.type === "shape" && el.paragraphs?.length) ? [el.name] : []));
+  [...walk(c.elements).flatMap(({ el }) => (el.type === "text" || el.type === "table" || (el.type === "shape" && el.paragraphs?.length) ? [el.name] : [])), ...(c.slots ?? [])];
 
 /** Names of the image children an insert can fill (`images`): empty slots and images alike. */
 export const imageSlotsOf = (c: Component) => walk(c.elements).flatMap(({ el }) => (el.type === "image" ? [el.name] : []));
@@ -562,13 +582,14 @@ export function withText(ps: Paragraph[], value: string | Paragraph[], opts: { u
 
 /** `el` (a filled slot) with its type stepped down through `ladder` (largest first, the slot's own size first) to the
  * largest size at which its text fits its box, by estimate; every run scales alike (a unit stays half the number). */
-export function fitSlot(el: Element, ladder: number[]): Element {
+export function fitSlot(el: Element, ladder: number[], theme?: Theme): Element {
   if (el.type !== "text" || !ladder.length) return el;
   const base = Math.max(...el.paragraphs.flatMap((p) => p.runs.map((r) => r.size ?? RUN_SIZE)));
   const text = el.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n");
   const lh = el.paragraphs[0]?.lineHeight ?? 1.2;
   const steps = [base, ...ladder.filter((s) => s < base)];
-  const size = steps.find((s) => textLines(text, s, el.w * 0.94) * s * lh <= el.h + 2) ?? steps.at(-1)!;
+  const first = el.paragraphs[0]?.runs[0], face = theme && first ? (s: number) => runAdvances({ ...first, size: s }, theme) : undefined;
+  const size = steps.find((s) => textLines(text, s, el.w * 0.94, face) * s * lh <= el.h + 2) ?? steps.at(-1)!;
   return size === base ? el : scaleType(el, size / base);
 }
 

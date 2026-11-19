@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TableElSchema, newDeck } from "./model";
 import { applyOps } from "./ops";
+import { listComponents } from "./components";
 import { cellAt, cellParagraphs, cellStyle, cleanTable, deleteCol, fillTable, deleteRow, hRule, insertCol, insertRow, isFigure, keepGrid, merge, newTable, styledTable, unmerge, vRule } from "./table";
 import { outline } from "./outline";
 
@@ -146,5 +147,21 @@ describe("tables filled from tab-separated text", () => {
     expect(long.rows[1]).toBe(36);
     expect(long.columns).toEqual([560, 560]);
     expect(long.total).toBeUndefined();
+  });
+  it("set in a report page's body (its table slot): the table's 2px header rule is the page's one rule", () => {
+    const tsv = "구분\t실적\t목표\n매출\t1,284\t1,235\n합계\t1,371\t1,320";
+    const r = applyOps(newDeck(), [{ op: "insertComponent", slide: 0, component: "report-page", text: { title: "손익 요약", headline: "목표 달성", table: tsv } }]);
+    if (!r.ok) throw new Error(r.message);
+    const g = r.deck.slides[0].elements[0] as import("./model").GroupEl, names = g.children.map((c) => c.name);
+    expect(names).toContain("table");
+    expect(names).not.toContain("rule");
+    expect(names).not.toContain("body");
+    const t = g.children.find((c) => c.name === "table") as import("./model").TableEl;
+    expect(t).toMatchObject({ x: 80, y: 244, w: 1120, header: true, total: true, rules: { header: { color: "text", width: 2 } } });
+    expect(t.rules?.top).toBeUndefined();
+    // without a table, the page keeps its rule and body; the slot is listed for the agent
+    const plain = applyOps(newDeck(), [{ op: "insertComponent", slide: 0, component: "report-page", text: { body: "첫째" } }]);
+    expect(plain.ok && (plain.deck.slides[0].elements[0] as import("./model").GroupEl).children.map((c) => c.name)).toEqual(expect.arrayContaining(["rule", "body"]));
+    expect(listComponents()).toMatch(/built-in report-page "Report page"[^\n]*text slots: [^\n]*\btable\b/);
   });
 });

@@ -22,6 +22,9 @@ export type FontFamily = {
   /** Reserved Font Name: the files must stay byte-for-byte as published. */
   rfn?: string;
   source: string;
+  /** Mean advance (em) of each character class, the widest of the faces (scripts/font-advances.py); `hangul` for
+   * families with Hangul. Drives the text-width estimate (textAdvance). */
+  advances: Omit<Advances, "hangul"> & { hangul?: number };
 };
 
 export const FALLBACK = "Pretendard"; // draws Hangul for families without it
@@ -30,6 +33,7 @@ export const FONTS: FontFamily[] = [
   {
     // The web uses the variable PretendardVariable.woff2 (app.css, from the npm package); the static OTFs are the hand-off.
     id: "pretendard", family: "Pretendard", hangul: 11172, rfn: "Pretendard", source: "https://github.com/orioncactus/pretendard (npm pretendard 1.3.9)",
+    advances: { hangul: 0.864, upper: 0.683, digit: 0.652, space: 0.251, narrow: 0.322, lower: 0.608, pct: 0.992, other: 0.657 },
     faces: [
       { weight: 100, pptx: "Pretendard Thin" },
       { weight: 200, pptx: "Pretendard ExtraLight" },
@@ -44,6 +48,7 @@ export const FONTS: FontFamily[] = [
   },
   {
     id: "inter", family: "Inter", hangul: 0, source: "https://github.com/rsms/inter/releases/tag/v4.1 (extras/ttf)",
+    advances: { upper: 0.701, digit: 0.65, space: 0.281, narrow: 0.343, lower: 0.622, pct: 1.016, other: 0.686 },
     faces: [
       { weight: 300, pptx: "Inter Light", file: "Inter-Light.ttf" },
       { weight: 400, pptx: "Inter", file: "Inter-Regular.ttf" },
@@ -54,6 +59,7 @@ export const FONTS: FontFamily[] = [
   },
   {
     id: "geist", family: "Geist", hangul: 0, source: "https://github.com/vercel/geist-font/releases/tag/v1.9.2 (Geist/ttf)",
+    advances: { upper: 0.692, digit: 0.656, space: 0.25, narrow: 0.307, lower: 0.63, pct: 0.825, other: 0.596 },
     faces: [
       { weight: 400, pptx: "Geist", file: "Geist-Regular.ttf" },
       { weight: 500, pptx: "Geist Medium", file: "Geist-Medium.ttf" },
@@ -63,6 +69,7 @@ export const FONTS: FontFamily[] = [
   },
   {
     id: "jetbrains-mono", family: "JetBrains Mono", hangul: 0, source: "https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304 (fonts/ttf)",
+    advances: { upper: 0.6, digit: 0.6, space: 0.6, narrow: 0.6, lower: 0.6, pct: 0.6, other: 0.6 },
     faces: [
       { weight: 400, pptx: "JetBrains Mono", file: "JetBrainsMono-Regular.ttf" },
       { weight: 500, pptx: "JetBrains Mono Medium", file: "JetBrainsMono-Medium.ttf" },
@@ -72,6 +79,7 @@ export const FONTS: FontFamily[] = [
   {
     // Every Paperlogy weight is its own family in PowerPoint ("Paperlogy 7 Bold", style Regular).
     id: "paperlogy", family: "Paperlogy", hangul: 11172, source: "https://github.com/Freesentation/paperlogy (Paperlogy-1.001.zip)",
+    advances: { hangul: 0.88, upper: 0.737, digit: 0.667, space: 0.22, narrow: 0.316, lower: 0.672, pct: 0.999, other: 0.728 },
     faces: [
       { weight: 400, pptx: "Paperlogy 4 Regular", file: "Paperlogy-4Regular.ttf" },
       { weight: 700, pptx: "Paperlogy 7 Bold", file: "Paperlogy-7Bold.ttf" },
@@ -80,6 +88,7 @@ export const FONTS: FontFamily[] = [
   {
     // NAVER's own web fonts. Its static TTFs are 8 MB a weight, so MaruBuri is not in the hand-off (hangeul.naver.com).
     id: "maruburi", family: "MaruBuri", hangul: 11172, rfn: "MaruBuri", source: "https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/",
+    advances: { hangul: 0.97, upper: 0.671, digit: 0.596, space: 0.28, narrow: 0.308, lower: 0.593, pct: 0.942, other: 0.617 },
     faces: [
       { weight: 400, pptx: "MaruBuri Regular", web: "MaruBuri-Regular.woff2" },
       { weight: 700, pptx: "MaruBuri Bold", web: "MaruBuri-Bold.woff2" },
@@ -87,6 +96,7 @@ export const FONTS: FontFamily[] = [
   },
   {
     id: "instrument-serif", family: "Instrument Serif", hangul: 0, source: "https://github.com/Instrument/instrument-serif (fonts/ttf)",
+    advances: { upper: 0.483, digit: 0.41, space: 0.17, narrow: 0.266, lower: 0.448, pct: 0.591, other: 0.5 },
     faces: [
       { weight: 400, pptx: "Instrument Serif", file: "InstrumentSerif-Regular.ttf" },
       { weight: 400, italic: true, pptx: "Instrument Serif", file: "InstrumentSerif-Italic.ttf" },
@@ -95,6 +105,7 @@ export const FONTS: FontFamily[] = [
   {
     // 2,581 syllables: display use; the rest fall back to Pretendard in the app.
     id: "black-han-sans", family: "Black Han Sans", hangul: 2581, hangulFallback: 800, source: "https://github.com/google/fonts/tree/main/ofl/blackhansans",
+    advances: { hangul: 0.831, upper: 0.696, digit: 0.6, space: 0.3, narrow: 0.354, lower: 0.692, pct: 0.862, other: 0.603 },
     faces: [{ weight: 400, pptx: "Black Han Sans", file: "BlackHanSans-Regular.ttf" }],
   },
 ];
@@ -203,6 +214,29 @@ export function runType(r: Run, theme: Theme): { font: string; weight: number; e
   const font = r.font === "mono" ? f.mono ?? f.body : r.font ?? f.body, weight = own ?? 400;
   return { font, weight, ea: eaFont(font), eaWeight: weight };
 }
+
+// ---- text-width estimate: where text is laid out before any DOM (component variants at insert, chart end labels) ----
+/** Mean advances (em) by character class: Hangul and CJK, capitals, digits, space, narrow marks and letters
+ * (.,:;'’!|ijlft()·-), other lowercase, %, other symbols. */
+export type Advances = { hangul: number; upper: number; digit: number; space: number; narrow: number; lower: number; pct: number; other: number };
+/** For fonts Colabo does not ship (and code that has no theme): the generic Pretendard-like estimate used before. */
+export const GENERIC_ADVANCES: Advances = { hangul: 0.96, upper: 0.68, digit: 0.7, space: 0.28, narrow: 0.34, lower: 0.56, pct: 0.56, other: 0.56 };
+const HANGUL_CJK = /[ᄀ-ᇿ㄰-㆏가-힯]/;
+export const advance = (ch: string, a: Advances) =>
+  HANGUL_CJK.test(ch) || ch > "⺀" ? a.hangul : /[A-Z]/.test(ch) ? a.upper : /\d/.test(ch) ? a.digit : ch === " " ? a.space
+    : /[.,:;'’!|ijlft()·\-]/.test(ch) ? a.narrow : /[a-z]/.test(ch) ? a.lower : ch === "%" ? a.pct : a.other;
+/** Estimated advance of `s` in em (no kerning or tracking, both of which only narrow it). */
+export const textAdvance = (s: string, a: Advances) => [...s].reduce((w, ch) => w + advance(ch, a), 0);
+/** A bundled family's advances with Hangul from `ea` (a family without Hangul draws it in Pretendard; one with partial
+ * Hangul draws the rest in Pretendard, so the wider counts); generic for other fonts. */
+export function familyAdvances(font: string, ea = eaFont(font)): Advances {
+  const f = bundled(font), h = bundled(ea);
+  if (!f) return GENERIC_ADVANCES;
+  const own = h?.advances.hangul ?? GENERIC_ADVANCES.hangul;
+  return { ...f.advances, hangul: h?.hangulFallback ? Math.max(own, bundled(FALLBACK)!.advances.hangul!) : own };
+}
+/** The advances of what a run is drawn in under `theme` (runType: heading and mono tokens, headingMin). */
+export const runAdvances = (r: Run, theme: Theme) => { const t = runType(r, theme); return familyAdvances(t.font, t.ea); };
 
 // A Hangul family at a fixed weight (its static file under "<family>@<weight>"), so a heading can set Hangul in
 // another weight than its Latin (noir: Geist 600 with Pretendard 800), as PPTX does with two face names.

@@ -1,7 +1,7 @@
 import { t, type Key } from "../../i18n";
 import { SectionHead } from "../SectionHead";
 import { textVAlign, type Element, type Paragraph, type Run, type Theme } from "../../core/model";
-import { ColorField } from "../ColorField";
+import { PaintField } from "../PaintField";
 import { named, Select } from "../Field";
 import { mixed, MIXED } from "../mixed";
 import { insertSlideNumber } from "../richtext";
@@ -203,7 +203,7 @@ export function Text({ els, theme }: { els: Element[]; theme: Theme }) {
           />
         )}
       </div>
-      <ColorField
+      <PaintField
         name={t("textColor")}
         theme={theme}
         values={all.map((r) => r.color ?? "text")}

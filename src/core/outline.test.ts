@@ -180,7 +180,7 @@ describe("styleLine", () => {
     expect(styleLine(d, "ink")).toBe("Style: theme ink");
     d.recipe = "keynote";
     const line = styleLine(d, "noir");
-    expect(line).toMatch(/^Style: theme noir; recipe keynote \(conference talks.*; show type scale; themes noir\/graphite; ≤ 12 words a slide, aim 6;/);
+    expect(line).toMatch(/^Style: theme noir; recipe keynote \(conference talks.*; show type scale; themes night\/noir\/daylight\/graphite; ≤ 12 words a slide, aim 6;/);
     expect(line).toContain("open cover → premise statement");
     expect(line).toContain("no page numbers or section labels");
     expect(line).toContain("1 slide; at 15–30 s a slide about 0.5–0.5 minutes");

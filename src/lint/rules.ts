@@ -1,4 +1,4 @@
-import { HexColor, resolveColor, SLIDE_H, SLIDE_W, type ChartEl, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
+import { HexColor, gradientOf, resolveColor, type Paint, SLIDE_H, SLIDE_W, type ChartEl, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
 import { axisOf, chartColors } from "../core/chart";
 import { paragraphsToText } from "../core/text";
 import { anchors, cellBox, cellFill, cellKey, cellParagraphs } from "../core/table";
@@ -12,10 +12,11 @@ import { getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { BUILTIN_COMPONENTS, LAYOUT_IDS } from "../core/components";
 import { recipeOf } from "../core/recipes";
-import { KB_RECIPES, covers, flag, koBand, mode, num, pair, rule as kbRule, scaleOf } from "../kb";
+import { KB_RECIPES, RULES, covers, flag, koBand, mode, num, pair, rule as kbRule, scaleOf } from "../kb";
 
 export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch",
-  "focal-size", "composition-run", "step-run", "kpi-line", "unit-missing", "chart-axis", "accent-hues", "closing-empty"] as const;
+  "focal-size", "composition-run", "step-run", "kpi-line", "unit-missing", "chart-axis", "accent-hues", "closing-empty",
+  "gradient-use", "text-on-image", "photo-treatment"] as const;
 export type RuleId = (typeof RULE_IDS)[number];
 export type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
@@ -27,15 +28,38 @@ const an = (recipe: string | undefined) => `${/^[aeiou]/.test(recipe ?? "") ? "a
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
 // Tokens resolve through the theme; anything else (e.g. "white") is not checkable.
 const hexOf = (theme: Theme, c: string) => { const v = resolveColor(theme, c); return HexColor.safeParse(v).success ? v : undefined; };
+/** The colours a paint shows (a gradient's stops, translucent ones over `under`, a hex); undefined when one is not
+ * checkable (not a token or #hex, or translucent with nothing known under it). */
+function paintHexes(theme: Theme, p: Paint, under?: string): string[] | undefined {
+  const g = gradientOf(theme, p);
+  // A plain colour as before: its own alpha is not composited (contrastRatio ignores it).
+  if (!g) { const hex = typeof p === "string" ? hexOf(theme, p) : undefined; return hex ? [hex] : undefined; }
+  const stops = g.stops.map((s) => ({ c: s.color, a: s.alpha ?? 1 }));
+  const out: string[] = [];
+  for (const s of stops) {
+    const hex = hexOf(theme, s.c);
+    if (!hex) return undefined;
+    const a = s.a * alphaOf(hex);
+    if (a >= 1) { out.push(hex.slice(0, 7)); continue; }
+    if (!under) return undefined;
+    out.push(over(hex.slice(0, 7), a, under));
+  }
+  return out;
+}
 // #rgba / #rrggbbaa below full alpha lets what's behind show through.
+const alphaOf = (hex: string) => (hex.length === 5 ? parseInt(hex[4].repeat(2), 16) : hex.length === 9 ? parseInt(hex.slice(7), 16) : 255) / 255;
+/** `hex` at alpha `a` composited over `under` (both #rrggbb). */
+const over = (hex: string, a: number, under: string) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * a + parseInt(under.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, "0")).join("");
 const opaque = (hex: string) => (hex.length === 5 ? hex[4].repeat(2) : hex.length === 9 ? hex.slice(7) : "ff").toLowerCase() === "ff";
 // What an element shows behind text: its raw fill when solid; null when it shows pixels we can't
 // compute (an image, a translucent shape or alpha fill); undefined when it isn't a backdrop
 // (lines, unfilled or non-hex-filled shapes, other types).
-const layer = (theme: Theme, el: Element): string | null | undefined => {
+const layer = (theme: Theme, el: Element): Paint | null | undefined => {
   if (el.type === "image") return null;
   if (el.type !== "shape" || el.geometry === "line" || el.fill === undefined) return undefined;
-  const hex = hexOf(theme, el.fill);
+  const g = gradientOf(theme, el.fill);
+  if (g) return g.stops.every((s) => (s.alpha ?? 1) >= 1 && opaque(hexOf(theme, s.color) ?? "#000")) && (el.opacity ?? 1) >= 1 ? el.fill : null;
+  const hex = hexOf(theme, el.fill as string);
   if (!hex) return undefined;
   return opaque(hex) && (el.opacity ?? 1) >= 1 ? el.fill : null;
 };
@@ -65,7 +89,7 @@ function overlaps(el: Element, below: Element[], seen: (a: string, b: string) =>
 
 // The raw colour value behind the element: its own fill, else the topmost backdrop under its centre, else the slide
 // background. null when that is an image or translucent layer: any ratio we printed would be wrong, so it's not checked.
-function backdrop(theme: Theme, slide: Slide, els: Element[], i: number): string | null {
+function backdrop(theme: Theme, slide: Slide, els: Element[], i: number): Paint | null {
   const el = els[i];
   const own = layer(theme, el);
   if (own !== undefined) return own;
@@ -83,21 +107,25 @@ function contrast(theme: Theme, slide: Slide, els: Element[], i: number): string
   const el = els[i];
   const bgRaw = backdrop(theme, slide, els, i);
   if (bgRaw === null) return undefined;
-  const bg = hexOf(theme, bgRaw);
+  // A gradient behind (or in) the text is checked stop by stop (rules.json contrast.text.min), its worst pair counts.
+  const shown = (p: Paint) => (typeof p === "string" ? p : "gradient");
+  const bgs = paintHexes(theme, bgRaw, paintHexes(theme, slide.background)?.[0]);
   const unchecked = (c: string) => `colour "${c}" on ${q(el)} is not a theme token or #hex; use a theme token or #hex so contrast can be checked`;
-  if (!bg) return unchecked(bgRaw);
+  if (!bgs) return unchecked(shown(bgRaw));
   let worst: { score: number; msg: string } | undefined;
   for (const r of paras(el).flatMap((p) => p.runs)) {
     if (!r.text.trim()) continue;
     const size = r.size ?? RUN_SIZE;
     const need = size >= 24 || (runType(r, theme).weight >= 700 && size >= 19) ? 3 : 4.5;
-    const fg = hexOf(theme, r.color ?? "text");
-    if (!fg) return unchecked(r.color ?? "text");
+    const fgs = paintHexes(theme, r.color ?? "text", bgs[0]);
+    if (!fgs) return unchecked(shown(r.color ?? "text"));
+    for (const fg of fgs) for (const bg of bgs) {
     const ratio = contrastRatio(fg, bg);
     if (ratio >= need || (worst && ratio / need >= worst.score)) continue;
     // Floor so a 4.48 never prints as a passing 4.5.
     const shown = Math.floor(ratio * 10) / 10;
     worst = { score: ratio / need, msg: `contrast ${shown}:1 for ${q(el)} (${fg} on ${bg}); needs ${need === 3 ? "3.0" : need}:1 — ${luminance(fg) >= luminance(bg) ? "lighten" : "darken"} the text or change the background` };
+    }
   }
   return worst?.msg;
 }
@@ -111,6 +139,10 @@ const PURPLE = "purple/indigo reads as the default AI look; pick a hue tied to t
 
 // Per pair, at most one hit on x (skipped if any x kind already lines up) and one on y.
 function nearAlign(el: Element, below: Element[]): string[] {
+  // A turned element's box is not where it shows (a leader line at an angle); a marker dot sits on what it points at.
+  const free = (e: Element) => !!e.rotation || (e.type === "shape" && e.w <= 12 && e.h <= 12);
+  if (free(el)) return [];
+  below = below.filter((o) => !free(o));
   const xs = (e: Element): [string, number][] => [["x", e.x], ["center-x", e.x + e.w / 2], ["right", e.x + e.w]];
   return below.flatMap((o) => {
     const axes = [[xs(el), xs(o)], [[["y", el.y]], [["y", o.y]]]] as [string, number][][][];
@@ -233,12 +265,13 @@ const LAYOUTS = new Set([...LAYOUT_IDS].filter((id) => BUILTIN_COMPONENTS.find((
 const layoutOf = (s: Slide) => s.elements.flatMap((e) => (e.type === "group" ? [LAYOUTS.has(e.name) ? e.name : e.name.replace(/-\d+$/, "")] : [])).find((n) => LAYOUTS.has(n));
 // Opening, turning and image slides: what breaks a run of content slides (deck-rhythm).
 const BREAKS = new Set(["cover", "cover-image", "statement", "section", "section-panel", "split-image", "image-full", "quote-portrait", "screenshot", "closing", "big-number",
-  "hero-stat", "statement-center", "feature-name", "agenda-progress", "closing-line", "availability", "spec-callout", "screen-zoom", "recap-grid"]);
+  "hero-stat", "statement-center", "feature-name", "agenda-progress", "closing-line", "availability", "spec-callout", "screen-zoom", "recap-grid", "product-stage", "quote-on-image"]);
 const FURNITURE = new Set(["section-label", "page-number", "deck-name"]);
 // What fills the slide behind everything: a full-slide shape's fill, else the slide background.
 const backState = (s: Slide) => {
   const panel = leaves(s).find((e) => e.type === "shape" && e.geometry !== "line" && e.fill && fullSlide(e));
-  return panel?.type === "shape" && panel.fill ? panel.fill : s.background;
+  const p = panel?.type === "shape" && panel.fill ? panel.fill : s.background;
+  return typeof p === "string" ? p : "a gradient";
 };
 const words = (els: Element[]) => els.reduce((n, e) => n + wordCount(paragraphsToText(paras(e))), 0);
 const isRich = (els: Element[]) => els.some((e) => e.type === "image" || e.type === "chart" || e.type === "table");
@@ -344,7 +377,8 @@ const THANKS = /^(감사합니다|고맙습니다|감사드립니다|thank you|t
 /** The non-neutral hues a deck paints with (theme tokens resolved, 30° bins), for accent-hues. */
 function deckHues(deck: Deck): string[] {
   const used = new Set<string>();
-  const add = (c: string | undefined) => { const h = c && hexOf(deck.theme, c); if (h) used.add(h.slice(0, 7).toLowerCase()); };
+  // A theme's own gradients (gradient.hero) are its palette, not extra accents.
+  const add = (c: Paint | undefined) => { if (typeof c === "string" && c.startsWith("gradient.")) return; for (const h of (c && paintHexes(deck.theme, c, "#ffffff")) || []) used.add(h.slice(0, 7).toLowerCase()); };
   for (const s of deck.slides) for (const e of leaves(s)) {
     for (const p of paras(e)) for (const r of p.runs) if (r.text.trim()) add(r.color);
     if (e.type === "shape") { add(e.fill); add(e.stroke?.color); }
@@ -404,6 +438,104 @@ function displayLeading(el: Element, recipe: string | undefined): string | undef
   if (ps.length && wraps && lh < floor) return `${q(el)} is multi-line Korean at ${fmt(size)}px with line height ${lh}; Hangul ${band} text needs at least ${floor}`;
 }
 
+// ---- depth (spec v3 M1, M5): gradients, text over photos, one photo treatment ----
+const isGradient = (theme: Theme, p: Paint | undefined) => !!gradientOf(theme, p);
+/** What carries a gradient on a slide: the background, shapes (a radial one is a glow) and text elements with gradient runs. */
+function gradientsOn(theme: Theme, slide: Slide, els: Element[]) {
+  const shapes = els.filter((e) => e.type === "shape" && isGradient(theme, e.fill));
+  const glows = shapes.filter((e) => e.type === "shape" && gradientOf(theme, e.fill)?.kind === "radial");
+  const runs = els.filter((e) => paras(e).some((p) => p.runs.some((r) => r.text.trim() && isGradient(theme, r.color))));
+  const all = [...(isGradient(theme, slide.background) ? ["the background"] : []), ...[...shapes, ...runs].map(q)];
+  const stops = [slide.background, ...shapes.map((e) => (e as Element & { fill?: Paint }).fill), ...runs.flatMap((e) => paras(e).flatMap((p) => p.runs.map((r) => r.color)))]
+    .map((p) => gradientOf(theme, p)?.stops.length ?? 0);
+  return { all, glows, stops: Math.max(0, ...stops) };
+}
+const NO_GRADIENT = /^(chart|table)$/;
+function gradientUse(theme: Theme, slide: Slide, els: Element[]): string[] {
+  const g = gradientsOn(theme, slide, els), out: string[] = [];
+  if (!g.all.length) return out;
+  const most = num("gradient.perSlide.max"), stops = num("gradient.stops.max"), glows = num("glow.perSlide.max");
+  if (g.all.length > most) out.push(`${g.all.length} gradients on one slide (${g.all.join(", ")}); keep to ${most}: one surface or one word`);
+  if (g.stops > stops) out.push(`a gradient with ${g.stops} stops; keep to ${stops}`);
+  if (g.glows.length > glows) out.push(`${g.glows.length} glows (radial gradients); one light behind one thing`);
+  if (g.glows.length && els.some((e) => (e.type === "image" || e.type === "shape") && e.shadow)) out.push(`a glow and a shadow on one slide; a product sits on one of them (a glow, or a shadow under it), not both`);
+  const allowed = RULES["gradient.allowedLayouts"].value as Record<string, boolean>, here = layoutOf(slide);
+  if (here && !allowed[here]) out.push(`a gradient on a "${here}" slide; gradients belong on covers, sections, statements, feature names, hero numbers, product stages and photos, not on data, cards or report pages`);
+  else if (els.some((e) => NO_GRADIENT.test(e.type))) out.push(`a gradient on a slide with a ${els.find((e) => NO_GRADIENT.test(e.type))!.type}; keep data on a plain background`);
+  return out;
+}
+
+/** A gradient's colour and alpha at a point of its box (CSS geometry: linear along the angle, radial out to the corners). */
+function gradientAt(theme: Theme, g: NonNullable<ReturnType<typeof gradientOf>>, box: { x: number; y: number; w: number; h: number }, x: number, y: number) {
+  const dx = x - (box.x + box.w / 2), dy = y - (box.y + box.h / 2);
+  let t: number;
+  if (g.kind === "radial") t = Math.hypot(dx / (box.w / Math.SQRT2 || 1), dy / (box.h / Math.SQRT2 || 1));
+  else {
+    const a = ((90 - (g.angle ?? 0)) * Math.PI) / 180, sx = Math.sin(a), sy = -Math.cos(a);
+    t = (dx * sx + dy * sy) / (Math.abs(box.w * sx) + Math.abs(box.h * sy) || 1) + 0.5;
+  }
+  const s = [...g.stops].sort((p, q) => p.pos - q.pos), k = Math.max(0, Math.min(1, t));
+  const j = s.findIndex((p) => p.pos >= k), b = s[j < 0 ? s.length - 1 : j], a0 = s[j <= 0 ? 0 : j - 1];
+  const f = b.pos === a0.pos ? 0 : (k - a0.pos) / (b.pos - a0.pos);
+  const ca = hexOf(theme, a0.color) ?? "#000000", cb = hexOf(theme, b.color) ?? "#000000";
+  return { hex: over(cb.slice(0, 7), f, ca.slice(0, 7)), alpha: (a0.alpha ?? 1) * alphaOf(ca) * (1 - f) + (b.alpha ?? 1) * alphaOf(cb) * f };
+}
+
+/** Text over a photo: under it a scrim (gradient or translucent shape) or a solid panel, and the text clears
+ * contrast.text.min against what shows through (the photo's cell colours under the text, the scrim over them).
+ * `strict`: also name text that has neither (decks with a recipe; older decks keep their lint). */
+function textOnImage(theme: Theme, slide: Slide, els: Element[], strict: boolean): [string, string][] {
+  const out: [string, string][] = [];
+  const meets = (a: Element, b: Element) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const floor = paintHexes(theme, slide.background)?.[0]?.slice(0, 7) ?? "#000000";
+  els.forEach((el, i) => {
+    if (!hasText(el) || el.type === "image") return;
+    const img = els.slice(0, i).reverse().find((e) => e.type === "image" && e.assetId && meets(e, el)) as (Element & { type: "image" }) | undefined;
+    if (!img) return;
+    const between = els.slice(els.indexOf(img) + 1, i).filter((e) => e.type === "shape" && e.geometry !== "line" && e.fill && meets(e, el)) as (Element & { type: "shape" })[];
+    // A solid panel under the text: the contrast rule checks it.
+    if (between.some((s) => layer(theme, s) && !isGradient(theme, s.fill))) return;
+    const scrims = between.filter((s) => layer(theme, s) !== undefined);
+    if (!scrims.length) {
+      if (strict) out.push([el.id, `${q(el)} sits on the photo ${q(img)} with nothing under it; put a scrim (a gradient from the background colour, as quote-on-image does) or a panel under the text`]);
+      return;
+    }
+    const asset = getAsset(img.assetId!), c = asset && imageSourceRect(img, asset);
+    let worst: { ratio: number; need: number } | undefined;
+    for (const r of paras(el).flatMap((p) => p.runs)) {
+      if (!r.text.trim()) continue;
+      const size = r.size ?? RUN_SIZE, need = size >= 24 || (runType(r, theme).weight >= 700 && size >= 19) ? num("contrast.text.min", "large") : num("contrast.text.min", "normal");
+      const fgs = paintHexes(theme, r.color ?? "text", floor);
+      if (!fgs) continue;
+      for (let sy = 0; sy <= 4; sy++) for (let sx = 0; sx <= 4; sx++) {
+        const x = Math.max(img.x, Math.min(img.x + img.w, el.x + (el.w * sx) / 4)), y = Math.max(img.y, Math.min(img.y + img.h, el.y + (el.h * sy) / 4));
+        // The photo there (its cell mean, or mid grey when its colours are unknown), then each scrim over it.
+        let under = "#808080";
+        if (asset?.grid && c) {
+          const u = c.l + ((x - img.x) / (img.w || 1)) * (1 - c.l - c.r), v = c.t + ((y - img.y) / (img.h || 1)) * (1 - c.t - c.b);
+          const cell = asset.grid[Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))];
+          under = over(cell.slice(0, 7), alphaOf(cell), floor);
+        }
+        for (const s of scrims) {
+          const g = gradientOf(theme, s.fill), hex = hexOf(theme, typeof s.fill === "string" ? s.fill : "") ?? "#000000";
+          const at = g ? gradientAt(theme, g, s, x, y) : { hex: hex.slice(0, 7), alpha: alphaOf(hex) };
+          under = over(at.hex, at.alpha * (s.opacity ?? 1), under);
+        }
+        for (const fg of fgs) { const ratio = contrastRatio(fg, under); if (ratio < need && (!worst || ratio / need < worst.ratio / worst.need)) worst = { ratio, need }; }
+      }
+    }
+    if (worst) out.push([el.id, `${q(el)} on the photo ${q(img)} is ${Math.floor(worst.ratio * 10) / 10}:1 through its scrim at its weakest point; needs ${worst.need === 3 ? "3.0" : worst.need}:1 — make the scrim more opaque where the text sits, move the text onto its dense end, or pick a calmer part of the photo`]);
+  });
+  return out;
+}
+
+/** Photos (not screens: images named screen…/screenshot/zoom) in one deck: all colour or all black-and-white. */
+function photoTreatment(deck: Deck): string | undefined {
+  const photos = deck.slides.flatMap((s) => leaves(s)).filter((e) => e.type === "image" && e.assetId && !/^(screen|screenshot|zoom)/i.test(e.name)) as (Element & { type: "image" })[];
+  const grey = photos.filter((e) => e.grayscale).length;
+  if (grey && grey < photos.length) return `(info) ${grey} of ${photos.length} photos are black-and-white and the rest in colour; give every photo in the deck one treatment`;
+}
+
 export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slideId: string) => string[]; orphans?: (slideId: string) => string[] } = {}): Warning[] {
   const { theme } = deck;
   const out: Warning[] = [];
@@ -442,18 +574,21 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         if (el.kind !== "pie" && el.series.length > series) push("chart-series", `${q(el)} has ${el.series.length} series; keep to ${series} or fewer, or split the chart`, el.id);
         if (el.kind === "pie" && el.categories.length > slices) push("pie-slices", `${q(el)} has ${el.categories.length} slices; group the small ones into "Other" (5 or fewer reads best)`, el.id);
         // ponytail: checks against the slide background only, not shapes behind the chart.
-        const bg = hexOf(theme, slide.background);
+        const bg = paintHexes(theme, slide.background)?.[0];
         chartColors(el, theme).forEach((c, j) => {
           const hex = hexOf(theme, c);
           const ratio = bg && hex ? contrastRatio(hex, bg) : 3;
-          if (ratio < 3) push("contrast", `${q(el)} ${el.kind === "pie" ? `slice "${el.categories[j]}"` : `series "${el.series[j].name}"`} colour ${resolveColor(theme, c)} on ${resolveColor(theme, slide.background)} is ${fmt(ratio)}:1; graphics need 3:1 (WCAG 1.4.11)`, el.id);
+          if (ratio < 3) push("contrast", `${q(el)} ${el.kind === "pie" ? `slice "${el.categories[j]}"` : `series "${el.series[j].name}"`} colour ${resolveColor(theme, c)} on ${bg} is ${fmt(ratio)}:1; graphics need 3:1 (WCAG 1.4.11)`, el.id);
         });
       }
       if (el.type === "image" && !el.assetId)
         push("image-slot", `image slot ${q(el)} is empty: it exports as a placeholder panel; fill it with update props {"path":"/absolute/photo.jpg"} or delete it`, el.id);
       for (const m of nearAlign(el, below)) push("near-align", m, el.id);
-      if (el.type === "shape" && el.geometry !== "line" && el.fill && isPurple(hexOf(theme, el.fill)))
-        push("ai-palette", `${q(el)} fill ${resolveColor(theme, el.fill)}: ${PURPLE}`, el.id);
+      for (const hex of el.type === "shape" && el.geometry !== "line" && el.fill ? paintHexes(theme, el.fill, "#ffffff") ?? [] : [])
+        if (isPurple(hex)) { push("ai-palette", `${q(el)} fill ${hex}: ${PURPLE}`, el.id); break; }
+      for (const r of paras(el).flatMap((p) => p.runs)) if (typeof r.color === "object" || r.color?.startsWith("gradient.")) {
+        if ((paintHexes(theme, r.color, "#ffffff") ?? []).some(isPurple)) { push("ai-palette", `${q(el)} gradient text: ${PURPLE}`, el.id); break; }
+      }
       const emoji = paras(el).filter((p) => /^(\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)/u.test(paragraphsToText([p]).trimStart())).length;
       if (emoji) push("emoji-bullet", `${q(el)} starts ${emoji} paragraph(s) with an emoji; drop it or use a plain bullet`, el.id);
       if (overflowed.has(el.id)) push("text-overflow", `${q(el)} text overflows its box; shorten it, lower the font size or enlarge the box`, el.id);
@@ -488,6 +623,9 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         if (name.startsWith("accent") && isPurple(hex)) push("ai-palette", `theme ${name} ${hex}: ${PURPLE}`);
     }
     deckRules(deck, slide, push, !opts.slides || opts.slides.length === deck.slides.length);
+    for (const m of gradientUse(theme, slide, els)) push("gradient-use", m);
+    for (const [id, m] of textOnImage(theme, slide, els, !!deck.recipe)) push("text-on-image", m, id);
+    if ((!opts.slides || opts.slides.length === deck.slides.length) && slide === deck.slides[0]) push("photo-treatment", photoTreatment(deck));
     const n = words(els.filter((e) => !furnitureBand(e))), recipe = deck.recipe, report = recipe === "report";
     // A recap grid is the one slide that names everything (rules.json words.max applies elsewhere).
     if (n > num("words.max", recipe) && layoutOf(slide) !== "recap-grid") push("text-density", `${n} words; ${recipe ? `${an(recipe)} slide carries at most ${num("words.max", recipe)} (aim ${num("words.target", recipe)})` : `aim for ≤ ${num("words.target")} per slide`}, move detail to notes`);

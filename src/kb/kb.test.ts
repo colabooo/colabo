@@ -142,6 +142,8 @@ describe("design knowledge base", () => {
       expect(shipped, `theme ${t.id}`).toBeDefined();
       if (t.colors) expect(shipped!.colors, t.id).toEqual(t.colors);
       if (t.fonts) expect(shipped!.fonts, t.id).toEqual(t.fonts);
+      // Gradients as THEMES ships them (themes.json adds a `use` note to each).
+      if (t.gradients) expect("gradients" in shipped! && shipped.gradients, t.id).toEqual(Object.fromEntries(Object.entries(t.gradients).map(([k, { use: _, ...g }]) => [k, g])));
       if (t.status === "new") expect(shipped!.mood, t.id).toBe(t.mood);
     }
   });

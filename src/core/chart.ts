@@ -66,7 +66,10 @@ export function recededSteps(theme: Theme, k: number): string[] {
   const b = rgb(resolveColor(theme, "bg")), x = rgb(resolveColor(theme, "text"));
   if (!b || !x) return Array(k).fill(resolveColor(theme, "muted"));
   const [from, to] = RECEDE[luma(b) < luma(x) ? "dark" : "light"];
-  return Array.from({ length: k }, (_, j) => mix(b, x, k < 2 ? from : from + ((to - from) * j) / (k - 1)));
+  const steps = Array.from({ length: k }, (_, j) => mix(b, x, k < 2 ? from : from + ((to - from) * j) / (k - 1)));
+  // A theme's own `receded` token (ledger: the prior-period grey) is the first step.
+  const own = theme.colors.receded;
+  return own && rgb(own) ? [own.toLowerCase(), ...steps.slice(1)] : steps;
 }
 /** Colour (#hex) of the bars, lines and legend keys outside a highlight, the same in the app and the PPTX. */
 export const receded = (theme: Theme): string => recededSteps(theme, 1)[0];

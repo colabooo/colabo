@@ -41,7 +41,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 - Korean: titles two lines at most, broken by meaning with `\n` yourself; never leave one 어절 alone on the last line (lint `ko-orphan`). Numbers with units: the number in the heading font, the unit (억, 만, %, 곳) at half size — number slots do it. Report pages (개조식): end bullets in ~함, ~임 or a noun, one level only.
 
 ## Colour
-- Start from a built-in theme: `setTheme` with a `preset` (12, moods and fonts in the `apply` description) and the deck's `recipe`. Each is a checked palette and type pairing. Pick the one that fits the subject; only then adjust `accent1` if the subject needs its own colour. Not purple, not indigo, not a purple-to-blue gradient — those read as "made by AI".
+- Start from a built-in theme: `setTheme` with a `preset` (15, moods and fonts in the `apply` description; night, daylight and noir bring their own gradients, listed by outline) and the deck's `recipe`. Each is a checked palette and type pairing. Pick the one that fits the subject; only then adjust `accent1` if the subject needs its own colour. Not purple, not indigo, not a purple-to-blue gradient — those read as "made by AI".
 - The accent means one thing across the whole deck: pick it on the first content slide (the number that matters, the key word, the line to follow) and use it only for that, once per slide.
 - Do not use the accent for large areas on content slides (lint `accent-area`) or for every heading. Full accent or inverted backgrounds are for covers and section slides.
 - Check contrast: text must pass WCAG AA against what is behind it. Lint does not check text over an image or a translucent shape; judge those in `render`, or put a solid panel behind the text.
@@ -56,7 +56,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 
 ## Shapes and decoration
 - Square or slightly rounded corners (radius ≤ 8; images up to 12) consistently across the deck. No pill shapes for everything.
-- Avoid decorative shadows by default; use a subtle shadow only when the user asks or it separates layered content. No glows or glass effects. No decorative blobs or icons that carry no meaning. (Gradients are not in the element model yet; when they arrive: one surface or one word a slide, never on data.)
+- Avoid decorative shadows by default; use a subtle shadow only when the user asks or it separates layered content. No glass effects. No decorative blobs or icons that carry no meaning. Gradients (a fill, background or text colour: a theme's `gradient.<name>` or your own 2–3 stops) go on one surface or one word a slide and never on data, cards or buttons; a light is one radial behind one thing (kb/principles.md 21). Text on a photo sits on a scrim (`quote-on-image` draws one); lint `gradient-use` and `text-on-image` check both. One treatment for every photo in a deck (all colour or all `grayscale`).
 - A shape is there to group, separate or highlight. If you can't say which, remove it.
 - Shape text sits 9.6 px in from the left and right edges and 4.8 px from the top and bottom (PowerPoint's default), so a button or tag can carry its label itself. For a card with more room around its text (16–24 px), put a separate text element inside the shape and `group` the two. Shape text is centred by default; `verticalAlign` moves it.
 

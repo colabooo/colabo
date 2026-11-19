@@ -1,4 +1,5 @@
-import { resolveColor, type Paragraph, type Theme } from "../core/model";
+import type { Paragraph, Theme } from "../core/model";
+import { runPaint } from "./SlideView";
 import { paragraphSize } from "../core/textLayout";
 import { isFontToken, runCss, runType } from "../fonts/registry";
 
@@ -23,8 +24,8 @@ export function toDom(ps: Paragraph[], theme: Theme): DocumentFragment {
     for (const r of runs.length ? runs : [p.runs[0] ?? { text: "" }]) {
       const span = document.createElement("span");
       if (r.color) {
-        span.dataset.color = r.color;
-        span.style.color = resolveColor(theme, r.color);
+        span.dataset.color = typeof r.color === "string" ? r.color : JSON.stringify(r.color);
+        Object.assign(span.style, runPaint(r, theme));
       }
       if (r.size !== undefined) {
         span.dataset.size = String(r.size);

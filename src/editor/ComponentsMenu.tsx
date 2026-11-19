@@ -19,12 +19,12 @@ const W = 164, H = 92; // thumbnail box, 16:9
 export const GROUPS: [Key, string[]][] = [
   ["componentGroup.numbers", ["hero-stat", "metric-grid-2", "metric-grid", "metric-grid-4", "bar-compare", "kpi-verdict"]],
   ["componentGroup.statements", ["statement", "statement-center", "feature-name", "callout", "closing-line"]],
-  ["componentGroup.images", ["split-image", "image-full", "image-grid", "team", "screenshot", "screen-zoom", "spec-callout", "availability"]],
+  ["componentGroup.images", ["split-image", "image-full", "image-grid", "team", "screenshot", "screen-zoom", "spec-callout", "product-stage", "availability"]],
   ["componentGroup.lists", ["bento", "label-list", "focus-list", "recap-grid"]],
   ["componentGroup.comparisons", ["comparison", "feature-matrix", "before-after", "matrix-2x2"]],
   ["componentGroup.sequence", ["process", "timeline-years"]],
   ["componentGroup.data", ["chart-focus", "exhibit", "table-clean", "spec-list"]],
-  ["componentGroup.quotes", ["quote", "quote-portrait"]],
+  ["componentGroup.quotes", ["quote", "quote-portrait", "quote-on-image"]],
   ["componentGroup.structure", ["cover", "cover-image", "section", "section-panel", "agenda", "agenda-progress", "report-page", "closing"]],
   ["componentGroup.furniture", ["page-furniture", "agenda-tracker", "deck-mark"]],
 ];

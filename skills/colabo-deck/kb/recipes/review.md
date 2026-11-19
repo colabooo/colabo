@@ -29,7 +29,6 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `review`
 | risks | `label-list`, `table-clean` | Risk, owner, next step |
 
 ## Themes
-- `night`, `daylight` and `ledger` ship with gradients (phase V3-3); until then `setTheme` refuses them, so take the next theme listed.
 - **Choice.** `ledger`, `report`, `forest`, `graphite`.
 
 ## Open and close

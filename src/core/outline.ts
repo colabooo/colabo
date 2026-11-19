@@ -1,4 +1,4 @@
-import type { Animation, Deck, Element, Paragraph, Slide } from "./model";
+import type { Animation, Deck, Element, Paint, Paragraph, Slide } from "./model";
 import { walk } from "./tree";
 import { recipeLine, recipeOf } from "./recipes";
 
@@ -9,6 +9,10 @@ function text(ps: Paragraph[]): string {
   return t.length > MAX ? t.slice(0, MAX) + "…" : t;
 }
 
+/** A paint as outline shows it: the colour or theme gradient's name, else the gradient in short. */
+const paint = (p: Paint) => typeof p === "string" ? p
+  : `${p.kind}${p.kind === "linear" ? ` ${p.angle ?? 0}°` : ""}(${p.stops.map((s) => `${s.color}${s.alpha !== undefined ? `@${s.alpha}` : ""} ${s.pos}`).join(", ")})`;
+
 function lines(e: Element, pad = "  "): string[] {
   const r = Math.round;
   const box = `"${e.name}" [${e.id}] (${r(e.x)},${r(e.y)} ${r(e.w)}×${r(e.h)})${e.locked ? " locked" : ""}`;
@@ -16,7 +20,7 @@ function lines(e: Element, pad = "  "): string[] {
   if (e.type === "text") return [`${pad}text ${box}: ${text(e.paragraphs) || '""'}`];
   if (e.type === "image") {
     const corner = e.mask ? ` mask=${e.mask}` : e.radius ? ` radius=${e.radius}` : "";
-    return [`${pad}image ${box} ${e.assetId ? `fit=${e.fit} asset=${e.assetId}` : "empty slot"}${corner}`];
+    return [`${pad}image ${box} ${e.assetId ? `fit=${e.fit} asset=${e.assetId}` : "empty slot"}${corner}${e.grayscale ? " grayscale" : ""}${e.shadow ? " shadow" : ""}`];
   }
   if (e.type === "table") return [`${pad}table ${box} ${e.rows.length}×${e.columns.length}: ${text(e.cells[0].flatMap((c) => c.paragraphs))}`];
   if (e.type === "chart") {
@@ -25,7 +29,7 @@ function lines(e: Element, pad = "  "): string[] {
   }
   const t = text(e.paragraphs ?? []);
   const sh = e.shadow && ` shadow=${e.shadow.color} ${e.shadow.x},${e.shadow.y} blur ${e.shadow.blur}`;
-  return [`${pad}shape:${e.geometry} ${box}${e.fill ? ` fill=${e.fill}` : ""}${sh || ""}${t ? `: ${t}` : ""}`];
+  return [`${pad}shape:${e.geometry} ${box}${e.fill ? ` fill=${paint(e.fill)}` : ""}${sh || ""}${t ? `: ${t}` : ""}`];
 }
 
 function anim(s: Slide, a: Animation, i: number): string {
@@ -51,7 +55,8 @@ export function viewLine(deck: Deck, view: { slide: number; selection: string[];
 /** The deck's theme preset (if it is one) and recipe, for the agent; empty when neither applies. */
 export function styleLine(deck: Deck, preset: string | undefined): string {
   const r = recipeOf(deck.recipe);
-  return [preset && `theme ${preset}`, r && `recipe ${recipeLine(r)}`, r && paceLine(deck, r.pace), !r && deck.minutes && `${deck.minutes} minutes`]
+  const gradients = Object.keys(deck.theme.gradients ?? {});
+  return [preset && `theme ${preset}`, gradients.length && `gradients ${gradients.map((g) => `gradient.${g}`).join(", ")}`, r && `recipe ${recipeLine(r)}`, r && paceLine(deck, r.pace), !r && deck.minutes && `${deck.minutes} minutes`]
     .filter(Boolean).join("; ").replace(/^./, (c) => `Style: ${c}`);
 }
 
@@ -67,7 +72,7 @@ export function paceLine(deck: Deck, [lo, hi]: [number, number]): string {
 export function outline(deck: Deck, only: (s: Slide) => boolean = () => true): string {
   return deck.slides
     .flatMap((s, i) => !only(s) ? [] : [
-      `Slide ${i + 1} [${s.id}] bg=${s.background}${s.stepOf ? ` step of [${s.stepOf}]` : ""}`,
+      `Slide ${i + 1} [${s.id}] bg=${paint(s.background)}${s.stepOf ? ` step of [${s.stepOf}]` : ""}`,
       ...(s.transition.effect === "none"
         ? []
         : [`  transition: ${s.transition.effect} ${s.transition.duration}ms${s.transition.from ? ` from ${s.transition.from}` : ""}`]),

@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   AnimationSchema,
   Color,
+  Paint,
   DEFAULT_FROM,
   Font,
   RECIPE_IDS,
@@ -86,7 +87,7 @@ export const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("updateCell"), target: z.string(), slide: SlideRef.optional(), row: z.number().int().nonnegative(), col: z.number().int().nonnegative(), props: CellSchema.pick({ paragraphs: true, fill: true, verticalAlign: true }).partial() }),
   z.strictObject({ op: z.literal("delete"), target: z.string(), slide: SlideRef.optional() }),
   z.strictObject({ op: z.literal("reorder"), target: z.string(), slide: SlideRef.optional(), index: z.number().int() }),
-  z.strictObject({ op: z.literal("addSlide"), index: z.number().int().optional(), background: Color.optional() }),
+  z.strictObject({ op: z.literal("addSlide"), index: z.number().int().optional(), background: Paint.optional() }),
   z.strictObject({ op: z.literal("deleteSlide"), slide: SlideRef }),
   z.strictObject({ op: z.literal("duplicateSlide"), slide: SlideRef, index: z.number().int().optional() }),
   // A focus build as slides: the slide takes the first step, a copy after it each further step; in each, what is not
@@ -100,7 +101,7 @@ export const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("updateSlide"),
     slide: SlideRef,
-    props: z.strictObject({ background: z.string().optional(), notes: z.string().optional() }),
+    props: z.strictObject({ background: Paint.optional(), notes: z.string().optional() }),
   }),
   z.strictObject({ op: z.literal("moveSlide"), slide: SlideRef, index: z.number().int() }),
   z.strictObject({ op: z.literal("setAnimations"), slide: SlideRef, animations: z.array(AnimationInput) }),
@@ -246,16 +247,26 @@ function checkColor(deck: Deck, c: string | undefined) {
 }
 
 /** Checks only the given element fields, so untouched legacy colours keep loading and editing. */
+/** A paint: a colour (checkColor), a theme gradient the deck has, or a gradient whose stops are colours. */
+function checkPaint(deck: Deck, p: Paint | undefined) {
+  if (p === undefined) return;
+  if (typeof p !== "string") return p.stops.forEach((s) => checkColor(deck, s.color));
+  if (!p.startsWith("gradient.")) return checkColor(deck, p);
+  const names = Object.keys(deck.theme.gradients ?? {});
+  if (!names.includes(p.slice(9))) fail(`'${p}' is not one of this theme's gradients (${names.length ? names.map((n) => `gradient.${n}`).join(", ") : "it has none; use a gradient {kind, angle, stops} or a preset with gradients"})`);
+}
+
 function checkElementColors(deck: Deck, el: Partial<Element>, keys: string[]) {
-  if (keys.includes("fill") && el.type === "shape") checkColor(deck, el.fill);
+  if (keys.includes("fill") && el.type === "shape") checkPaint(deck, el.fill);
+  if (keys.includes("shadow") && el.type === "image") checkColor(deck, el.shadow?.color);
   if (keys.includes("stroke") && (el.type === "shape" || el.type === "table" || el.type === "image")) checkColor(deck, el.stroke?.color);
   if (keys.includes("shadow") && el.type === "shape") checkColor(deck, el.shadow?.color);
   if (keys.includes("emphasisColumn") && el.type === "table") { checkColor(deck, el.emphasisColumn?.rule?.color); checkColor(deck, el.emphasisColumn?.fill); }
   if (keys.includes("cells") && el.type === "table") for (const row of el.cells ?? []) for (const cell of row) {
-    checkColor(deck, cell.fill); for (const p of cell.paragraphs) for (const r of p.runs) checkColor(deck, r.color);
+    checkColor(deck, cell.fill); for (const p of cell.paragraphs) for (const r of p.runs) checkPaint(deck, r.color);
   }
   if (keys.includes("series") && el.type === "chart") for (const s of el.series ?? []) checkColor(deck, s.color);
-  if (keys.includes("paragraphs")) for (const p of el.paragraphs ?? []) for (const r of p.runs) checkColor(deck, r.color);
+  if (keys.includes("paragraphs")) for (const p of el.paragraphs ?? []) for (const r of p.runs) checkPaint(deck, r.color);
 }
 
 function checkIndex(index: number, max: number) {
@@ -524,7 +535,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
     }
     case "addSlide": {
       const s = newSlide();
-      checkColor(deck, op.background);
+      checkPaint(deck, op.background);
       if (op.background !== undefined) s.background = op.background;
       const index = op.index ?? deck.slides.length;
       checkIndex(index, deck.slides.length);
@@ -582,7 +593,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
     }
     case "updateSlide": {
       const si = slideIndex(deck, op.slide);
-      checkColor(deck, op.props.background);
+      checkPaint(deck, op.props.background);
       // Parsed from a private copy, so the result shares nothing with the input deck.
       const copy = own(d, si);
       d.owned.delete(copy);
@@ -650,7 +661,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       if (op.preset !== undefined && !(THEME_IDS as string[]).includes(op.preset))
         fail(`setTheme: unknown preset '${op.preset}'; use one of ${THEME_IDS.join(", ")}`);
       const base = op.preset ? presetTheme(op.preset as ThemeId) : deck.theme;
-      deck.theme = { colors: { ...deck.theme.colors, ...base.colors, ...op.theme?.colors }, fonts: { ...base.fonts, ...op.theme?.fonts } };
+      // Gradients merge as colours do: a slide still naming one the new preset lacks keeps drawing it.
+      const gradients = { ...deck.theme.gradients, ...base.gradients };
+      deck.theme = { colors: { ...deck.theme.colors, ...base.colors, ...op.theme?.colors }, fonts: { ...base.fonts, ...op.theme?.fonts }, ...(Object.keys(gradients).length && { gradients }) };
       break;
     }
   }

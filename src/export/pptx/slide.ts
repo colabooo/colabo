@@ -7,7 +7,7 @@ import { getAsset } from "../../core/assets";
 // bottom-right; text bodies in ./text.
 import { shapeStroke, textVAlign, type Element, type Slide, type Theme } from "../../core/model";
 import { LINE_HEIGHT, RUN_SIZE, shapeInset } from "../../core/textLayout";
-import { NS, XML_DECL, color, el, emu, lnW, rot, solidFill } from "./xml";
+import { NS, XML_DECL, color, el, emu, lnW, paintFill, rot, solidFill } from "./xml";
 import { ANCHOR, txBody } from "./text";
 import { timingXml, type Targets } from "./timing";
 import { transitionXml } from "./transition";
@@ -21,7 +21,7 @@ const xfrm = (e: Element, inset = 0) =>
 // Outer shadow, ECMA-376 Part 1, 20.1.8.49 (a:outerShdw): blurRad and dist in EMU, dir in 1/60000°
 // clockwise from +x with y down (as on screen); rotWithShape="0" keeps the offset fixed like CSS.
 function effectLst(e: Element, theme: Theme, opacity: number) {
-  if (e.type !== "shape" || !e.shadow) return undefined;
+  if ((e.type !== "shape" && e.type !== "image") || !e.shadow) return undefined;
   const { color: c, blur, x, y } = e.shadow;
   const deg = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
   const dir = Math.round(deg * 60000) % 21600000;
@@ -74,8 +74,8 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
     const rect = Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.round(v * 100000)]));
     return [el("p:pic", {}, [
       el("p:nvPicPr", {}, [el("p:cNvPr", {id:nextId(false), name}),el("p:cNvPicPr", {}, [el("a:picLocks", {noChangeAspect:1})]),el("p:nvPr")]),
-      el("p:blipFill", {}, [el("a:blip", {"r:embed":images.get(e.assetId!)}, [op !== 1 && el("a:alphaModFix", {amt:Math.round(op*100000)})]),el("a:srcRect", rect),el("a:stretch", {}, [el("a:fillRect")])]),
-      el("p:spPr", {}, [xfrm(picture),shape(box.w, box.h),stroke && line(stroke, false)]),
+      el("p:blipFill", {}, [el("a:blip", {"r:embed":images.get(e.assetId!)}, [op !== 1 && el("a:alphaModFix", {amt:Math.round(op*100000)}), e.grayscale && el("a:grayscl")]),el("a:srcRect", rect),el("a:stretch", {}, [el("a:fillRect")])]),
+      el("p:spPr", {}, [xfrm(picture),shape(box.w, box.h),stroke && line(stroke, false),effectLst(e, theme, op)]),
     ])];
   }
   if (e.type === "table") return [tableXml(e, nextId(false), name, theme, op)];
@@ -109,7 +109,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   const adj = Math.min(50000, Math.round((radius / Math.max(1e-9, Math.min(w, h))) * 100000));
   const gd = e.geometry === "roundRect" ? el("a:gd", { name: "adj", fmla: `val ${adj}` }) : undefined;
   // Unknown tokens (only possible in legacy files) export as noFill, matching the browser ignoring them.
-  const fill = e.fill ? solidFill(color(theme, e.fill, op)) : el("a:noFill");
+  const fill = e.fill ? paintFill(theme, e.fill, op) : el("a:noFill");
   const ln = stroke ? el("a:ln", { w: lnW(stroke.width) }, [solidFill(color(theme, stroke.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
   const spPr = [xfrm(e, inset), geom(e.geometry, gd), fill, ln, effectLst(e, theme, op)];
   if (splitsText(e)) return [sp(nextId(false), name, spPr), textBox()];
@@ -141,7 +141,7 @@ export function slideXml(slide: Slide, theme: Theme, morph: ReadonlySet<string> 
     XML_DECL +
     el("p:sld", { "xmlns:a": NS.a, "xmlns:r": NS.r, "xmlns:p": NS.p, ...(transition && EXT_NS) }, [
       el("p:cSld", {}, [
-        el("p:bg", {}, [el("p:bgPr", {}, [solidFill(color(theme, slide.background)), el("a:effectLst")])]),
+        el("p:bg", {}, [el("p:bgPr", {}, [paintFill(theme, slide.background), el("a:effectLst")])]),
         el("p:spTree", {}, [...groupHeader(), ...shapes]),
       ]),
       el("p:clrMapOvr", {}, [el("a:masterClrMapping")]),

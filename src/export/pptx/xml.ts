@@ -1,4 +1,4 @@
-import { resolveColor, type Color, type Theme } from "../../core/model";
+import { gradientOf, resolveColor, type Color, type Paint, type Theme } from "../../core/model";
 
 // Units (ECMA-376 Part 1, 20.1.10): 1 px = 9525 EMU, font size in 1/100 pt, angles in 1/60000 deg.
 export const emu = (px: number) => Math.round(px * 9525);
@@ -64,6 +64,20 @@ export function color(theme: Theme, c: Color, opacity = 1): string | undefined {
 }
 
 export const solidFill = (clr: string | undefined) => (clr ? el("a:solidFill", {}, [clr]) : el("a:noFill"));
+
+/** DrawingML fill for a paint (20.1.8.33 a:gradFill): stops at pos × 100000 with their alpha; linear a:lin at OOXML's
+ * clockwise-from-→ angle (360 − angle), radial a:path circle from the centre. A colour is a:solidFill; `fallback`
+ * stands in for a colour or stop that resolves to nothing. */
+export function paintFill(theme: Theme, p: Paint, opacity = 1, fallback?: Color): string {
+  const clr = (c: Color, a: number) => color(theme, c, a) ?? (fallback === undefined ? undefined : color(theme, fallback, a));
+  const g = gradientOf(theme, p);
+  if (!g) return solidFill(clr(typeof p === "string" ? p : "text", opacity));
+  const stops = [...g.stops].sort((a, b) => a.pos - b.pos).map((s) => el("a:gs", { pos: Math.round(s.pos * 100000) }, [clr(s.color, opacity * (s.alpha ?? 1)) ?? color(theme, "text", 0)]));
+  const shade = g.kind === "radial"
+    ? el("a:path", { path: "circle" }, [el("a:fillToRect", { l: 50000, t: 50000, r: 50000, b: 50000 })])
+    : el("a:lin", { ang: Math.round((((360 - (g.angle ?? 0)) % 360 + 360) % 360) * 60000), scaled: 0 });
+  return el("a:gradFill", { rotWithShape: 1 }, [el("a:gsLst", {}, stops), shade]);
+}
 
 /** Standard master colour map (bg1→lt1, tx1→dk1, …), as PowerPoint writes it. */
 export const CLR_MAP = {

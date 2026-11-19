@@ -78,7 +78,7 @@ const FontName = z.enum(["Pretendard", "Inter", "Geist", "JetBrains Mono", "Pape
 const W = z.number().int().min(100).max(900).multipleOf(100);
 const Gradient = z.strictObject({
   kind: z.enum(["linear", "radial"]),
-  angle: z.number().min(0).max(360).optional().describe("linear only; 0 = left → right, 90 = bottom → top"),
+  angle: z.number().min(0).max(360).optional().describe("linear only; 0 = left → right, 90 = bottom → top, 270 = top → bottom"),
   stops: z.array(z.strictObject({ color: Hex, pos: z.number().min(0).max(1), alpha: z.number().min(0).max(1).optional() })).min(2).max(3),
   use: z.string(),
 });

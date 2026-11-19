@@ -98,8 +98,8 @@ describe("built-in components", () => {
 });
 
 function mapColorsOf(el: Element, out: string[]) {
-  const runs = (ps: { runs: { color?: string }[] }[] = []) => ps.forEach((p) => p.runs.forEach((r) => r.color && out.push(r.color)));
-  if (el.type === "shape") { if (el.fill) out.push(el.fill); if (el.stroke) out.push(el.stroke.color); runs(el.paragraphs); }
+  const runs = (ps: { runs: { color?: unknown }[] }[] = []) => ps.forEach((p) => p.runs.forEach((r) => typeof r.color === "string" && out.push(r.color)));
+  if (el.type === "shape") { if (typeof el.fill === "string") out.push(el.fill); if (el.stroke) out.push(el.stroke.color); runs(el.paragraphs); }
   if (el.type === "text") runs(el.paragraphs);
 }
 

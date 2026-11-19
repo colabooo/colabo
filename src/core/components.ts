@@ -4,7 +4,7 @@ import { strFromU8, strToU8, zipSync, type Zippable } from "fflate";
 import { z } from "zod";
 import { imageExt, type Asset } from "./assets";
 import { MB, readAssets, unzipCapped } from "./file";
-import { ElementSchema, HexColor, type Element, type ImageEl, type Paragraph, type Run, type ShapeEl, type TextEl, type Theme } from "./model";
+import { ElementSchema, HexColor, mapPaint, type Element, type ImageEl, type Paragraph, type Run, type ShapeEl, type TextEl, type Theme } from "./model";
 import { CELL_RUN_SIZE, RUN_SIZE } from "./textLayout";
 import { GENERIC_ADVANCES, runAdvances, textAdvance, type Advances } from "../fonts/registry";
 import { keepGrid } from "./table";
@@ -428,12 +428,16 @@ const statementCenter: Build = (f, theme, sq, scale = "talk") => centredBlock(f,
   { name: "support", placeholder: "One line of what follows from it", role: scale === "show" ? "body" : "lead", lines: 1, style: { color: "muted" }, gap: 40, under: RATIO[scale] },
 ], scale, theme, sq, { x: 120, w: 1040 });
 
-/** A section or feature named alone: a small kicker over the name at display size, centred. */
-const featureName: Build = (f, theme, sq, scale = "talk") => centredBlock(f, [
-  // On stage the kicker reads from the back of the room: body size, muted.
-  { name: "kicker", placeholder: "SECTION", role: scale === "show" ? "body" : "label", lines: 1, style: { color: "muted" }, gap: 20 },
-  { name: "name", placeholder: "Feature name", role: "display", lines: 2 },
-], scale, theme, sq);
+/** A section or feature named alone: a small kicker over the name at display size, centred; `gradient` (a theme
+ * gradient's name, e.g. hero) paints the name with it. */
+const featureName: Build = (f, theme, sq, scale = "talk") => {
+  const g = f.gradient?.trim(), paint = g && theme?.gradients?.[g] ? `gradient.${g}` : undefined;
+  return centredBlock(f, [
+    // On stage the kicker reads from the back of the room: body size, muted.
+    { name: "kicker", placeholder: "SECTION", role: scale === "show" ? "body" : "label", lines: 1, style: { color: "muted" }, gap: 20 },
+    { name: "name", placeholder: "Feature name", role: "display", lines: 2, ...(paint && { style: { color: paint } }) },
+  ], scale, theme, sq);
+};
 
 /** A list with one item in focus and the rest dimmed, as a block centred on the slide; an optional large figure left. */
 const FOCUS_ITEMS = ["Faster loading", "Smarter search", "Shared folders", "Offline edits", "Cleaner exports"];
@@ -464,6 +468,7 @@ const barCompare: Build = (f, theme, sq, scale = "talk") => {
   const nm = roleSize(scale === "show" ? "body" : "lead", scale, names, 780, 1, theme, wideOf(sq, "name-#"));
   const titleText = valueOf(f, "title", "The newest runs 40% longer");
   const th = Math.ceil(Math.min(2, most([titleText], t.size, 1120, t.fc)) * t.size * (t.st.lh ?? 1.1)) + 4;
+  if (n <= 3 && filled(f)) return [text("title", 80, 64, 1120, th, "The newest runs 40% longer", { ...t.st, size: t.size }), ...fewBars(f, n, at, names, amounts, longest, 64 + th, scale, theme, sq)];
   const rowH = Math.ceil(nm.size * 1.3), pitch = Math.max(112, rowH + 64);
   // The rows centred under the title, reaching 70% of the height (lint vertical-balance) when there are few.
   const top = centred((n - 1) * pitch + rowH + 16, snap(64 + th + 40));
@@ -482,6 +487,31 @@ const barCompare: Build = (f, theme, sq, scale = "talk") => {
     }),
   ];
 };
+
+/** Two or three rows fill the stage: names in the lead role, values 1.6 times as large (to the statement size), bars 16
+ * or 12px with round ends, the block centred in the room under the title. */
+function fewBars(f: Fill, n: number, at: number, names: string[], amounts: number[], longest: number, titleEnd: number, scale: ScaleId, theme?: Theme, sq?: Squeeze): Element[] {
+  const values = range(n).map((i) => f[`value-${i + 1}`] ?? "");
+  const nm = roleSize("lead", scale, names, 700, 1, theme, wideOf(sq, "name-#"));
+  const vSize = Math.min(roleStyle("statement", scale, hangulIn(...values)).size!, Math.round((nm.size * 1.6) / 4) * 4);
+  const vf = faceOf(theme, { ...nm.st, size: vSize }, wideOf(sq, "value-#"));
+  const vw = Math.min(420, Math.ceil(Math.max(0, ...values.map((v) => numberWidth(v, vSize, vf))) * 1.08) + 16);
+  const rowH = Math.ceil(vSize * 1.2), bar = n === 2 ? 16 : 12, gap = n === 2 ? 88 : 64, pitch = rowH + 16 + bar + gap;
+  const block = (n - 1) * pitch + rowH + 16 + bar, room = 640 - titleEnd;
+  const top = snap(titleEnd + Math.max(40, (room - block) / 2));
+  return range(n).flatMap((i) => {
+    const y = top + i * pitch, lit = i + 1 === at, color = lit ? "text" : "muted";
+    const nameW = Math.min(1120 - vw - 24, Math.ceil(numberWidth(names[i], nm.size, nm.fc) * 1.06) + 8), subX = 80 + nameW + 12;
+    const sub = f[`sub-${i + 1}`]?.trim();
+    return [
+      text(`name-${i + 1}`, 80, y, nameW, rowH, names[i], { ...nm.st, size: nm.size, color }, { verticalAlign: "bottom" }),
+      ...(sub && subX < 1200 - vw - 120 ? [text(`sub-${i + 1}`, subX, y + rowH - Math.ceil(nm.size * 0.9), 1200 - vw - 24 - subX, Math.ceil(nm.size * 0.75), "Model name", roleStyle("caption", scale, hangulIn(sub), { color: "muted" }), { verticalAlign: "bottom" })] : []),
+      text(`value-${i + 1}`, 1200 - vw, y, vw, rowH, values[i], { ...nm.st, size: vSize, align: "right", color }, { verticalAlign: "bottom" }),
+      rect(`track-${i + 1}`, 80, y + rowH + 16, 1120, bar, "muted", { geometry: "roundRect", radius: bar / 2, opacity: 0.25 }),
+      rect(`fill-${i + 1}`, 80, y + rowH + 16, Math.max(bar, Math.round((1120 * amounts[i]) / longest)), bar, lit ? "text" : "muted", { geometry: "roundRect", radius: bar / 2 }),
+    ];
+  });
+}
 
 /** Everything announced, as names only in three columns; an optional title above. */
 const RECAP = ["Shared libraries", "Live cursors", "Step builds", "Hero numbers", "Axis-free charts", "Recipes"];
@@ -508,6 +538,7 @@ const agendaProgress: Build = (f, theme, sq, scale = "talk") => {
   const n = count(f, /^item-(\d+)$/, 2, 7), cur = indexOf(f, "current", n);
   const items = range(n).map((i) => valueOf(f, `item-${i + 1}`, AGENDA[i % 5]));
   const show = scale === "show", w = show ? 1040 : 1120, x = show ? 120 : 80;
+  if (!show && filled(f)) return ruledAgenda(f, n, cur, items, scale, theme, sq);
   const role: Role = show ? "statement" : "lead";
   const st = roleStyle(role, scale, hangulIn(...items)), fc = faceOf(theme, st, wideOf(sq, "item-#"));
   const ladder = (show ? [...roleLadder("statement", scale, hangulIn(...items)), 56, 48, 44, 40] : roleLadder("lead", scale, hangulIn(...items)).concat([24, 22])).filter((v, i, a) => a.indexOf(v) === i);
@@ -517,6 +548,33 @@ const agendaProgress: Build = (f, theme, sq, scale = "talk") => {
   return items.map((_, i) => text(`item-${i + 1}`, x, top + i * pitch, w, rowH, AGENDA[i % 5],
     { ...st, size, lh: show ? 1.25 : st.lh, ...(show && { align: "center" }), ...(i + 1 !== cur && { color: "muted" }) }, i + 1 > cur ? { opacity: 0.35 } : {}));
 };
+
+/** A talk or read deck's agenda: a ruled list across the page, each row its section number, its name in the title
+ * role and (page-N) its page; the current row in the text colour with its number in the accent, the rest muted (upcoming
+ * rows fainter in a talk). An optional small `title` label over it. */
+function ruledAgenda(f: Fill, n: number, cur: number, items: string[], scale: ScaleId, theme?: Theme, sq?: Squeeze): Element[] {
+  const pages = range(n).map((i) => f[`page-${i + 1}`]?.trim() ?? ""), paged = pages.some(Boolean);
+  const w = paged ? 880 : 1000, nameX = 200;
+  const t = roleSize("title", scale, items, w, 1, theme, wideOf(sq, "item-#"));
+  const rowH = Math.ceil(t.size * (t.st.lh ?? 1.15)) + 4, room = f.title?.trim() ? 480 : 520;
+  const pitch = Math.max(rowH + 28, Math.min(104, Math.floor(room / n))), block = n * pitch;
+  const top = snap(Math.max(f.title?.trim() ? 168 : 120, 380 - block / 2));
+  const lab = roleStyle("lead", scale, false, { font: "mono", weight: 500 });
+  return [
+    ...(f.title?.trim() ? [text("title", 80, top - 64, 1120, 28, "Contents", roleStyle("label", scale, hangulIn(f.title), { color: "muted" }))] : []),
+    line("rule-0", 80, top, 1120, 0, "text", 2),
+    ...range(n).flatMap((i) => {
+      const y = top + i * pitch, lit = i + 1 === cur, faint = !lit && i + 1 > cur && scale === "talk" ? { opacity: 0.35 } : {};
+      const mid = y + Math.round((pitch - rowH) / 2);
+      return [
+        text(`num-${i + 1}`, 80, mid + Math.round((rowH - lab.size! * 1.2) / 2), 96, Math.ceil(lab.size! * 1.2) + 2, String(i + 1).padStart(2, "0"), { ...lab, color: lit ? "accent1" : "muted" }, faint),
+        text(`item-${i + 1}`, nameX, mid, w, rowH, items[i], { ...t.st, size: t.size, ...(lit ? {} : { color: "muted" }) }, faint),
+        ...(paged ? [text(`page-${i + 1}`, 1080, mid + Math.round((rowH - lab.size! * 1.2) / 2), 120, Math.ceil(lab.size! * 1.2) + 2, pages[i], { ...lab, align: "right", color: "muted" }, faint)] : []),
+        line(`rule-${i + 1}`, 80, y + pitch, 1120, 0, "muted", 1),
+      ];
+    }),
+  ];
+}
 
 /** The end of a shown deck: the line to remember, what is available where, a URL. */
 const closingLine: Build = (f, theme, sq, scale = "talk") => centredBlock(f, [
@@ -580,21 +638,65 @@ const screenZoom: Build = (f, _theme, _sq, scale = "talk") => [
   text("label", 840, 626, 360, 36, "The part that matters", roleStyle("lead", scale, hangulIn(f.label), { size: roleStyle("body", scale, hangulIn(f.label)).size })),
 ];
 
-/** A product detail bleeding off the right edge with up to three specs on thin leader lines. */
+/** A product detail on the right with up to three specs whose leader lines run to the point each names on the
+ * picture (spec-N-at: "x,y" as fractions of the image box, 0–1), ending in a small dot. */
+const SPEC_AT: [number, number][] = [[0.34, 0.3], [0.56, 0.52], [0.4, 0.76]];
+const IMG = { x: 560, y: 40, w: 640, h: 640 };
+const specAt = (f: Fill, i: number): [number, number] => {
+  const m = /^\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*$/.exec(f[`spec-${i + 1}-at`] ?? "");
+  const v = m ? [Number(m[1]), Number(m[2])] : SPEC_AT[i];
+  return v.map((x, k) => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : SPEC_AT[i][k])) as [number, number];
+};
+/** A 1px leader from (x1, y1) to (x2, y2): a flat line its length long, turned about its middle (PPTX rot). */
+const leader = (name: string, x1: number, y1: number, x2: number, y2: number): ShapeEl => {
+  const len = Math.hypot(x2 - x1, y2 - y1), deg = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+  return { ...line(name, Math.round(((x1 + x2) / 2 - len / 2) * 10) / 10, Math.round(((y1 + y2) / 2) * 10) / 10, Math.round(len * 10) / 10, 0, "muted", 1), ...(Math.abs(deg) > 0.05 && { rotation: Math.round(deg * 100) / 100 }) };
+};
 const specCallout: Build = (f, theme, sq, scale = "talk") => {
   const n = count(f, /^spec-(\d+)/, 1, 3), names = range(n).map((i) => valueOf(f, `spec-${i + 1}`, ["Fusion camera", "Telephoto", "Night mode"][i]));
   const nm = roleSize("lead", scale, names, 360, 2, theme, wideOf(sq, "spec-#"), 36);
   const pitch = Math.max(110, Math.ceil(nm.size * 1.3 * 2) + 40), top = snap(360 - (n * pitch) / 2);
   return [
-    image("image", 560, 0, 720, 720),
+    image("image", IMG.x, IMG.y, IMG.w, IMG.h, { radius: 12 }),
     ...range(n).flatMap((i) => {
       const y = top + i * pitch, nh = Math.ceil(Math.min(2, most([names[i]], nm.size, 360, nm.fc)) * nm.size * (nm.st.lh ?? 1.2)) + 4;
+      // The leader starts just past the name's longest line.
+      const nameEnd = 80 + Math.min(360, Math.ceil(Math.max(...names[i].split("\n").map((l) => numberWidth(l, nm.size, nm.fc))))), x0 = snap(nameEnd + 24);
+      const [u, v] = specAt(f, i), px = IMG.x + u * IMG.w, py = IMG.y + v * IMG.h, ly = y + 28 + Math.round(nh / 2);
       return [
         text(`spec-${i + 1}-label`, 80, y, 360, 26, ["48MP", "12MP", "f/1.8"][i], roleStyle("caption", scale, hangulIn(f[`spec-${i + 1}-label`]), { color: "muted" })),
         text(`spec-${i + 1}`, 80, y + 28, 360, nh, ["Fusion camera", "Telephoto", "Night mode"][i], { ...nm.st, size: nm.size }),
-        line(`leader-${i + 1}`, 456, y + 28 + Math.round(nh / 2), 264, 0, "muted", 1),
+        // The line meets the dot's edge, not its centre.
+        leader(`leader-${i + 1}`, x0, ly, px - (5 * (px - x0)) / (Math.hypot(px - x0, py - ly) || 1), py - (5 * (py - ly)) / (Math.hypot(px - x0, py - ly) || 1)),
+        dot(`target-${i + 1}`, Math.round(px - 5), Math.round(py - 5), 10, "text", { stroke: { color: "bg", width: 2 } }),
       ];
     }),
+  ];
+};
+
+/** A product alone on the stage: the picture (a cut-out PNG) with one light behind it (the theme's bloom gradient,
+ * when it has one), a small kicker and a two-line label right. No shadow with the light. */
+const productStage: Build = (f, theme, sq, scale = "talk") => [
+  ...(theme?.gradients?.bloom ? [{ ...at("bloom", 40, 100, 720, 520), type: "shape", geometry: "ellipse", fill: "gradient.bloom" } as ShapeEl] : []),
+  image("image", 80, 60, 640, 600, { fit: "contain" }),
+  ...centredBlock(f, [
+    { name: "kicker", placeholder: "New", role: "label", lines: 1, style: { color: "muted" }, gap: 16 },
+    { name: "label", placeholder: "The product,\nnamed in two lines", role: "lead", lines: 2 },
+  ], scale, theme, sq, { x: 760, w: 440, align: "left", mid: 360 }),
+];
+
+/** A quotation over a photo: the picture full bleed, a scrim rising from the bottom in the background colour (dense
+ * under the text, clear by the top third), the quote at the statement role's lower sizes and who said it. */
+const quoteOnImage: Build = (f, theme, sq, scale = "talk") => {
+  const quote = valueOf(f, "quote-text", "Words said in this place, kept short");
+  const q = roleSize("statement", scale, [quote], 900, 3, theme, wideOf(sq, "quote-text"), 48);
+  const qh = Math.ceil(Math.min(3, most([quote], q.size, 900, q.fc)) * q.size * (q.st.lh ?? 1.3)) + 4, attribution = 640, top = attribution - 24 - qh;
+  return [
+    image("image", 0, 0, 1280, 720),
+    { ...at("scrim", 0, 160, 1280, 560), type: "shape", geometry: "rect",
+      fill: { kind: "linear", angle: 90, stops: [{ color: "bg", pos: 0, alpha: 0.92 }, { color: "bg", pos: 0.55, alpha: 0.82 }, { color: "bg", pos: 1, alpha: 0 }] } } as ShapeEl,
+    text("quote-text", 80, top, 900, qh, "Words said in this place, kept short", { ...q.st, size: q.size }),
+    text("attribution", 80, attribution, 900, 40, "Name, place", roleStyle(scale === "show" ? "body" : "caption", scale, hangulIn(f.attribution))),
   ];
 };
 
@@ -849,16 +951,16 @@ export const BUILTIN_COMPONENTS: Component[] = [
     { kind: "slide", limits: { number: [6, 7], caption: [28, 48, 1], footnote: [60, 100] }, aliases: { source: ["footnote"] }, roles: HERO_ROLES("footnote") }),
   adaptive("statement-center", "Centred statement", "a short claim centred (two paragraphs: a lead-in and its payoff in accent1); one supporting line", statementCenter,
     { kind: "slide", limits: { claim: [24, 40, 2], support: [40, 80, 1] }, roles: { claim: "statement", support: "lead" } }),
-  adaptive("feature-name", "Feature name", "a section or feature named alone at display size: a small kicker over 1–4 words, centred", featureName,
-    { kind: "slide", limits: { kicker: [12, 24], name: [14, 28, 1] }, roles: { name: "display" } }),
+  adaptive("feature-name", "Feature name", "a section or feature named alone at display size: a small kicker over 1–4 words, centred; gradient: a theme gradient's name (hero) paints the name", featureName,
+    { kind: "slide", limits: { kicker: [12, 24], name: [14, 28, 1] }, roles: { name: "display" }, slots: ["gradient"] }),
   adaptive("focus-list", "Focus list", "a list with the item being discussed lit and the rest dimmed (focus: its number, 1 = first); optional large figure left; step it with stepRun", focusList,
     { kind: "slide", limits: { "item-1..11": [24, 48, 1] }, slots: ["focus", "figure"] }),
   adaptive("bar-compare", "Bar comparison", "two to four options on one measure: name (and a small sub-name), value at the end, a thin bar to scale (bar-N: its relative length), no axis; focus: the row lit", barCompare,
     { kind: "slide", limits: { title: [20, 40], "name-1..4": [16, 32], "sub-1..4": [12, 20], "value-1..4": [10, 16] }, slots: ["focus", ...n4.map((i) => `bar-${i + 1}`)], roles: { title: "title" } }),
   adaptive("recap-grid", "Recap grid", "everything announced: up to 18 names in three columns, no descriptions; optional title", recapGrid,
     { kind: "slide", limits: { "item-1..18": [14, 28, 1] }, slots: ["title"] }),
-  adaptive("agenda-progress", "Agenda with progress", "the agenda again before each section (current: the item now, 1 = first): done items muted, the current one lit, the rest faint", agendaProgress,
-    { kind: "slide", limits: { "item-1..7": [18, 36, 1] }, slots: ["current"] }),
+  adaptive("agenda-progress", "Agenda with progress", "the agenda again before each section (current: the item now, 1 = first): done items muted, the current one lit, the rest faint; talk and read decks set it as a ruled list with section numbers and, given page-N, page numbers; optional title label", agendaProgress,
+    { kind: "slide", limits: { "item-1..7": [18, 36, 1] }, slots: ["current", "title", ...range(7).map((i) => `page-${i + 1}`)] }),
   adaptive("closing-line", "Closing line", "the end of a shown deck: the line to remember, what is available where, a URL; no thank-you", closingLine,
     { kind: "slide", limits: { line: [28, 56, 2], availability: [20, 40] }, roles: { line: "statement", availability: "lead", url: "label" } }),
   adaptive("kpi-verdict", "KPI and verdict", "IR figure: metric label, the verdict in figures, unit line, a chart with its ends labelled (replace the data), a note, source", kpiVerdict,
@@ -867,8 +969,12 @@ export const BUILTIN_COMPONENTS: Component[] = [
     { kind: "slide", limits: { "exhibit-label": [10, 16], "chart-title": [30, 60] }, roles: { "exhibit-label": "label", title: "title", "chart-title": "lead", unit: "caption", notes: "caption", source: "caption" } }),
   adaptive("screen-zoom", "Screen and zoom", "a real screen on a stage panel, the part being discussed framed and shown enlarged (fill image and zoom with the same picture, crop the zoom to the frame); optional title", screenZoom,
     { kind: "slide", limits: { label: [16, 32] }, slots: ["title"], roles: { label: "body" } }),
-  adaptive("spec-callout", "Spec callouts", "a product detail bleeding off the right edge, up to three specs (spec-N-label small, spec-N the name) on thin leader lines", specCallout,
-    { kind: "slide", limits: { "spec-1..3-label": [10, 16], "spec-1..3": [14, 28, 2] } }),
+  adaptive("spec-callout", "Spec callouts", "a product detail on the right, up to three specs (spec-N-label small, spec-N the name) on thin leader lines to the point each names (spec-N-at: \"x,y\", fractions of the image, e.g. \"0.4,0.3\")", specCallout,
+    { kind: "slide", limits: { "spec-1..3-label": [10, 16], "spec-1..3": [14, 28, 2] }, slots: n3.map((i) => `spec-${i + 1}-at`) }),
+  adaptive("product-stage", "Product stage", "a product alone (a cut-out PNG in image) with one light behind it from the theme (bloom), a small kicker and a two-line label right; no shadow with the light", productStage,
+    { kind: "slide", limits: { kicker: [12, 24], label: [16, 32, 2] }, roles: { kicker: "label", label: "lead" } }),
+  adaptive("quote-on-image", "Quote on image", "a quotation over a full-bleed photo of the place or scene, on a scrim rising from the bottom in the background colour; who said it under it", quoteOnImage,
+    { kind: "slide", limits: { "quote-text": [40, 80, 3], attribution: [20, 40] }, roles: { "quote-text": "statement", attribution: "caption" } }),
   adaptive("availability", "Availability", "when and where: a small kicker, the date or 'Today' large, the line-up or screens under it", availability,
     { kind: "slide", limits: { kicker: [10, 20], when: [12, 20, 1] }, roles: { kicker: "label", when: "display" } }),
   // ---- page furniture: the same small text in the same place on every content slide ----
@@ -976,13 +1082,13 @@ export function fitSlot(el: Element, ladder: number[], theme?: Theme, squeeze = 
 
 /** Every colour field of `el` (and its children) mapped through `f`. */
 export function mapColors(el: Element, f: (c: string) => string): Element {
-  const runs = (ps: Paragraph[]) => ps.map((p) => ({ ...p, runs: p.runs.map((r) => (r.color ? { ...r, color: f(r.color) } : r)) }));
+  const runs = (ps: Paragraph[]) => ps.map((p) => ({ ...p, runs: p.runs.map((r) => (r.color ? { ...r, color: mapPaint(r.color, f) } : r)) }));
   switch (el.type) {
     case "group": return { ...el, children: el.children.map((c) => mapColors(c, f)) };
     case "text": return { ...el, paragraphs: runs(el.paragraphs) };
     case "shape": return {
       ...el,
-      ...(el.fill && { fill: f(el.fill) }),
+      ...(el.fill && { fill: mapPaint(el.fill, f) }),
       ...(el.stroke && { stroke: { ...el.stroke, color: f(el.stroke.color) } }),
       ...(el.shadow && { shadow: { ...el.shadow, color: f(el.shadow.color) } }),
       ...(el.paragraphs && { paragraphs: runs(el.paragraphs) }),

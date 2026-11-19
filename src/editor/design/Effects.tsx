@@ -8,9 +8,9 @@ import { SectionHead } from "../SectionHead";
 const DEFAULT = { color: "#00000040", blur: 8, x: 0, y: 4 };
 type Key = "x" | "y" | "blur";
 
-/** Shape shadow: `+` adds the default one, `−` removes it from every shape. */
+/** Shape or picture shadow: `+` adds the default one, `−` removes it from every one. */
 export function Effects({ els, theme }: { els: Element[]; theme: Theme }) {
-  if (!els.every((el) => el.type === "shape")) return null;
+  if (!els.every((el) => el.type === "shape") && !els.every((el) => el.type === "image" && el.assetId)) return null;
   const shadow = (el: Element) => (el as ShapeEl).shadow;
   const num = (k: Key, label: string, name: string) => (
     <Num

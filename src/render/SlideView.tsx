@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { SLIDE_H, SLIDE_W, resolveColor, shapeStroke, textVAlign, type Element, type Paragraph, type Run, type Slide, type Theme } from "../core/model";
+import { SLIDE_H, SLIDE_W, cssGradient, cssPaint, gradientOf, paintColor, resolveColor, shapeStroke, textVAlign, type Element, type Paragraph, type Run, type Slide, type Theme } from "../core/model";
 import { anchors, cellFill, cellKey, cellParagraphs, cellStyle, hRule, styledTable, vRule } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
@@ -25,12 +25,18 @@ const justify = { top: "flex-start", middle: "center", bottom: "flex-end" } as c
 const family = cssFamily;
 
 // A theme-font run ("heading", "mono") takes the theme's family and, for headings, its weight.
+// A gradient run paints its gradient through the glyphs (each line the whole gradient), as PPTX a:rPr/a:gradFill.
+export const runPaint = (r: Run, theme: Theme): CSSProperties => {
+  const g = gradientOf(theme, r.color);
+  if (!g) return { color: r.color && paintColor(theme, r.color) };
+  return { color: "transparent", WebkitTextFillColor: "transparent", backgroundImage: cssGradient(theme, g), WebkitBackgroundClip: "text", backgroundClip: "text", WebkitBoxDecorationBreak: "clone", boxDecorationBreak: "clone" };
+};
 const runStyle = (r: Run, theme: Theme, defaultSize: number): CSSProperties => ({
   fontWeight: isFontToken(r.font) ? runType(r, theme).weight : r.weight ?? (r.bold ? 700 : undefined),
   letterSpacing: r.tracking ? `${r.tracking / 1000}em` : undefined,
   fontStyle: r.italic ? "italic" : undefined,
   textDecoration: r.underline ? "underline" : undefined,
-  color: r.color && resolveColor(theme, r.color),
+  ...runPaint(r, theme),
   fontSize: r.size ?? defaultSize,
   fontFamily: r.font ? runCss(r, theme) : family(theme.fonts.body),
 });
@@ -52,7 +58,7 @@ export function Paragraphs({ ps, theme, defaultSize = RUN_SIZE }: { ps: Paragrap
 }
 
 function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme }) {
-  const fill = el.fill ? resolveColor(theme, el.fill) : "transparent";
+  const fill = el.fill ? cssPaint(theme, el.fill) : "transparent";
   const stroke = el.stroke && { color: resolveColor(theme, el.stroke.color), width: el.stroke.width };
   const sh = el.shadow && `${el.shadow.x}px ${el.shadow.y}px ${el.shadow.blur}px ${resolveColor(theme, el.shadow.color)}`;
   // box-shadow would draw the box; SVG shapes cast their own outline.
@@ -69,6 +75,9 @@ function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme
       </svg>
     );
   }
+  // A gradient triangle: the box's background clipped to the triangle (SVG fill takes no CSS gradient).
+  if (el.geometry === "triangle" && el.fill && gradientOf(theme, el.fill))
+    return <div style={{ position: "absolute", inset: 0, background: fill, clipPath: "polygon(50% 0, 100% 100%, 0 100%)" }} />;
   if (el.geometry === "triangle") {
     return (
       <svg width="100%" height="100%" viewBox={`0 0 ${el.w} ${el.h}`} style={{ position: "absolute", inset: 0, overflow: "visible", ...svgShadow }}>
@@ -132,9 +141,11 @@ function ElementView({ el, theme, edit, hidden, origin = { x: 0, y: 0 } }: ViewP
     let content: ReactNode;
     if (asset) {
       const c = imageSourceRect(el, asset), sw = 1-c.l-c.r, sh = 1-c.t-c.b;
-      content = <img data-asset-id={el.assetId} src={assetUrl(el.assetId!)} alt={el.name} draggable={false} style={{position:"absolute",width:`${100/sw}%`,height:`${100/sh}%`,left:`${-c.l*100/sw}%`,top:`${-c.t*100/sh}%`,objectFit:el.fit}} />;
+      content = <img data-asset-id={el.assetId} src={assetUrl(el.assetId!)} alt={el.name} draggable={false} style={{position:"absolute",width:`${100/sw}%`,height:`${100/sh}%`,left:`${-c.l*100/sw}%`,top:`${-c.t*100/sh}%`,objectFit:el.fit,filter:el.grayscale?"grayscale(1)":undefined}} />;
     }
-    const at: CSSProperties = { position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h };
+    // The shadow follows the picture's shape (its clip and stroke), as PPTX outerShdw on the picture.
+    const sh = asset && el.shadow && `drop-shadow(${el.shadow.x}px ${el.shadow.y}px ${el.shadow.blur}px ${resolveColor(theme, el.shadow.color)})`;
+    const at: CSSProperties = { position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h, filter: sh || undefined };
     const stroke = el.stroke && el.stroke.width > 0 ? el.stroke : asset ? undefined : { color: "muted", width: 1 };
     if (!stroke) return <div data-el-id={el.id} style={outer}><div data-anim-for={el.id} style={{ ...at, ...clip }}>{content}</div></div>;
     // Centred on the picture's edge as DrawingML draws a picture's line (half inside, half outside), over the picture.
@@ -231,8 +242,8 @@ export function SlideView({ slide, theme, scale = 1, edit, hidden }: Props) {
           height: SLIDE_H,
           transform: `scale(${scale})`,
           transformOrigin: "0 0",
-          background: resolveColor(theme, slide.background),
-          "--slide-bg": resolveColor(theme, slide.background), // pie slice borders
+          background: cssPaint(theme, slide.background),
+          "--slide-bg": paintColor(theme, slide.background), // pie slice borders
         } as CSSProperties}
       >
         {slide.elements.map((el) => (

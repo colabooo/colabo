@@ -160,3 +160,18 @@ it("a bar chart's Highlight picks one category or, with several series, one seri
   choose("Highlighted category or series", "none");
   expect(el().highlight).toBeUndefined();
 });
+
+it("a table's Lines switch between the grid and the ruled presets; Header and Total rows toggle", () => {
+  const el = showOne({ type: "table", stroke: { color: "muted", width: 1 } });
+  expect((q('select[aria-label="Lines"]') as HTMLSelectElement).value).toBe("grid");
+  choose("Lines", "rows");
+  expect(el()).toMatchObject({ rules: { header: { color: "text", width: 2 }, rows: { color: "surface", width: 1 }, bottom: { color: "text", width: 1 } } });
+  expect(el().stroke).toBeUndefined();
+  choose("Lines", "frame");
+  expect(el().rules).not.toHaveProperty("rows");
+  choose("Lines", "grid");
+  expect(el()).toMatchObject({ stroke: { color: "muted", width: 1 } });
+  expect(el().rules).toBeUndefined();
+  act(() => [...host.querySelectorAll("label.check")].find((l) => l.textContent === "Header row")!.querySelector("input")!.click());
+  expect(el().header).toBe(true);
+});

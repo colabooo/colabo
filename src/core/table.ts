@@ -84,9 +84,10 @@ export function unmerge(t:TableEl,row:number,col:number): TableEl {
 }
 /** Dimensions explicitly given as tracks win; changing only the box scales the existing tracks. */
 export function tableSize(t: TableEl, props: Record<string,unknown>): Record<string,unknown> {
-  const next: Record<string,unknown> = {...props};
+  // Only the box and tracks: the caller has merged the other props (a null among them is a deletion).
+  const next: Record<string,unknown> = {};
   for(const [tracks,size] of [["columns","w"],["rows","h"]] as const) {
-    if(Array.isArray(props[tracks])) next[size]=sum(props[tracks] as number[]);
+    if(Array.isArray(props[tracks])) { next[tracks]=props[tracks]; next[size]=sum(props[tracks] as number[]); }
     else if(typeof props[size] === "number") next[tracks]=t[tracks].map((v) => v*(props[size] as number)/t[size]);
   }
   return next;

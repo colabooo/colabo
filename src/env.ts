@@ -1,6 +1,10 @@
 // Keys typed into a field or a text being edited are not shortcuts.
 export const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+// Fields that take typed text and keep their own undo: a select, checkbox, range or colour well does not.
+const TEXT_INPUT = new Set(["text", "search", "email", "url", "tel", "password", "number"]);
+export const textEntry = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || t.tagName === "TEXTAREA" || (t instanceof HTMLInputElement && TEXT_INPUT.has(t.type)));
 export const inTauri = () => "__TAURI_INTERNALS__" in window;
 export const isMac = () => /Mac/.test(navigator.platform);
 // Shortcut hint in the platform's style: "⇧⌘S" on macOS, "Ctrl+Shift+S" elsewhere.

@@ -1,0 +1,72 @@
+import { expect, it } from "vitest";
+import { newDeck, type Slide, type TextEl } from "../core/model";
+import { walk } from "../core/tree";
+import { prepareBatch } from "./batch";
+import { fitInsert, prepareFitOps, type Measure } from "./fit";
+
+// A fake layout: a text overflows while its first run is larger than `max[name]`; lines per `lines[name]`.
+const fake = (max: Record<string, number>, lines: (name: string, size: number) => number = () => 1): Measure & { calls: number } => {
+  const m = (async (slide: Slide, _t: unknown, ids: string[]) => {
+    m.calls++;
+    const els = walk(slide.elements).map((n) => n.el).filter((el) => ids.includes(el.id)) as TextEl[];
+    const sz = (el: TextEl) => el.paragraphs[0].runs[0].size ?? 24;
+    return { overflow: new Set(els.filter((el) => max[el.name] !== undefined && sz(el) > max[el.name]).map((el) => el.id)), lines: new Map(els.map((el) => [el.id, lines(el.name, sz(el))])) };
+  }) as Measure & { calls: number };
+  m.calls = 0;
+  return m;
+};
+const op = { op: "insertComponent", slide: 0, component: "process", text: { "step-1": "가설", "step-2": "두 안 시험", "step-3": "결과" } };
+
+it("leaves an insert that fits as given, measured once", async () => {
+  const m = fake({});
+  const r = await fitInsert(newDeck(), op, m);
+  expect(r.op).toEqual(op);
+  expect(r.notes).toEqual([]);
+  expect(m.calls).toBe(1);
+});
+
+it("steps the overflowing family down until it fits, the same for the same input", async () => {
+  const r = await fitInsert(newDeck(), op, fake({ "step-2": 30 }));
+  expect(r.op.fit["step-#"]).toBeGreaterThan(0);
+  expect(r.notes).toEqual([]);
+  expect((await fitInsert(newDeck(), op, fake({ "step-2": 30 }))).op).toEqual(r.op);
+});
+
+it("names a slot that overflows even at the smallest size", async () => {
+  const r = await fitInsert(newDeck(), op, fake({ "step-2": 1 }));
+  expect(r.op.fit["step-#"]).toBe(6);
+  expect(r.notes).toEqual(['slot "step-2" still overflows its box at the smallest size; shorten its text']);
+});
+
+it("keeps the unsqueezed insert when stepping does not even out a row", async () => {
+  const r = await fitInsert(newDeck(), op, fake({}, (name) => (name === "step-2" ? 2 : 1)));
+  expect(r.op.fit).toBeUndefined();
+});
+
+it("takes a step that evens out a row", async () => {
+  const r = await fitInsert(newDeck(), op, fake({}, (name, size) => (name === "step-2" && size > 40 ? 2 : 1)));
+  expect(r.op.fit["step-#"]).toBeGreaterThan(0);
+});
+
+it("leaves the estimate when the text cannot be measured", async () => {
+  const r = await fitInsert(newDeck(), op, async () => null);
+  expect(r.op).toEqual(op);
+  expect(r.notes[0]).toMatch(/not measured/);
+});
+
+it("prepares a batch with fitted ops and op-indexed notes; other ops untouched", async () => {
+  const deck = newDeck(), batch = [{ op: "addSlide" }, { ...op, slide: 1 }];
+  const r = await prepareFitOps(deck, prepareBatch(deck, batch).steps, fake({ "step-2": 1 }));
+  expect(r.steps[0].op).toEqual({ op: "addSlide" });
+  expect((r.steps[1].op as any).fit).toBeDefined();
+  expect(r.notes[0]).toMatch(/^op\[1\] insertComponent "process": slot "step-2"/);
+});
+
+it("steps display text whose last line is one Korean word down when that mends it", async () => {
+  const claim = { op: "insertComponent", slide: 0, component: "statement", text: { claim: "매출이 두 배가 됐습니다" } };
+  const m: Measure = async (slide, _t, ids) => {
+    const els = walk(slide.elements).map((n) => n.el).filter((el) => ids.includes(el.id)) as TextEl[];
+    return { overflow: new Set(), lines: new Map(), orphans: new Set(els.filter((el) => el.name === "claim" && (el.paragraphs[0].runs[0].size ?? 24) > 80).map((el) => el.id)) };
+  };
+  expect((await fitInsert(newDeck(), claim, m)).op.fit).toEqual({ claim: 1 });
+});

@@ -450,6 +450,23 @@ it("Ctrl/Cmd+Shift+L locks the selection if any of it is unlocked, else unlocks 
 });
 
 
+it("Ctrl+Z / Ctrl+Shift+Z from a focused select or checkbox undo and redo the deck; a text field keeps its own", async () => {
+  add();
+  const n = () => getState().deck.slides[0].elements.length;
+  const press = (target: HTMLElement, shiftKey = false) => act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", ctrlKey: true, shiftKey, bubbles: true })); });
+  for (const make of [() => document.createElement("select"), () => Object.assign(document.createElement("input"), { type: "checkbox" })]) {
+    const control = document.body.appendChild(make());
+    control.focus();
+    await press(control); expect(n()).toBe(0);
+    await press(control, true); expect(n()).toBe(1);
+    control.remove();
+  }
+  const field = document.body.appendChild(document.createElement("input"));
+  field.focus();
+  await press(field); expect(n()).toBe(1);
+  field.remove();
+});
+
 it("Enter enters a component at its first text slot, Tab moves through the slots, Esc goes back to the whole", async () => {
   const r = commit([{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "진단", "step-2": "시범", "step-3": "확대" } }]);
   expect(r.ok).toBe(true);

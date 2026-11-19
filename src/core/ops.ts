@@ -30,7 +30,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { NAME_RULE, componentId, componentIds, componentName, fitSlot, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, slotsOf, snapshot, withText, type Component } from "./components";
+import { NAME_RULE, SQUEEZE_MAX, family, componentId, componentIds, componentName, fitSlot, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, slotsOf, snapshot, withText, type Component } from "./components";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
 
@@ -70,6 +70,8 @@ export const OpSchema = z.discriminatedUnion("op", [
     text: z.record(z.string(), z.union([z.string(), z.array(ParagraphSchema)])).optional(),
     images: z.record(z.string(), z.string()).optional(), // image slot (image child name) → an asset id (the bridge imports paths)
     index: z.number().int().optional(),
+    // slot family ("step-#") → steps its text is taken down by (components Squeeze); the app's measuring pass sets it
+    fit: z.record(z.string(), z.number().int().min(0).max(SQUEEZE_MAX)).optional(),
   }),
   // Saves an element to the user's component library; the deck does not change (the bridge writes the file).
   z.strictObject({ op: z.literal("saveComponent"), target: z.string(), slide: SlideRef.optional(), name: z.string() }),
@@ -342,7 +344,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       });
       // A built-in that adapts draws itself for what is filled in: items left out go, short text sets larger.
       const given = Object.fromEntries(fills.map(([slot, v]) => [slot, typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")]));
-      let children = structuredClone(c.build ? c.build(given, deck.theme) : c.elements);
+      let children = structuredClone(c.build ? c.build(given, deck.theme, op.fit) : c.elements);
       const fillIn = (slot: string, f: (el: Element) => Element | null) => {
         const fill = (el: Element): Element => (el.name === slot && f(el)) || (el.type === "group" ? { ...el, children: el.children.map(fill) } : el);
         children = children.map(fill);
@@ -353,9 +355,12 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         const unit = /^(metric-\d+|number)$/.test(slot);
         fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], value, { unit }) }
           // A table slot takes tab-separated rows, staying above the foot band (y 624).
-          : el.type === "table" && typeof value === "string" ? fillTable(el, value, 624 - el.y) : null));
-        // Long text steps down the slot's size ladder until it fits its box.
-        if (c.fit?.[slot] && given[slot]?.trim()) fillIn(slot, (el) => fitSlot(el, c.fit![slot], deck.theme));
+          // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504).
+          : el.type === "table" && typeof value === "string" ? fillTable(el, value, 624 - el.y, el.rules ? 504 - el.y : 0) : null));
+        // Long text steps down the slot's size ladder until it fits its box; a squeezed slot at least its squeeze further.
+        const squeeze = op.fit?.[family(slot)] ?? 0;
+        if ((c.fit?.[slot] || squeeze) && given[slot]?.trim())
+          fillIn(slot, (el) => fitSlot(el, c.fit?.[slot] ?? [], deck.theme, squeeze));
       }
       const imageSlots = imageSlotsOf(c);
       for (const [slot, assetId] of Object.entries(op.images ?? {})) {

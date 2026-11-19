@@ -138,7 +138,8 @@ describe("tables filled from tab-separated text", () => {
     const r = applyOps(newDeck(), [{ op: "insertComponent", slide: 0, component: "table-clean", text: { table: "구분\t실적\t목표\t달성률\n매출\t1,284\t1,235\t104%\n영업이익\t87\t85\t102%\n합계\t1,371\t1,320\t104%\n", source: "출처: 재무팀" } }]);
     if (!r.ok) throw new Error(r.message);
     const t = (r.deck.slides[0].elements[0] as import("./model").GroupEl).children[0] as import("./model").TableEl;
-    expect(t.rows).toEqual([48, 56, 56, 56]);
+    expect(t.rows).toEqual([48, 70, 70, 70]); // three rows open up so the table reaches y 504
+    expect(t.y + t.h).toBe(502);
     expect(t.columns).toEqual([448, 224, 224, 224]);
     expect(t.cells.map((row) => row.map((c) => c.paragraphs[0].runs[0].text))).toEqual([["구분", "실적", "목표", "달성률"], ["매출", "1,284", "1,235", "104%"], ["영업이익", "87", "85", "102%"], ["합계", "1,371", "1,320", "104%"]]);
     expect(t).toMatchObject({ total: true, header: true, columnAlign: ["left", "right", "right", "right"] });
@@ -147,6 +148,9 @@ describe("tables filled from tab-separated text", () => {
     expect(long.rows[1]).toBe(36);
     expect(long.columns).toEqual([560, 560]);
     expect(long.total).toBeUndefined();
+    // opening up stops at 88px a row; without a fill height rows keep the template's height
+    expect(fillTable(t, "a\tb\nc\td", 380, 260).rows).toEqual([48, 88]);
+    expect(fillTable(t, "a\tb\nc\td", 380).rows).toEqual([48, 70]); // the template's body row
   });
   it("set in a report page's body (its table slot): the table's 2px header rule is the page's one rule", () => {
     const tsv = "구분\t실적\t목표\n매출\t1,284\t1,235\n합계\t1,371\t1,320";

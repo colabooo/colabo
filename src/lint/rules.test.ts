@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { contrastRatio, hue } from "./color";
 import { lintDeck } from "./rules";
 import { newDeck, newSlide, type Deck, type Element, type Paragraph } from "../core/model";
+import { applyOps } from "../core/ops";
+import { walk } from "../core/tree";
+const applyOk = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r.deck; };
 
 const p = (text: string, run: Partial<Paragraph["runs"][number]> = {}): Paragraph => ({ runs: [{ text, ...run }] });
 
@@ -407,5 +410,26 @@ describe("design system v2 rules", () => {
     expect(only(deck([t, ...furniture, body("c", 6)]), "small-text")).toEqual([]);
     const long = text("long", 80, 664, 1120, 24, [p(Array.from({ length: 45 }, (_, i) => `w${i}`).join(" "), { size: 14 })]);
     expect(only(deck([t, long, body("c", 6)]), "text-density")).toEqual([]);
+  });
+});
+
+describe("double-rule", () => {
+  const rules = (d: Deck) => lintDeck(d).filter((w) => w.rule === "double-rule");
+  const tableClean = (y = 244) => ({ op: "insertComponent", slide: 0, component: "table-clean", y, text: { table: "구분\t실적\n매출\t1,284" } });
+  it("flags table-clean put under a report page's rule (the old route), with a hint to the table slot", () => {
+    let d = applyOk(newDeck(), [{ op: "insertComponent", slide: 0, component: "report-page", text: { title: "손익", headline: "매출 1,284억 원" } }]);
+    const body = walk(d.slides[0].elements).find((n) => n.el.name === "body")!.el.id;
+    d = applyOk(d, [{ op: "delete", target: body }, tableClean()]);
+    const ws = rules(d);
+    expect(ws).toHaveLength(1);
+    expect(ws[0].message).toMatch(/"rule" and "table" header rule .*double line; on a report page fill its "table" slot/);
+  });
+  it("passes the report page's own table slot, a lone table, and rules apart or of other widths", () => {
+    expect(rules(applyOk(newDeck(), [{ op: "insertComponent", slide: 0, component: "report-page", text: { title: "손익", table: "구분\t실적\n매출\t1,284" } }]))).toEqual([]);
+    expect(rules(applyOk(newDeck(), [tableClean()]))).toEqual([]);
+    const line = (y: number, w = 1120) => ({ op: "add", slide: 0, element: { type: "shape", geometry: "line", name: `l${y}`, x: 80, y, w, h: 0, stroke: { color: "text", width: 1 } } });
+    expect(rules(applyOk(newDeck(), [line(200), line(260)]))).toEqual([]);
+    expect(rules(applyOk(newDeck(), [line(200), line(204, 600)]))).toEqual([]);
+    expect(rules(applyOk(newDeck(), [line(200), line(204)]))).toHaveLength(1);
   });
 });

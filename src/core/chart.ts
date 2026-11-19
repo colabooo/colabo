@@ -313,3 +313,42 @@ export function labelPlace(c: ChartEl, j: number, i: number, L = cartesianLayout
     : [pref, { side: "b" as const, dy: 0 }, ...corners(true), ...corners(false)];
   return order.find((p) => labelClear(c, j, i, p, L, dot)) ?? pref;
 }
+
+const overlapping = (a: Box, b: Box, pad = 2) => a.x0 < b.x1 + pad && b.x0 < a.x1 + pad && a.y0 < b.y1 + pad && b.y0 < a.y1 + pad;
+/** Whether `box` keeps 2px clear of every stroke of the other series (at their width). */
+function othersClear(c: ChartEl, j: number, box: Box, L: CartesianLayout): boolean {
+  return c.series.every((s, k) => k === j || s.values.every((v, m) => {
+    if (m === s.values.length - 1) return true;
+    const p = [L.mid(m), L.pos(v)], q = [L.mid(m + 1), L.pos(s.values[m + 1])], need = lineWidth(c, k) / 2 + 2;
+    // ponytail: sampled like labelClear; a box far from the segment's span is skipped first.
+    if (Math.max(p[0], q[0]) < box.x0 - need || Math.min(p[0], q[0]) > box.x1 + need) return true;
+    return Array.from({ length: 65 }, (_, t) => t / 64).every((t) => boxDist(box, p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t) >= need);
+  }));
+}
+/** Every line value label's place, or null where none is shown: the shown labels in order (the highlighted series'
+ * last label first, then by series and category), each taking the first of its places (labelPlace's order, then the
+ * other side and its corners) that clears its own strokes (labelClear), every other series' strokes and the labels
+ * already placed (end labels included). A label no place clears is dropped, except that first one, which keeps
+ * labelPlace's choice. The app and the PPTX both draw these. `dot(j, i)`: the point has a highlight marker. */
+export function lineLabels(c: ChartEl, L: CartesianLayout, dot: (j: number, i: number) => boolean): (LabelPlace | null)[][] {
+  const out: (LabelPlace | null)[][] = c.series.map((s) => s.values.map(() => null));
+  if (c.kind !== "line") return out;
+  const placed: Box[] = L.ends.map((e) => ({ x0: L.endX, x1: L.endX + chartTextW(e.text), y0: e.y - CHART_FONT / 2, y1: e.y + CHART_FONT / 2 }));
+  const shown = c.series.flatMap((s, j) => s.values.flatMap((_, i) => (valueLabelShown(c, j, i) ? [[j, i] as const] : [])));
+  const lit = (j: number) => c.series.length === 1 || (highlightMode(c) === "series" && c.highlight!.includes(c.series[j].name));
+  const keep = shown.filter(([j]) => lit(j)).at(-1);
+  for (const pair of keep ? [keep, ...shown.filter((p) => p !== keep)] : shown) {
+    const [j, i] = pair, d = dot(j, i), below = labelBelow(c, j, i), pref = labelPlace(c, j, i, L, d);
+    const corners = (up: boolean) => (["l", "r"] as const).map((s) => beside(c, j, d, s, up));
+    const places = [pref, { side: below ? "b" as const : "t" as const, dy: 0 }, ...corners(!below), { side: below ? "t" as const : "b" as const, dy: 0 }, ...corners(below)];
+    const free = places.find((p) => {
+      const { box } = labelBox(c, L, j, i, p, d);
+      return labelClear(c, j, i, p, L, d) && othersClear(c, j, box, L) && !placed.some((b) => overlapping(b, box));
+    });
+    const at = free ?? (pair === keep ? pref : null);
+    if (!at) continue;
+    out[j][i] = at;
+    placed.push(labelBox(c, L, j, i, at, d).box);
+  }
+  return out;
+}

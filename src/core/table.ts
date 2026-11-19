@@ -176,11 +176,13 @@ export const keepGrid = <E extends { type: string }>(el: E): E =>
  * heights, body rows shortened (to 36 at least) when the table would grow past `room` px. Cells take the run style of
  * the cell in the same column of `t`'s first row (header) or second row (body); a ruled table re-reads which columns
  * hold figures and whether the last row is a total. */
-export function fillTable(t: TableEl, tsv: string, room = Infinity): TableEl {
+/** `fill`: rows of a short table open up (to 88px) so it reaches that height, as a table set for the page, not a strip. */
+export function fillTable(t: TableEl, tsv: string, room = Infinity, fill = 0): TableEl {
   const lines = tsv.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map((l) => l.split("\t"));
   const R = Math.max(1, lines.length), C = Math.max(1, ...lines.map((l) => l.length));
   const unit = t.w / (C >= 3 ? C + 1 : C), columns = Array.from({ length: C }, (_, c) => (C >= 3 && c === 0 ? 2 * unit : unit));
-  const head = t.rows[0], bodyH = Math.max(36, Math.min(t.rows[1] ?? head, (room - head) / Math.max(1, R - 1)));
+  const head = t.rows[0], fit = Math.max(36, Math.min(t.rows[1] ?? head, (room - head) / Math.max(1, R - 1)));
+  const bodyH = R > 1 ? Math.max(fit, Math.min(88, Math.floor((fill - head) / (R - 1)))) : fit;
   const rows = Array.from({ length: R }, (_, r) => (r === 0 ? head : bodyH));
   const style = (r: number, c: number) => {
     const { text: _t, ...run } = t.cells[Math.min(r === 0 ? 0 : 1, t.rows.length - 1)][Math.min(c, t.columns.length - 1)].paragraphs[0]?.runs[0] ?? { text: "" };

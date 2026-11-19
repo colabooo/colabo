@@ -1,7 +1,7 @@
 // DrawingML chart part (ECMA-376 Part 1 §21.2, c:chartSpace). Child order follows the schema sequences
 // (CT_ChartSpace, CT_Chart, CT_BarChart/CT_LineChart/CT_PieChart/CT_DoughnutChart, CT_*Ser, CT_CatAx, CT_ValAx).
 // The value axis uses niceScale so PowerPoint draws the ticks the app draws.
-import { BAR_FILL, cartesianLayout, groupThousands, CHART_FONT, chartColors, chartPaint, directLabels, DONUT_HOLE, endLabelColor, HIGHLIGHT_MARKER, labelPlace, LEGEND_H, legendLayout, legendShown, pieLayout, valueLabelShown } from "../../core/chart";
+import { BAR_FILL, cartesianLayout, groupThousands, CHART_FONT, chartColors, chartPaint, directLabels, DONUT_HOLE, endLabelColor, HIGHLIGHT_MARKER, lineLabels, LEGEND_H, legendLayout, legendShown, pieLayout, valueLabelShown } from "../../core/chart";
 import type { ChartEl, Color, Theme } from "../../core/model";
 import { column } from "./xlsx";
 import { NS, XML_DECL, color, el, emu, esc, lnW, rot, solidFill, sz } from "./xml";
@@ -65,11 +65,13 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
     const L = cartesianLayout(c, theme), s = L.scale, horiz = L.horiz, n = c.categories.length;
     const paint = chartPaint(c, theme);
     const hide = (i: number) => el("c:dLbl", {}, [v("c:idx", i), v("c:delete", 1)]);
-    // Value labels: hidden where core says so; a line's label where labelPlace puts it (the series default is above):
+    // Value labels: hidden where core says so; a line's label where lineLabels puts it (hidden where it drops it) (the series default is above):
     // below, or beside the point lifted or lowered into the free corner (c:manualLayout y, a fraction of the chart).
+    const places = lineLabels(c, L, (j, i) => paint[j].dot(i));
     const points = (j: number, line: boolean) => c.categories.flatMap((_, i) => {
       if (!valueLabelShown(c, j, i)) return directLabels(c) && i === n - 1 ? [] : [hide(i)];
-      const at = line ? labelPlace(c, j, i, L, paint[j].dot(i)) : null;
+      const at = line ? places[j][i] : null;
+      if (line && !at) return [hide(i)]; // dropped: nothing around the point clears the lines and the other labels
       if (!at || (at.side === "t" && !at.dy)) return [];
       return [el("c:dLbl", {}, [v("c:idx", i), at.dy ? el("c:layout", {}, [el("c:manualLayout", {}, [v("c:x", 0), v("c:y", fr(at.dy, c.h))])]) : "",
         fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, "text", opacity), v("c:dLblPos", at.side), ...flags(1, 0)])];

@@ -30,6 +30,46 @@ export function cellTextHeight(ps: Paragraph[], width: number, theme: Theme): nu
 // dropped first because it changes the rect but not the layout.
 export const measureOverflow = (slide: Slide, theme: Theme) => measureText(slide, theme).then((r) => r.overflow);
 
+const upright = (slide: Slide): Slide => {
+  const level = (el: Element): Element => (el.type === "group" ? { ...el, children: el.children.map(level) } : { ...el, rotation: 0 });
+  return { ...slide, elements: slide.elements.map(level) };
+};
+// Ids (element, or table cell key) among `els` whose laid-out text is taller or wider than its box.
+const overflowIn = (root: HTMLElement, els: Element[]) => els.flatMap((el) => {
+  const pad = shapeInset(el);
+  const boxes=el.type === "table" ? anchors(el).map(({row,col,cell}) => { const p=cellStyle(el,row,col).pad, b=cellBox(el,row,col); return {id:cellKey(el.id,row,col),ps:cell.paragraphs,h:b.h-p.t-p.b,w:b.w-p.l-p.r}; }) : [{id:el.id,ps:el.paragraphs??[],h:el.h-2*pad.y,w:el.w-2*pad.x}];
+  return boxes.filter((b) => {
+    if (!paragraphsToText(b.ps).trim()) return false;
+    const node = root.querySelector<HTMLElement>(`[data-text-for="${CSS.escape(b.id)}"]`);
+    return !!node && (node.getBoundingClientRect().height > b.h+1 || node.scrollWidth > b.w+1);
+  }).map((b) => b.id);
+});
+
+/** For an insert's measuring pass (ai/fit.ts): of the elements `ids` on `slide`, the ones whose text overflows (a table
+ * when any cell does), and how many lines each text lays out in. Null when a face the text needs did not load (the
+ * measure would be the fallback font's). */
+export const measureFit = (slide: Slide, theme: Theme, ids: string[]): Promise<{ overflow: Set<string>; lines: Map<string, number>; orphans: Set<string> } | null> =>
+  withTimeout(
+    withOffscreenSlide(upright(slide), theme, async (root, loaded) => {
+      if (!loaded) return null;
+      const els = leaves(slide).filter((el) => ids.includes(el.id));
+      const overflow = new Set(overflowIn(root, els).map((k) => k.split(":")[0]));
+      const lines = new Map(els.flatMap((el) => {
+        const node = root.querySelector<HTMLElement>(`[data-text-for="${CSS.escape(el.id)}"]`);
+        if (!node || el.type === "table") return [];
+        const n = [...node.children].reduce((sum, p) => {
+          const cs = getComputedStyle(p), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+          return sum + Math.max(1, Math.round(p.getBoundingClientRect().height / lh));
+        }, 0);
+        return [[el.id, n] as const];
+      }));
+      const orphans = new Set(orphansIn(root, els));
+      return { overflow, lines, orphans };
+    }),
+    10_000,
+    "measure timed out",
+  );
+
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 /** Whether a laid-out paragraph wrapped and its last line holds one word: the top of the last character differs from
  * the top of the character before the last space. Titles and statements only (Hangul, 32px and up). */
@@ -52,24 +92,17 @@ export function lastWordAlone(p: HTMLElement): boolean {
   return Math.abs(last - before) > 2 && Math.abs(top(0) - last) > 2;
 }
 
+// Ids among `els` of display text (32px and up) whose laid-out paragraphs end in one Korean word alone (ko-orphan).
+const orphansIn = (root: HTMLElement, els: Element[]) => els.filter((el) => (el.type === "text" || el.type === "shape") && (el.paragraphs ?? []).some((p) => p.runs.some((r) => (r.size ?? 24) >= 32)))
+  .filter((el) => [...(root.querySelector(`[data-text-for="${CSS.escape(el.id)}"]`)?.children ?? [])].some((p) => lastWordAlone(p as HTMLElement)))
+  .map((el) => el.id);
+
 /** Overflowing text (by element or cell key) and Korean titles whose last line is one word (ko-orphan). */
 export const measureText = (slide: Slide, theme: Theme): Promise<{ overflow: string[]; orphans: string[] }> => {
-  const level = (el: Element): Element => (el.type === "group" ? { ...el, children: el.children.map(level) } : { ...el, rotation: 0 });
-  const upright = { ...slide, elements: slide.elements.map(level) };
   return withTimeout(
-    withOffscreenSlide(upright, theme, async (root) => {
-      const overflow = leaves(slide).flatMap((el) => {
-        const pad = shapeInset(el);
-        const boxes=el.type === "table" ? anchors(el).map(({row,col,cell}) => { const p=cellStyle(el,row,col).pad, b=cellBox(el,row,col); return {id:cellKey(el.id,row,col),ps:cell.paragraphs,h:b.h-p.t-p.b,w:b.w-p.l-p.r}; }) : [{id:el.id,ps:el.paragraphs??[],h:el.h-2*pad.y,w:el.w-2*pad.x}];
-        return boxes.filter((b) => {
-          if (!paragraphsToText(b.ps).trim()) return false;
-          const node = root.querySelector<HTMLElement>(`[data-text-for="${CSS.escape(b.id)}"]`);
-          return !!node && (node.getBoundingClientRect().height > b.h+1 || node.scrollWidth > b.w+1);
-        }).map((b) => b.id);
-      });
-      const orphans = leaves(slide).filter((el) => (el.type === "text" || el.type === "shape") && (el.paragraphs ?? []).some((p) => p.runs.some((r) => (r.size ?? 24) >= 32)))
-        .filter((el) => [...(root.querySelector(`[data-text-for="${CSS.escape(el.id)}"]`)?.children ?? [])].some((p) => lastWordAlone(p as HTMLElement)))
-        .map((el) => el.id);
+    withOffscreenSlide(upright(slide), theme, async (root) => {
+      const overflow = overflowIn(root, leaves(slide));
+      const orphans = orphansIn(root, leaves(slide));
       return { overflow, orphans };
     }),
     10_000,

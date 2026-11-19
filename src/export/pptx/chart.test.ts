@@ -1,6 +1,6 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { cartesianLayout, chartValue, labelPlace, newChart } from "../../core/chart";
+import { cartesianLayout, chartValue, labelPlace, lineLabels, newChart } from "../../core/chart";
 import { newDeck, type ChartEl, type Deck } from "../../core/model";
 import { chartWorkbook } from "./xlsx";
 import { chartXml } from "./chart";
@@ -108,6 +108,13 @@ describe("chart layout and highlight in the part", () => {
     expect(labelPlace(c, 0, 0, cartesianLayout(c, theme)).side).toBe("b");
     expect(xml).toMatch(/<c:dLbl><c:idx val="0"\/><c:dLblPos val="b"\/>|<c:dLbl><c:idx val="0"\/>.*?<c:dLblPos val="b"\/>/);
     expect(xml).not.toMatch(/<c:dLbl><c:idx val="2"\/>/);
+  });
+  it("hides the line value labels the app drops (crowded points), keeping the last", () => {
+    const c = chart({ kind: "line", w: 300, labels: true, categories: Array.from({ length: 30 }, (_, i) => `${i}`), series: [{ name: "a", values: Array(30).fill(10) }] });
+    const dropped = lineLabels(c, cartesianLayout(c, theme), () => false)[0].flatMap((p, i) => (p ? [] : [i]));
+    expect(dropped.length).toBeGreaterThan(0);
+    const xml = chartXml(c, theme, 1);
+    expect([...xml.matchAll(/<c:dLbl><c:idx val="(\d+)"\/><c:delete val="1"\/>/g)].map((m) => Number(m[1]))).toEqual(dropped);
   });
   it("puts a lower line's value labels under its points", () => {
     const xml = chartXml(chart({ kind: "line", series: two, labels: true, legend: true }), theme, 1);

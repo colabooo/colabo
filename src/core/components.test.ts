@@ -376,3 +376,25 @@ describe("layouts that adapt to what is filled in", () => {
     });
   }
 });
+
+describe("squeeze (fit): the next denser variant and size per slot family", () => {
+  const size = (g: GroupEl, name: string) => (named(g, name) as TextEl).paragraphs[0].runs[0].size!;
+  const insert = (component: string, text: Record<string, string>, fit?: Record<string, number>) =>
+    group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component, text, ...(fit && { fit }) }]).deck);
+  const steps = { "step-1": "가설 세우기", "step-2": "두 안 시험", "step-3": "결과 비교" };
+  it("steps an adaptive layout's family down, leaving the others and the same input the same output", () => {
+    const plain = insert("process", steps), squeezed = insert("process", steps, { "step-#": 2 });
+    expect(size(squeezed, "step-1")).toBeLessThan(size(plain, "step-1"));
+    expect(size(squeezed, "step-1")).toBe(size(squeezed, "step-3"));
+    expect(JSON.stringify(insert("process", steps, { "step-#": 2 }).children.map((c) => [c.name, c.x, c.y, c.w, c.h]))).toBe(JSON.stringify(squeezed.children.map((c) => [c.name, c.x, c.y, c.w, c.h])));
+  });
+  it("takes a slot without a ladder of its own down to 70%, not below 12px", () => {
+    const who = { "who-1": "전략기획팀 원가 절감 담당 및 구매팀 협력사 관리 담당자" };
+    expect(size(insert("closing", who), "who-1")).toBe(16);
+    expect(size(insert("closing", who, { "who-#": 6 }), "who-1")).toBeLessThan(16);
+    expect(size(insert("closing", who, { "who-#": 6 }), "who-1")).toBeGreaterThanOrEqual(12);
+  });
+  it("is refused past its range", () => {
+    expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "process", text: steps, fit: { "step-#": 99 } }])).toMatch(/fit/);
+  });
+});

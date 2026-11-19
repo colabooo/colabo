@@ -192,7 +192,9 @@ it("picks a built-in deck theme from the Inspector when nothing is selected, one
   expect(getState().history.past).toHaveLength(1);
   // Keys stay in the list (App must not act on them), except Tab; arrows move focus without applying.
   const seen = vi.fn(); window.addEventListener("keydown", seen);
-  options()[1].focus(); key(options()[1], "ArrowDown");
+  options()[1].focus(); key(options()[1], "ArrowDown"); // two to a row
+  expect(document.activeElement).toBe(options()[3]);
+  key(options()[3], "ArrowLeft");
   expect(document.activeElement).toBe(options()[2]);
   key(options()[2], "Delete");
   expect(seen).not.toHaveBeenCalled();

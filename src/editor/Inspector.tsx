@@ -34,38 +34,35 @@ function ElementPanel({ els, theme }: { els: Element[]; theme: Theme }) {
   );
 }
 
-// Built-in deck themes, each previewed as it draws: its background with "가Aa" in its heading face and colour over
-// an accent bar, and the heading and body faces named in their own type. Arrows only move focus: a click or Enter
-// applies, one undo step.
+// Built-in deck themes as cards, two to a row, each a small slide of the theme: "가Aa" in its heading face and colour,
+// a line in its body face, its accent along the foot; the faces are named in the card's accessible name and tooltip.
+// Arrows only move focus (up and down by row): a click or Enter applies, one undo step.
 function ThemePicker({ theme }: { theme: Theme }) {
   const current = matchPreset(theme);
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "Tab" && !undoRedoKey(e)) e.stopPropagation(); // the list's keys, not App's shortcuts
-    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    const step = { ArrowDown: 2, ArrowRight: 1, ArrowUp: -2, ArrowLeft: -1 }[e.key];
     if (!step && e.key !== "Home" && e.key !== "End") return;
     e.preventDefault();
     const list = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]')];
     const i = list.indexOf(document.activeElement as HTMLButtonElement);
-    list[e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : (i + step! + list.length) % list.length].focus();
+    list[e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : Math.min(list.length - 1, Math.max(0, i + step!))].focus();
   };
   return (
     <div className="theme-list" role="listbox" aria-label={t("deckTheme")} onKeyDown={keys}>
       {THEMES.map((p, i) => {
         const th = presetTheme(p.id), heading = { text: "", font: "heading", size: 96 } as const;
-        const headingFace = { fontFamily: runCss(heading, th), fontWeight: runType(heading, th).weight };
+        const faces = `${faceName(th.fonts.heading)} · ${faceName(th.fonts.body)}`;
         return (
           <button key={p.id} role="option" aria-selected={p.id === current} tabIndex={p.id === current || (!current && i === 0) ? 0 : -1}
-            aria-label={`${t(`theme.${p.id}`)}, ${faceName(th.fonts.heading)} · ${faceName(th.fonts.body)}`}
+            aria-label={`${t(`theme.${p.id}`)}, ${faces}`} title={faces}
             onClick={() => p.id !== current && commit([{ op: "setTheme", preset: p.id }])}>
-            <span className="check" aria-hidden="true">{p.id === current ? "✓" : ""}</span>
             <span className="theme-preview" aria-hidden="true" style={{ background: p.colors.bg, color: p.colors.text }}>
-              <span style={headingFace}>가Aa</span>
+              <span className="theme-heading" style={{ fontFamily: runCss(heading, th), fontWeight: runType(heading, th).weight }}>가Aa</span>
+              <span className="theme-body" style={{ fontFamily: cssFamily(th.fonts.body), color: p.colors.muted }}>{t("themeBodySample")}</span>
               <i style={{ background: p.colors.accent1 }} />
             </span>
-            <span className="theme-text" aria-hidden="true">
-              <span>{t(`theme.${p.id}`)}</span>
-              <span className="theme-faces"><span style={headingFace}>{faceName(th.fonts.heading)}</span> · <span style={{ fontFamily: cssFamily(th.fonts.body) }}>{faceName(th.fonts.body)}</span></span>
-            </span>
+            <span className="theme-name" aria-hidden="true">{t(`theme.${p.id}`)}</span>
           </button>
         );
       })}

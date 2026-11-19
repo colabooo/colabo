@@ -39,3 +39,22 @@ it("the menu's Undo / Redo with a select focused undo and redo the deck", async 
   act(() => menu({ payload: "redo" })); expect(n()).toBe(1);
   select.remove(); act(() => root.unmount()); host.remove();
 });
+
+it("Cmd+Z / Shift+Cmd+Z on a focused select undo and redo once each, cancelling the key so the menu does not run it again", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(App)));
+  act(() => { commit([{ op: "add", slide: 0, element: { type: "text", name: "t", paragraphs: [{ runs: [{ text: "a" }] }] } }]); });
+  const n = () => getState().deck.slides[0].elements.length;
+  const select = document.body.appendChild(document.createElement("select"));
+  select.focus();
+  const key = (shiftKey: boolean) => { const e = new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: true, shiftKey, bubbles: true, cancelable: true }); act(() => { select.dispatchEvent(e); }); return e.defaultPrevented; };
+  expect(key(false)).toBe(true); expect(n()).toBe(0);
+  expect(key(true)).toBe(true); expect(n()).toBe(1);
+  // Outside a field the key stays the menu's.
+  select.remove();
+  const e = new KeyboardEvent("keydown", { key: "z", code: "KeyZ", metaKey: true, bubbles: true, cancelable: true });
+  act(() => { window.dispatchEvent(e); });
+  expect(e.defaultPrevented).toBe(false); expect(n()).toBe(1);
+  act(() => root.unmount()); host.remove();
+});

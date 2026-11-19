@@ -183,7 +183,13 @@ export function App() {
     function onKey(e: KeyboardEvent) {
       if (getState().presenting || getState().editing) return;
       // In a field only undo / redo get through, and only from one without text undo of its own (a select).
-      if (typing(e.target) && !(undoRedoKey(e) && !textEntry(e.target))) return;
+      if (typing(e.target)) {
+        if (!undoRedoKey(e) || textEntry(e.target)) return;
+        // macOS: WebKit keeps Cmd+Z from the menu while a select (or checkbox) has focus, so it is handled here;
+        // cancelling the keydown keeps the menu from running it a second time.
+        e.preventDefault();
+        return editCommand(e.shiftKey || redoYKey(e) ? "redo" : "undo");
+      }
       // While the follow frame shows, Esc stops following before anything else.
       if (e.key === "Escape" && followVisible(getState().ai)) {
         setAi({ follow: false });

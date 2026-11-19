@@ -17,7 +17,7 @@ export type RuleId = "off-canvas" | "text-overlap" | "contrast" | "font-count" |
   | "ai-palette" | "emoji-bullet" | "text-density" | "text-overflow" | "chart-series" | "pie-slices"
   | "vertical-balance" | "weak-hierarchy" | "small-text" | "font-unknown" | "image-slot"
   | "layout-repeat" | "deck-rhythm" | "furniture-drift" | "display-leading" | "ko-orphan" | "accent-area" | "image-upscale"
-  | "chart-legend" | "missing-source" | "label-title";
+  | "chart-legend" | "missing-source" | "label-title" | "double-rule";
 export type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
 const paras = (el: Element): Paragraph[] => el.type === "table" ? el.cells.flatMap((row) => row.flatMap((c) => c.paragraphs)) : el.paragraphs ?? [];
@@ -210,6 +210,30 @@ function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: strin
   }
 }
 
+// Horizontal rules: flat lines, and a table's top, header and bottom rules (ruled) or its top edge (grid).
+type Rule = { el: Element; what: string; y: number; x0: number; x1: number; header?: boolean };
+function rulesOf(el: Element): Rule[] {
+  if (el.type === "shape" && el.geometry === "line" && el.h < 1 && el.stroke) return [{ el, what: q(el), y: el.y, x0: el.x, x1: el.x + el.w }];
+  if (el.type !== "table") return [];
+  const at = (what: string, y: number, header?: boolean): Rule => ({ el, what: `${q(el)} ${what}`, y, x0: el.x, x1: el.x + el.w, header });
+  if (!el.rules) return [at("top edge", el.y)];
+  return [el.rules.top && at("top rule", el.y), el.rules.header && el.header && at("header rule", el.y + el.rows[0], true), el.rules.bottom && at("bottom rule", el.y + el.h)].filter((r): r is Rule => !!r);
+}
+const DOUBLE_HINT = `on a report page fill its "table" slot instead (insertComponent report-page with text.table, tab-separated rows: the page drops its own rule), or delete the line`;
+/** Two rules of the same width (±8px) that read as one doubled line: within 8px of each other, or a line just above a
+ * ruled table (24px or less, no top rule of its own) whose header rule repeats it under the header row. */
+function doubleRules(els: Element[]): [string, string][] {
+  const rules = els.flatMap(rulesOf), out: [string, string][] = [];
+  rules.forEach((a, i) => rules.slice(i + 1).forEach((b) => {
+    if (a.el === b.el || Math.abs(a.x0 - b.x0) > 8 || Math.abs(a.x1 - b.x1) > 8) return;
+    const [hi, lo] = a.y <= b.y ? [a, b] : [b, a];
+    const near = lo.y - hi.y <= 8;
+    const overTable = lo.header && lo.el.type === "table" && hi.el.type === "shape" && lo.el.y - hi.y >= 0 && lo.el.y - hi.y <= 32 && !lo.el.rules?.top;
+    if (near || overTable) out.push([lo.el.id, `${hi.what} and ${lo.what} run the same width ${fmt(lo.y - hi.y)}px apart${overTable ? " with only the header row between" : ""} and read as a double line; ${DOUBLE_HINT}`]);
+  }));
+  return out;
+}
+
 // One element's type checks: display line height, last-line orphans are measured (ko-orphan) in measure.ts.
 function displayLeading(el: Element): string | undefined {
   for (const p of paras(el)) {
@@ -330,6 +354,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       }
     }
     for (const [rule, message, element] of composition(els)) push(rule, message, element);
+    for (const [element, message] of doubleRules(els)) push("double-rule", message, element);
   }
   return out;
 }

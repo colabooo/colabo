@@ -22,7 +22,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
   - four to six features or results: `bento`, `label-list`
   - a comparison: `comparison`, `feature-matrix`, `before-after`; positioning: `matrix-2x2`
   - an order: `process`, `timeline-years`
-  - data: `chart-focus` (or a chart with its takeaway), figures to compare: `table-clean` (tab-separated `table` slot; on a `report-page`, its own `table` slot instead, which replaces the body and the rule above it), a key–value `spec-list`
+  - data: `chart-focus` (or a chart with its takeaway), figures to compare: `table-clean` (tab-separated `table` slot; on a `report-page`, its own `table` slot instead, which replaces the body and the rule above it; a table put under the page's rule reads as a double line, lint `double-rule`), a key–value `spec-list`
   - a quotation: `quote`, `quote-portrait`
   - open: `cover`, `cover-image`; a section: `section`, `section-panel`; the end: `closing`; Korean report pages: `report-page`
 - Never three equal cards in a row as the default.

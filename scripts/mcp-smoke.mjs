@@ -332,7 +332,7 @@ step("table-clean takes the rows given as a ruled table with a total row", ruled
   const parts = existsSync(path) ? unzipSync(readFileSync(path)) : {};
   rmSync(path, { force: true });
   const xml = (n) => (parts[`ppt/slides/slide${n}.xml`] ? strFromU8(parts[`ppt/slides/slide${n}.xml`]) : "");
-  step("PPTX writes the background, the name run and the light as a:gradFill", !r.isError && /<p:bgPr><a:gradFill rotWithShape="1">/.test(xml(12)) && /<a:rPr [^>]*><a:gradFill/.test(xml(12)) && xml(13).includes('<a:path path="circle">'), text(r));
+  step("PPTX writes the background, the name run and the light (following its ellipse) as a:gradFill", !r.isError && /<p:bgPr><a:gradFill rotWithShape="1">/.test(xml(12)) && /<a:rPr [^>]*><a:gradFill/.test(xml(12)) && xml(13).includes('<a:path path="shape">'), text(r));
   step("PPTX writes the picture greyscale with its shadow", xml(13).includes("<a:grayscl/>") && /<p:pic>.*<a:outerShdw/.test(xml(13)));
   step("PPTX writes quote-on-image's scrim with alpha stops", /<a:gs pos="0"><a:schemeClr val="lt1"><a:alpha val="92000"\/>/.test(xml(14)));
   const off = await call("apply", { label: "Remove depth slides", ops: [14, 13, 12, 11].map((slide) => ({ op: "deleteSlide", slide })) });

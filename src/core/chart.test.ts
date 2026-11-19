@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ChartElSchema, newDeck, resolveColor, type ChartEl } from "./model";
 import { contrastRatio } from "../lint/color";
 import { familyAdvances } from "../fonts/registry";
-import { labelBox, labelClear, labelPlace, addCategory, addSeries, cartesianLayout, CHART_PAD, chartPaint, endLabelW, recededSteps, renameCategory, renameSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
+import { labelBox, labelClear, labelPlace, lineLabels, addCategory, addSeries, cartesianLayout, CHART_PAD, chartPaint, endLabelW, recededSteps, renameCategory, renameSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
 import { THEMES, presetTheme } from "./themes";
 import { applyOps } from "./ops";
 import { outline } from "./outline";
@@ -191,6 +191,29 @@ describe("line value labels clear of the line", () => {
     const y = (hl?: string[]) => labelBox({ ...c, highlight: hl }, L, 0, 1, { side: "t", dy: 0 }, false).y;
     expect(y() - y(["a"])).toBe(1);
     expect(L.pos(2) - y()).toBe(13); // half the label line and the 2px stroke's half
+  });
+  it("clear the other series' lines and each other, dropping what nothing clears but the highlighted last point", () => {
+    const boxes = (c: ChartEl) => {
+      const L = cartesianLayout(c), places = lineLabels(c, L, () => false);
+      return { L, places, boxes: places.flatMap((ps, j) => ps.flatMap((p, i) => (p ? [labelBox(c, L, j, i, p, false).box] : []))) };
+    };
+    const crossing = chart({ kind: "line", w: 760, h: 440, labels: true, highlight: ["a"], categories: ["1", "2", "3", "4", "5", "6"],
+      series: [{ name: "a", values: [10, 30, 20, 40, 35, 50] }, { name: "b", values: [31, 12, 38, 21, 36, 30] }, { name: "c", values: [20, 22, 24, 26, 28, 30] }] });
+    const { L, places, boxes: bs } = boxes(crossing);
+    for (const [j, i] of places.flatMap((ps, j) => ps.flatMap((p, i) => (p ? [[j, i]] : [])))) {
+      const box = labelBox(crossing, L, j, i, places[j][i]!, false).box;
+      for (const [k, s] of crossing.series.entries()) if (k !== j) for (let m = 0; m + 1 < s.values.length; m++)
+        for (let t = 0; t <= 16; t++) {
+          const x = L.mid(m) + (L.mid(m + 1) - L.mid(m)) * t / 16, y = L.pos(s.values[m]) + (L.pos(s.values[m + 1]) - L.pos(s.values[m])) * t / 16;
+          expect(x < box.x0 - 2 || x > box.x1 + 2 || y < box.y0 - 2 || y > box.y1 + 2, `label ${j},${i} on series ${k}`).toBe(true);
+        }
+    }
+    for (const [n, a] of bs.entries()) for (const b of bs.slice(n + 1)) expect(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0).toBe(true);
+    // Thirty points in 300px: neighbouring labels overlap, so some drop; the last stays.
+    const crowd = line(Array.from({ length: 30 }, () => 10), { w: 300 }), r = boxes(crowd);
+    expect(r.places[0].filter((p) => !p).length).toBeGreaterThan(0);
+    expect(r.places[0][29]).not.toBeNull();
+    expect(JSON.stringify(boxes(crowd).places)).toBe(JSON.stringify(r.places));
   });
   it("keep a lower line's labels under its points, beside them only on a steep run", () => {
     const two = chart({ kind: "line", labels: true, series: [{ name: "Plan", values: [1, 2, 3] }, { name: "Actual", values: [2, 3, 5] }] });

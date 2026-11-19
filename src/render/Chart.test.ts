@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { newChart } from "../core/chart";
+import { cartesianLayout, lineLabels, newChart } from "../core/chart";
 import { newDeck, newSlide, type ChartEl } from "../core/model";
 import { SlideView } from "./SlideView";
 
@@ -20,6 +20,13 @@ describe("chart render", () => {
   it("draws horizontal bars with widths along the value axis", () => {
     const ws = [...html(chart({ horizontal: true })).matchAll(/<rect data-bar=""[^>]*width="([\d.]+)"/g)].map((m) => Number(m[1]));
     expect(ws[2] / ws[0]).toBeCloseTo(3, 5);
+  });
+  it("draws the line value labels lineLabels keeps, no more", () => {
+    const c = chart({ kind: "line", w: 300, labels: true, categories: Array.from({ length: 30 }, (_, i) => `${i}`), series: [{ name: "a", values: Array(30).fill(10) }] });
+    const kept = lineLabels(c, cartesianLayout(c, theme), () => false)[0].filter(Boolean).length;
+    expect(kept).toBeLessThan(30);
+    const tens = (x: ChartEl) => html(x).match(/>10<\/text>/g)?.length ?? 0;
+    expect(tens(c) - tens({ ...c, labels: false })).toBe(kept);
   });
   it("draws one polyline per line series", () => {
     expect(html(chart({ kind: "line", series: [{ name: "a", values: [1, 2, 3] }, { name: "b", values: [3, 2, 1] }] })).match(/data-line=""/g)).toHaveLength(2);

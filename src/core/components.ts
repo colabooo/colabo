@@ -164,17 +164,19 @@ function metricGrid(f: Fill, fixed?: 2 | 4): Element[] {
   return [...xs.flatMap((x, i) => cell(i, x, top, w, size, labelSize, labelH)), source];
 }
 
-// Steps in order, two to four. Filled, the type follows the text (titles 40px when every one fits a line, else 32,
-// then smaller past two lines; descriptions 24px up to two lines, else 22) and the block is centred under the title.
+// Steps in order, two to four. Filled, the type follows the text (titles 48 or 40px when every one fits a line, else
+// 32 and smaller past two lines; descriptions 28 or 24px up to two lines, else 22) and the block is centred under the title.
 const STEPS = ["Define the problem", "Try two fixes", "Measure both", "Roll out the winner"];
 function processLayout(f: Fill): Element[] {
   const n = count(f, /^(?:num|step)-(\d+)/, 2, 4), { xs, w } = columns(n, 32);
   const names = range(n).map((i) => f[`step-${i + 1}`] ?? STEPS[i]), descs = range(n).map((i) => f[`step-${i + 1}-body`] ?? "What this step involves");
   let L = { num: 56, numY: 264, numH: 72, track: 352, title: 32, titleY: 368, titleH: 96, body: 22, bodyY: 476, bodyH: 144, bottom: true };
   if (filled(f)) {
-    const title = names.every((t) => fits(t, 40, w, 1)) ? 40 : sizeFor(names, [32, 28, 24], w, 2);
-    const tl = Math.min(3, most(names, title, w)), bodySize = descs.every((t) => fits(t, 24, w, 2)) ? 24 : 22, bl = Math.min(4, most(descs, bodySize, w));
-    const num = title === 40 ? 64 : 56, numH = Math.round(num * 1.3), titleH = Math.ceil(tl * title * koLh(names, 1.2)) + 4, bodyH = Math.ceil(bl * bodySize * koLh(descs, 1.4)) + 4;
+    const one = [48, 40].find((s) => names.every((t) => fits(t, s, w, 1)));
+    const title = one ?? sizeFor(names, [32, 28, 24], w, 2);
+    const bodySize = [28, 24].find((s) => descs.every((t) => fits(t, s, w, 2))) ?? 22;
+    const tl = Math.min(3, most(names, title, w)), bl = Math.min(4, most(descs, bodySize, w));
+    const num = title === 48 ? 80 : title === 40 ? 64 : 56, numH = Math.round(num * 1.3), titleH = Math.ceil(tl * title * koLh(names, 1.2)) + 4, bodyH = Math.ceil(bl * bodySize * koLh(descs, 1.4)) + 4;
     const top = centred(numH + 16 + 24 + titleH + 12 + bodyH, 192);
     L = { num, numY: top, numH, track: top + numH + 16, title, titleY: top + numH + 40, titleH, body: bodySize, bodyY: top + numH + 52 + titleH, bodyH, bottom: false };
   }
@@ -186,14 +188,14 @@ function processLayout(f: Fill): Element[] {
   ]);
 }
 
-// Years or dates on an axis, two to five; the first span marked. Filled, events take 26px up to two lines (else 22)
+// Years or dates on an axis, two to five; the first span marked. Filled, events take 28 or 26px up to two lines (else 22)
 // and the block is centred under the title; a long date ("2026년 1분기") steps down so it stays on one line.
 function timelineLayout(f: Fill): Element[] {
   const n = count(f, /^(?:year|event)-(\d+)/, 2, 5), gap = 20, w = (1120 - gap * (n - 1)) / n, xs = range(n).map((i) => 80 + i * (w + gap));
   const years = range(n).map((i) => f[`year-${i + 1}`] ?? String(2025 + i)), events = range(n).map((i) => f[`event-${i + 1}`] ?? "What happens that year");
   let L = { year: 60, yearY: 332, yearH: 80, axis: 428, ev: 22, evY: 460, evH: 160 };
   if (filled(f)) {
-    const year = sizeFor(years, [72, 60, 48, 40, 32], w), ev = events.every((t) => fits(t, 26, w, 2)) ? 26 : 22, el = Math.min(5, most(events, ev, w));
+    const year = sizeFor(years, [80, 72, 60, 48, 40, 32], w), ev = [28, 26].find((s) => events.every((t) => fits(t, s, w, 2))) ?? 22, el = Math.min(5, most(events, ev, w));
     const yearH = Math.round(year * 1.33), evH = Math.ceil(el * ev * koLh(events, 1.4)) + 4, top = centred(yearH + 20 + 32 + evH, 192);
     L = { year, yearY: top, yearH, axis: top + yearH + 20, ev, evY: top + yearH + 52, evH };
   }

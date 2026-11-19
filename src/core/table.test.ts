@@ -109,11 +109,11 @@ describe("ruled tables", () => {
     expect([0, 1, 2, 3].map((k) => vRule(t, k))).toEqual([null, null, null, null]);
     expect(cellStyle(t, 1, 0).pad).toEqual({ t: 8, b: 8, l: 0, r: 12 });
     expect(cellStyle(t, 1, 2).pad).toEqual({ t: 8, b: 8, l: 12, r: 0 });
-    expect(cellParagraphs(t, 0, 1)).toEqual([{ align: "right", runs: [{ text: "3분기 실적", size: 16, weight: 600, color: "muted" }] }]);
-    expect(cellParagraphs(t, 3, 0)).toEqual([{ runs: [{ text: "합계", size: 18, bold: true }] }]);
+    expect(cellParagraphs(t, 0, 1)).toEqual([{ align: "right", runs: [{ text: "3분기 실적", size: 18, weight: 600, color: "muted" }] }]);
+    expect(cellParagraphs(t, 3, 0)).toEqual([{ runs: [{ text: "합계", size: 22, bold: true }] }]);
     // a run's own weight, bold, colour and the theme heading font win
     const own = { ...t, cells: t.cells.map((r, i) => (i ? r : r.map(() => ({ paragraphs: [{ runs: [{ text: "x", bold: true, color: "text" }, { text: "y", font: "heading" }] }] })))) };
-    expect(cellParagraphs(own, 0, 0)[0].runs).toEqual([{ text: "x", bold: true, color: "text", size: 16 }, { text: "y", font: "heading", size: 16, color: "muted" }]);
+    expect(cellParagraphs(own, 0, 0)[0].runs).toEqual([{ text: "x", bold: true, color: "text", size: 18 }, { text: "y", font: "heading", size: 18, color: "muted" }]);
   });
   it("leaves a plain grid table exactly as it was", () => {
     const t = newTable(2, 2, 200, 100);

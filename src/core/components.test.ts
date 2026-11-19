@@ -322,8 +322,9 @@ describe("layouts that adapt to what is filled in", () => {
     const size = (d: Deck, slot: string) => (walk(group(d).children).find((n) => n.el.name === slot)!.el as TextEl).paragraphs[0].runs[0].size;
     const short = ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "진단", "step-1-body": "자료 모으기", "step-2": "시범", "step-2-body": "두 팀 4주", "step-3": "확대", "step-3-body": "전 부서로" } }]).deck;
     expect(size(short, "step-1")).toBe(40);
-    const long = ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "진단", "step-1-body": TWO + " " + TWO } }]).deck;
+    const long = ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "현황 진단과 자료 수집", "step-1-body": TWO + " " + TWO, "step-4": "확대" } }]).deck;
     expect(size(long, "step-1")).toBe(32);
+    expect(size(long, "step-1-body")).toBeLessThan(24);
     // a long cover title steps down its ladder
     const cover = ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "cover", text: { title: FOUR } }]).deck;
     expect(size(cover, "title")).toBeLessThan(112);

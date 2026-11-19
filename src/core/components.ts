@@ -113,8 +113,9 @@ function count(f: Fill, re: RegExp, min: number, max: number): number {
 }
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const snap = (v: number) => Math.round(v / 8) * 8;
-/** Top of a block `h` tall centred in the space under a slide title (y 176–624), on the 8px grid. */
-const centred = (h: number, min = 176) => Math.max(min, snap(400 - h / 2));
+/** Top of a block `h` tall centred in the space under a slide title (y 176–624), on the 8px grid; a short block sits a
+ * little lower so it still reaches 70% of the height (lint vertical-balance), as a deliberate, low-centred row. */
+const centred = (h: number, min = 176) => Math.max(min, snap(400 - h / 2), Math.ceil((504 - h) / 8) * 8);
 /** n columns across the 1120px content width with `gap` between: their x and width. */
 const columns = (n: number, gap: number) => ({ xs: range(n).map((i) => 80 + i * ((1120 - (n - 1) * gap) / n + gap)), w: (1120 - (n - 1) * gap) / n });
 /** The largest size in `ladder` at which every text fits `lines` lines in `width`, else the smallest. */
@@ -139,15 +140,17 @@ function metricGrid(f: Fill, fixed?: 2 | 4): Element[] {
   if (n === 4) {
     const row = columns(4, 32);
     if (filled(f) && labels.every((t) => fits(t, 22, row.w, 1))) {
-      const size = [96, 88, 80, 72].find((s) => metrics.every((m) => numberWidth(m, s) <= row.w * 0.94)) ?? 64;
+      const size = [112, 96, 88, 80, 72].find((s) => metrics.every((m) => numberWidth(m, s) <= row.w * 0.94)) ?? 64;
       const top = centred(36 + size * 1.25 + 40);
       return [...row.xs.flatMap((x, i) => cell(i, x, top, row.w, size, 22, 40)), source];
     }
-    // 2 × 2: labels up to two lines.
+    // 2 × 2: labels up to two lines at 22px, or three at 20px under smaller numbers.
+    const long = filled(f) && !labels.every((t) => fits(t, 22, 544, 2));
+    const size = long ? 80 : 96, mh = long ? 88 : 104, ls = long ? 20 : 22, lh = long ? 96 : 72;
     return [...([[80, 192], [656, 192], [80, 412], [656, 412]] as const).flatMap(([x, y], i) => [
       line(`rule-${i + 1}`, x, y, 544, 0, "text", 2),
-      unitText(text(`metric-${i + 1}`, x, y + 12, 544, 104, EXAMPLES[i], number(96, i === 0 ? { color: "accent1" } : {}))),
-      text(`label-${i + 1}`, x, y + 124, 544, 72, "What this number measures", body(22, { color: "muted" })),
+      unitText(text(`metric-${i + 1}`, x, y + 12, 544, mh, EXAMPLES[i], number(size, i === 0 ? { color: "accent1" } : {}))),
+      text(`label-${i + 1}`, x, y + 20 + mh, 544, lh, "What this number measures", body(ls, { color: "muted" })),
     ]), source];
   }
   const { xs, w } = columns(n, 48);
@@ -161,37 +164,44 @@ function metricGrid(f: Fill, fixed?: 2 | 4): Element[] {
   return [...xs.flatMap((x, i) => cell(i, x, top, w, size, labelSize, labelH)), source];
 }
 
-// Steps in order, two to four. Short titles and descriptions take larger type in a tighter block.
+// Steps in order, two to four. Filled, the type follows the text (titles 40px when every one fits a line, else 32,
+// then smaller past two lines; descriptions 24px up to two lines, else 22) and the block is centred under the title.
 const STEPS = ["Define the problem", "Try two fixes", "Measure both", "Roll out the winner"];
 function processLayout(f: Fill): Element[] {
   const n = count(f, /^(?:num|step)-(\d+)/, 2, 4), { xs, w } = columns(n, 32);
-  const name = (i: number) => f[`step-${i + 1}`] ?? STEPS[i], desc = (i: number) => f[`step-${i + 1}-body`] ?? "What this step involves";
-  const roomy = filled(f) && range(n).every((i) => fits(name(i), 40, w, 1) && fits(desc(i), 24, w, 2));
-  // 60px: under the 64px at which lint reads a number as a key figure wanting a source.
-  const L = roomy ? { num: 60, numY: 256, numH: 80, title: 40, titleY: 376, titleH: 56, body: 24, bodyY: 448, bodyH: 80 }
-    : { num: 56, numY: 264, numH: 72, title: 32, titleY: 368, titleH: 96, body: 22, bodyY: 476, bodyH: 144 };
+  const names = range(n).map((i) => f[`step-${i + 1}`] ?? STEPS[i]), descs = range(n).map((i) => f[`step-${i + 1}-body`] ?? "What this step involves");
+  let L = { num: 56, numY: 264, numH: 72, track: 352, title: 32, titleY: 368, titleH: 96, body: 22, bodyY: 476, bodyH: 144, bottom: true };
+  if (filled(f)) {
+    const title = names.every((t) => fits(t, 40, w, 1)) ? 40 : sizeFor(names, [32, 28, 24], w, 2);
+    const tl = Math.min(3, most(names, title, w)), bodySize = descs.every((t) => fits(t, 24, w, 2)) ? 24 : 22, bl = Math.min(4, most(descs, bodySize, w));
+    const num = title === 40 ? 64 : 56, numH = Math.round(num * 1.3), titleH = Math.ceil(tl * title * koLh(names, 1.2)) + 4, bodyH = Math.ceil(bl * bodySize * koLh(descs, 1.4)) + 4;
+    const top = centred(numH + 16 + 24 + titleH + 12 + bodyH, 192);
+    L = { num, numY: top, numH, track: top + numH + 16, title, titleY: top + numH + 40, titleH, body: bodySize, bodyY: top + numH + 52 + titleH, bodyH, bottom: false };
+  }
   return xs.flatMap((x, i) => [
     text(`num-${i + 1}`, x, L.numY, w, L.numH, `0${i + 1}`, number(L.num, { tracking: -10, ...(i === 0 ? {} : { color: "muted" }) })),
-    line(`track-${i + 1}`, x, 352, w, 0, i === 0 ? "accent1" : "text", i === 0 ? 4 : 2),
-    text(`step-${i + 1}`, x, L.titleY, w, L.titleH, STEPS[i], title(L.title, { lh: 1.2 }), roomy ? {} : { verticalAlign: "bottom" }),
+    line(`track-${i + 1}`, x, L.track, w, 0, i === 0 ? "accent1" : "text", i === 0 ? 4 : 2),
+    text(`step-${i + 1}`, x, L.titleY, w, L.titleH, STEPS[i], title(L.title, { lh: 1.2 }), L.bottom ? { verticalAlign: "bottom" } : {}),
     text(`step-${i + 1}-body`, x, L.bodyY, w, L.bodyH, "What this step involves", body(L.body, { color: "muted" })),
   ]);
 }
 
-// Years or dates on an axis, two to five; the first span marked. Short events take larger type.
+// Years or dates on an axis, two to five; the first span marked. Filled, events take 26px up to two lines (else 22)
+// and the block is centred under the title; a long date ("2026년 1분기") steps down so it stays on one line.
 function timelineLayout(f: Fill): Element[] {
   const n = count(f, /^(?:year|event)-(\d+)/, 2, 5), gap = 20, w = (1120 - gap * (n - 1)) / n, xs = range(n).map((i) => 80 + i * (w + gap));
-  const year = (i: number) => f[`year-${i + 1}`] ?? String(2025 + i), event = (i: number) => f[`event-${i + 1}`] ?? "What happens that year";
-  const years = range(n).map(year), events = range(n).map(event);
-  const roomy = filled(f) && events.every((t) => fits(t, 26, w, 2)) && years.every((t) => fits(t, 60, w, 1));
-  const L = roomy ? { year: 60, yearY: 324, yearH: 80, axis: 424, ev: 26, evY: 456, evH: 88 } : { year: 60, yearY: 332, yearH: 80, axis: 428, ev: 22, evY: 460, evH: 160 };
-  // A long date ("2026년 1분기") steps down so it stays on one line.
-  const size = roomy ? L.year : sizeFor(filled(f) ? years : [], [60, 48, 40, 32], w);
+  const years = range(n).map((i) => f[`year-${i + 1}`] ?? String(2025 + i)), events = range(n).map((i) => f[`event-${i + 1}`] ?? "What happens that year");
+  let L = { year: 60, yearY: 332, yearH: 80, axis: 428, ev: 22, evY: 460, evH: 160 };
+  if (filled(f)) {
+    const year = sizeFor(years, [72, 60, 48, 40, 32], w), ev = events.every((t) => fits(t, 26, w, 2)) ? 26 : 22, el = Math.min(5, most(events, ev, w));
+    const yearH = Math.round(year * 1.33), evH = Math.ceil(el * ev * koLh(events, 1.4)) + 4, top = centred(yearH + 20 + 32 + evH, 192);
+    L = { year, yearY: top, yearH, axis: top + yearH + 20, ev, evY: top + yearH + 52, evH };
+  }
   return [
     line("axis", 80, L.axis, 1120, 0, "text", 1),
     rect("now", 80, L.axis - 8, w, 8, "accent1"),
     ...xs.flatMap((x, i) => [
-      text(`year-${i + 1}`, x, L.yearY + (L.yearH - Math.round(size * 1.33)), w, Math.round(size * 1.33), String(2025 + i), number(size, { tracking: -10, ...(i === 0 ? {} : { color: "muted" }) })),
+      text(`year-${i + 1}`, x, L.yearY, w, L.yearH, String(2025 + i), number(L.year, { tracking: -10, ...(i === 0 ? {} : { color: "muted" }) })),
       text(`event-${i + 1}`, x, L.evY, w, L.evH, "What happens that year", body(L.ev, i === 0 ? {} : { color: "muted" })),
     ]),
   ];
@@ -367,10 +377,11 @@ export const BUILTIN_COMPONENTS: Component[] = [
   ], { kind: "slide" }),
   adaptive("image-grid", "Image grid", "two or three examples, an image and caption each", (f) => {
     const n = count(f, /^(?:image|caption|sub)-(\d+)/, 2, 3), { xs, w } = columns(n, 48), ih = n === 3 ? 256 : 300;
+    const caps = range(n).map((i) => f[`caption-${i + 1}`] ?? "Name of the example"), ch = Math.ceil(Math.min(2, most(caps, 24, w)) * 24 * koLh(caps, 1.2)) + 2;
     return xs.flatMap((x, i) => [
       image(`image-${i + 1}`, x, 176, w, ih),
-      text(`caption-${i + 1}`, x, 194 + ih, w, 36, "Name of the example", lead(24)),
-      text(`sub-${i + 1}`, x, 236 + ih, w, 52, "What it shows, one line", caption(18)),
+      text(`caption-${i + 1}`, x, 194 + ih, w, Math.max(36, ch), "Name of the example", lead(24)),
+      text(`sub-${i + 1}`, x, 200 + ih + Math.max(36, ch), w, 52, "What it shows, one line", caption(18)),
     ]);
   }, { fit: Object.fromEntries(n3.flatMap((i) => [[`caption-${i + 1}`, [24, 20]], [`sub-${i + 1}`, [18, 16]]])) }),
   adaptive("matrix-2x2", "2 × 2 matrix", "positioning on two axes; ours a larger accent dot; up to three others (those left out go)", (f) => [
@@ -399,7 +410,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
       ...range(n).flatMap((i) => {
         const y = top + 40 + i * row + (row - 40) / 2;
         return [
-          text(`feature-${i + 1}`, 80, y, 400, 40, ["First capability", "Second capability", "Third capability", "Fourth capability"][i], body(24), { verticalAlign: "middle" }),
+          text(`feature-${i + 1}`, 80, top + 48 + i * row, 400, row - 16, ["First capability", "Second capability", "Third capability", "Fourth capability"][i], body(24), { verticalAlign: "middle" }),
           ...range(m).map((j) => text(`mark-${i + 1}-${j + 1}`, cx(j), y, 200, 40, j === 0 || (i + j) % 2 ? "●" : "–", j === 0 ? title(28, { align: "center", lh: 1.2 }) : body(24, { align: "center", color: "muted", lh: 1.2 }), { verticalAlign: "middle" })),
           line(`rule-${i + 1}`, 80, top + 40 + (i + 1) * row, 1120, 0, "muted", 1),
         ];

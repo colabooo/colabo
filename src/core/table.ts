@@ -111,9 +111,11 @@ export function vRule(t: TableEl, k: number): Side {
 
 /** Size, weight and colour of runs that set none, by row: the header row in the label role, the total row bold. */
 export function rowType(t: TableEl, row: number): { size: number; weight?: number; color?: string } {
-  if (t.header && row === 0) return { size: 16, weight: 600, color: "muted" };
-  if (t.total && row === t.rows.length - 1 && !(t.header && row === 0)) return { size: CELL_RUN_SIZE, weight: 700 };
-  return { size: CELL_RUN_SIZE };
+  // A ruled table is slide type: 22px body, 18px header (a grid table keeps the 18px it always had).
+  const size = t.rules ? 22 : CELL_RUN_SIZE;
+  if (t.header && row === 0) return { size: t.rules ? 18 : 16, weight: 600, color: "muted" };
+  if (t.total && row === t.rows.length - 1) return { size, weight: 700 };
+  return { size };
 }
 
 /** How the cell anchored at (row, col) is laid out: padding (px; a ruled table's outer columns take none at the sides

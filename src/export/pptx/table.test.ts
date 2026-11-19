@@ -55,8 +55,8 @@ describe("PPTX tables", () => {
     expect(tcs[0]).toContain('marL="0" marR="114300"');
     expect(tcs[1]).toContain('marL="114300" marR="0"');
     expect(tcs[1]).toContain('<a:pPr algn="r"');
-    expect(tcs[0]).toMatch(/<a:rPr lang="ko-KR" sz="1200"><a:solidFill><a:schemeClr val="dk2"\/><\/a:solidFill><a:latin typeface="Pretendard SemiBold"\/>/);
-    expect(tcs[4]).toMatch(/<a:rPr lang="ko-KR" sz="1350" b="1">/);
+    expect(tcs[0]).toMatch(/<a:rPr lang="ko-KR" sz="1350"><a:solidFill><a:schemeClr val="dk2"\/><\/a:solidFill><a:latin typeface="Pretendard SemiBold"\/>/);
+    expect(tcs[4]).toMatch(/<a:rPr lang="ko-KR" sz="1650" b="1">/);
   });
   it("keeps a plain grid table's export as it was", () => {
     const d=newDeck(); const t=newTable(1,2,200,40); t.stroke={color:"#d9d3cc",width:1};

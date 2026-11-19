@@ -21,7 +21,7 @@ export const RECIPES: Recipe[] = [
   { id: "report", use: "Korean business reports, IR, public sector", themes: ["report", "forest", "harbor"],
     cover: "cover with organisation and date", section: "section-panel, then agenda-tracker on its pages",
     content: ["report-page", "table-clean", "chart-focus", "metric-grid", "spec-list", "comparison"], closing: "closing (conclusion and requests)",
-    rhythm: "3–6 report-pages per section, each with a head message; figures in table-clean at the report-page body (delete body, insert at y 244); page-furniture or report-page labels on every page", words: 70 },
+    rhythm: "3–6 report-pages per section, each with a head message; figures in the report-page's own table slot (tab-separated rows; the ruled table takes the body's place and the page rule goes, so there is no double line); a chart or metric-grid: delete body, insert at y 244; page-furniture or report-page labels on every page", words: 70 },
   { id: "lesson", use: "teaching and workshops", themes: ["moss", "marigold", "cobalt"],
     cover: "cover", section: "section",
     content: ["process", "label-list", "image-grid", "comparison", "before-after"], closing: "closing (assignment and next session)",

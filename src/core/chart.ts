@@ -1,4 +1,5 @@
 import { updated } from "./tree";
+import { familyAdvances, textAdvance, type Advances } from "../fonts/registry";
 import { ChartElSchema, highlightMode, resolveColor, type ChartEl, type ChartKind, type Color, type Theme } from "./model";
 
 export { highlightIssue, highlightMode } from "./model";
@@ -79,6 +80,8 @@ export function chartColors(c: ChartEl, theme: Theme): Color[] {
 export const highlighted = (c: ChartEl, i: number) => highlightMode(c) !== "category" || c.highlight!.includes(c.categories[i]);
 /** Marker size (pt, PPTX c:size) of a highlighted line point; the app draws the same diameter. */
 export const HIGHLIGHT_MARKER = 7;
+/** Its radius in px. */
+export const DOT_R = Math.round(((HIGHLIGHT_MARKER * 4) / 3 / 2) * 1000) / 1000;
 
 /** Line charts with several series name each line at its end instead of a legend (unless the legend is turned on). */
 export const directLabels = (c: ChartEl) => c.kind === "line" && c.series.length > 1 && c.legend !== true;
@@ -92,6 +95,8 @@ export const legendShown = (c: ChartEl) => c.legend ?? (c.kind === "pie" || (c.s
 export type SeriesPaint = { line: Color; key: Color; fill: (i: number) => Color; dot: (i: number) => boolean; width: number };
 /** Line widths (px): a highlighted series stands out with twice the weight of the lines it is set against. */
 export const LINE_W = 2, LIT_LINE_W = 4;
+/** Stroke width (px) of line `j`. */
+export const lineWidth = (c: ChartEl, j: number) => (highlightMode(c) === "series" && c.highlight!.includes(c.series[j].name) ? LIT_LINE_W : LINE_W);
 export function chartPaint(c: ChartEl, theme: Theme): SeriesPaint[] {
   const mode = highlightMode(c), k = c.series.length, colors = chartColors(c, theme);
   if (mode === "series") {
@@ -101,7 +106,7 @@ export function chartPaint(c: ChartEl, theme: Theme): SeriesPaint[] {
     let a = 0, o = 0;
     return c.series.map((s, j) => {
       const col: Color = lit[j] ? s.color ?? auto[a++] ?? colors[j] : off[o++];
-      return { line: col, key: col, fill: () => col, dot: () => false, width: lit[j] ? LIT_LINE_W : LINE_W };
+      return { line: col, key: col, fill: () => col, dot: () => false, width: lineWidth(c, j) };
     });
   }
   const steps = recededSteps(theme, k);
@@ -130,10 +135,11 @@ const CAT_H = 28, LABEL_H = 24, END_GAP = 10;
 /** Estimated advance of `s` at `size` px: Hangul and CJK about 1 em, other characters 0.6 em. */
 // ponytail: an estimate, not a measurement; measure with canvas if labels clip.
 export const chartTextW = (s: string, size = CHART_FONT) => [...s].reduce((w, ch) => w + (ch.codePointAt(0)! > 0x2e80 ? size : size * 0.6), 0);
-/** Estimated width of a line's end label at chart size, closer to how Pretendard sets it than chartTextW (Hangul 0.94 em,
- * digits 0.62, spaces and stops 0.28–0.3), still a little wide so the name is never cut off. */
+/** Estimated width of a line's end label at chart size: with the chart text's family (`a`, the theme body), its measured
+ * advances (no kerning, digits at the wider ones' pace, so a little over); without, close to how Pretendard sets it (Hangul 0.94 em, digits 0.62, spaces and stops 0.28–0.3),
+ * still a little wide so the name is never cut off. */
 // ponytail: an estimate kept to end labels (the axes keep chartTextW so existing charts do not move); measure if it clips.
-export const endLabelW = (s: string, size = CHART_FONT) =>
+export const endLabelW = (s: string, size = CHART_FONT, a?: Advances) => a ? textAdvance(s, a) * size :
   [...s].reduce((w, ch) => w + size * (ch.codePointAt(0)! > 0x2e80 ? 0.94 : ch === " " ? 0.28 : /[.,:;'’]/.test(ch) ? 0.3 : /[A-Z]/.test(ch) ? 0.68 : /\d/.test(ch) ? 0.62 : 0.6), 0);
 
 /** End label of a line: its series, the text (name, then the last value when value labels show there), its
@@ -147,7 +153,8 @@ export type CartesianLayout = {
   ends: EndLabel[]; endX: number;
 };
 
-export function cartesianLayout(c: ChartEl): CartesianLayout {
+/** `theme`: the deck's, for its body family's advances (end labels); without it the generic estimate. */
+export function cartesianLayout(c: ChartEl, theme?: Theme): CartesianLayout {
   const scale = niceScale(c.series.flatMap((x) => x.values));
   const ticks = scaleTicks(scale);
   const horiz = c.kind === "bar" && !!c.horizontal;
@@ -157,7 +164,7 @@ export function cartesianLayout(c: ChartEl): CartesianLayout {
   const valueW = c.labels && horiz ? Math.max(...c.series.flatMap((s) => s.values).map((v) => chartTextW(chartValue(c, v)))) + 8 : 0;
   const n = c.categories.length, last = n - 1;
   const endText = directLabels(c) ? c.series.map((s, j) => (labelAt(c, j, last) ? `${s.name} ${chartValue(c, s.values[last])}` : s.name)) : [];
-  const endW = endText.length ? Math.min(0.4 * c.w, Math.max(...endText.map((t) => endLabelW(t)))) + END_GAP : 0;
+  const endW = endText.length ? Math.min(0.4 * c.w, Math.max(...endText.map((t) => endLabelW(t, CHART_FONT, theme && familyAdvances(theme.fonts.body))))) + END_GAP : 0;
   // End labels start END_GAP past the last point, which sits half a band in from the plot's right edge: only what the
   // names need beyond that half band is kept clear (right = A − (endW − band/2), band = (right − left)/n).
   const room = c.w - CHART_PAD - valueW, n2 = 2 * c.categories.length;
@@ -191,7 +198,7 @@ function labelAt(c: ChartEl, j: number, i: number): boolean {
 export const valueLabelShown = (c: ChartEl, j: number, i: number) => labelAt(c, j, i) && !(directLabels(c) && i === c.categories.length - 1);
 /** A line's value label goes below its point when another series is higher at that category (two lines' labels
  * would otherwise collide); the top series' label stays above. */
-export const labelBelow = (c: ChartEl, j: number, i: number) => c.kind === "line" && c.series.some((s, k) => k !== j && (s.values[i] > c.series[j].values[i] || (s.values[i] === c.series[j].values[i] && k < j)));
+const labelBelow = (c: ChartEl, j: number, i: number) => c.kind === "line" && c.series.some((s, k) => k !== j && (s.values[i] > c.series[j].values[i] || (s.values[i] === c.series[j].values[i] && k < j)));
 
 /** The pie's circle: centre and radius, in px from the chart's top left. */
 export function pieLayout(c: ChartEl) {
@@ -261,3 +268,48 @@ export const removeSeries = (c: ChartEl, j: number) => {
   const series = c.series.filter((_, k) => k !== j);
   return valid(c, { series, ...(bySeries(c) && keepHighlight(c, series.map((s) => s.name))) });
 };
+
+// ---- where a line's value label sits, shared by the app (Chart.tsx) and the PPTX (c:dLblPos, c:manualLayout y) ----
+/** Above (t) or below (b) the point, centred; or left (l) / right (r) of it, `dy` px off the point's height. */
+export type LabelPlace = { side: "t" | "b" | "l" | "r"; dy: number };
+/** Label `place` of point (j, i): its anchor (x, y, text-anchor) and the box its text takes, in chart px. Above and below
+ * clear the dot or, without one, the stroke's half width; a label beside the point sits in the corner the line leaves
+ * free, its box's near corner that far plus 3px off the point both ways. The box is the estimated text width × font size. */
+export function labelBox(c: ChartEl, L: CartesianLayout, j: number, i: number, place: LabelPlace, dot: boolean) {
+  const v = c.series[j].values[i], px = L.mid(i), py = L.pos(v), w = chartTextW(chartValue(c, v)), h = CHART_FONT;
+  const clear = Math.max(dot ? DOT_R : 0, lineWidth(c, j) / 2), { side, dy } = place;
+  const y = side === "t" ? py - LABEL_H / 2 - clear : side === "b" ? py + LABEL_H / 2 + clear : py + dy;
+  const x = side === "l" ? px - clear - 3 : side === "r" ? px + clear + 3 : px;
+  const x0 = side === "l" ? x - w : side === "r" ? x : x - w / 2;
+  return { x, y, anchor: side === "l" ? "end" as const : side === "r" ? "start" as const : "middle" as const, box: { x0, x1: x0 + w, y0: y - h / 2, y1: y + h / 2 } };
+}
+/** The two corner places of each side, above first: dy so the box clears the point by its dot or half stroke plus 3px. */
+const beside = (c: ChartEl, j: number, dot: boolean, side: "l" | "r", up: boolean): LabelPlace => {
+  const off = CHART_FONT / 2 + Math.max(dot ? DOT_R : 0, lineWidth(c, j) / 2) + 3;
+  return { side, dy: up ? -off : off };
+};
+type Box = { x0: number; x1: number; y0: number; y1: number };
+const boxDist = (b: Box, x: number, y: number) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 - y, 0, y - b.y1));
+/** Whether label `place` of point (j, i) keeps 2px clear of the line's strokes into and out of the point (at their
+ * width) and stays inside the plot's left edge and the chart box. */
+export function labelClear(c: ChartEl, j: number, i: number, place: LabelPlace, L = cartesianLayout(c), dot = false): boolean {
+  const { box } = labelBox(c, L, j, i, place, dot), vs = c.series[j].values, need = lineWidth(c, j) / 2 + 2;
+  if (box.x0 < L.left || box.x1 > c.w || box.y0 < 0 || box.y1 > c.h) return false;
+  const p = [L.mid(i), L.pos(vs[i])];
+  // ponytail: sampled distance to each segment (64 steps), plenty at chart sizes; exact segment–box distance if it ever misses.
+  return [i - 1, i + 1].filter((k) => k >= 0 && k < vs.length).every((k) => {
+    const q = [L.mid(k), L.pos(vs[k])];
+    return Array.from({ length: 65 }, (_, s) => s / 64).every((t) => boxDist(box, p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t) >= need);
+  });
+}
+/** Where line `j`'s value label at category `i` goes: above its point, or below when another line is higher there
+ * (labelBelow); when the line's own strokes cross that place (a steep run), beside the point in a corner on the same
+ * side (above or below) that the strokes leave free; with one line, below or above the other way first. Unchanged
+ * when nothing clears. `dot`: the point has a highlight marker. */
+export function labelPlace(c: ChartEl, j: number, i: number, L = cartesianLayout(c), dot = false): LabelPlace {
+  const below = labelBelow(c, j, i), pref: LabelPlace = { side: below ? "b" : "t", dy: 0 };
+  const corners = (up: boolean) => (["l", "r"] as const).map((s) => beside(c, j, dot, s, up));
+  const order = c.series.length > 1 ? [pref, ...corners(!below)]
+    : [pref, { side: "b" as const, dy: 0 }, ...corners(true), ...corners(false)];
+  return order.find((p) => labelClear(c, j, i, p, L, dot)) ?? pref;
+}

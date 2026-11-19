@@ -186,6 +186,9 @@ export function ComponentsMenu({ disabled }: { disabled: boolean }) {
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     // The popover's keys (arrows, Enter, Delete, typing) are not App's shortcuts.
     if (e.key !== "Tab" && !undoRedoKey(e)) e.stopPropagation();
+    // Keys that build or end a Hangul (IME) syllable belong to the input method: Enter would insert, arrows move and
+    // Esc clear mid-syllable. WebKit sends the key that ends a composition with keyCode 229 and isComposing false.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     const target = e.target as HTMLElement;
     if (target === field.current && e.key === "Enter") { e.preventDefault(); void finish(); return; }
     if (e.key === "Escape") {

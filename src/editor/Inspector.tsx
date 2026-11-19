@@ -70,13 +70,14 @@ function ThemePicker({ theme }: { theme: Theme }) {
   );
 }
 
-// The deck's style recipe (core/recipes.ts), recorded for the agent with the theme: shown and changed here too.
+// The deck's style recipe (core/recipes.ts), recorded for the agent with the theme: shown and changed here too, "None"
+// clearing it (setTheme recipe null).
 function RecipePicker({ recipe }: { recipe: Deck["recipe"] }) {
   return (
     <>
-      <Select label={t("recipe")} value={recipe ?? ""} placeholder={t("recipeNone")} wide
-        options={named(RECIPE_IDS, (r) => t(`recipe.${r}` as Key))}
-        onChange={(r) => r !== recipe && commit([{ op: "setTheme", recipe: r }])} />
+      <Select label={t("recipe")} value={recipe ?? "none"} wide
+        options={{ none: t("recipeNone"), ...named(RECIPE_IDS, (r) => t(`recipe.${r}` as Key)) }}
+        onChange={(r) => r !== (recipe ?? "none") && commit([{ op: "setTheme", recipe: r === "none" ? null : r }])} />
       {recipe && <p className="inspector-hint recipe-use">{t(`recipe.${recipe}.use` as Key)}</p>}
     </>
   );

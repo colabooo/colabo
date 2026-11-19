@@ -1,10 +1,9 @@
-import { BAR_FILL, CHART_FONT, DONUT_HOLE, cartesianLayout, chartColors, chartPaint, chartValue, directLabels, endLabelColor, HIGHLIGHT_MARKER, labelBelow, legendLayout, legendShown, pieLayout, pieSlices, valueLabelShown } from "../core/chart";
+import { BAR_FILL, CHART_FONT, DONUT_HOLE, DOT_R as DOT, cartesianLayout, chartColors, chartPaint, chartValue, directLabels, endLabelColor, labelBox, labelPlace, legendLayout, legendShown, pieLayout, pieSlices, valueLabelShown } from "../core/chart";
 import { resolveColor, type ChartEl, type Theme } from "../core/model";
 
 // Fixed sizes like PowerPoint chart text: they don't scale with the box. Geometry comes from core/chart, which the
 // PPTX writes as the plot area's manual layout, so PowerPoint draws the same plot.
 const FONT = CHART_FONT, LABEL_H = 24;
-const DOT = Math.round(((HIGHLIGHT_MARKER * 4) / 3 / 2) * 1000) / 1000; // radius in px of the PPTX marker (pt diameter)
 
 export function Chart({ el, theme }: { el: ChartEl; theme: Theme }) {
   const tone = { muted: resolveColor(theme, "muted"), text: resolveColor(theme, "text"), bg: resolveColor(theme, "bg") };
@@ -22,7 +21,7 @@ export function Chart({ el, theme }: { el: ChartEl; theme: Theme }) {
 type Tone = { muted: string; text: string; bg: string };
 
 function Cartesian({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone }) {
-  const L = cartesianLayout(el), { ticks, horiz, left, top, right, base, band, mid, pos } = L;
+  const L = cartesianLayout(el, theme), { ticks, horiz, left, top, right, base, band, mid, pos } = L;
   const lit = chartPaint(el, theme), paint = lit.map((p) => ({ line: resolveColor(theme, p.line), fill: (i: number) => resolveColor(theme, p.fill(i)), dot: p.dot, width: p.width }));
   const k = el.series.length, n = el.categories.length;
   const label = (x: number, y: number, v: number, anchor: "middle" | "start" | "end" = "middle") => (
@@ -56,11 +55,11 @@ function Cartesian({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone 
               <polyline data-line="" points={ser.values.map((v, i) => `${mid(i)},${pos(v)}`).join(" ")} fill="none" stroke={paint[j].line} strokeWidth={paint[j].width} strokeLinejoin="round" strokeLinecap="round" />
               {ser.values.map((v, i) => paint[j].dot(i) && <circle key={i} data-point="" cx={mid(i)} cy={pos(v)} r={DOT} fill={paint[j].fill(i)} />)}
               {n === 1 && !paint[j].dot(0) && <circle data-point="" cx={mid(0)} cy={pos(ser.values[0])} r={3} fill={paint[j].line} />}
-              {/* Clear of a highlight dot, as PowerPoint places a "t"/"b" label clear of the marker. */}
+              {/* Clear of the dot or stroke, beside the point where a steep run crosses above or below (labelPlace). */}
               {ser.values.map((v, i) => {
                 if (!valueLabelShown(el, j, i)) return null;
-                const off = LABEL_H / 2 + (paint[j].dot(i) ? DOT : 0);
-                return <g key={i}>{label(mid(i), labelBelow(el, j, i) ? pos(v) + off : pos(v) - off, v)}</g>;
+                const dot = paint[j].dot(i), at = labelBox(el, L, j, i, labelPlace(el, j, i, L, dot), dot);
+                return <g key={i}>{label(at.x, at.y, v, at.anchor)}</g>;
               })}
             </g>
           ))}

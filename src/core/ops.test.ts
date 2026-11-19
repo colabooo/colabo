@@ -187,6 +187,15 @@ describe("theme and helpers", () => {
     expect(!r.ok && r.message).toMatch(/unknown recipe 'poster'; use one of keynote, pitch, editorial, report, lesson/);
   });
 
+  it("setTheme recipe null clears the recipe, keeping the theme; with a preset it changes both", () => {
+    const d = ok(newDeck(), [{ op: "setTheme", preset: "noir", recipe: "keynote" }]).deck;
+    const cleared = ok(d, [{ op: "setTheme", recipe: null }]).deck;
+    expect(cleared).not.toHaveProperty("recipe");
+    expect(cleared.theme).toBe(d.theme);
+    expect(ok(d, [{ op: "setTheme", preset: "ink", recipe: null }]).deck).not.toHaveProperty("recipe");
+    expect(ok(newDeck(), [{ op: "setTheme", recipe: null }]).deck).not.toHaveProperty("recipe"); // nothing to clear: fine
+  });
+
   it("setTheme rejects an unknown preset, listing the valid ones, and needs preset or theme", () => {
     const r = applyOps(newDeck(), [{ op: "setTheme", preset: "purple" }]);
     expect(r.ok).toBe(false);

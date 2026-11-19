@@ -1,7 +1,7 @@
 // DrawingML chart part (ECMA-376 Part 1 §21.2, c:chartSpace). Child order follows the schema sequences
 // (CT_ChartSpace, CT_Chart, CT_BarChart/CT_LineChart/CT_PieChart/CT_DoughnutChart, CT_*Ser, CT_CatAx, CT_ValAx).
 // The value axis uses niceScale so PowerPoint draws the ticks the app draws.
-import { BAR_FILL, cartesianLayout, groupThousands, CHART_FONT, chartColors, chartPaint, directLabels, DONUT_HOLE, endLabelColor, HIGHLIGHT_MARKER, labelBelow, LEGEND_H, legendLayout, legendShown, pieLayout, valueLabelShown } from "../../core/chart";
+import { BAR_FILL, cartesianLayout, groupThousands, CHART_FONT, chartColors, chartPaint, directLabels, DONUT_HOLE, endLabelColor, HIGHLIGHT_MARKER, labelPlace, LEGEND_H, legendLayout, legendShown, pieLayout, valueLabelShown } from "../../core/chart";
 import type { ChartEl, Color, Theme } from "../../core/model";
 import { column } from "./xlsx";
 import { NS, XML_DECL, color, el, emu, esc, lnW, rot, solidFill, sz } from "./xml";
@@ -62,13 +62,17 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
     const { cx, cy, r } = pieLayout(c);
     plotBox = { x: cx - r, y: cy - r, w: 2 * r, h: 2 * r };
   } else {
-    const L = cartesianLayout(c), s = L.scale, horiz = L.horiz, n = c.categories.length;
+    const L = cartesianLayout(c, theme), s = L.scale, horiz = L.horiz, n = c.categories.length;
     const paint = chartPaint(c, theme);
     const hide = (i: number) => el("c:dLbl", {}, [v("c:idx", i), v("c:delete", 1)]);
-    // Value labels: hidden where core says so; a line's label below its point where another line is higher.
-    const points = (j: number, below: boolean) => c.categories.flatMap((_, i) => {
+    // Value labels: hidden where core says so; a line's label where labelPlace puts it (the series default is above):
+    // below, or beside the point lifted or lowered into the free corner (c:manualLayout y, a fraction of the chart).
+    const points = (j: number, line: boolean) => c.categories.flatMap((_, i) => {
       if (!valueLabelShown(c, j, i)) return directLabels(c) && i === n - 1 ? [] : [hide(i)];
-      return below && labelBelow(c, j, i) ? [el("c:dLbl", {}, [v("c:idx", i), fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, "text", opacity), v("c:dLblPos", "b"), ...flags(1, 0)])] : [];
+      const at = line ? labelPlace(c, j, i, L, paint[j].dot(i)) : null;
+      if (!at || (at.side === "t" && !at.dy)) return [];
+      return [el("c:dLbl", {}, [v("c:idx", i), at.dy ? el("c:layout", {}, [el("c:manualLayout", {}, [v("c:x", 0), v("c:y", fr(at.dy, c.h))])]) : "",
+        fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, "text", opacity), v("c:dLblPos", at.side), ...flags(1, 0)])];
     });
     // A line's end label: its series name (and last value) right of the last point, nudged apart (offset in chart fractions).
     const end = (j: number) => {

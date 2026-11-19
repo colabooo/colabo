@@ -70,10 +70,15 @@ describe("chart render", () => {
     expect(h.match(/<circle data-point=""[^>]*r="4.667"[^>]*fill="#2563eb"/g)).toHaveLength(1);
     expect(html(chart({ kind: "line", highlight: ["Category 2"], legend: true }))).toMatch(/data-legend=""><line[^>]*stroke="#8c8c8d"/);
     const labelY = (h: string, v: string) => Number(new RegExp(`<text x="[\\d.]+" y="([\\d.]+)"[^>]*>${v}</text>`).exec(h)![1]);
-    const series = [{ name: "a", values: [1.5, 2.5, 3.5] }];
+    const series = [{ name: "a", values: [2.2, 2.3, 2.2] }];
     const plain = html(chart({ kind: "line", labels: true, series })), lit = html(chart({ kind: "line", labels: true, series, highlight: ["Category 2"] }));
-    expect(labelY(plain, "2.5") - labelY(lit, "2.5")).toBeCloseTo(4.667, 3); // lifted clear of the dot
-    expect(labelY(lit, "1.5")).toBe(labelY(plain, "1.5"));
+    expect(labelY(plain, "2.3") - labelY(lit, "2.3")).toBeCloseTo(4.667 - 1, 3); // lifted clear of the dot, not just the stroke
+    expect(labelY(lit, "2.2")).toBe(labelY(plain, "2.2"));
+    // a steep run: the middle label moves left of its point, into the corner the line leaves free
+    const steep = html(chart({ kind: "line", labels: true, series: [{ name: "a", values: [0, 50, 100] }] }));
+    const [, mx, my] = steep.match(/points="[\d.]+,[\d.]+ ([\d.]+),([\d.]+)/)!.map(Number);
+    const at = /<text x="([\d.]+)" y="([\d.]+)" text-anchor="([a-z]+)"[^>]*>50<\/text>/.exec(steep)!;
+    expect([Number(at[1]) < mx, Number(at[2]) < my, at[3]]).toEqual([true, true, "end"]);
   });
   const two = [{ name: "Plan", values: [1, 2, 3] }, { name: "Actual", values: [2, 3, 5] }];
   it("names the lines of a several-series line chart at their ends instead of a legend; a legend on request", () => {

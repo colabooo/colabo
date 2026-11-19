@@ -1,6 +1,6 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { cartesianLayout, chartValue, newChart } from "../../core/chart";
+import { cartesianLayout, chartValue, labelPlace, newChart } from "../../core/chart";
 import { newDeck, type ChartEl, type Deck } from "../../core/model";
 import { chartWorkbook } from "./xlsx";
 import { chartXml } from "./chart";
@@ -97,6 +97,17 @@ describe("chart layout and highlight in the part", () => {
   it("draws a highlighted line at 3pt against 1.5pt receded ones, as the app does", () => {
     const xml = chartXml(chart({ kind: "line", series: two, highlight: ["Actual"] }), theme, 1);
     expect([...xml.matchAll(/<c:ser>.*?<a:ln w="(\d+)" cap="rnd">/g)].map((m) => m[1])).toEqual(["19050", "38100"]);
+  });
+  it("places a line's value labels where the app does: beside a point on a steep run, lifted into the free corner", () => {
+    const c = chart({ kind: "line", labels: true, series: [{ name: "a", values: [0, 50, 100] }] });
+    const xml = chartXml(c, theme, 1), at = labelPlace(c, 0, 1, cartesianLayout(c, theme));
+    expect(at.side).toBe("l");
+    const m = /<c:dLbl><c:idx val="1"\/><c:layout><c:manualLayout><c:x val="0"\/><c:y val="([-\d.]+)"\/><\/c:manualLayout><\/c:layout>.*?<c:dLblPos val="l"\/>/.exec(xml)!;
+    expect(Number(m[1])).toBeCloseTo(at.dy / c.h, 5);
+    // the start under its point (the line leaves upward), the top above it: the series default, no dLbl
+    expect(labelPlace(c, 0, 0, cartesianLayout(c, theme)).side).toBe("b");
+    expect(xml).toMatch(/<c:dLbl><c:idx val="0"\/><c:dLblPos val="b"\/>|<c:dLbl><c:idx val="0"\/>.*?<c:dLblPos val="b"\/>/);
+    expect(xml).not.toMatch(/<c:dLbl><c:idx val="2"\/>/);
   });
   it("puts a lower line's value labels under its points", () => {
     const xml = chartXml(chart({ kind: "line", series: two, labels: true, legend: true }), theme, 1);

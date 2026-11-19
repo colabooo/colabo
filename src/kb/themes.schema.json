@@ -134,7 +134,7 @@
                       ]
                     },
                     "angle": {
-                      "description": "linear only; 0 = left → right, 90 = bottom → top",
+                      "description": "linear only; 0 = left → right, 90 = bottom → top, 270 = top → bottom",
                       "type": "number",
                       "minimum": 0,
                       "maximum": 360
@@ -318,7 +318,7 @@
                       ]
                     },
                     "angle": {
-                      "description": "linear only; 0 = left → right, 90 = bottom → top",
+                      "description": "linear only; 0 = left → right, 90 = bottom → top, 270 = top → bottom",
                       "type": "number",
                       "minimum": 0,
                       "maximum": 360

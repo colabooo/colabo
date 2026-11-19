@@ -7,6 +7,19 @@ export const SLIDE_H = 720;
 export const HexColor = z.string().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, "expected #hex");
 export const Color = z.union([z.string().regex(/^[A-Za-z][\w-]*$/), HexColor], { error: "expected a theme token or #hex" });
 export type Color = z.infer<typeof Color>;
+/** A gradient (spec v3 M1): linear (angle 0 = left → right, 90 = bottom → top) or radial (from the centre out to the
+ * box's corners), 2–3 stops, each a colour at a position 0–1 with an optional alpha. PPTX a:gradFill. */
+export const GradientSchema = z.strictObject({
+  kind: z.enum(["linear", "radial"]),
+  angle: z.number().min(0).max(360).optional(),
+  stops: z.array(z.strictObject({ color: Color, pos: z.number().min(0).max(1), alpha: z.number().min(0).max(1).optional() })).min(2).max(3),
+});
+export type Gradient = z.infer<typeof GradientSchema>;
+/** A theme gradient by name: "gradient.<name>" (Theme.gradients). */
+export const GradientRef = z.string().regex(/^gradient\.[A-Za-z][\w-]*$/, "expected gradient.<name>");
+/** What fills a shape, a slide background or a text run: a colour, a gradient, or a theme gradient's name. */
+export const Paint = z.union([Color, GradientRef, GradientSchema], { error: "expected a theme token, #hex, gradient.<name> or a gradient {kind, angle, stops}" });
+export type Paint = z.infer<typeof Paint>;
 export const Font = z.string().refine((f) => !/url\(|[;{}]/i.test(f), "font name may not contain url(, ;, { or }");
 
 const Weight = z.number().int().min(100).max(900).multipleOf(100);
@@ -18,7 +31,7 @@ export const RunSchema = z.strictObject({
   weight: Weight.optional(),
   italic: z.boolean().optional(),
   underline: z.boolean().optional(),
-  color: Color.optional(),
+  color: Paint.optional(),
   size: z.number().nonnegative().optional(),
   font: Font.optional(),
   /** Letter spacing in 1/1000 em (−100…300); PPTX spc = tracking × size(pt) / 10. */
@@ -57,14 +70,15 @@ export const TextElSchema = z.strictObject({
 export type TextEl = z.infer<typeof TextElSchema>;
 
 const StrokeSchema = z.strictObject({ color: Color, width: z.number().nonnegative() });
+export const ShadowSchema = z.strictObject({ color: Color, blur: z.number().nonnegative(), x: z.number(), y: z.number() });
 export const ShapeElSchema = z.strictObject({
   ...base,
   type: z.literal("shape"),
   geometry: z.enum(["rect", "roundRect", "ellipse", "triangle", "line"]),
-  fill: Color.optional(),
+  fill: Paint.optional(),
   stroke: StrokeSchema.optional(),
   radius: z.number().nonnegative().optional(),
-  shadow: z.strictObject({ color: Color, blur: z.number().nonnegative(), x: z.number(), y: z.number() }).optional(),
+  shadow: ShadowSchema.optional(),
   paragraphs: z.array(ParagraphSchema).optional(),
   verticalAlign: z.enum(["top", "middle", "bottom"]).optional(),
 });
@@ -82,6 +96,10 @@ export const CropSchema = z.strictObject({ l: z.number().min(0).max(1), t: z.num
 export const ImageElSchema = z.strictObject({
   ...base, type: z.literal("image"), assetId: z.string().optional(), fit: z.enum(["cover", "contain", "fill"]), crop: CropSchema.optional(),
   radius: z.number().nonnegative().optional(), mask: z.enum(["ellipse"]).optional(), stroke: StrokeSchema.optional(),
+  /** Drawn in greys (PPTX a:grayscl). */
+  grayscale: z.boolean().optional(),
+  /** An outer shadow of the picture's shape, as a shape's (PPTX a:outerShdw). */
+  shadow: ShadowSchema.optional(),
 });
 export type ImageEl = z.infer<typeof ImageElSchema> & { paragraphs?: undefined };
 
@@ -269,7 +287,7 @@ export const DEFAULT_FROM = {
 
 export const SlideSchema = z.strictObject({
   id: z.string(),
-  background: Color,
+  background: Paint,
   elements: z.array(ElementSchema),
   notes: z.string(),
   animations: z.array(AnimationSchema).default([]),
@@ -298,6 +316,8 @@ export const ThemeFontsSchema = z.strictObject({
 export const ThemeSchema = z.strictObject({
   colors: z.record(z.string(), HexColor),
   fonts: ThemeFontsSchema,
+  /** Named gradients ("gradient.<name>" in a paint), from the preset (src/kb/themes.json). */
+  gradients: z.record(z.string(), GradientSchema).optional(),
 });
 export type Theme = z.infer<typeof ThemeSchema>;
 
@@ -334,5 +354,37 @@ export function newDeck(): Deck {
 }
 
 export function resolveColor(theme: Theme, c: Color): string {
-  return Object.hasOwn(theme.colors, c) ? theme.colors[c] : c;
+  if (Object.hasOwn(theme.colors, c)) return theme.colors[c];
+  // A theme gradient where one colour is wanted (swatches, legacy readers): its first stop.
+  const g = c.startsWith("gradient.") ? theme.gradients?.[c.slice(9)] : undefined;
+  return g ? resolveColor(theme, g.stops[0].color) : c;
 }
+
+/** The gradient a paint is (a theme gradient's own value), or undefined for a colour or an unknown name. */
+export function gradientOf(theme: Theme, p: Paint | undefined): Gradient | undefined {
+  if (p === undefined) return undefined;
+  if (typeof p !== "string") return p;
+  return p.startsWith("gradient.") ? theme.gradients?.[p.slice(9)] : undefined;
+}
+/** A paint with its colours (a gradient's stops) mapped through `f`; a theme gradient's name stays. */
+export const mapPaint = (p: Paint, f: (c: string) => string): Paint =>
+  typeof p !== "string" ? { ...p, stops: p.stops.map((s) => ({ ...s, color: f(s.color) })) } : p.startsWith("gradient.") ? p : f(p);
+/** One colour for a paint: itself, else the gradient's first stop (where one colour is all a reader can use). */
+export const paintColor = (theme: Theme, p: Paint): string =>
+  typeof p === "string" ? resolveColor(theme, p) : resolveColor(theme, p.stops[0].color);
+
+/** #rgb(a) / #rrggbb(aa) → #rrggbbaa with the alpha multiplied by `a` (other values as they are). */
+export function withAlpha(hex: string, a = 1): string {
+  const m = /^#([0-9a-f]{3,8})$/i.exec(hex);
+  if (!m || a >= 1 && m[1].length !== 4 && m[1].length !== 8) return hex;
+  const h = m[1].length <= 4 ? [...m[1]].map((c) => c + c).join("") : m[1];
+  const own = h.length === 8 ? parseInt(h.slice(6), 16) / 255 : 1;
+  return `#${h.slice(0, 6)}${Math.round(own * a * 255).toString(16).padStart(2, "0")}`;
+}
+/** CSS for a gradient: linear at CSS angle 90° − angle; radial an ellipse out to the box's corners (PPTX path circle). */
+export function cssGradient(theme: Theme, g: Gradient): string {
+  const stops = g.stops.map((s) => `${withAlpha(resolveColor(theme, s.color), s.alpha)} ${+(s.pos * 100).toFixed(2)}%`).join(", ");
+  return g.kind === "radial" ? `radial-gradient(farthest-corner, ${stops})` : `linear-gradient(${+(90 - (g.angle ?? 0)).toFixed(2)}deg, ${stops})`;
+}
+/** CSS background for a paint. */
+export const cssPaint = (theme: Theme, p: Paint): string => { const g = gradientOf(theme, p); return g ? cssGradient(theme, g) : paintColor(theme, p); };

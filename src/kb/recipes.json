@@ -31,7 +31,7 @@
       "beats": [
         { "id": "open", "layouts": ["cover", "image-full"], "min": 1, "max": 1 },
         { "id": "why", "layouts": ["statement-center", "hero-stat"], "min": 1, "max": 2 },
-        { "id": "reveal", "layouts": ["product-stage*", "feature-name", "screenshot"], "min": 1, "max": 2, "note": "the product alone, name and one line" },
+        { "id": "reveal", "layouts": ["product-stage", "feature-name", "screenshot"], "min": 1, "max": 2, "note": "the product alone, name and one line" },
         { "id": "feature-open", "layouts": ["feature-name"], "min": 1, "max": 1, "repeat": true },
         { "id": "feature-body", "layouts": ["screen-zoom", "screenshot", "spec-callout", "hero-stat", "bar-compare", "before-after", "split-image"], "min": 2, "max": 6 },
         { "id": "availability", "layouts": ["availability", "pricing*"], "min": 1, "max": 2 },
@@ -52,7 +52,7 @@
       "beats": [
         { "id": "open", "layouts": ["cover", "cover-image"], "min": 1, "max": 1 },
         { "id": "problem", "layouts": ["statement", "statement-center", "hero-stat"], "min": 1, "max": 2 },
-        { "id": "solution", "layouts": ["split-image", "screenshot", "product-stage*"], "min": 1, "max": 2 },
+        { "id": "solution", "layouts": ["split-image", "screenshot", "product-stage"], "min": 1, "max": 2 },
         { "id": "why-now", "layouts": ["statement", "chart-focus", "timeline-years"], "min": 0, "max": 1 },
         { "id": "traction", "layouts": ["hero-stat", "metric-grid", "chart-focus", "kpi-verdict"], "min": 1, "max": 3 },
         { "id": "market", "layouts": ["metric-grid-2", "chart-focus", "hero-stat"], "min": 1, "max": 1 },
@@ -76,7 +76,7 @@
       "beats": [
         { "id": "open", "layouts": ["cover-image", "cover"], "min": 1, "max": 1 },
         { "id": "section-open", "layouts": ["section", "feature-name"], "min": 1, "max": 1, "repeat": true },
-        { "id": "section-body", "layouts": ["split-image", "quote-portrait", "quote-on-image*", "label-list", "image-full", "statement", "image-grid", "chart-focus"], "min": 3, "max": 8, "note": "alternate a text slide and an image slide" },
+        { "id": "section-body", "layouts": ["split-image", "quote-portrait", "quote-on-image", "label-list", "image-full", "statement", "image-grid", "chart-focus"], "min": 3, "max": 8, "note": "alternate a text slide and an image slide" },
         { "id": "close", "layouts": ["closing-line", "closing"], "min": 1, "max": 1 }
       ],
       "motion": { "transition": { "effect": "fade", "duration": 400, "sectionEffect": "fade" }, "builds": "sparing" },

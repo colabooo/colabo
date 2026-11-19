@@ -3,7 +3,7 @@
 import type { Paragraph, Run, Theme } from "../../core/model";
 import { lineBox, RUN_SIZE } from "../../core/textLayout";
 import { eaFont, pptxFace, runType } from "../../fonts/registry";
-import { color, el, emu, esc, solidFill, spcPts, sz } from "./xml";
+import { el, emu, esc, paintFill, spcPts, sz } from "./xml";
 
 export const ANCHOR = { top: "t", middle: "ctr", bottom: "b" } as const;
 const ALGN = { left: "l", center: "ctr", right: "r" } as const;
@@ -36,7 +36,7 @@ function rPr(r: Run, theme: Theme, opacity: number, size: number, tag = "a:rPr")
   const spc = r.tracking ? Math.max(-400000, Math.min(400000, Math.round((r.tracking * px * 0.75) / 10))) : undefined;
   return el(tag, { lang: lang(r.text), sz: sz(px), b: f.bold ? 1 : undefined, i: r.italic ? 1 : undefined, u: r.underline ? "sng" : undefined, spc }, [
     // Unknown tokens (legacy files only) fall back to the text colour, as the browser inherits it.
-    solidFill(color(theme, r.color ?? "text", opacity) ?? color(theme, "text", opacity)),
+    paintFill(theme, r.color ?? "text", opacity, "text"),
     el("a:latin", { typeface: !r.font && f.latin === body ? "+mn-lt" : r.font === "heading" && f.latin === major ? "+mj-lt" : f.latin }),
     el("a:ea", { typeface: !r.font && f.ea === eaFont(body) ? "+mn-ea" : r.font === "heading" && f.ea === majorEa(theme) ? "+mj-ea" : f.ea }),
   ]);

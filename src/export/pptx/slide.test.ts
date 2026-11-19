@@ -40,8 +40,9 @@ describe("slideXml", () => {
     const { themeXml } = await import("./theme");
     const run = (theme: ReturnType<typeof presetTheme>, r: object) => slideXml({ ...newSlide(), elements: [{ ...base, type: "text", paragraphs: [{ runs: [{ text: "가A", ...r }] }] } as Element] }, theme);
     const noir = presetTheme("noir");
-    expect(run(noir, { font: "heading" })).toContain('<a:latin typeface="Geist SemiBold"/><a:ea typeface="Pretendard ExtraBold"/>');
+    expect(run(noir, { font: "heading" })).toContain('<a:latin typeface="Geist SemiBold"/><a:ea typeface="Pretendard SemiBold"/>');
     expect(run(noir, { font: "heading" })).not.toContain('b="1"');
+    expect(run(presetTheme("stone"), { font: "heading" })).toContain('<a:latin typeface="Inter Light"/><a:ea typeface="Pretendard Medium"/>');
     expect(run(noir, { font: "mono", weight: 500 })).toContain('<a:latin typeface="JetBrains Mono Medium"/><a:ea typeface="Pretendard Medium"/>');
     expect(run(presetTheme("ink"), { font: "heading" })).toMatch(/b="1".*<a:latin typeface="\+mj-lt"\/><a:ea typeface="\+mj-ea"\/>/);
     expect(run(presetTheme("paper"), { font: "heading" })).toContain('<a:latin typeface="+mj-lt"/><a:ea typeface="MaruBuri Regular"/>');

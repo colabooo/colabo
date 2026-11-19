@@ -6,7 +6,32 @@ export const notAnImage = (detail: string) => new NoticeError(`not an image: ${d
 export const invalidImage = (detail: string) => new NoticeError(`invalid image: ${detail}`, "invalidImage");
 
 export type ImageMime = "image/png" | "image/jpeg" | "image/gif";
-export type Asset = { bytes: Uint8Array; mime: ImageMime; width: number; height: number };
+/** `grid`: the picture's mean colours in 8 × 8 cells, row by row (#rrggbbaa), where the platform can decode it (lint
+ * text-on-image reads what lies under text from it). */
+export type Asset = { bytes: Uint8Array; mime: ImageMime; width: number; height: number; grid?: string[] };
+export const GRID = 8;
+/** The 8 × 8 cell means of an image, drawn at 64 × 64 first; undefined without a DOM that decodes images. */
+async function colourGrid(bytes: Uint8Array, mime: ImageMime): Promise<string[] | undefined> {
+  if (typeof document === "undefined" || typeof Image !== "function" || typeof URL.createObjectURL !== "function") return undefined;
+  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mime }));
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const n = GRID * 8, c = document.createElement("canvas");
+    c.width = c.height = n;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return undefined;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, n, n);
+    const d = ctx.getImageData(0, 0, n, n).data, hex = (v: number) => Math.round(v).toString(16).padStart(2, "0");
+    return Array.from({ length: GRID * GRID }, (_, k) => {
+      const sum = [0, 0, 0, 0], cx = (k % GRID) * 8, cy = Math.floor(k / GRID) * 8;
+      for (let y = cy; y < cy + 8; y++) for (let x = cx; x < cx + 8; x++) { const i = (y * n + x) * 4, a = d[i + 3]; sum[0] += d[i] * a; sum[1] += d[i + 1] * a; sum[2] += d[i + 2] * a; sum[3] += a; }
+      return sum[3] ? `#${hex(sum[0] / sum[3])}${hex(sum[1] / sum[3])}${hex(sum[2] / sum[3])}${hex(sum[3] / 64)}` : "#00000000";
+    });
+  } catch { return undefined; } finally { URL.revokeObjectURL(url); }
+}
 const assets = new Map<string, Asset>();
 const urls = new Map<string, string>();
 export const imageExt = (mime: ImageMime) => ({ "image/png": "png", "image/jpeg": "jpeg", "image/gif": "gif" })[mime];
@@ -86,7 +111,9 @@ export async function putAssets(inputs: { bytes: Uint8Array; id?: string }[]): P
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", copy));
     const actual = "img_" + Array.from(digest.subarray(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
     if (id !== undefined && id !== actual) throw new Error(`invalid deck: asset hash mismatch ${id}`);
-    return { id: actual, asset: { bytes: copy, ...meta } };
+    const known = assets.get(actual);
+    const grid = known ? known.grid : await colourGrid(copy, meta.mime);
+    return { id: actual, asset: { bytes: copy, ...meta, ...(grid && { grid }) } };
   }));
   const pending = new Map<string, Asset>();
   for (const { id, asset } of prepared) {

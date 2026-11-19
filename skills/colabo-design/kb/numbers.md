@@ -52,7 +52,7 @@ Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.jso
 | `radius.max` | shape 8, image 12, stage 24 | px |
 | `gradient.perSlide.max` | 1 | count |
 | `gradient.stops.max` | 3 | count |
-| `gradient.allowedLayouts` | cover yes, section yes, statement yes, statement-center yes, feature-name yes, hero-stat yes, product-stage yes, quote-on-image yes, image-full yes, closing-line yes | flag |
+| `gradient.allowedLayouts` | cover yes, section yes, statement yes, statement-center yes, feature-name yes, hero-stat yes, product-stage yes, quote-on-image yes, image-full yes, closing-line yes, recap-grid yes | flag |
 | `glow.perSlide.max` | 1 | count |
 | `motion.entrance.duration` | 300–500 | ms |
 | `motion.followDelay` | 150–250 | ms |
@@ -111,7 +111,7 @@ Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson 
 
 ### keynote
 
-conference talks and tech keynotes: an idea or a body of work presented on stage. Scale show; themes noir, graphite; mix statement 0.45 / evidence 0.3 / breather 0.25.
+conference talks and tech keynotes: an idea or a body of work presented on stage. Scale show; themes night, noir, daylight, graphite; mix statement 0.45 / evidence 0.3 / breather 0.25.
 
 - `open` 1–1: `cover` — show variant: centred title, no meta row
 - `premise` 1–3: `statement-center`, `statement`, `hero-stat` — the problem or the change in one claim or one number
@@ -126,11 +126,11 @@ conference talks and tech keynotes: an idea or a body of work presented on stage
 
 ### launch
 
-product or feature launches: what it is, what it does, how good it is, when you can have it. Scale show; themes noir, tomato; mix statement 0.4 / evidence 0.35 / breather 0.25.
+product or feature launches: what it is, what it does, how good it is, when you can have it. Scale show; themes daylight, night, noir, tomato; mix statement 0.4 / evidence 0.35 / breather 0.25.
 
 - `open` 1–1: `cover`, `image-full`
 - `why` 1–2: `statement-center`, `hero-stat`
-- `reveal` 1–2: `feature-name`, `screenshot` — the product alone, name and one line
+- `reveal` 1–2: `product-stage`, `feature-name`, `screenshot` — the product alone, name and one line
 - `feature-open` (repeats per section) 1–1: `feature-name`
 - `feature-body` 2–6: `screen-zoom`, `screenshot`, `spec-callout`, `hero-stat`, `bar-compare`, `before-after`, `split-image`
 - `availability` 1–2: `availability`
@@ -146,7 +146,7 @@ investor and sales decks presented live (and sent afterwards). Scale talk; theme
 
 - `open` 1–1: `cover`, `cover-image`
 - `problem` 1–2: `statement`, `statement-center`, `hero-stat`
-- `solution` 1–2: `split-image`, `screenshot`
+- `solution` 1–2: `split-image`, `screenshot`, `product-stage`
 - `why-now` 0–1: `statement`, `chart-focus`, `timeline-years`
 - `traction` 1–3: `hero-stat`, `metric-grid`, `chart-focus`, `kpi-verdict`
 - `market` 1–1: `metric-grid-2`, `chart-focus`, `hero-stat`
@@ -165,7 +165,7 @@ talks, humanities, annual reports, culture. Scale talk; themes paper, ink, moss,
 
 - `open` 1–1: `cover-image`, `cover`
 - `section-open` (repeats per section) 1–1: `section`, `feature-name`
-- `section-body` 3–8: `split-image`, `quote-portrait`, `label-list`, `image-full`, `statement`, `image-grid`, `chart-focus` — alternate a text slide and an image slide
+- `section-body` 3–8: `split-image`, `quote-portrait`, `quote-on-image`, `label-list`, `image-full`, `statement`, `image-grid`, `chart-focus` — alternate a text slide and an image slide
 - `close` 1–1: `closing-line`, `closing`
 - Motion: transition fade 400 ms, into sections fade; builds sparing.
 - Furniture: page numbers no, section label yes, deck mark no, source when-data.
@@ -173,7 +173,7 @@ talks, humanities, annual reports, culture. Scale talk; themes paper, ink, moss,
 
 ### lesson
 
-teaching and workshops. Scale talk; themes moss, marigold, cobalt; mix statement 0.25 / evidence 0.5 / breather 0.25.
+teaching and workshops. Scale talk; themes moss, marigold, cobalt, daylight; mix statement 0.25 / evidence 0.5 / breather 0.25.
 
 - `open` 1–1: `cover`
 - `goals` 1–1: `label-list`, `agenda-progress`
@@ -187,7 +187,7 @@ teaching and workshops. Scale talk; themes moss, marigold, cobalt; mix statement
 
 ### report
 
-Korean business reports, public sector, management meetings (보고서형). Scale read; themes report, forest, harbor; mix statement 0.1 / evidence 0.8 / breather 0.1.
+Korean business reports, public sector, management meetings (보고서형). Scale read; themes report, ledger, forest, harbor; mix statement 0.1 / evidence 0.8 / breather 0.1.
 
 - `open` 1–1: `cover` — organisation and date in the meta row
 - `summary` 1–1: `report-page`, `metric-grid` — the conclusion first (두괄식)
@@ -201,7 +201,7 @@ Korean business reports, public sector, management meetings (보고서형). Scal
 
 ### ir
 
-earnings releases, investor updates, investor days (read decks with figures). Scale read; themes report, harbor; mix statement 0.1 / evidence 0.85 / breather 0.05.
+earnings releases, investor updates, investor days (read decks with figures). Scale read; themes ledger, report, harbor; mix statement 0.1 / evidence 0.85 / breather 0.05.
 
 - `open` 1–1: `cover` — period, company, date
 - `disclaimer` 0–1: `report-page` — forward-looking statements, small type allowed
@@ -216,7 +216,7 @@ earnings releases, investor updates, investor days (read decks with figures). Sc
 
 ### review
 
-internal reviews: weekly / monthly business reviews, project status, post-mortems. Scale read; themes report, forest, graphite; mix statement 0.15 / evidence 0.75 / breather 0.1.
+internal reviews: weekly / monthly business reviews, project status, post-mortems. Scale read; themes ledger, report, forest, graphite; mix statement 0.15 / evidence 0.75 / breather 0.1.
 
 - `open` 1–1: `cover`
 - `verdict` 1–1: `statement`, `metric-grid`, `kpi-verdict` — on track / off track and why, first

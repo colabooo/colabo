@@ -7,7 +7,7 @@ import { cssFamily, runCss, runType } from "../fonts/registry";
 import { named, Select } from "./Field";
 import { updated, walk } from "../core/tree";
 import { AnimatePanel } from "./AnimatePanel";
-import { ColorField } from "./ColorField";
+import { PaintField } from "./PaintField";
 import { Chart } from "./design/Chart";
 import { Image } from "./design/Image";
 import { Effects } from "./design/Effects";
@@ -108,7 +108,7 @@ function DesignPanel() {
     <Fragment key={slide.id}>
       <SectionHead title={t("slide")} />
       <p className="inspector-hint">{t("slideHint")}</p>
-      <ColorField
+      <PaintField
         label={t("background")}
         name={t("background")}
         theme={deck.theme}

@@ -396,6 +396,27 @@ function v3Deck(): Deck {
   return DeckSchema.parse(d);
 }
 
+// Design system v3 depth: gradients on a background, shapes (linear three-stop, radial with alpha) and a text run;
+// a greyscale picture with a shadow beside the same picture plain, and a scrim over a picture under text.
+async function depthDeck(): Promise<Deck> {
+  const [wide] = await Promise.all([putAsset(WIDE_PNG)]);
+  const lin = { kind: "linear", angle: 0, stops: [{ color: "#2563eb", pos: 0 }, { color: "#22c55e", pos: 0.5 }, { color: "#f59e0b", pos: 1 }] } as const;
+  const d = applyOps(newDeck(), [
+    { op: "updateSlide", slide: 0, props: { background: { kind: "linear", angle: 270, stops: [{ color: "#ffffff", pos: 0 }, { color: "#cbd5e1", pos: 1 }] } } },
+    { op: "add", slide: 0, element: { type: "shape", name: "Linear three stops", geometry: "rect", x: 60, y: 60, w: 560, h: 240, fill: lin } },
+    { op: "add", slide: 0, element: { type: "shape", name: "Radial glow", geometry: "ellipse", x: 660, y: 60, w: 560, h: 240, fill: { kind: "radial", stops: [{ color: "#2563eb", pos: 0, alpha: 0.8 }, { color: "#2563eb", pos: 0.7, alpha: 0 }] } } },
+    { op: "add", slide: 0, element: { type: "text", name: "Gradient text", x: 60, y: 380, w: 1160, h: 200, paragraphs: [{ runs: [{ text: "Gradient 글자", size: 120, bold: true, color: lin }] }] } },
+    { op: "addSlide", background: { kind: "radial", stops: [{ color: "#f8fafc", pos: 0 }, { color: "#94a3b8", pos: 1 }] } },
+    { op: "add", slide: 1, element: { type: "image", name: "Greyscale with shadow", assetId: wide, x: 60, y: 80, w: 520, h: 260, fit: "cover", radius: 12, grayscale: true, shadow: { color: "#00000080", blur: 24, x: 0, y: 12 } } },
+    { op: "add", slide: 1, element: { type: "image", name: "Colour", assetId: wide, x: 700, y: 80, w: 520, h: 260, fit: "cover", radius: 12 } },
+    { op: "add", slide: 1, element: { type: "image", name: "Under scrim", assetId: wide, x: 60, y: 400, w: 1160, h: 280, fit: "cover" } },
+    { op: "add", slide: 1, element: { type: "shape", name: "Scrim", geometry: "rect", x: 60, y: 400, w: 1160, h: 280, fill: { kind: "linear", angle: 90, stops: [{ color: "#000000", pos: 0, alpha: 0.9 }, { color: "#000000", pos: 1, alpha: 0 }] } } },
+    { op: "add", slide: 1, element: { type: "text", name: "On the scrim", x: 100, y: 580, w: 1000, h: 80, paragraphs: [{ runs: [{ text: "Text on a scrim", size: 48, bold: true, color: "#ffffff" }] }] } },
+  ]);
+  if (!d.ok) throw new Error(d.message);
+  return DeckSchema.parse(d.deck);
+}
+
 const defaultFrom = (table: Partial<Record<string, From>>, effect: string, from?: From) => from ?? table[effect];
 
 // The LibreOffice check verifies LibreOffice's reading of the export, not these helpers (unit-tested).
@@ -425,7 +446,7 @@ function expected(deck: Deck) {
 describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", () => {
   it("writes golden decks", async () => {
     mkdirSync(OUT, { recursive: true });
-    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()], ["chart-layout", chartLayoutDeck()], ["media", await mediaDeck()], ["design-noir", designDeck("noir")], ["design-paper", designDeck("paper")], ["design-v3", v3Deck()]] as const) {
+    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()], ["chart-layout", chartLayoutDeck()], ["media", await mediaDeck()], ["design-noir", designDeck("noir")], ["design-paper", designDeck("paper")], ["design-v3", v3Deck()], ["depth", await depthDeck()]] as const) {
       writeFileSync(`${OUT}/${name}.pptx`, exportPptx(deck));
       writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ ...deck, expect: expected(deck) }, null, 2));
       deck.slides.forEach((slide, i) => {

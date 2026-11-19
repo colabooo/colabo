@@ -7,7 +7,7 @@ import { getAsset, imageExt, referencedAssets } from "../../core/assets";
 import { walk } from "../../core/tree";
 import { chartWorkbook } from "./xlsx";
 import { chartXml } from "./chart";
-import { SLIDE_H, SLIDE_W, type ChartEl, type Deck, type Element } from "../../core/model";
+import { SLIDE_H, SLIDE_W, paintColor, type ChartEl, type Deck, type Element } from "../../core/model";
 import { CLR_MAP, NS, XML_DECL, el, emu } from "./xml";
 import { themeXml } from "./theme";
 import { groupHeader, slideXml } from "./slide";
@@ -175,7 +175,7 @@ export function exportPptx(deck: Deck): Uint8Array {
       rels([["slideLayout", "../slideLayouts/slideLayout1.xml"], ...(notes ? [["notesSlide", `../notesSlides/notesSlide${k}.xml`] as [string, string]] : []), ...imageIds.map((id): [string,string] => ["image", `../media/${mediaNames.get(id)}`]), ...charts.map(({ n }): [string, string] => ["chart", `../charts/chart${n}.xml`])]),
     );
     for (const { c, alpha, n } of charts) {
-      add(`ppt/charts/chart${n}.xml`, "application/vnd.openxmlformats-officedocument.drawingml.chart+xml", chartXml(c, deck.theme, alpha, s.background));
+      add(`ppt/charts/chart${n}.xml`, "application/vnd.openxmlformats-officedocument.drawingml.chart+xml", chartXml(c, deck.theme, alpha, typeof s.background === "string" ? s.background : paintColor(deck.theme, s.background)));
       add(`ppt/charts/_rels/chart${n}.xml.rels`, "", rels([["package", `../embeddings/Microsoft_Excel_Worksheet${n}.xlsx`]]));
       media[`ppt/embeddings/Microsoft_Excel_Worksheet${n}.xlsx`] = chartWorkbook(c);
     }

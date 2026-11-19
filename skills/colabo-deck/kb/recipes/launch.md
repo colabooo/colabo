@@ -34,7 +34,6 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `launch`
 | recap | `recap-grid`, `bento` (rework: every tile has a visual) | The everything-announced summary (§3.1 K3) |
 
 ## Themes
-- `night`, `daylight` and `ledger` ship with gradients (phase V3-3); until then `setTheme` refuses them, so take the next theme listed.
 - **Software.** `daylight`.
 - **Hardware or premium tiers.** `night` or `noir`.
 - **Consumer and food brands.** `tomato`.

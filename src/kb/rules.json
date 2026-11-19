@@ -294,7 +294,7 @@
       "status": "changed",
       "source": "WCAG 2.2 AA",
       "confidence": "convention",
-      "note": "large = ≥ 24px, or ≥ 19px at weight ≥ 700. Text over an image or gradient (lint text-on-image) ships in V3-3."
+      "note": "large = ≥ 24px, or ≥ 19px at weight ≥ 700. Text over a photo (lint text-on-image) is checked through its scrim against the photo's cell colours under it."
     },
     "emphasis.dimOpacity": {
       "value": {
@@ -575,11 +575,10 @@
       "enforcedBy": [
         "lint:gradient-use"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §7.2 item 6 (one surface or one word per slide)",
       "confidence": "measured",
-      "note": "One gradient element per slide: a background, a scrim, a glow or a gradient text run. A scrim over a photo does not count against the photo.",
-      "phase": "V3-3"
+      "note": "One gradient element per slide: a background, a scrim, a glow or a gradient text run. A scrim over a photo does not count against the photo."
     },
     "gradient.stops.max": {
       "value": 3,
@@ -587,10 +586,9 @@
       "enforcedBy": [
         "lint:gradient-use"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §3.1 (the most saturated gradient seen had 3 hues)",
-      "confidence": "measured",
-      "phase": "V3-3"
+      "confidence": "measured"
     },
     "gradient.allowedLayouts": {
       "value": {
@@ -603,17 +601,17 @@
         "product-stage": true,
         "quote-on-image": true,
         "image-full": true,
-        "closing-line": true
+        "closing-line": true,
+        "recap-grid": true
       },
       "unit": "flag",
       "enforcedBy": [
         "lint:gradient-use"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §7.2 item 6 (never on data marks, cards or buttons)",
       "confidence": "measured",
-      "note": "Gradients elsewhere (charts, tables, bento tiles, report pages) warn. Purple-band stops warn everywhere (lint:ai-palette).",
-      "phase": "V3-3"
+      "note": "Gradients elsewhere (charts, tables, bento tiles, report pages) warn. Purple-band stops warn everywhere (lint:ai-palette). recap-grid takes a background gradient (haze or floor, spec v3 §4.3)."
     },
     "glow.perSlide.max": {
       "value": 1,
@@ -621,10 +619,9 @@
       "enforcedBy": [
         "lint:gradient-use"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §3.9 K11 (one glow behind one mark), §3.1 K2",
-      "confidence": "measured",
-      "phase": "V3-3"
+      "confidence": "measured"
     },
     "motion.entrance.duration": {
       "value": [

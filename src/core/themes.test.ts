@@ -51,10 +51,15 @@ describe("built-in themes", () => {
   }
 
   it("sets the same tokens in every theme, ids unique", () => {
-    const keys = THEMES.map((p) => Object.keys(p.colors).sort().join());
+    // receded (ledger): the first grey outside a chart highlight, an optional extra.
+    const keys = THEMES.map((p) => Object.keys(p.colors).filter((k) => k !== "receded").sort().join());
     expect(new Set(keys).size).toBe(1);
     expect(keys[0]).toBe("accent1,accent2,accent3,bg,muted,surface,text");
     expect(new Set(THEMES.map((p) => p.id)).size).toBe(THEMES.length);
+  });
+
+  it("stage themes set Hangul headings at semibold or lighter (Korean conference statements sit at 500–600)", () => {
+    for (const id of ["noir", "night", "daylight"] as const) expect(runType({ text: "가", font: "heading" }, presetTheme(id)).eaWeight, id).toBeLessThanOrEqual(600);
   });
 
   it("has light and dark themes", () => {

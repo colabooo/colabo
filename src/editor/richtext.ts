@@ -44,7 +44,9 @@ function styleOf(node: Node, root: Node): Style {
   for (const k of ["color", "size", "font"] as const) {
     const d = chain.find((n) => n.dataset[k] !== undefined)?.dataset[k];
     const v = d !== undefined ? (k === "size" ? Number(d) : d) : chain.map((n) => fromStyle[k](n.style)).find((x) => x !== undefined);
-    if (v !== undefined && v !== "" && !Number.isNaN(v)) (s as Record<string, unknown>)[k] = v;
+    // A gradient colour rides in data-color as its JSON.
+    const val = k === "color" && typeof v === "string" && v.startsWith("{") ? JSON.parse(v) : v;
+    if (v !== undefined && v !== "" && !Number.isNaN(v)) (s as Record<string, unknown>)[k] = val;
   }
   // Nearest says it: an exact weight (data-weight, from the model), else CSS bold or <b>; pasted CSS weights only mean bold.
   for (const n of chain) {
@@ -71,7 +73,7 @@ function styleOf(node: Node, root: Node): Style {
 }
 
 const same = (a: Style, b: Style) =>
-  a.bold === b.bold && a.weight === b.weight && a.tracking === b.tracking && a.italic === b.italic && a.underline === b.underline && a.color === b.color && a.size === b.size && a.font === b.font;
+  a.bold === b.bold && a.weight === b.weight && a.tracking === b.tracking && a.italic === b.italic && a.underline === b.underline && JSON.stringify(a.color) === JSON.stringify(b.color) && a.size === b.size && a.font === b.font;
 
 /** Reads the editor DOM back: blocks and <br>/newlines break paragraphs, adjacent runs with one style merge. */
 export function fromDom(root: HTMLElement): Paragraph[] {

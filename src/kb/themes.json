@@ -1,15 +1,14 @@
 {
   "version": 1,
-  "note": "Entries use the app's THEMES shape (src/core/themes.ts: id, mood, colors, fonts) plus the proposed optional `gradients` (spec v3 §4.1 M1). Colours checked with WCAG AA (text/bg, text/surface, muted/bg, muted/surface, accent1/bg ≥ 4.5; accent2·3/bg ≥ 3; white or bg on accent1 ≥ 4.5; gradient stops used as text ≥ 4.5 on bg) and the purple band (hue 235–290°, saturation ≥ 20) — themes.test.ts must still pass after drop-in.",
+  "note": "Entries use the app's THEMES shape (src/core/themes.ts: id, mood, colors, fonts) plus the proposed optional `gradients` (spec v3 §4.1 M1). Colours checked with WCAG AA (text/bg, text/surface, muted/bg, muted/surface, accent1/bg ≥ 4.5; accent2·3/bg ≥ 3; white or bg on accent1 ≥ 4.5; gradient stops used as text ≥ 4.5 on bg) and the purple band (hue 235–290°, saturation ≥ 20) — themes.test.ts must still pass after drop-in. Linear angle: 0 = left → right, 90 = bottom → top, 270 = top → bottom (pos 0 at the start). Radial reaches the box's corners at pos 1 (as PowerPoint's path circle), so a bloom's last stop sits at 0.7 to be clear by the edge.",
   "themes": [
     {
       "id": "night",
-      "phase": "V3-3",
       "status": "new",
-      "mood": "near-black with a sky-cyan accent; Inter SemiBold and Pretendard Bold headings, mono labels; keynotes and launches that alternate with a light twin (daylight)",
+      "mood": "near-black with a sky-cyan accent; Inter SemiBold and Pretendard SemiBold headings, mono labels; keynotes and launches that alternate with a light twin (daylight)",
       "colors": {
         "bg": "#050506",
-        "surface": "#161618",
+        "surface": "#18181a",
         "text": "#f3f3f0",
         "muted": "#9b9ca1",
         "accent1": "#5ec8f2",
@@ -22,7 +21,7 @@
         "body": "Pretendard",
         "mono": "JetBrains Mono",
         "headingWeight": 600,
-        "headingEaWeight": 700
+        "headingEaWeight": 600
       },
       "gradients": {
         "hero": {
@@ -46,7 +45,7 @@
         },
         "floor": {
           "kind": "linear",
-          "angle": 90,
+          "angle": 270,
           "stops": [
             {
               "color": "#050506",
@@ -64,13 +63,13 @@
           "stops": [
             {
               "color": "#5ec8f2",
-              "alpha": 0.35,
+              "alpha": 0.5,
               "pos": 0
             },
             {
               "color": "#5ec8f2",
               "alpha": 0,
-              "pos": 1
+              "pos": 0.7
             }
           ],
           "use": "one ellipse behind a product image on product-stage"
@@ -80,9 +79,8 @@
     },
     {
       "id": "daylight",
-      "phase": "V3-3",
       "status": "new",
-      "mood": "light warm grey with a deep blue accent; Inter SemiBold and Pretendard Bold headings; keynotes and launches on a light stage, software announcements",
+      "mood": "light warm grey with a deep blue accent; Inter SemiBold and Pretendard SemiBold headings; keynotes and launches on a light stage, software announcements",
       "colors": {
         "bg": "#f4f4f1",
         "surface": "#e6e6e2",
@@ -98,7 +96,7 @@
         "body": "Pretendard",
         "mono": "JetBrains Mono",
         "headingWeight": 600,
-        "headingEaWeight": 700
+        "headingEaWeight": 600
       },
       "gradients": {
         "hero": {
@@ -139,7 +137,6 @@
     },
     {
       "id": "ledger",
-      "phase": "V3-3",
       "status": "new",
       "mood": "white with a deep teal accent for the current period and grey for the rest; Pretendard Bold headings; earnings, IR, investor updates, financial reviews",
       "colors": {
@@ -161,9 +158,8 @@
     },
     {
       "id": "noir",
-      "phase": "V3-3",
       "status": "changed",
-      "change": "adds gradients; palette and fonts unchanged",
+      "change": "adds gradients; Hangul headings Pretendard SemiBold (600, was ExtraBold 800: Korean conference statements sit at medium to semibold); palette and Latin fonts unchanged",
       "gradients": {
         "hero": {
           "kind": "linear",
@@ -182,7 +178,7 @@
         },
         "floor": {
           "kind": "linear",
-          "angle": 90,
+          "angle": 270,
           "stops": [
             {
               "color": "#0a0a0b",
@@ -196,7 +192,15 @@
           "use": "cover / section background"
         }
       },
-      "checked": "hero stops on bg 12.6–15.3"
+      "checked": "hero stops on bg 12.6–15.3",
+      "fonts": {
+        "heading": "Geist",
+        "headingEa": "Pretendard",
+        "body": "Pretendard",
+        "mono": "JetBrains Mono",
+        "headingWeight": 600,
+        "headingEaWeight": 600
+      }
     },
     {
       "id": "cobalt",

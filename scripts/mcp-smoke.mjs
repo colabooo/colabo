@@ -298,6 +298,46 @@ step("table-clean takes the rows given as a ruled table with a total row", ruled
   const lintAll = text(await call("lint", {}));
   step("lint counts the step run as one slide (no layout-repeat on it)", !/\[layout-repeat\] slide (9|10)/.test(lintAll), lintAll.split("\n").slice(0, 3).join(" | "));
 }
+// Design system v3 depth: theme gradients on a background and a name, an own gradient, a greyscale picture with a
+// shadow, quote-on-image's scrim and product-stage's light; the render shows them, PPTX writes them natively, lint
+// counts gradients and checks text on the photo.
+{
+  const red = join(tmpdir(), `colabo-smoke-red-${process.pid}.png`);
+  temporary.add(red);
+  writeFileSync(red, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4pqEBAAMuATcNPhkWAAAAAElFTkSuQmCC", "base64"));
+  const depth = await call("apply", { label: "Smoke depth", ops: [
+    { op: "setTheme", preset: "night" },
+    { op: "addSlide", background: "gradient.floor" }, { op: "insertComponent", slide: 11, component: "feature-name", text: { kicker: "01", name: "Gradient", gradient: "hero" } },
+    { op: "addSlide" }, { op: "add", slide: 12, element: { type: "image", name: "photo", path: red, x: 80, y: 80, w: 400, h: 300, fit: "cover", grayscale: true, shadow: { color: "#00000080", blur: 24, x: 0, y: 12 } } },
+    { op: "add", slide: 12, element: { type: "shape", name: "glow", geometry: "ellipse", x: 640, y: 80, w: 500, h: 300, fill: { kind: "radial", stops: [{ color: "accent1", pos: 0, alpha: 0.6 }, { color: "accent1", pos: 0.7, alpha: 0 }] } } },
+    { op: "addSlide" }, { op: "insertComponent", slide: 13, component: "quote-on-image", text: { "quote-text": "사진 위의 문장", attribution: "스모크" }, images: { image: red } },
+    { op: "addSlide" }, { op: "insertComponent", slide: 14, component: "product-stage", text: { kicker: "NEW", label: "무대 위" }, images: { image: red } },
+  ] });
+  rmSync(red, { force: true });
+  step("a night deck takes gradients on a background, a name, a shape, a scrim and a light", !depth.isError && text(await call("outline")).includes("gradients gradient.hero, gradient.floor, gradient.bloom"), text(depth).split("\n")[0]);
+  const px = (png, x, y) => { const i = (y * png.width + x) * 4; return [...png.rgba.subarray(i, i + 3)]; };
+  const shot = async (slide) => decodePng(Buffer.from((await call("render", { slide })).content.find((c) => c.type === "image").data, "base64"));
+  const name = await shot(11);
+  // The name's glyphs run from the hero gradient's cyan (left) to its sand (right); the floor lightens downwards.
+  const ink = (x0, x1) => { let best = null; for (let x = x0; x < x1; x++) for (let y = 300; y < 460; y++) { const c = px(name, x, y); if (!best || c[0] + c[1] + c[2] > best[0] + best[1] + best[2]) best = c; } return best; };
+  const left = ink(380, 560), right = ink(720, 900), top = px(name, 20, 20), foot = px(name, 20, 700);
+  step("render paints the name through its glyphs with the gradient, and the floor background", left[2] > left[0] + 40 && right[0] > right[2] + 40 && foot[2] > top[2] + 20, JSON.stringify({ left, right, top, foot }));
+  const pic = await shot(12), at = px(pic, 280, 230);
+  step("render draws the greyscale picture in greys", Math.max(...at) - Math.min(...at) <= 3 && at[0] > 40, JSON.stringify(at));
+  const lint = text(await call("lint", {}));
+  step("lint counts one gradient a slide (the background and the name are two) and checks text on the photo", /\[gradient-use\] slide 12 [^\n]*2 gradients/.test(lint) && !/\[text-on-image\]/.test(lint), lint.split("\n").filter((l) => /gradient|image/.test(l)).join(" | "));
+  const path = join(tmpdir(), `colabo-smoke-depth-${process.pid}.pptx`);
+  temporary.add(path);
+  const r = await call("export", { format: "pptx", path });
+  const parts = existsSync(path) ? unzipSync(readFileSync(path)) : {};
+  rmSync(path, { force: true });
+  const xml = (n) => (parts[`ppt/slides/slide${n}.xml`] ? strFromU8(parts[`ppt/slides/slide${n}.xml`]) : "");
+  step("PPTX writes the background, the name run and the light as a:gradFill", !r.isError && /<p:bgPr><a:gradFill rotWithShape="1">/.test(xml(12)) && /<a:rPr [^>]*><a:gradFill/.test(xml(12)) && xml(13).includes('<a:path path="circle">'), text(r));
+  step("PPTX writes the picture greyscale with its shadow", xml(13).includes("<a:grayscl/>") && /<p:pic>.*<a:outerShdw/.test(xml(13)));
+  step("PPTX writes quote-on-image's scrim with alpha stops", /<a:gs pos="0"><a:schemeClr val="lt1"><a:alpha val="92000"\/>/.test(xml(14)));
+  const off = await call("apply", { label: "Remove depth slides", ops: [14, 13, 12, 11].map((slide) => ({ op: "deleteSlide", slide })) });
+  step("remove the depth slides", !off.isError, text(off).split("\n")[0]);
+}
 const cleaned = await call("apply", { label: "Remove smoke layouts", ops: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((slide) => ({ op: "deleteSlide", slide })).concat([{ op: "setTheme", preset: "ink", minutes: null }]) });
 step("remove the layout slides and restore the theme", !cleaned.isError, text(cleaned).split("\n")[0]);
 

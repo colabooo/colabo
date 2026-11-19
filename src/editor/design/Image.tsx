@@ -7,6 +7,7 @@ import { mixed, MIXED } from "../mixed";
 import { Num } from "../Scrub";
 import { updateEach } from "../policy";
 import { useStore } from "../store";
+import { Check } from "./Table";
 const ZERO={l:0,t:0,r:0,b:0};
 const opposite={l:"r",r:"l",t:"b",b:"t"} as const;
 
@@ -25,6 +26,7 @@ export function Image({els}:{els:Element[]}) {
         set={(e,f)=>{ const c={...ZERO,...(e as ImageEl).crop}; return {crop:{...c,[k]:Math.max(0,Math.min(0.999-c[opposite[k]],f(c[k]*100)/100))}}; }}/>) }
     </div>
     <Select label={t("imageShape")} name={t("imageShapeName")} value={shape===MIXED?"":shape??""} options={named(["rect","ellipse"] as const,v=>t(`mask.${v}`))} placeholder={t("mixed")} onChange={v=>updateEach(els,()=>({mask:v==="ellipse"?v:null}))}/>
+    {!empty&&<Check label={t("grayscale")} on={images.every(e=>e.grayscale)} toggle={()=>{const on=!images.every(e=>e.grayscale); updateEach(els,()=>({grayscale:on||null}));}}/>}
     <button data-native-action disabled={busy} onClick={()=>void chooseImages(images.map(e=>e.id)).catch(imageError)}>{t(empty?"chooseImage":"replaceImage")}</button>
   </>;
 }

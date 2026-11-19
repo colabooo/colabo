@@ -41,7 +41,6 @@ Beat-by-beat layouts are in `recipes.json`.
 | close | `closing-line` | One line to remember and where to go next |
 
 ## Themes
-- `night`, `daylight` and `ledger` ship with gradients (phase V3-3); until then `setTheme` refuses them, so take the next theme listed.
 - **Choice.** `night` or `noir` for a dark stage, `daylight` for a light stage, `graphite` for developer topics.
 - **Two backgrounds.** A deck may alternate dark and light by section (`deck.backgroundStates.max`). Never alternate per slide.
 

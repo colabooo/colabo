@@ -77,7 +77,7 @@ export function Table({els,theme}:{els:Element[];theme:Theme}) {
   </>;
 }
 
-function Check({ label, on, toggle }: { label: string; on: boolean; toggle: () => void }) {
+export function Check({ label, on, toggle }: { label: string; on: boolean; toggle: () => void }) {
   return <label className="check"><input type="checkbox" checked={on} onChange={toggle} />{label}</label>;
 }
 

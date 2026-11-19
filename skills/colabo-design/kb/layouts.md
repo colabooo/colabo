@@ -14,7 +14,7 @@ How to read the limits:
 | Deck opener, shown deck | `cover`: in shown decks the title is centred, no hairline, no meta row | `title` 24 / 40, 2 · `subtitle` 34 / 60, 1 · `label` 24 / 40 | Report-style meta rule and presenter line on a keynote cover |
 | Deck opener, read deck | `cover` | `label`, `title` 24 / 40, 2 · `subtitle` · `meta-left` · `meta-right` 30 / 48 | Leaving the date or organisation out |
 | Opener with a visual | `cover-image` | `title` 22 / 36, 3 · `image` | A decorative stock picture in `image` |
-| Section opener, shown deck | `feature-name` | `kicker` 12 / 24 · `name` 14 / 28, 1 (2 max) · optional gradient run | Writing a sentence instead of a name |
+| Section opener, shown deck | `feature-name` | `kicker` 12 / 24 · `name` 14 / 28, 1 (2 max) · `gradient` (a theme gradient's name, e.g. hero: paints the name) | Writing a sentence instead of a name |
 | Section opener, read or pitch deck | `section` / `section-panel` | `number` · `title` 16 / 32, 2 · `subtitle` 40 / 70 | A section every 2 slides |
 | Return to the agenda | `agenda-progress` (centred in shown decks, left in the others) | `item-1..7` 18 / 36 each, 1 · `current` (the item now) | More than 7 items; all items the same colour |
 | The end, shown deck | `closing-line` | `line` 28 / 56, 2 · `availability` 20 / 40 · `url` | "감사합니다", "Q&A" or "Thank you" alone |
@@ -32,14 +32,14 @@ How to read the limits:
 | Two to four numbers | `metric-grid-2`, `metric-grid`, `metric-grid-4` | `metric-n` 6 / 7 · `label-n` 20 / 36, 2 · `source` | Four numbers on a keynote slide (use a hero-stat per number) |
 | A quotation | `quote` | `quote-text` 60 / 110, 3 · `attribution` | Invented quote, or one without a name |
 | A quotation with a person's photo | `quote-portrait` | `photo` · `quote-text` 50 / 90 · `attribution` | Colour photo in a black-and-white deck |
-| A quotation over a place or scene | `quote-on-image` **NEW** | `image` · `quote-text` 40 / 80, 3 · `attribution` · scrim | Text on a busy photo without a scrim |
+| A quotation over a place or scene | `quote-on-image` | `image` · `quote-text` 40 / 80, 3 · `attribution` 20 / 40 · the scrim is part of it | Text on a busy photo without a scrim |
 | A point not to miss | `callout` | `heading` 20 / 40 · `body` 50 / 90 | Used as decoration on every slide |
 
 ## Product, screen, image
 
 | Content shape | Layout | Slots (limit KO / EN, lines) | Common misuse |
 |---|---|---|---|
-| A product (cut-out PNG) presented alone | `product-stage` **NEW** | `image` · `kicker` 12 / 24 · `label` 16 / 32, 2 · optional bloom | Drawing a device frame; adding a shadow and a glow together |
+| A product (cut-out PNG) presented alone | `product-stage` | `image` (a cut-out PNG) · `kicker` 12 / 24 · `label` 16 / 32, 2 · the theme's bloom behind it when the theme has one | Drawing a device frame; adding a shadow and a glow together |
 | A detail of a product with spec callouts | `spec-callout` | `image` (bleeds off the right edge) · `spec-1..3-label` 10 / 16 (the small spec) · `spec-1..3` 14 / 28, 2 (the name) | More than 3 callouts; leader lines crossing |
 | When and how it is available | `availability` | `kicker` 10 / 20 · `when` 12 / 20, 1 · `image` (lineup) | A price and three dates on one slide |
 | A real screen of the product | `screenshot` | `title` · `caption` 40 / 80 · `image` | Screenshot shrunk to fit with unreadable UI |
@@ -54,7 +54,7 @@ How to read the limits:
 | Content shape | Layout | Slots (limit KO / EN, lines) | Common misuse |
 |---|---|---|---|
 | Everything we announced (recap) | `recap-grid` | `item-1..18` 14 / 28 each, 1 (3 columns) · optional `title` | Adding descriptions; using it mid-deck |
-| Four to six features, each with a visual or number | `bento` (V3-3 reworks it: an image or number slot in every tile, no accent-filled tile) | `hero-title` 14 / 28 · `hero-body` 40 / 80 · `tile-n-title` 12 / 24 · `tile-n-body` 30 / 60 · `tile-n-image` | Text-only tiles (reads as a dashboard of cards) |
+| Four to six features, each with a visual or number | `bento` (put an image or a number in the tiles yourself; a rework with a slot in every tile is still to come) | `hero-title` 14 / 28 · `hero-body` 40 / 80 · `tile-n-title` 12 / 24 · `tile-n-body` 30 / 60 · `tile-n-image` | Text-only tiles (reads as a dashboard of cards) |
 | A list where one item is being discussed | `focus-list` | `item-1..11` 24 / 48 each, 1 · `focus` (the lit item's number) · optional `figure` (a number, left) | All items at full strength; a focus-list with three items (use `label-list`) |
 | Three or four principles or points | `label-list` | `heading` 20 / 40 · `item-n` 16 / 32 · `item-n-body` 50 / 90 | Five or more items |
 | An order of steps | `process` | `step-n` 12 / 24 · `step-n-body` 40 / 70 · `num-n` | Six steps (split, or use a step run) |

@@ -26,7 +26,6 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `lesson`
 | recap | `label-list` | Three or four takeaways in the learners' words |
 
 ## Themes
-- `night`, `daylight` and `ledger` ship with gradients (phase V3-3); until then `setTheme` refuses them, so take the next theme listed.
 - **Choice.** `moss`, `marigold`, `cobalt`, `daylight`.
 
 ## Open and close

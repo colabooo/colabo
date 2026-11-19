@@ -134,8 +134,11 @@ function count(f: Fill, re: RegExp, min: number, max: number): number {
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const snap = (v: number) => Math.round(v / 8) * 8;
 /** Top of a block `h` tall centred in the space under a slide title (y 176–624), on the 8px grid; a short block sits a
- * little lower so it still reaches 70% of the height (lint vertical-balance), as a deliberate, low-centred row. */
-const centred = (h: number, min = 176) => Math.max(min, snap(400 - h / 2), Math.ceil((504 - h) / 8) * 8);
+ * little lower so it still reaches `reach` (70% of the height: lint vertical-balance), as a deliberate, low-centred row. */
+const centred = (h: number, min = 176, reach = 504) => Math.max(min, snap(400 - h / 2), Math.ceil((reach - h) / 8) * 8);
+/** A row of steps or dates whose boxes end well short of their text's room reads as a band floating high; short ones
+ * sit lower, ending at 78% of the height. */
+const LOW_ROW = 560;
 /** n columns across the 1120px content width with `gap` between: their x and width. */
 const columns = (n: number, gap: number) => ({ xs: range(n).map((i) => 80 + i * ((1120 - (n - 1) * gap) / n + gap)), w: (1120 - (n - 1) * gap) / n });
 /** The largest size in `ladder` at which every text fits `lines` lines in `width`, else the smallest. */
@@ -207,7 +210,7 @@ function processLayout(f: Fill, theme?: Theme, sq?: Squeeze): Element[] {
     const bodySize = evenSize(descs, [28, 24, 22].filter((s) => s <= title - 8 || s === 22), w, 2, copy) ?? 22;
     const tl = Math.min(3, most(names, title, w, head)), bl = Math.min(4, most(descs, bodySize, w, copy));
     const num = title === 48 ? 80 : title === 40 ? 64 : 56, numH = Math.round(num * 1.3), titleH = Math.ceil(tl * title * koLh(names, 1.2)) + 4, bodyH = Math.ceil(bl * bodySize * koLh(descs, 1.4)) + 4;
-    const top = centred(numH + 16 + 24 + titleH + 12 + bodyH, 192);
+    const top = centred(numH + 16 + 24 + titleH + 12 + bodyH, 192, LOW_ROW);
     L = { num, numY: top, numH, track: top + numH + 16, title, titleY: top + numH + 40, titleH, body: bodySize, bodyY: top + numH + 52 + titleH, bodyH, bottom: false };
   }
   return xs.flatMap((x, i) => [
@@ -228,7 +231,7 @@ function timelineLayout(f: Fill, theme?: Theme, sq?: Squeeze): Element[] {
   let L = { year: 60, yearY: 332, yearH: 80, axis: 428, ev: 22, evY: 460, evH: 160 };
   if (filled(f)) {
     const year = sizeFor(years, [80, 72, 60, 48, 40, 32], w - gap, 1, num), ev = evenSize(events, [28, 26, 22], w, 2, copy) ?? 22, el = Math.min(5, most(events, ev, w, copy));
-    const yearH = Math.round(year * 1.33), evH = Math.ceil(el * ev * koLh(events, 1.4)) + 4, top = centred(yearH + 20 + 32 + evH, 192);
+    const yearH = Math.round(year * 1.33), evH = Math.ceil(el * ev * koLh(events, 1.4)) + 4, top = centred(yearH + 20 + 32 + evH, 192, LOW_ROW);
     L = { year, yearY: top, yearH, axis: top + yearH + 20, ev, evY: top + yearH + 52, evH };
   }
   return [

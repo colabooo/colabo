@@ -355,7 +355,8 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         const unit = /^(metric-\d+|number)$/.test(slot);
         fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], value, { unit }) }
           // A table slot takes tab-separated rows, staying above the foot band (y 624).
-          : el.type === "table" && typeof value === "string" ? fillTable(el, value, 624 - el.y) : null));
+          // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504).
+          : el.type === "table" && typeof value === "string" ? fillTable(el, value, 624 - el.y, el.rules ? 504 - el.y : 0) : null));
         // Long text steps down the slot's size ladder until it fits its box; a squeezed slot at least its squeeze further.
         const squeeze = op.fit?.[family(slot)] ?? 0;
         if ((c.fit?.[slot] || squeeze) && given[slot]?.trim())

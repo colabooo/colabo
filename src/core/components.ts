@@ -422,8 +422,11 @@ export const BUILTIN_COMPONENTS: Component[] = [
     text("label", 920, 660, 280, 40, "Credit or date", label(14, { align: "right" }), { verticalAlign: "middle" }),
   ], { kind: "slide" }),
   adaptive("image-grid", "Image grid", "two or three examples, an image and caption each", (f, theme, sq) => {
-    const n = count(f, /^(?:image|caption|sub)-(\d+)/, 2, 3), { xs, w } = columns(n, 48), ih = n === 3 ? 256 : 300;
-    const caps = range(n).map((i) => f[`caption-${i + 1}`] ?? "Name of the example"), ch = Math.ceil(Math.min(2, most(caps, 24, w, faceOf(theme, lead(), wideOf(sq, "caption-#")))) * 24 * koLh(caps, 1.2)) + 2;
+    const n = count(f, /^(?:image|caption|sub)-(\d+)/, 2, 3), { xs, w } = columns(n, 48);
+    const caps = range(n).map((i) => f[`caption-${i + 1}`] ?? "Name of the example"), cl = Math.min(2, most(caps, 24, w, faceOf(theme, lead(), wideOf(sq, "caption-#"))));
+    const ch = Math.ceil(cl * 24 * koLh(caps, 1.2)) + 2;
+    // One-line captions leave the foot of the slide empty: the pictures take that room.
+    const ih = (n === 3 ? 256 : 300) + (filled(f) && cl === 1 ? 64 : 0);
     return xs.flatMap((x, i) => [
       image(`image-${i + 1}`, x, 176, w, ih),
       text(`caption-${i + 1}`, x, 194 + ih, w, Math.max(36, ch), "Name of the example", lead(24)),
@@ -435,9 +438,9 @@ export const BUILTIN_COMPONENTS: Component[] = [
     line("y-axis", 640, 168, 0, 472, "muted", 1),
     text("x-label", 880, 412, 240, 24, "Axis label →", label(16, { align: "right" })),
     text("y-label", 656, 168, 200, 24, "↑ Axis label", label(16)),
-    // Room for two lines: the top two grow upward (bottom-aligned, clear of the "us" label), the bottom two downward.
-    ...([[160, 152, "left"], [880, 152, "right"], [160, 604, "left"], [880, 604, "right"]] as const).map(([x, y, align], i) =>
-      text(`q${i + 1}`, x, y, 240, 64, ["Quadrant one", "Quadrant two", "Quadrant three", "Quadrant four"][i], body(20, { align, color: "muted" }), i < 2 ? { verticalAlign: "bottom" } : {})),
+    // Room for two lines (Korean at 1.4), the top two ending where the "us" label starts.
+    ...([[160, 184, "left"], [880, 184, "right"], [160, 604, "left"], [880, 604, "right"]] as const).map(([x, y, align], i) =>
+      text(`q${i + 1}`, x, y, 240, 56, ["Quadrant one", "Quadrant two", "Quadrant three", "Quadrant four"][i], body(20, { align, color: "muted", lh: 1.2 }))),
     dot("us", 840, 248, 28, "accent1"),
     text("us-label", 888, 240, 180, 44, "Us", lead(28, { weight: 700 }), { verticalAlign: "middle" }),
     ...([[320, 300], [440, 520], [760, 520]] as const).slice(0, count(f, /^item-(\d+)/, 0, 3)).flatMap(([x, y], i) => [
@@ -485,7 +488,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
       ...["left", "right"].flatMap((side, i) => {
         const x = i ? 680 : 80, w = i ? 480 : 512;
         return [
-          text(`${side}-title`, x, 220 + dy, w, 52, ["Option A", "Option B"][i], title(36, { lh: 1.2 })),
+          text(`${side}-title`, x, 220 + dy, w, 72, ["Option A", "Option B"][i], title(36, { lh: 1.2 })), // two lines at its smallest
           line(`${side}-rule`, x, 296 + dy, w, 0, "text", 2),
           ...range(n).flatMap((r) => [
             text(`${side}-${r + 1}`, x, 310 + dy + r * 88, w, 60, ["First difference", "Second difference", "Third difference"][r], body(24, { lh: 1.2 }), { verticalAlign: "middle" }),
@@ -507,7 +510,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
       line("top-rule", 80, 216 + dy, 1120, 0, "text", 2),
       ...range(n).flatMap((i) => [
         text(`key-${i + 1}`, 80, 250 + dy + i * 88, 336, 32, "Label", body(24, { color: "muted", lh: 1.2 })),
-        text(`value-${i + 1}`, 448, 236 + dy + i * 88, 752, 52, "Value", title(36, { lh: 1.2 })),
+        text(`value-${i + 1}`, 448, 236 + dy + i * 88, 752, 64, "Value", title(36, { lh: 1.2 })), // two lines at its smallest
         line(`rule-${i + 1}`, 80, 304 + dy + i * 88, 1120, 0),
       ]),
     ];

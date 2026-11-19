@@ -19,5 +19,9 @@ export const runWeight = (r: Run) => r.weight ?? (r.bold ? 700 : 400);
 /** A paragraph's line strut: its largest run, the default size with no runs. */
 export const paragraphSize = (p: Paragraph, defaultSize: number) => Math.max(...p.runs.map((r) => r.size ?? defaultSize), p.runs.length ? 0 : defaultSize);
 
+/** Whole px of a line `factor` × `size` tall. WebKit truncates every line height to whole px (font size in its 1/64 px
+ * layout unit, times the factor); Chromium and PowerPoint keep the fraction. Pinned to WebKit's value, so SlideView in
+ * WebKit and in WebView2, lint and fit measures, and PPTX line spacing all lay out the same lines. */
+export const linePx = (factor: number, size: number) => Math.floor((Math.floor(size * 64) / 64) * factor);
 /** Height of one line of `p`, in px. */
-export const lineBox = (p: Paragraph, defaultSize: number) => (p.lineHeight ?? LINE_HEIGHT) * paragraphSize(p, defaultSize);
+export const lineBox = (p: Paragraph, defaultSize: number) => linePx(p.lineHeight ?? LINE_HEIGHT, paragraphSize(p, defaultSize));

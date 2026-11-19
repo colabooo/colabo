@@ -28,7 +28,7 @@ describe("PPTX tables", () => {
     t.cells[0][0].paragraphs=[{runs:[]}];
     d.slides[0].elements=[t];
     const xml=slideXml(d.slides[0],d.theme);
-    expect(xml).toContain('<a:spcPts val="1620"/>'); // 1.2 × 18px = 21.6px = 16.2pt
+    expect(xml).toContain('<a:spcPts val="1575"/>'); // 1.2 × 18px = 21.6px, drawn 21px = 15.75pt
     expect(xml).not.toContain('<a:spcPts val="2160"/>');
   });
   it("exports rows grown to fit their text as the row heights and frame height", () => {

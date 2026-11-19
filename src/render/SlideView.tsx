@@ -3,7 +3,7 @@ import { SLIDE_H, SLIDE_W, cssGradient, cssPaint, gradientOf, paintColor, resolv
 import { anchors, cellFill, cellKey, cellParagraphs, cellStyle, hRule, styledTable, vRule } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
-import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, SHAPE_INSET, paragraphSize } from "../core/textLayout";
+import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, SHAPE_INSET, lineBox, linePx, paragraphSize } from "../core/textLayout";
 import { cssFamily, isFontToken, runCss, runType } from "../fonts/registry";
 import { Chart } from "./Chart";
 
@@ -44,11 +44,20 @@ const runStyle = (r: Run, theme: Theme, defaultSize: number): CSSProperties => (
 // The paragraph's own size is its line strut: its line height (1.2 unless set) of the largest run (the default with no runs), as
 // PPTX export spaces lines. Inherited from the container instead, small runs would get a taller line.
 
+// The strut's font is the largest run's: in the body font a heading face (Black Han Sans, Geist) would sit on a
+// different baseline and stretch the line past its line height. Undefined (inherit the body font) when that run has none.
+export const strutFamily = (p: Paragraph, theme: Theme, defaultSize: number) => {
+  const s = paragraphSize(p, defaultSize), r = p.runs.find((x) => (x.size ?? defaultSize) === s);
+  return r?.font ? runCss(r, theme) : undefined;
+};
+
 export function Paragraphs({ ps, theme, defaultSize = RUN_SIZE }: { ps: Paragraph[]; theme: Theme; defaultSize?: number }) {
   return ps.map((p, i) => (
-    <p key={i} style={{ margin: 0, textAlign: p.align, fontSize: paragraphSize(p, defaultSize), lineHeight: p.lineHeight }}>
+    // The strut and every run in whole px (lineBox, linePx): a run at the strut's size with a fractional line would
+    // stretch the line in Chromium past what WebKit draws.
+    <p key={i} style={{ margin: 0, textAlign: p.align, fontSize: paragraphSize(p, defaultSize), lineHeight: `${lineBox(p, defaultSize)}px`, fontFamily: strutFamily(p, theme, defaultSize) }}>
       {p.runs.map((r, j) => (
-        <span key={j} style={runStyle(r, theme, defaultSize)}>
+        <span key={j} style={{ lineHeight: `${linePx(p.lineHeight ?? LINE_HEIGHT, r.size ?? defaultSize)}px`, ...runStyle(r, theme, defaultSize) }}>
           {r.text}
         </span>
       ))}
@@ -58,7 +67,7 @@ export function Paragraphs({ ps, theme, defaultSize = RUN_SIZE }: { ps: Paragrap
 }
 
 function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme }) {
-  const fill = el.fill ? cssPaint(theme, el.fill) : "transparent";
+  const fill = el.fill ? cssPaint(theme, el.fill, el.geometry === "ellipse") : "transparent";
   const stroke = el.stroke && { color: resolveColor(theme, el.stroke.color), width: el.stroke.width };
   const sh = el.shadow && `${el.shadow.x}px ${el.shadow.y}px ${el.shadow.blur}px ${resolveColor(theme, el.shadow.color)}`;
   // box-shadow would draw the box; SVG shapes cast their own outline.

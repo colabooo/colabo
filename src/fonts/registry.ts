@@ -25,6 +25,10 @@ export type FontFamily = {
   /** Mean advance (em) of each character class, the widest of the faces (scripts/font-advances.py); `hangul` for
    * families with Hangul. Drives the text-width estimate (textAdvance). */
   advances: Omit<Advances, "hangul"> & { hangul?: number };
+  /** Ascent, descent and line gap (em) as PowerPoint 2016 sets the family's lines, for the PPTX first-line shift
+   * (export/pptx/text.ts); measured against the app per family (probe decks, 40–200px at 0.9–1.5). The font's OS/2 typo
+   * values except Geist, which PowerPoint places as it does Pretendard. A family without them is not shifted. */
+  vmetrics?: [number, number, number];
 };
 
 export const FALLBACK = "Pretendard"; // draws Hangul for families without it
@@ -32,7 +36,7 @@ export const FALLBACK = "Pretendard"; // draws Hangul for families without it
 export const FONTS: FontFamily[] = [
   {
     // The web uses the variable PretendardVariable.woff2 (app.css, from the npm package); the static OTFs are the hand-off.
-    id: "pretendard", family: "Pretendard", hangul: 11172, rfn: "Pretendard", source: "https://github.com/orioncactus/pretendard (npm pretendard 1.3.9)",
+    id: "pretendard", vmetrics: [0.9521, 0.2412, 0], family: "Pretendard", hangul: 11172, rfn: "Pretendard", source: "https://github.com/orioncactus/pretendard (npm pretendard 1.3.9)",
     advances: { hangul: 0.864, upper: 0.683, digit: 0.652, space: 0.251, narrow: 0.322, lower: 0.608, pct: 0.992, other: 0.657 },
     faces: [
       { weight: 100, pptx: "Pretendard Thin" },
@@ -47,7 +51,7 @@ export const FONTS: FontFamily[] = [
     ],
   },
   {
-    id: "inter", family: "Inter", hangul: 0, source: "https://github.com/rsms/inter/releases/tag/v4.1 (extras/ttf)",
+    id: "inter", vmetrics: [0.9688, 0.2412, 0], family: "Inter", hangul: 0, source: "https://github.com/rsms/inter/releases/tag/v4.1 (extras/ttf)",
     advances: { upper: 0.701, digit: 0.65, space: 0.281, narrow: 0.343, lower: 0.622, pct: 1.016, other: 0.686 },
     faces: [
       { weight: 300, pptx: "Inter Light", file: "Inter-Light.ttf" },
@@ -58,7 +62,7 @@ export const FONTS: FontFamily[] = [
     ],
   },
   {
-    id: "geist", family: "Geist", hangul: 0, source: "https://github.com/vercel/geist-font/releases/tag/v1.9.2 (Geist/ttf)",
+    id: "geist", vmetrics: [0.9521, 0.2412, 0], family: "Geist", hangul: 0, source: "https://github.com/vercel/geist-font/releases/tag/v1.9.2 (Geist/ttf)",
     advances: { upper: 0.692, digit: 0.656, space: 0.25, narrow: 0.307, lower: 0.63, pct: 0.825, other: 0.596 },
     faces: [
       { weight: 400, pptx: "Geist", file: "Geist-Regular.ttf" },
@@ -104,7 +108,7 @@ export const FONTS: FontFamily[] = [
   },
   {
     // 2,581 syllables: display use; the rest fall back to Pretendard in the app.
-    id: "black-han-sans", family: "Black Han Sans", hangul: 2581, hangulFallback: 800, source: "https://github.com/google/fonts/tree/main/ofl/blackhansans",
+    id: "black-han-sans", vmetrics: [0.79, 0.21, 0.25], family: "Black Han Sans", hangul: 2581, hangulFallback: 800, source: "https://github.com/google/fonts/tree/main/ofl/blackhansans",
     advances: { hangul: 0.831, upper: 0.696, digit: 0.6, space: 0.3, narrow: 0.354, lower: 0.692, pct: 0.862, other: 0.603 },
     faces: [{ weight: 400, pptx: "Black Han Sans", file: "BlackHanSans-Regular.ttf" }],
   },

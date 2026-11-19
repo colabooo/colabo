@@ -1,8 +1,8 @@
 // Text body: ECMA-376 Part 1, 21.1.2. Mirrors src/render/SlideView.tsx: the paragraph's line height (1.2 unless
 // set) of the largest run, "text" colour, body font, the run's weight and letter spacing.
 import type { Paragraph, Run, Theme } from "../../core/model";
-import { lineBox, RUN_SIZE } from "../../core/textLayout";
-import { eaFont, pptxFace, runType } from "../../fonts/registry";
+import { lineBox, paragraphSize, RUN_SIZE } from "../../core/textLayout";
+import { bundled, eaFont, pptxFace, runType } from "../../fonts/registry";
 import { el, emu, esc, paintFill, spcPts, sz } from "./xml";
 
 export const ANCHOR = { top: "t", middle: "ctr", bottom: "b" } as const;
@@ -68,11 +68,28 @@ function paragraph(p: Paragraph, theme: Theme, opacity: number, align: "left" | 
   return el("a:p", {}, [pPr, ...runs, end]);
 }
 
-/** `size`: the size of runs without one (24px on slides, 18px in table cells); `inset`: body insets in px. */
+/** How far down PowerPoint must move the text to set its first line where the app does, in px. With exact line
+ * spacing under the font's own line (ascent + descent + gap) PowerPoint keeps the descent at the line's foot and lets
+ * the ascent overrun the top, where CSS splits the shortfall above and below: its baseline sits (ascent + descent −
+ * line) / 2 higher (measured in PowerPoint 2016: 38px for a 280px Inter number at 0.9). From a line that tall
+ * it centres like CSS. Fonts without vertical metrics (registry vmetrics) are left alone. */
+export function firstLineShift(ps: Paragraph[], theme: Theme, size = RUN_SIZE): number {
+  const p = ps.find((q) => q.runs.some((r) => r.text.trim()));
+  if (!p) return 0;
+  const s = paragraphSize(p, size), r = p.runs.find((x) => (x.size ?? size) === s && x.text.trim()) ?? p.runs[0];
+  const t = runType(r, theme), m = bundled(lang(r.text) === "ko-KR" ? t.ea : t.font)?.vmetrics;
+  if (!m) return 0;
+  const [a, d, gap] = m, line = lineBox(p, size), shift = line < (a + d + gap) * s ? ((a + d) * s - line) / 2 : 0;
+  return Math.abs(shift) < 1 ? 0 : shift; // under a pixel: the measure's own error
+}
+
+/** `size`: the size of runs without one (24px on slides, 18px in table cells); `inset`: body insets in px. The top and
+ * bottom insets trade the first-line shift, so it holds for every anchor (insets may go negative). */
 export function txBody(ps: Paragraph[], theme: Theme, opacity: number, anchor: string, align: "left" | "center", tag = "p:txBody", size = RUN_SIZE, inset = { x: 0, y: 0 }) {
-  const [x, y] = [emu(inset.x), emu(inset.y)];
+  const shift = firstLineShift(ps, theme, size);
+  const [x, t, b] = [emu(inset.x), emu(inset.y + shift), emu(inset.y - shift)];
   return el(tag, {}, [
-    el("a:bodyPr", { wrap: "square", lIns: x, tIns: y, rIns: x, bIns: y, anchor }, [el("a:noAutofit")]),
+    el("a:bodyPr", { wrap: "square", lIns: x, tIns: t, rIns: x, bIns: b, anchor }, [el("a:noAutofit")]),
     el("a:lstStyle"),
     ...(ps.length ? ps : [{ runs: [] }]).map((p) => paragraph(p, theme, opacity, align, size)),
   ]);

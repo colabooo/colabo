@@ -5,6 +5,7 @@ import { putAsset } from "../core/assets";
 import { WIDE_PNG } from "../core/fixtures/images";
 import { newDeck, type Element } from "../core/model";
 import { SlideView } from "./SlideView";
+import { linePx } from "../core/textLayout";
 
 const render = (el: Element) => {
   const deck = newDeck();
@@ -148,5 +149,16 @@ describe("SlideView image corners, stroke and empty slots", () => {
     expect(html).not.toContain("<img");
     expect(html).toMatch(/data-image-slot="" style="position:absolute;inset:0;overflow:hidden;border-radius:50%;background:#f4f4f5"/);
     expect(html).toMatch(/border:1px dashed #71717a;border-radius:50%/);
+  });
+});
+
+describe("SlideView line height", () => {
+  it("spaces lines in whole px as WebKit does (measured in WKWebView), so WebView2 and PPTX lay out the same lines", () => {
+    // [size, factor, WebKit's line px]: WebKit truncates; its font size is in 1/64 px.
+    for (const [s, m, px] of [[24, 1.4, 33], [22.5, 1.8, 40], [80, 1.15, 92], [120, 1.05, 126], [200, 1.15, 229], [33.6, 1.25, 41], [62.4, 1.25, 77], [18, 1.2, 21]])
+      expect(linePx(m, s)).toBe(px);
+    const html = render({ id: "e1", name: "t", type: "text", x: 0, y: 0, w: 300, h: 32, paragraphs: [{ lineHeight: 1.4, runs: [{ text: "이수민 대표", size: 24 }, { text: "x", size: 12 }] }] });
+    expect(html).toContain("line-height:33px"); // the strut and the 24px run, whole px
+    expect(html).toContain("line-height:16px;"); // the 12px run: 1.4 × 12 = 16.8, drawn 16
   });
 });

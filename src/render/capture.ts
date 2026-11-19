@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { getFontEmbedCSS, toSvg } from "html-to-image";
 import { getAsset } from "../core/assets";
-import { resolveColor, SLIDE_H, SLIDE_W, type Slide, type Theme } from "../core/model";
+import { paintColor, SLIDE_H, SLIDE_W, type Slide, type Theme } from "../core/model";
 import { playTransition } from "../motion/play";
 import { hiddenAt } from "../motion/timeline";
 import { nextFrame, pageHidden, withOffscreen, withOffscreenSlide, withTimeout } from "./offscreen";
@@ -54,7 +54,7 @@ const capture = (slide: Slide, theme: Theme, { hidden, pixelRatio = 1, format = 
     slide,
     theme,
     async (node): Promise<Captured> => {
-      const image = await rasterize(node, SLIDE_W, SLIDE_H, pixelRatio, format, quality, format === "jpeg" ? resolveColor(theme, slide.background) : undefined);
+      const image = await rasterize(node, SLIDE_W, SLIDE_H, pixelRatio, format, quality, format === "jpeg" ? paintColor(theme, slide.background) : undefined);
       if (!withText) return { image, text: [] };
       try {
         return { image, text: collectText(node) };
@@ -69,16 +69,12 @@ const capture = (slide: Slide, theme: Theme, { hidden, pixelRatio = 1, format = 
 // stylesheet and rebuild it on each capture. Built for the font families the captured node uses (their every face),
 // cached per family set, so a Pretendard-only slide embeds Pretendard alone however many fonts the app bundles.
 const fontCss = new Map<string, Promise<string | undefined>>();
-// The family set the previous capture drew with (see rasterize).
-let drawnKey = "";
-let lastKey = "";
 function fontEmbedCSS(node: HTMLElement): Promise<string | undefined> {
   const fonts = (document as { fonts?: Iterable<FontFace> }).fonts;
   const declared = new Set(fonts && Symbol.iterator in fonts ? Array.from(fonts, (f) => f.family.replace(/^["']|["']$/g, "")) : []);
   if (!declared.size) return Promise.resolve(undefined); // nothing known: html-to-image finds them itself
   const families = [...usedFamilies(node)].filter((f) => declared.has(f)).sort();
   const key = `${document.styleSheets.length}|${families.join("|")}`;
-  lastKey = key;
   let css = fontCss.get(key);
   if (!css) {
     // getFontEmbedCSS embeds the @font-face rules of the families its node uses; this probe uses exactly these.
@@ -198,6 +194,74 @@ async function imagesPainted(node: HTMLElement, img: HTMLImageElement, width: nu
   return all.every((i) => { const [blank] = read(blanks[i], [i]); return differs(real[i], blank) || !differs(solid[i], blank); });
 }
 
+/** Elements holding visible text under `node` (HTML and SVG text), and the areas their lines cover (node-relative,
+ * whole canvas px at scale k, inside width×height). */
+function textAreas(node: HTMLElement, k: number, width: number, height: number) {
+  const root = node.getBoundingClientRect(), holders = new Set<Element>();
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  // Ink only: an empty paragraph holds a zero-width space.
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.parentElement && /[^\s\u200b]/.test(n.textContent ?? "")) holders.add(n.parentElement);
+  // Where an element can show: null when it is hidden or left out of the capture, else the box its ancestors clip it to.
+  const clipOf = (el: Element) => {
+    let clip = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+    for (let n: Element | null = el; n && n !== node.parentElement; n = n.parentElement) {
+      const css = getComputedStyle(n);
+      if (css.visibility === "hidden" || css.display === "none" || css.opacity === "0" || n.hasAttribute("data-capture-exclude")) return null;
+      if (n !== el && (css.overflowX !== "visible" || css.overflowY !== "visible")) {
+        const b = n.getBoundingClientRect();
+        clip = { left: Math.max(clip.left, b.left), top: Math.max(clip.top, b.top), right: Math.min(clip.right, b.right), bottom: Math.min(clip.bottom, b.bottom) };
+      }
+    }
+    return clip;
+  };
+  const areas = [...holders].flatMap((el) => {
+    const c = clipOf(el);
+    return !c ? [] : Array.from(el.getClientRects()).flatMap((r) => {
+      const x = Math.max(0, Math.ceil((Math.max(r.left, c.left) - root.left) * k)), y = Math.max(0, Math.ceil((Math.max(r.top, c.top) - root.top) * k));
+      const w = Math.min(width, Math.floor((Math.min(r.right, c.right) - root.left) * k)) - x, h = Math.min(height, Math.floor((Math.min(r.bottom, c.bottom) - root.top) * k)) - y;
+      return w >= 1 && h >= 1 ? [{ x, y, w, h }] : [];
+    });
+  });
+  return { holders: [...holders], areas };
+}
+
+/** The root cause of captures with blank text: an SVG image loads the @font-face data URLs of its own document after
+ * img.decode() resolves, and draws text in a face it has not loaded yet as nothing (font-display: block). Whether a
+ * capture's first draw already has them depended on WebKit's memory cache still holding the decoded face from an
+ * earlier image, which no wait or "same fonts as last time" guess can know. So, as for images: wait until every text
+ * area of the drawing differs from the same area of the drawing with the text hidden (re-read each frame, as the
+ * image repaints once its faces are in). Text that matches what is behind it, or is covered, ends the wait at the
+ * timeout, which still yields the right pixels. False when the wait ended without seeing all text painted. */
+async function textPainted(img: HTMLImageElement, blank: HTMLImageElement, areas: { x: number; y: number; w: number; h: number }[], width: number, height: number): Promise<boolean> {
+  const canvas = document.createElement("canvas");
+  canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const read = (source: HTMLImageElement) => {
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(source, 0, 0, width, height);
+    return areas.map(({ x, y, w, h }) => ctx.getImageData(x, y, w, h).data);
+  };
+  return untilEveryDiffers(() => [read(img), read(blank)], 3000);
+}
+
+/** Re-reads both drawings each frame until every area of the first differs from the same area of the second; false
+ * at the timeout. */
+export async function untilEveryDiffers(read: () => [Uint8ClampedArray[], Uint8ClampedArray[]], ms: number, frame = nextFrame): Promise<boolean> {
+  const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray) => a.some((v, i) => v !== b[i]);
+  for (const until = performance.now() + ms; performance.now() < until; await frame()) {
+    const [real, none] = read();
+    if (real.every((d, i) => differs(d, none[i]))) return true;
+  }
+  return false;
+}
+
+/** Runs `fn` with `els` hidden (their text, not their layout), then shows them again. */
+async function withHidden<T>(els: Element[], fn: () => Promise<T>): Promise<T> {
+  const was = els.map((e) => (e as HTMLElement).style.visibility);
+  els.forEach((e) => ((e as HTMLElement).style.visibility = "hidden"));
+  try { return await fn(); } finally { els.forEach((e, i) => ((e as HTMLElement).style.visibility = was[i])); }
+}
+
 export const HIDDEN_CAPTURE =
   "window_hidden: the slide's images could not be drawn while the Colabo window is covered, minimized or the screen is locked; ask the user to bring the Colabo window to the front, then retry";
 
@@ -212,27 +276,26 @@ export async function rasterize(node: HTMLElement, width: number, height: number
   const keep = (n: Node) => !(n instanceof HTMLElement && n.hasAttribute("data-capture-exclude"));
   const options = { width, height, cacheBust: true, ...(fontEmbed !== undefined && { fontEmbedCSS: fontEmbed }), filter: keep };
   const svg = await toSvg(node, options);
-  let img = await loadImage(svg);
-  // WebKit decodes an SVG image's embedded web fonts after the image itself: the first drawing with a new, large face
-  // (a 1.5 MB pinned Hangul weight) shows its text blank. Draw the family set once, let it settle, then load again —
-  // whenever it differs from the previous capture's: a set drawn long before can come back blank too (a sample deck's
-  // cover, re-rendered after other decks).
-  const key = lastKey;
-  if (fontEmbed && key !== drawnKey) {
-    const c = document.createElement("canvas").getContext("2d");
-    c?.drawImage(img, 0, 0, 1, 1);
-    for (const end = performance.now() + 400; performance.now() < end; ) await nextFrame();
-    img = await loadImage(svg);
-  }
-  drawnKey = key;
-  const boxes = async () => {
+  const img = await loadImage(svg);
+  const W = Math.round(width * pixelRatio), H = Math.round(height * pixelRatio);
+  const text = textAreas(node, W / node.getBoundingClientRect().width, W, H);
+  // The drawing and the same drawing with the text hidden: with or without some images, and with them as solid boxes.
+  const svgOf = (hideText: boolean, hide: (img: HTMLImageElement) => boolean = () => false) =>
+    withHidden(hideText ? text.holders : [], () => toSvg(node, { ...options, filter: (n) => keep(n) && !(n instanceof HTMLImageElement && hide(n)) }));
+  const boxes = (hideText: boolean) => async () => {
     const imgs = Array.from(node.querySelectorAll("img")), was = imgs.map((i) => i.style.background);
     imgs.forEach((i) => (i.style.background = "#f0f")); // a probe, never shown
-    try { return await toSvg(node, options); } finally { imgs.forEach((i, k) => (i.style.background = was[k])); }
+    try { return await svgOf(hideText); } finally { imgs.forEach((i, k) => (i.style.background = was[k])); }
   };
-  const painted = await imagesPainted(node, img, Math.round(width * pixelRatio), Math.round(height * pixelRatio), (hide) => toSvg(node, { ...options, filter: (n) => keep(n) && !(n instanceof HTMLImageElement && hide(n)) }), boxes);
+  const painted = await imagesPainted(node, img, W, H, (hide) => svgOf(false, hide), boxes(false));
   // WebKit may not paint them at all for a hidden page: fail rather than return a picture with blank images.
   if (!painted && pageHidden()) throw Error(HIDDEN_CAPTURE);
+  if (text.areas.length) {
+    const blank = await loadImage(await svgOf(true));
+    // Text over a picture is compared with a blank whose pictures are in too.
+    if (Array.from(node.querySelectorAll("img")).length) await imagesPainted(node, blank, W, H, (hide) => svgOf(true, hide), boxes(true));
+    await textPainted(img, blank, text.areas, W, H);
+  }
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(width * pixelRatio);
   canvas.height = Math.round(height * pixelRatio);

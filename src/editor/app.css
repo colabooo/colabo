@@ -424,7 +424,8 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .theme-heading { font-size: 18px; line-height: 1.1; }
 .theme-body { font-size: 9px; line-height: 1.2; }
 .theme-preview > i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
-.theme-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
+/* Names wrap to a second line rather than cut off ("Graphite & amber" in English, bold when picked). */
+.theme-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding: 0 2px; line-height: 16px; word-break: keep-all; text-wrap: balance; }
 .theme-list [aria-selected="true"] .theme-name { font-weight: 600; }
 .recipe-use { margin: 0; font-size: 11px; line-height: 15px; word-break: keep-all; text-wrap: pretty; }
 .color-pop-row { display: flex; align-items: center; gap: 6px; padding: 4px 4px 0 8px; border-top: 1px solid var(--border); }

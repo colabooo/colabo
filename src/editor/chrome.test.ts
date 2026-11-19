@@ -206,12 +206,20 @@ it("picks a built-in deck theme from the Inspector when nothing is selected, one
 it("shows the deck's recipe beside its theme and changes it as one undo step", () => {
   mount(createElement(Inspector));
   const recipe = () => host.querySelector<HTMLSelectElement>('select[aria-label="Recipe"]') ?? [...host.querySelectorAll<HTMLSelectElement>("select")].find((s) => s.closest("label")?.textContent?.startsWith("Recipe"))!;
-  expect(recipe().value).toBe("");
+  expect(recipe().value).toBe("none");
   expect(recipe().selectedOptions[0].textContent).toBe("None");
   act(() => { recipe().value = "pitch"; recipe().dispatchEvent(new Event("change", { bubbles: true })); });
   expect(getState().deck.recipe).toBe("pitch");
   expect(getState().history.past).toHaveLength(1);
   expect(host.querySelector(".recipe-use")!.textContent).toBe(t("recipe.pitch.use"));
+  // "None" is a real choice: back to no recipe, one more undo step
+  expect([...recipe().options].map((o) => [o.value, o.textContent, o.disabled])[0]).toEqual(["none", "None", false]);
+  act(() => { recipe().value = "none"; recipe().dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(getState().deck).not.toHaveProperty("recipe");
+  expect(getState().history.past).toHaveLength(2);
+  expect(host.querySelector(".recipe-use")).toBeNull();
+  act(() => undo());
+  expect(getState().deck.recipe).toBe("pitch");
   act(() => undo());
   expect(getState().deck.recipe).toBeUndefined();
 });

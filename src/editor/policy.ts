@@ -100,11 +100,12 @@ export function selectSlot(slide: Slide, el: Element) {
   select([el.id]);
 }
 
-/** The slot after (or before) element `id` among the text slots of the outermost group around it, wrapping; null when
- * `id` is not inside a group with slots. Tab and Shift+Tab move through a component's slots this way. */
+/** The slot after (or before) element `id` among the text slots of the outermost group around it, wrapping; the first
+ * (last) slot when `id` is that group itself (a component just inserted, or picked as a whole); null when `id` is not a
+ * group with slots or inside one. Tab and Shift+Tab move through a component's slots this way. */
 export function nextSlot(slide: Slide, id: string, back: boolean): Element | null {
   const top = chainOf(slide, id)[0];
-  if (top?.type !== "group" || top.id === id) return null;
+  if (top?.type !== "group") return null;
   const slots = textSlots(slide, top);
   if (!slots.length) return null;
   const i = slots.findIndex((s) => s.id === id);

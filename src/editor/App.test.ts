@@ -481,6 +481,44 @@ it("Enter enters a component at its first text slot, Tab moves through the slots
   expect(tab.defaultPrevented).toBe(false);
 });
 
+it("Tab on a selected component goes straight to its slots: after an insert, from the canvas or a layers row, not from fields", async () => {
+  commit([{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "진단", "step-2": "시범" } }]);
+  const g = getState().deck.slides[0].elements[0] as import("../core/model").GroupEl;
+  const name = () => g.children.find((c) => c.id === getState().selection[0])?.name;
+  const tab = async (target: EventTarget, shiftKey = false) => {
+    const e = new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
+    await act(async () => { target.dispatchEvent(e); });
+    return e.defaultPrevented;
+  };
+  const canvas = document.body.appendChild(Object.assign(document.createElement("div"), { className: "canvas", tabIndex: 0 }));
+  try {
+    act(() => select([g.id]));
+    expect(await tab(canvas)).toBe(true);
+    expect(getState().scope).toBe(g.id);
+    expect(name()).toBe("num-1");
+    act(() => { setScopeNull(); select([g.id]); });
+    expect(await tab(document.body, true)).toBe(true);
+    expect(name()).toBe("step-2-body"); // Shift: the last slot
+    // a layers row (clicked, so focused): the slot is selected and the keyboard moves to the canvas
+    const row = document.body.appendChild(Object.assign(document.createElement("div"), { role: "treeitem", tabIndex: 0 }));
+    row.dataset.layerId = g.id;
+    act(() => { setScopeNull(); select([g.id]); });
+    row.focus();
+    expect(await tab(row)).toBe(true);
+    expect(name()).toBe("num-1");
+    expect(document.activeElement).toBe(canvas);
+    row.remove();
+    // an Inspector field or button, the popover's search: Tab is theirs
+    act(() => { setScopeNull(); select([g.id]); });
+    for (const tag of ["input", "button", "select"]) {
+      const f = document.body.appendChild(document.createElement(tag));
+      expect(await tab(f), tag).toBe(false);
+      expect(getState().selection).toEqual([g.id]);
+      f.remove();
+    }
+  } finally { canvas.remove(); }
+});
+
 it("reads a bento's slots hero first: tops a few px apart share a row, left to right", async () => {
   commit([{ op: "insertComponent", slide: 0, component: "bento" }]);
   const g = getState().deck.slides[0].elements.at(-1) as import("../core/model").GroupEl;

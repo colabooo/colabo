@@ -101,7 +101,7 @@ export const OpSchema = z.discriminatedUnion("op", [
       colors: z.record(z.string(), HexColor).optional(),
       fonts: ThemeFontsSchema.partial().optional(),
     }).optional(),
-    recipe: z.string().optional(), // the deck's style recipe (recipes.ts), recorded for the agent
+    recipe: z.string().nullable().optional(), // the deck's style recipe (recipes.ts), recorded for the agent; null clears it
 
   }),
 ]);
@@ -342,7 +342,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       });
       // A built-in that adapts draws itself for what is filled in: items left out go, short text sets larger.
       const given = Object.fromEntries(fills.map(([slot, v]) => [slot, typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")]));
-      let children = structuredClone(c.build ? c.build(given) : c.elements);
+      let children = structuredClone(c.build ? c.build(given, deck.theme) : c.elements);
       const fillIn = (slot: string, f: (el: Element) => Element | null) => {
         const fill = (el: Element): Element => (el.name === slot && f(el)) || (el.type === "group" ? { ...el, children: el.children.map(fill) } : el);
         children = children.map(fill);
@@ -355,7 +355,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
           // A table slot takes tab-separated rows, staying above the foot band (y 624).
           : el.type === "table" && typeof value === "string" ? fillTable(el, value, 624 - el.y) : null));
         // Long text steps down the slot's size ladder until it fits its box.
-        if (c.fit?.[slot] && given[slot]?.trim()) fillIn(slot, (el) => fitSlot(el, c.fit![slot]));
+        if (c.fit?.[slot] && given[slot]?.trim()) fillIn(slot, (el) => fitSlot(el, c.fit![slot], deck.theme));
       }
       const imageSlots = imageSlotsOf(c);
       for (const [slot, assetId] of Object.entries(op.images ?? {})) {
@@ -570,9 +570,10 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
     }
     case "setTheme": {
       if (op.preset === undefined && !op.theme && op.recipe === undefined) fail("setTheme needs a preset, a theme or a recipe");
-      if (op.recipe !== undefined && !(RECIPE_IDS as readonly string[]).includes(op.recipe))
-        fail(`setTheme: unknown recipe '${op.recipe}'; use one of ${RECIPE_IDS.join(", ")}`);
-      if (op.recipe !== undefined) deck.recipe = op.recipe as Deck["recipe"];
+      if (op.recipe && !(RECIPE_IDS as readonly string[]).includes(op.recipe))
+        fail(`setTheme: unknown recipe '${op.recipe}'; use one of ${RECIPE_IDS.join(", ")} (null clears it)`);
+      if (op.recipe === null) delete deck.recipe;
+      else if (op.recipe !== undefined) deck.recipe = op.recipe as Deck["recipe"];
       if (op.preset === undefined && !op.theme) break;
       if (op.preset !== undefined && !(THEME_IDS as string[]).includes(op.preset))
         fail(`setTheme: unknown preset '${op.preset}'; use one of ${THEME_IDS.join(", ")}`);

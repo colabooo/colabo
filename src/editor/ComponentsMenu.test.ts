@@ -83,6 +83,23 @@ it("opens on the search field and moves through the grid by row and column, keep
   expect(pop()).toBeNull(); expect(document.activeElement).toBe(trigger());
 });
 
+it("leaves the keys to the input method while Hangul is being composed: no insert, no move, no clear", () => {
+  act(() => trigger().click());
+  type(search(), "타임");
+  const count = getState().deck.slides[0].elements.length;
+  for (const init of [{ isComposing: true }, { keyCode: 229 }]) { // WebKit marks the key that ends a composition with 229
+    key(search(), "Enter", init);
+    expect(getState().deck.slides[0].elements.length).toBe(count);
+    key(search(), "ArrowDown", init);
+    expect(document.activeElement).toBe(search());
+    key(search(), "Escape", init);
+    expect(search().value).toBe("타임");
+    expect(pop()).not.toBeNull();
+  }
+  key(search(), "Enter"); // composed: Enter inserts the first match
+  expect(getState().deck.slides[0].elements.length).toBe(count + 1);
+});
+
 it("searches Korean and English names and group names; Enter inserts the first match; Esc clears, then closes", () => {
   act(() => trigger().click());
   type(search(), "타임라인"); // the Korean name, whatever the UI language

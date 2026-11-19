@@ -251,7 +251,7 @@ describe("component files", () => {
   it("are listed for the agent with slots, sizes and unreadable files", () => {
     putUserComponent(card());
     const text = listComponents([{ id: "my-broken", error: "not a component file: x" }]);
-    expect(text).toContain('built-in big-number "Big number" at 80,176 1120×452; text slots: number, caption, source — one key figure');
+    expect(text).toContain('built-in big-number "Big number" at 80,176 1120×452; text slots: number, caption, source; in show decks: number, caption, source — one key figure');
     expect(text).toContain('mine my-card "Card" at 10,20 100×40; text slots: t');
     expect(text).toContain("unreadable: my-broken.component (not a component file: x); left in place");
   });
@@ -396,5 +396,47 @@ describe("squeeze (fit): the next denser variant and size per slot family", () =
   });
   it("is refused past its range", () => {
     expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "process", text: steps, fit: { "step-#": 99 } }])).toMatch(/fit/);
+  });
+});
+
+describe("type scales (src/kb/type-scale.json): a recipe's show or read design", () => {
+  const keynote = () => ok(newDeck(), [{ op: "setTheme", preset: "noir", recipe: "keynote" }]).deck;
+  const insert = (d: Deck, component: string, text: Record<string, string>) => group(ok(d, [{ op: "insertComponent", slide: 0, component, text }]).deck);
+  const run = (el: Element) => (el as TextEl).paragraphs[0].runs[0];
+  const align = (el: Element) => (el as TextEl).paragraphs[0].align;
+
+  it("a shown deck's cover centres the title, no hairline or meta row", () => {
+    const g = insert(keynote(), "cover", { title: "에이전트와 같이 쓰는 편집기", subtitle: "사람이 보는 앞에서 AI가 고치려면" });
+    expect(g.children.map((c) => c.name)).toEqual(["title", "subtitle"]);
+    expect(align(named(g, "title"))).toBe("center");
+    expect(run(named(g, "title")).size).toBeGreaterThanOrEqual(72);
+    expect(run(named(g, "title")).size! / run(named(g, "subtitle")).size!).toBeGreaterThanOrEqual(2.5);
+    expect(() => fail(keynote(), [{ op: "insertComponent", slide: 0, component: "cover", text: { "meta-left": "x" } }])).not.toThrow();
+    expect(fail(keynote(), [{ op: "insertComponent", slide: 0, component: "cover", text: { "meta-left": "x" } }])).toMatch(/no text slot 'meta-left'; slots: title, subtitle, label/);
+  });
+
+  it("a short statement is centred in the show scale with Hangul at 1.4; a long one keeps the left-aligned page", () => {
+    const g = insert(keynote(), "statement", { claim: "규칙은 장이 아니라 덱을 봅니다" });
+    const claim = named(g, "claim") as TextEl;
+    expect(align(claim)).toBe("center");
+    expect(claim.paragraphs[0].lineHeight).toBe(1.4);
+    expect(run(claim).size).toBeGreaterThanOrEqual(64);
+    const long = insert(keynote(), "statement", { claim: "같은 레이아웃이 연달아 나오면 구획 없이 여덟 장이 이어질 때 lint가 알려 줍니다" });
+    expect(align(named(long, "claim"))).toBeUndefined();
+  });
+
+  it("a shown deck's big number is a hero number, the caption a sixth of it or less", () => {
+    const g = insert(keynote(), "big-number", { number: "71%", caption: "레이아웃이 연달아 반복된 덱", source: "출처: 베타 덱 310개" });
+    const n = run(named(g, "number")).size!, c = run(named(g, "caption")).size!;
+    expect(n).toBeGreaterThanOrEqual(200);
+    expect(n / c).toBeGreaterThanOrEqual(6);
+    expect(named(g, "source").y).toBe(664);
+  });
+
+  it("decks without a recipe (talk) insert exactly what they did", () => {
+    const plain = insert(newDeck(), "cover", { title: "A title" });
+    expect(plain.children.map((c) => c.name)).toEqual(["label", "title", "subtitle", "rule", "meta-left", "meta-right"]);
+    expect(slotsOf(getComponent("cover")!)).toEqual(["label", "title", "subtitle", "meta-left", "meta-right"]);
+    expect(slotsOf(getComponent("cover")!, "show")).toEqual(["title", "subtitle", "label"]);
   });
 });

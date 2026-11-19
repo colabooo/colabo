@@ -6,21 +6,22 @@ Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.jso
 
 "–": the rule does not apply to that recipe. A deck without a recipe uses the `none` column where a rule has one (see the next table), else today's defaults.
 
-| key | keynote | pitch | editorial | lesson | report | unit |
-| --- | --- | --- | --- | --- | --- | --- |
-| `words.max` | 12 | 30 | 30 | 40 | 70 | words |
-| `words.target` | 6 | 20 | 20 | 25 | 50 | words |
-| `type.focal.min` | 64 | 56 | 56 | 48 | 32 | px |
-| `type.focalRatio.min` | 2.5 | 2 | 2 | 1.8 | 1.3 | ratio |
-| `type.body.min` | 28 | 22 | 22 | 22 | 18 | px |
-| `color.accentHues.max` | 1 | 1 | 1 | 2 | 2 | count |
-| `deck.compositionRun.max` | 3 | 3 | 3 | 4 | – | count |
-| `pace.secondsPerSlide` | 15–30 | 30–90 | 40–90 | 60–120 | 60–180 | seconds |
-| `chart.axis` | none | minimal | minimal | full | minimal | mode |
-| `chart.valueLabels` | focus | all | all | all | all | mode |
-| `chart.categories.max` | 5 | 8 | 8 | 10 | 12 | count |
-| `chart.unitLine` | no | yes | yes | yes | yes | flag |
-| `verdict.required` | no | no | no | no | yes | flag |
+| key | keynote | launch | pitch | editorial | lesson | report | ir | review | unit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `words.max` | 12 | 12 | 30 | 30 | 40 | 70 | 80 | 60 | words |
+| `words.target` | 6 | 6 | 20 | 20 | 25 | 50 | 50 | 40 | words |
+| `type.focal.min` | 64 | 64 | 56 | 56 | 48 | 32 | 32 | 32 | px |
+| `type.focalRatio.min` | 2.5 | 2.5 | 2 | 2 | 1.8 | 1.3 | 1.3 | 1.3 | ratio |
+| `type.body.min` | 28 | 28 | 22 | 22 | 22 | 18 | 16 | 18 | px |
+| `color.accentHues.max` | 1 | 1 | 1 | 1 | 2 | 2 | 5 | 2 | count |
+| `deck.compositionRun.max` | 3 | 3 | 3 | 3 | 4 | – | – | – | count |
+| `pace.secondsPerSlide` | 15–30 | 15–30 | 30–90 | 40–90 | 60–120 | 60–180 | 60–180 | 60–180 | seconds |
+| `chart.axis` | none | none | minimal | minimal | full | minimal | none | full | mode |
+| `chart.valueLabels` | focus | focus | all | all | all | all | ends | all | mode |
+| `chart.categories.max` | 5 | 5 | 8 | 8 | 10 | 12 | 8 | 12 | count |
+| `chart.unitLine` | no | no | yes | yes | yes | yes | yes | yes | flag |
+| `verdict.required` | no | no | no | no | no | yes | yes | yes | flag |
+| `closing.thanksOnly` | – | – | – | – | – | – | yes | – | flag |
 
 ## Fixed values and bands
 
@@ -56,12 +57,13 @@ Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.jso
 | `motion.entrance.duration` | 300–500 | ms |
 | `motion.followDelay` | 150–250 | ms |
 | `motion.clickBudget` | 1500 | ms |
-| `closing.thanksOnly` | ir yes | flag |
-| `ko.lineHeight.min` | display 1.15, statement 1.3, title 1.25, body 1.45 | line-height |
+| `ko.lineHeight.min` | display 1.15, statement 1.3, title 1.25, body 1.4, none 1.2 | line-height |
+
+Decks without a recipe: `words.max` 40, `words.target` 30, `type.body.min` 19.
 
 ## Type scales
 
-Recipe → scale: keynote show, pitch talk, editorial talk, lesson talk, report read; no recipe: talk. Cells: size px · weight · line height · tracking (em/1000). Heading-font roles (hero, display, statement, title) take the theme's heading weights. Component slots set these for you; the fitter steps a slot down inside its role's range.
+Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson talk, report read, ir read, review read; no recipe: talk. Cells: size px · weight · line height · tracking (em/1000). Heading-font roles (hero, display, statement, title) take the theme's heading weights. Component slots set these for you; the fitter steps a slot down inside its role's range.
 
 ### show
 
@@ -96,7 +98,7 @@ Recipe → scale: keynote show, pitch talk, editorial talk, lesson talk, report 
 | role | Latin | Hangul | use |
 | --- | --- | --- | --- |
 | hero | 64–96 · theme weight · 1 · -20 | 64–96 · theme weight · 1 · -10 | one key number on a hero-stat / big-number slide (unit run at ko.unitScale) |
-| display | 64–96 · theme weight · 1.05 · -10 | 56–88 · theme weight · 1.25 · -10 | cover title, section title, feature-name |
+| display | 64–96 · theme weight · 1.05 · -10 | 56–88 · theme weight · 1.3 · -10 | cover title, section title, feature-name |
 | statement | 40–56 · theme weight · 1.15 · -10 | 40–56 · theme weight · 1.35 · -10 | a one-claim sentence (statement, statement-center, quote) |
 | title | 32–40 · theme weight · 1.15 · -10 | 32–40 · theme weight · 1.3 · -10 | content slide title (action or label title) |
 | lead | 24–28 · 700 · 1.25 · 0 | 24–28 · 700 · 1.4 · 0 | verdict / head message, subtitle, the label under a hero number, product label |
@@ -121,6 +123,22 @@ conference talks and tech keynotes: an idea or a body of work presented on stage
 - Motion: transition none, into sections fade; builds speaking-order (entering focal element fades ~400ms; supporting line 150–250ms later; lists and diagrams by focus (dim) steps).
 - Furniture: page numbers no, section label no, deck mark yes, source when-data.
 - Backgrounds: 2 (dark and light by section, or one dark with surface for section openers).
+
+### launch
+
+product or feature launches: what it is, what it does, how good it is, when you can have it. Scale show; themes noir, tomato; mix statement 0.4 / evidence 0.35 / breather 0.25.
+
+- `open` 1–1: `cover`, `image-full`
+- `why` 1–2: (none yet)
+- `reveal` 1–2: `screenshot` — the product alone, name and one line
+- `feature-open` (repeats per section) 1–1: (none yet)
+- `feature-body` 2–6: `screenshot`, `before-after`, `split-image`
+- `availability` 1–2: (none yet)
+- `recap` 0–1: `bento`
+- `close` 1–1: (none yet)
+- Motion: transition none, into sections fade; builds speaking-order (product reveal may take a 600–800ms morph from a cropped detail to the whole).
+- Furniture: page numbers no, section label no, deck mark yes, source when-data.
+- Backgrounds: 2 (light for software, dark for hardware/premium sections).
 
 ### pitch
 
@@ -180,4 +198,32 @@ Korean business reports, public sector, management meetings (보고서형). Scal
 - Motion: transition none; builds none.
 - Furniture: page numbers yes, section label yes, deck mark no, source required.
 - Backgrounds: 2 (bg for pages, inverted panel for sections).
+
+### ir
+
+earnings releases, investor updates, investor days (read decks with figures). Scale read; themes report, harbor; mix statement 0.1 / evidence 0.85 / breather 0.05.
+
+- `open` 1–1: `cover` — period, company, date
+- `disclaimer` 0–1: `report-page` — forward-looking statements, small type allowed
+- `highlights` 1–2: `metric-grid`, `metric-grid-4`
+- `section-open` (repeats per section) 0–1: `section-panel`
+- `section-body` 2–8: `table-clean`, `chart-focus`, `report-page` — one segment or metric per slide; current period in accent1, prior in accent2
+- `outlook` 0–1: `report-page`, `spec-list`, `timeline-years`
+- `close` 1–1: `closing` — IR contact; 감사합니다 allowed (closing.thanksOnly)
+- Motion: transition none; builds none.
+- Furniture: page numbers yes, section label yes, deck mark no, source required.
+- Backgrounds: 1 (one background; segments differ by tab colour, not page colour).
+
+### review
+
+internal reviews: weekly / monthly business reviews, project status, post-mortems. Scale read; themes report, forest, graphite; mix statement 0.15 / evidence 0.75 / breather 0.1.
+
+- `open` 1–1: `cover`
+- `verdict` 1–1: `statement`, `metric-grid` — on track / off track and why, first
+- `body` 2–10: `chart-focus`, `table-clean`, `comparison`, `before-after`, `timeline-years`, `report-page`
+- `risks` 0–1: `label-list`, `table-clean`
+- `close` 1–1: `closing` — decisions and owners
+- Motion: transition none; builds none.
+- Furniture: page numbers yes, section label yes, deck mark no, source required.
+- Backgrounds: 1 (one background).
 

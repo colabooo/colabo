@@ -184,7 +184,14 @@ describe("theme and helpers", () => {
     expect(d.theme.fonts).toMatchObject({ heading: "Geist", headingEa: "Pretendard", headingEaWeight: 800 });
     expect(ok(d, [{ op: "setTheme", recipe: "report" }]).deck).toMatchObject({ recipe: "report", theme: d.theme });
     const r = applyOps(d, [{ op: "setTheme", recipe: "poster" }]);
-    expect(!r.ok && r.message).toMatch(/unknown recipe 'poster'; use one of keynote, pitch, editorial, report, lesson/);
+    expect(!r.ok && r.message).toMatch(/unknown recipe 'poster'; use one of keynote, launch, pitch, editorial, lesson, report, ir, review/);
+  });
+
+  it("setTheme records the talk's length with or without a recipe; null clears it", () => {
+    const d = ok(newDeck(), [{ op: "setTheme", recipe: "keynote", minutes: 15 }]).deck;
+    expect(d).toMatchObject({ recipe: "keynote", minutes: 15 });
+    expect(ok(d, [{ op: "setTheme", minutes: null }]).deck).not.toHaveProperty("minutes");
+    expect(applyOps(d, [{ op: "setTheme", minutes: 0 }]).ok).toBe(false);
   });
 
   it("setTheme recipe null clears the recipe, keeping the theme; with a preset it changes both", () => {

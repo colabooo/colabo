@@ -53,3 +53,7 @@ export function roleLadder(role: string, scale: ScaleId, hangul: boolean): numbe
   const [lo, hi] = face(role, scale, hangul).size;
   return [...new Set([hi, ...LADDER.filter((s) => s >= lo && s <= hi), lo])].sort((a, b) => b - a);
 }
+
+/** The Hangul line-height band of text at `size` px (rules.json ko.lineHeight.min): display from 72px, statement
+ * 56–71, title 32–55, body below. */
+export const koBand = (size: number): "display" | "statement" | "title" | "body" => (size >= 72 ? "display" : size >= 56 ? "statement" : size >= 32 ? "title" : "body");

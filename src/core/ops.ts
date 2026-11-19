@@ -30,7 +30,8 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { NAME_RULE, SQUEEZE_MAX, family, componentId, componentIds, componentName, fitSlot, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, slotsOf, snapshot, withText, type Component } from "./components";
+import { NAME_RULE, SQUEEZE_MAX, family, componentId, componentIds, componentName, designOf, fitSlot, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, withText, type Component } from "./components";
+import { roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
 
@@ -104,6 +105,7 @@ export const OpSchema = z.discriminatedUnion("op", [
       fonts: ThemeFontsSchema.partial().optional(),
     }).optional(),
     recipe: z.string().nullable().optional(), // the deck's style recipe (recipes.ts), recorded for the agent; null clears it
+    minutes: z.number().min(1).max(240).nullable().optional(), // the talk's length, for outline's slide count; null clears it
 
   }),
 ]);
@@ -334,7 +336,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
     case "insertComponent": {
       const c = getComponent(op.component) ?? fail(`insertComponent: unknown component '${op.component}'; use one of ${componentIds().join(", ")}`);
       const slide = own(d, slideIndex(deck, op.slide));
-      const slots = slotsOf(c);
+      // The deck's recipe picks the type scale, and with it the component's show or read design where it has one.
+      const ts = scaleOf(deck.recipe), design = designOf(c, ts);
+      const slots = slotsOf(c, ts);
       // An older slot name spreads its lines over the slots that replaced it.
       const fills = Object.entries(op.text ?? {}).flatMap(([slot, value]): [string, string | Paragraph[]][] => {
         const to = c.aliases?.[slot];
@@ -344,7 +348,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       });
       // A built-in that adapts draws itself for what is filled in: items left out go, short text sets larger.
       const given = Object.fromEntries(fills.map(([slot, v]) => [slot, typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")]));
-      let children = structuredClone(c.build ? c.build(given, deck.theme, op.fit) : c.elements);
+      let children = structuredClone(design.build ? design.build(given, deck.theme, op.fit, ts) : design.elements);
       const fillIn = (slot: string, f: (el: Element) => Element | null) => {
         const fill = (el: Element): Element => (el.name === slot && f(el)) || (el.type === "group" ? { ...el, children: el.children.map(fill) } : el);
         children = children.map(fill);
@@ -357,12 +361,17 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
           // A table slot takes tab-separated rows, staying above the foot band (y 624).
           // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504).
           : el.type === "table" && typeof value === "string" ? fillTable(el, value, 624 - el.y, el.rules ? 504 - el.y : 0) : null));
+        // A slot with a type role takes the role's type for its text (given run sizes stay as given).
+        const role = design.roles?.[slot], sized = typeof value !== "string" && value.some((p) => p.runs.some((r) => r.size !== undefined));
+        if (role && given[slot]?.trim() && !sized) fillIn(slot, (el) => setRole(el, role, ts, !design.build));
         // Long text steps down the slot's size ladder until it fits its box; a squeezed slot at least its squeeze further.
         const squeeze = op.fit?.[family(slot)] ?? 0;
-        if ((c.fit?.[slot] || squeeze) && given[slot]?.trim())
-          fillIn(slot, (el) => fitSlot(el, c.fit?.[slot] ?? [], deck.theme, squeeze));
+        // A role's ladder steps a fixed design's slot; a build already chose the size (the measuring pass squeezes it).
+        const ladder = role && !sized && !design.build ? roleLadder(role, ts, /[가-힯]/.test(given[slot] ?? "")) : design.fit?.[slot];
+        if ((ladder || squeeze) && given[slot]?.trim())
+          fillIn(slot, (el) => fitSlot(el, ladder ?? [], deck.theme, squeeze, !!deck.recipe));
       }
-      const imageSlots = imageSlotsOf(c);
+      const imageSlots = imageSlotsOf(c, ts);
       for (const [slot, assetId] of Object.entries(op.images ?? {})) {
         if (!imageSlots.includes(slot)) fail(`insertComponent: component '${c.id}' has no image slot '${slot}'; image slots: ${imageSlots.join(", ") || "none"}`);
         if (!getAsset(assetId)) fail(`no image asset '${assetId}'`);
@@ -574,7 +583,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       break;
     }
     case "setTheme": {
-      if (op.preset === undefined && !op.theme && op.recipe === undefined) fail("setTheme needs a preset, a theme or a recipe");
+      if (op.preset === undefined && !op.theme && op.recipe === undefined && op.minutes === undefined) fail("setTheme needs a preset, a theme, a recipe or minutes");
+      if (op.minutes === null) delete deck.minutes;
+      else if (op.minutes !== undefined) deck.minutes = op.minutes;
       if (op.recipe && !(RECIPE_IDS as readonly string[]).includes(op.recipe))
         fail(`setTheme: unknown recipe '${op.recipe}'; use one of ${RECIPE_IDS.join(", ")} (null clears it)`);
       if (op.recipe === null) delete deck.recipe;

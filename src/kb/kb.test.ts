@@ -8,7 +8,7 @@ import { BUILTIN_COMPONENTS } from "../core/components";
 import { RECIPE_IDS } from "../core/model";
 import { THEMES } from "../core/themes";
 import { RULE_IDS } from "../lint/rules";
-import { KB_RECIPES, RULES, TYPE_SCALE, face } from "./index";
+import { KB_RECIPES, RULES, TYPE_SCALE, face, koBand, num } from "./index";
 import { renderNumbers } from "./numbers";
 import { OpenPhaseSchema, RecipesFileSchema, RulesFileSchema, ThemesFileSchema, TypeScaleFileSchema } from "./schema";
 import openJson from "./open-phase.json";
@@ -110,6 +110,14 @@ describe("design knowledge base", () => {
       // The smallest a focal slide may be is no more than the scale's smallest statement; main text likewise.
       expect(focal, `type.focal.min.${r.id}`).toBeLessThanOrEqual(lo("statement"));
       expect(body, `type.body.min.${r.id}`).toBeLessThanOrEqual(lo("body"));
+    }
+  });
+
+  it("every multi-line Hangul role clears the lint floor of its size band (ko.lineHeight.min)", () => {
+    // hero numbers, labels and chart data are one line.
+    for (const [scale, sc] of Object.entries(TYPE_SCALE.scales)) for (const [role, f] of Object.entries(sc.roles)) {
+      if (["hero", "label", "data"].includes(role)) continue;
+      for (const size of f.hangul.size) expect(f.hangul.lineHeight, `${scale}.${role} at ${size}px`).toBeGreaterThanOrEqual(num("ko.lineHeight.min", koBand(size)));
     }
   });
 

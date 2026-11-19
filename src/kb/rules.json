@@ -10,17 +10,18 @@
         "lesson": 40,
         "review": 60,
         "report": 70,
-        "ir": 80
+        "ir": 80,
+        "none": 40
       },
       "unit": "words",
       "enforcedBy": [
         "lint:text-density",
         "recipes"
       ],
-      "status": "changed",
+      "status": "existing",
       "source": "study §7.1 (K1–K3 1–6 words, H2–H5 2–7 어절, R1–R3 27–110 words, R4–R6 60–230 어절)",
       "confidence": "estimated",
-      "note": "Words outside the furniture bands. App today: keynote 15, pitch 30, editorial 30, report 70, lesson 40 (recipes.ts) and a hard lint ceiling of 40 / 80 (report). Hangul counts 어절 as words."
+      "note": "Words outside the furniture bands (lint text-density warns past this). Hangul counts 어절 as words. A deck without a recipe keeps 40."
     },
     "words.target": {
       "value": {
@@ -31,14 +32,15 @@
         "lesson": 25,
         "review": 40,
         "report": 50,
-        "ir": 50
+        "ir": 50,
+        "none": 30
       },
       "unit": "words",
       "enforcedBy": [
         "skill",
         "recipes"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §3.1 (Apple 1–6), §4.3 item 4, §5.5 item 8",
       "confidence": "estimated",
       "note": "What a typical slide of the recipe carries; the max is the ceiling, not the aim."
@@ -53,10 +55,10 @@
         "fitter",
         "lint:text-density"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §3.1 K1–K2 (1–6 words), §4.2 H2 (3–9 어절), H3 (4–7 어절)",
       "confidence": "measured",
-      "note": "statement, feature-name, statement-center slots. Longer → split into two slides or move the rest to notes."
+      "note": "claim, line and name slots of statement, statement-center, closing-line and feature-name (lint text-density). Longer → split into two slides or move the rest to notes."
     },
     "words.actionTitle": {
       "value": {
@@ -71,13 +73,12 @@
       },
       "unit": "words",
       "enforcedBy": [
-        "skill",
-        "lint:label-title"
+        "skill"
       ],
       "status": "proposed",
       "source": "study §5.3 R7 (11–17 words), R8 (18 words)",
       "confidence": "measured",
-      "note": "Action titles on exhibit / report slides: a full sentence that states the conclusion."
+      "note": "Action titles on exhibit / report slides: a full sentence that states the conclusion. Lint label-title keeps its own short-label test (it cannot tell a Latin verb), and skips shown decks."
     },
     "words.labelTitle": {
       "value": {
@@ -134,10 +135,10 @@
       "enforcedBy": [
         "lint:weak-hierarchy"
       ],
-      "status": "changed",
+      "status": "existing",
       "source": "study §3.1 K2 (number : caption 6.4 : 1), §4.2 H2 (7 : 1), §5.5 item 1 (verdict : body 1.3–1.5)",
       "confidence": "measured",
-      "note": "Focal text size / next-largest text size. App today: weak-hierarchy fires on a fixed 48–72px title over ≤24px text pattern."
+      "note": "Focal text size / next-largest text size, on slides without a chart, table or image (lint weak-hierarchy). A deck without a recipe keeps the old check: a 48–71px title over only 24px-or-smaller text."
     },
     "type.body.min": {
       "value": {
@@ -148,16 +149,17 @@
         "lesson": 22,
         "review": 18,
         "report": 18,
-        "ir": 16
+        "ir": 16,
+        "none": 19
       },
       "unit": "px",
       "enforcedBy": [
         "lint:small-text"
       ],
-      "status": "changed",
+      "status": "existing",
       "source": "study §3.1 (Apple smallest on-screen label ≈27px), §5.5 item 2 (IR body 14–17px), first study W11 (18pt minimum)",
       "confidence": "estimated",
-      "note": "Main text, not captions. App today: one threshold, 18px, for every recipe. IR goes to 16 because IR decks are read, not projected."
+      "note": "Main text, not captions: lint small-text counts words under this size (outside the furniture bands) and warns when they are most of the slide. none 19 keeps the old rule for decks without a recipe (18px and smaller is small). IR goes to 16 because IR decks are read, not projected."
     },
     "type.caption.min": {
       "value": 14,
@@ -168,7 +170,7 @@
       "status": "existing",
       "source": "study §5.5 item 4 (sources 10–12px measured; kept at 14 for screen and PPTX legibility)",
       "confidence": "convention",
-      "note": "Source, note, axis and furniture text."
+      "note": "Source, note, axis and furniture text; lint small-text warns below it anywhere."
     },
     "type.labelCaps.tracking": {
       "value": 60,
@@ -695,16 +697,17 @@
         "display": 1.15,
         "statement": 1.3,
         "title": 1.25,
-        "body": 1.45
+        "body": 1.4,
+        "none": 1.2
       },
       "unit": "line-height",
       "enforcedBy": [
         "lint:display-leading"
       ],
-      "status": "changed",
+      "status": "existing",
       "source": "study §4.2 H2 (two-line statement 1.45), H6 (heavy display 1.15), H8 (IR body 1.6)",
       "confidence": "measured",
-      "note": "Lowest line height lint accepts for multi-line Hangul text, by role band (display ≥ 72px at weight ≥ 800; statement 56–96px; title 36–55px; body below). The values the fitter sets per role are in type-scale.json, which is the source for line heights. App today: display-leading warns only below 1.2 for every multi-line Hangul title."
+      "note": "Lowest line height lint display-leading accepts for multi-line Hangul, by size band (kb koBand): display from 72px, statement 56–71, title 32–55, body below. kb.test.ts checks that every multi-line role of type-scale.json clears its band; the values the fitter sets are type-scale.json's. A deck without a recipe keeps the old check: multi-line Hangul at 36px or more under `none`."
     }
   }
 }

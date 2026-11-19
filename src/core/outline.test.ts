@@ -183,5 +183,10 @@ describe("styleLine", () => {
     expect(line).toMatch(/^Style: theme noir; recipe keynote \(conference talks.*; show type scale; themes noir\/graphite; ≤ 12 words a slide, aim 6;/);
     expect(line).toContain("open cover → premise statement");
     expect(line).toContain("no page numbers or section labels");
+    expect(line).toContain("1 slide; at 15–30 s a slide about 0.5–0.5 minutes");
+    d.minutes = 15;
+    expect(styleLine(d, "noir")).toContain("≈ 30–60 slides for 15 minutes");
+    d.recipe = "ir";
+    expect(styleLine(d, "report")).toContain("recipe ir (earnings releases");
   });
 });

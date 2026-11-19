@@ -1,6 +1,5 @@
 {
   "open": [
-    "V3-1",
     "V3-2",
     "V3-3",
     "V3-4"
@@ -25,7 +24,6 @@
     "deck-mark": "V3-2"
   },
   "lint": {
-    "furniture-mismatch": "V3-1",
     "focal-size": "V3-2",
     "composition-run": "V3-2",
     "step-run": "V3-2",

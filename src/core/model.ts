@@ -289,12 +289,15 @@ export const ThemeSchema = z.strictObject({
 });
 export type Theme = z.infer<typeof ThemeSchema>;
 
-export const RECIPE_IDS = ["keynote", "pitch", "editorial", "report", "lesson"] as const;
+// Shown decks (watched while someone talks), then read decks; src/kb/recipes.json holds each one (kb.test.ts).
+export const RECIPE_IDS = ["keynote", "launch", "pitch", "editorial", "lesson", "report", "ir", "review"] as const;
 export const DeckSchema = z.strictObject({
   version: z.literal(1),
   theme: ThemeSchema,
   /** The deck's style recipe (core/recipes.ts): agent-facing metadata, not exported. */
   recipe: z.enum(RECIPE_IDS).optional(),
+  /** How long the talk is (minutes): agent-facing metadata for the slide count outline suggests, not exported. */
+  minutes: z.number().min(1).max(240).optional(),
   slides: z.array(SlideSchema).min(1),
 });
 export type Deck = z.infer<typeof DeckSchema>;

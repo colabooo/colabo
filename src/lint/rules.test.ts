@@ -433,3 +433,62 @@ describe("double-rule", () => {
     expect(rules(applyOk(newDeck(), [line(200), line(204)]))).toHaveLength(1);
   });
 });
+
+describe("lint by recipe (src/kb/rules.json)", () => {
+  const words = (n: number, w = "word") => Array.from({ length: n }, () => w).join(" ");
+  const withRecipe = (recipe: Deck["recipe"], ...slides: Element[][]) => ({ ...deck(...slides), recipe });
+  const only = (d: Deck, rule: string) => lintDeck(d).filter((w) => w.rule === rule);
+
+  it("text-density reads words.max per recipe; changing the value in rules.json changes the lint", async () => {
+    const { RULES } = await import("../kb");
+    const slide = [text("t", 80, 64, 1120, 80, [p("Title", { size: 56 })]), text("b", 80, 200, 1120, 300, [p(words(14), { size: 32 })])];
+    expect(only(withRecipe("keynote", slide), "text-density")[0]?.message).toMatch(/^15 words; a keynote slide carries at most 12 \(aim 6\)/);
+    expect(only(withRecipe("pitch", slide), "text-density")).toEqual([]);
+    expect(only(deck(slide), "text-density")).toEqual([]); // no recipe: 40 as before
+    const v = RULES["words.max"].value as Record<string, number>, was = v.keynote;
+    try { v.keynote = 20; expect(only(withRecipe("keynote", slide), "text-density")).toEqual([]); } finally { v.keynote = was; }
+  });
+
+  it("text-density holds a statement slot to words.statement.max", () => {
+    const d = withRecipe("keynote", [text("claim", 120, 200, 1040, 280, [p("에이전트가 만든 슬라이드는 어딘가 다 비슷해 보이고 그래서 아무도 기억하지 못합니다", { size: 64 })])]);
+    expect(only(d, "text-density")[0]?.message).toMatch(/"claim" is a 11-word statement; keep it to 9/);
+  });
+
+  it("weak-hierarchy: a shown deck's focal text must out-size the next by type.focalRatio.min; a read deck's barely", () => {
+    const slide = [text("t", 80, 64, 1120, 80, [p("Title", { size: 56 })]), text("b", 80, 300, 1120, 60, [p("Body line", { size: 28 })])];
+    expect(only(withRecipe("keynote", slide), "weak-hierarchy")[0]?.message).toMatch(/2×\); a keynote slide needs its focal text 2.5× the next/);
+    expect(only(withRecipe("report", slide), "weak-hierarchy")).toEqual([]);
+  });
+
+  it("small-text: the floor is type.body.min for the recipe; nothing under type.caption.min anywhere", () => {
+    const slide = [text("t", 80, 64, 1120, 80, [p("Title", { size: 88 })]), text("b", 80, 300, 1120, 200, [p(words(12), { size: 24 })])];
+    expect(only(withRecipe("keynote", slide), "small-text")[0]?.message).toMatch(/12 of 12 words outside the title are under 28px/);
+    expect(only(withRecipe("pitch", slide), "small-text")).toEqual([]);
+    expect(only(deck([...slide, text("tiny", 80, 600, 400, 20, [p("fine print", { size: 12 })])]), "small-text")[0]?.message).toMatch(/under 14px/);
+  });
+
+  it("display-leading checks Hangul line height by size band in recipe decks, the old rule without one", () => {
+    const two = (size: number, lh: number) => text("t", 80, 200, 1120, 300, [{ lineHeight: lh, runs: [{ text: "가나다라 마바사", size }] }, { lineHeight: lh, runs: [{ text: "아자차카 타파하", size }] }]);
+    expect(only(withRecipe("keynote", [two(64, 1.2)]), "display-leading")[0]?.message).toMatch(/statement text needs at least 1.3/);
+    expect(only(withRecipe("keynote", [two(64, 1.4)]), "display-leading")).toEqual([]);
+    expect(only(withRecipe("report", [two(24, 1.2)]), "display-leading")[0]?.message).toMatch(/body text needs at least 1.4/);
+    expect(only(deck([two(24, 1.2)]), "display-leading")).toEqual([]);
+    expect(only(deck([two(64, 1.15)]), "display-leading")).toHaveLength(1);
+  });
+
+  it("furniture-mismatch: no page numbers on shown decks, a page number on every content page of read decks", () => {
+    const num = text("page-number", 1120, 666, 80, 24, [{ runs: [{ text: "2", field: "slideNumber", size: 14 }] }]);
+    const body = [text("t", 80, 64, 1120, 80, [p("결론을 말하는 제목입니다", { size: 40 })]), text("b", 80, 200, 1120, 300, [p(words(30), { size: 20 })])];
+    const cover = [text("c", 80, 200, 1120, 200, [p("Cover", { size: 96 })])];
+    expect(only(withRecipe("keynote", cover, [...body, num], cover), "furniture-mismatch")[0]?.message).toMatch(/a keynote deck shows no page number/);
+    expect(only(withRecipe("report", cover, body, cover), "furniture-mismatch")[0]?.message).toMatch(/a report deck numbers every content page/);
+    expect(only(withRecipe("report", cover, [...body, num], cover), "furniture-mismatch")).toEqual([]);
+    expect(only(deck(cover, [...body, num], cover), "furniture-mismatch")).toEqual([]);
+  });
+
+  it("missing-source is a warning where the recipe requires sources, a note elsewhere", () => {
+    const slide = [text("t", 80, 64, 1120, 80, [p("매출이 두 배가 됐습니다", { size: 40 })]), text("n", 80, 200, 600, 200, [p("38%", { size: 96 })]), text("b", 720, 200, 480, 300, [p(words(24), { size: 20 })])];
+    expect(only(withRecipe("ir", slide), "missing-source")[0]?.message).toMatch(/^a chart or key number .*; an ir deck sources every figure$/);
+    expect(only(withRecipe("keynote", slide), "missing-source")[0]?.message).toMatch(/^\(info\)/);
+  });
+});

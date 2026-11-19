@@ -51,8 +51,16 @@ export function viewLine(deck: Deck, view: { slide: number; selection: string[];
 /** The deck's theme preset (if it is one) and recipe, for the agent; empty when neither applies. */
 export function styleLine(deck: Deck, preset: string | undefined): string {
   const r = recipeOf(deck.recipe);
-  return [preset && `theme ${preset}`, r && `recipe ${recipeLine(r)}`]
+  return [preset && `theme ${preset}`, r && `recipe ${recipeLine(r)}`, r && paceLine(deck, r.pace), !r && deck.minutes && `${deck.minutes} minutes`]
     .filter(Boolean).join("; ").replace(/^./, (c) => `Style: ${c}`);
+}
+
+const minutes = (s: number) => String(Math.round(s / 30) / 2);
+/** How long the deck runs at the recipe's pace, and with the talk's length, the slide count that fills it. */
+export function paceLine(deck: Deck, [lo, hi]: [number, number]): string {
+  const n = deck.slides.length;
+  const now = `${n} slide${n === 1 ? "" : "s"}; at ${lo}–${hi} s a slide about ${minutes(n * lo)}–${minutes(n * hi)} minutes`;
+  return deck.minutes ? `${now}; ≈ ${Math.ceil((deck.minutes * 60) / hi)}–${Math.floor((deck.minutes * 60) / lo)} slides for ${deck.minutes} minutes` : now;
 }
 
 /** `only` limits the listing to some slides; they keep their deck numbers. */

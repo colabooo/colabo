@@ -52,7 +52,7 @@
       "source": "study §5.5 item 2 (titles 22–43px, verdict 15–34px, body 14–17px, sources 10–12px; raised one step for a 1280px screen), §4.2 H8 (IR body line height 1.6)",
       "roles": {
         "hero":      { "latin": { "size": [64, 96],   "weight": 700, "lineHeight": 1.0,  "tracking": -20 }, "hangul": { "size": [64, 96],   "weight": 700, "lineHeight": 1.0,  "tracking": -10 } },
-        "display":   { "latin": { "size": [64, 96],   "weight": 700, "lineHeight": 1.05, "tracking": -10 }, "hangul": { "size": [56, 88],   "weight": 700, "lineHeight": 1.25, "tracking": -10 } },
+        "display":   { "latin": { "size": [64, 96],   "weight": 700, "lineHeight": 1.05, "tracking": -10 }, "hangul": { "size": [56, 88],   "weight": 700, "lineHeight": 1.3, "tracking": -10 } },
         "statement": { "latin": { "size": [40, 56],   "weight": 700, "lineHeight": 1.15, "tracking": -10 }, "hangul": { "size": [40, 56],   "weight": 700, "lineHeight": 1.35, "tracking": -10 } },
         "title":     { "latin": { "size": [32, 40],   "weight": 700, "lineHeight": 1.15, "tracking": -10 }, "hangul": { "size": [32, 40],   "weight": 700, "lineHeight": 1.3,  "tracking": -10 } },
         "lead":      { "latin": { "size": [24, 28],   "weight": 700, "lineHeight": 1.25, "tracking": 0 },   "hangul": { "size": [24, 28],   "weight": 700, "lineHeight": 1.4,  "tracking": 0 } },

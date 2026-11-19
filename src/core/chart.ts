@@ -33,12 +33,24 @@ const rgb = (hex: string) => {
   const f = h.length === 3 ? [...h].map((d) => d + d).join("") : h;
   return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16));
 };
+const mix = (a: number[], b: number[], t: number) => "#" + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, "0")).join("");
 /** k-th fallback: muted blended toward text, so shades stay apart and at least as contrasty as muted on a light bg. */
 function fallback(theme: Theme, k: number): Color {
   const t = SHADES[k % SHADES.length];
   const m = rgb(resolveColor(theme, "muted")), x = rgb(resolveColor(theme, "text"));
   if (!t || !m || !x) return "muted";
-  return "#" + m.map((v, i) => Math.round(v + (x[i] - v) * t).toString(16).padStart(2, "0")).join("");
+  return mix(m, x, t);
+}
+
+const luma = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+/** How far from the background toward the text the categories outside a highlight sit: on a dark background muted
+ * (about two thirds of the way) is bright enough to compete with the highlight, so they drop to a third. */
+const RECEDE = { dark: 1 / 3, light: 0.5 };
+/** Colour (#hex) of the bars, lines and legend keys outside a highlight, the same in the app and the PPTX. */
+export function receded(theme: Theme): string {
+  const b = rgb(resolveColor(theme, "bg")), x = rgb(resolveColor(theme, "text"));
+  if (!b || !x) return resolveColor(theme, "muted");
+  return mix(b, x, luma(b) < luma(x) ? RECEDE.dark : RECEDE.light);
 }
 /** Series colours (bar, line) or slice colours (pie): set colours first, then the theme's accents, then shades of muted. */
 export function chartColors(c: ChartEl, theme: Theme): Color[] {

@@ -241,10 +241,11 @@ export type Slide = z.infer<typeof SlideSchema>;
 
 /** A theme's type: `heading` and `body` families (PPTX major/minor fonts). A run's `font` may name the tokens
  * "heading" (heading family, Hangul in `headingEa` when the heading is Latin-only, at `headingWeight` /
- * `headingEaWeight` unless the run sets a weight) or "mono" (`mono`, else the body). */
+ * `headingEaWeight` unless the run sets a weight) or "mono" (`mono`, else the body). `headingMin` (px) is for a
+ * display-only heading face: "heading" runs smaller than it take the body family, heavy (fonts/registry runType). */
 export const ThemeFontsSchema = z.strictObject({
   heading: Font, body: Font, headingEa: Font.optional(), mono: Font.optional(),
-  headingWeight: Weight.optional(), headingEaWeight: Weight.optional(),
+  headingWeight: Weight.optional(), headingEaWeight: Weight.optional(), headingMin: z.number().int().min(8).max(400).optional(),
 });
 export const ThemeSchema = z.strictObject({
   colors: z.record(z.string(), HexColor),

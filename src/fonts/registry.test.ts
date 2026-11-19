@@ -116,6 +116,15 @@ describe("theme fonts on runs", () => {
     expect(runType({ text: "", font: "mono" }, plain)).toMatchObject({ font: "Pretendard", weight: 400 });
     expect(runType({ text: "" }, noir)).toEqual({ font: "Pretendard", weight: 400, ea: "Pretendard", eaWeight: 400 });
   });
+  it("sets a heading below the theme's headingMin in the body family, heavy (display-only faces)", () => {
+    const cobalt = { colors: {}, fonts: { heading: "Black Han Sans", body: "Pretendard", headingWeight: 400, headingMin: 56 } };
+    expect(runType({ text: "", font: "heading", size: 56 }, cobalt)).toEqual({ font: "Black Han Sans", weight: 400, ea: "Black Han Sans", eaWeight: 400 });
+    expect(runType({ text: "", font: "heading", size: 48 }, cobalt)).toEqual({ font: "Pretendard", weight: 800, ea: "Pretendard", eaWeight: 800 });
+    expect(runType({ text: "", font: "heading" }, cobalt)).toMatchObject({ font: "Pretendard", weight: 800 }); // no size: small
+    expect(runType({ text: "", font: "heading", size: 32, weight: 600 }, cobalt)).toMatchObject({ font: "Pretendard", weight: 600 });
+    expect(runType({ text: "", font: "heading", size: 20 }, noir)).toMatchObject({ font: "Geist", weight: 600 }); // no headingMin
+    expect(pptxFace("Pretendard", 800)).toEqual({ typeface: "Pretendard ExtraBold", bold: false });
+  });
   it("draws a heading's Hangul in its own pinned weight", () => {
     expect(runCss({ text: "", font: "heading" }, noir)).toBe('"Geist", "Pretendard@800", Pretendard, sans-serif');
     expect(runCss({ text: "", font: "heading", weight: 700 }, noir)).toBe("Geist, Pretendard, sans-serif");

@@ -556,9 +556,10 @@ function ruledAgenda(f: Fill, n: number, cur: number, items: string[], scale: Sc
   const pages = range(n).map((i) => f[`page-${i + 1}`]?.trim() ?? ""), paged = pages.some(Boolean);
   const w = paged ? 880 : 1000, nameX = 200;
   const t = roleSize("title", scale, items, w, 1, theme, wideOf(sq, "item-#"));
-  const rowH = Math.ceil(t.size * (t.st.lh ?? 1.15)) + 4, room = f.title?.trim() ? 480 : 520;
-  const pitch = Math.max(rowH + 28, Math.min(104, Math.floor(room / n))), block = n * pitch;
-  const top = snap(Math.max(f.title?.trim() ? 168 : 120, 380 - block / 2));
+  // Under a slide title's band (y 176–640, as the other body layouts), centred there.
+  const rowH = Math.ceil(t.size * (t.st.lh ?? 1.15)) + 4;
+  const pitch = Math.max(rowH + 24, Math.min(104, Math.floor(464 / n))), block = n * pitch;
+  const top = snap(Math.max(176, 408 - block / 2));
   const lab = roleStyle("lead", scale, false, { font: "mono", weight: 500 });
   return [
     ...(f.title?.trim() ? [text("title", 80, top - 64, 1120, 28, "Contents", roleStyle("label", scale, hangulIn(f.title), { color: "muted" }))] : []),
@@ -639,7 +640,7 @@ const screenZoom: Build = (f, _theme, _sq, scale = "talk") => [
 ];
 
 /** A product detail on the right with up to three specs whose leader lines run to the point each names on the
- * picture (spec-N-at: "x,y" as fractions of the image box, 0–1), ending in a small dot. */
+ * picture (spec-N-at: "x,y" as fractions of the image box, 0–1), ending in a small ring. */
 const SPEC_AT: [number, number][] = [[0.34, 0.3], [0.56, 0.52], [0.4, 0.76]];
 const IMG = { x: 560, y: 40, w: 640, h: 640 };
 const specAt = (f: Fill, i: number): [number, number] => {
@@ -666,9 +667,10 @@ const specCallout: Build = (f, theme, sq, scale = "talk") => {
       return [
         text(`spec-${i + 1}-label`, 80, y, 360, 26, ["48MP", "12MP", "f/1.8"][i], roleStyle("caption", scale, hangulIn(f[`spec-${i + 1}-label`]), { color: "muted" })),
         text(`spec-${i + 1}`, 80, y + 28, 360, nh, ["Fusion camera", "Telephoto", "Night mode"][i], { ...nm.st, size: nm.size }),
-        // The line meets the dot's edge, not its centre.
-        leader(`leader-${i + 1}`, x0, ly, px - (5 * (px - x0)) / (Math.hypot(px - x0, py - ly) || 1), py - (5 * (py - ly)) / (Math.hypot(px - x0, py - ly) || 1)),
-        dot(`target-${i + 1}`, Math.round(px - 5), Math.round(py - 5), 10, "text", { stroke: { color: "bg", width: 2 } }),
+        // The line meets the ring's edge, not its centre.
+        leader(`leader-${i + 1}`, x0, ly, px - (10 * (px - x0)) / (Math.hypot(px - x0, py - ly) || 1), py - (10 * (py - ly)) / (Math.hypot(px - x0, py - ly) || 1)),
+        // A ring, not a dot: shapes under 20px draw wider than their box (their text insets), so a small dot would be an oval.
+        { ...at(`target-${i + 1}`, Math.round(px - 10), Math.round(py - 10), 20, 20), type: "shape", geometry: "ellipse", stroke: { color: "muted", width: 2 } } as ShapeEl,
       ];
     }),
   ];
@@ -678,7 +680,7 @@ const specCallout: Build = (f, theme, sq, scale = "talk") => {
  * when it has one), a small kicker and a two-line label right. No shadow with the light. */
 const productStage: Build = (f, theme, sq, scale = "talk") => [
   ...(theme?.gradients?.bloom ? [{ ...at("bloom", 40, 100, 720, 520), type: "shape", geometry: "ellipse", fill: "gradient.bloom" } as ShapeEl] : []),
-  image("image", 80, 60, 640, 600, { fit: "contain" }),
+  image("image", 80, 60, 640, 600, { fit: "contain", radius: 12 }),
   ...centredBlock(f, [
     { name: "kicker", placeholder: "New", role: "label", lines: 1, style: { color: "muted" }, gap: 16 },
     { name: "label", placeholder: "The product,\nnamed in two lines", role: "lead", lines: 2 },
@@ -690,13 +692,14 @@ const productStage: Build = (f, theme, sq, scale = "talk") => [
 const quoteOnImage: Build = (f, theme, sq, scale = "talk") => {
   const quote = valueOf(f, "quote-text", "Words said in this place, kept short");
   const q = roleSize("statement", scale, [quote], 900, 3, theme, wideOf(sq, "quote-text"), 48);
-  const qh = Math.ceil(Math.min(3, most([quote], q.size, 900, q.fc)) * q.size * (q.st.lh ?? 1.3)) + 4, attribution = 640, top = attribution - 24 - qh;
+  // Without an attribution the quote sits where it would have ended.
+  const qh = Math.ceil(Math.min(3, most([quote], q.size, 900, q.fc)) * q.size * (q.st.lh ?? 1.3)) + 4, attribution = 640, top = (f.attribution?.trim() || !filled(f) ? attribution - 24 : 664) - qh;
   return [
     image("image", 0, 0, 1280, 720),
     { ...at("scrim", 0, 160, 1280, 560), type: "shape", geometry: "rect",
       fill: { kind: "linear", angle: 90, stops: [{ color: "bg", pos: 0, alpha: 0.92 }, { color: "bg", pos: 0.55, alpha: 0.82 }, { color: "bg", pos: 1, alpha: 0 }] } } as ShapeEl,
     text("quote-text", 80, top, 900, qh, "Words said in this place, kept short", { ...q.st, size: q.size }),
-    text("attribution", 80, attribution, 900, 40, "Name, place", roleStyle(scale === "show" ? "body" : "caption", scale, hangulIn(f.attribution))),
+    ...(f.attribution?.trim() || !filled(f) ? [text("attribution", 80, attribution, 900, 40, "Name, place", roleStyle(scale === "show" ? "body" : "caption", scale, hangulIn(f.attribution)))] : []),
   ];
 };
 

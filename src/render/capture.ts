@@ -199,8 +199,10 @@ async function imagesPainted(node: HTMLElement, img: HTMLImageElement, width: nu
 function textAreas(node: HTMLElement, k: number, width: number, height: number) {
   const root = node.getBoundingClientRect(), holders = new Set<Element>();
   const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-  // Ink only: an empty paragraph holds a zero-width space.
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.parentElement && /[^\s\u200b]/.test(n.textContent ?? "")) holders.add(n.parentElement);
+  // Ink only (an empty paragraph holds a zero-width space), and not a form control's own text (an option or a
+  // textarea is drawn by the control, which hiding the node does not change).
+  for (let n = walker.nextNode(); n; n = walker.nextNode())
+    if (n.parentElement && /[^\s\u200b]/.test(n.textContent ?? "") && !n.parentElement.closest("select, option, textarea, button, input")) holders.add(n.parentElement);
   // Where an element can show: null when it is hidden or left out of the capture, else the box its ancestors clip it to.
   const clipOf = (el: Element) => {
     let clip = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
@@ -214,12 +216,17 @@ function textAreas(node: HTMLElement, k: number, width: number, height: number) 
     }
     return clip;
   };
+  // Each area's face (style, weight, family stack): a face is in once any of its text shows.
+  const faces: string[] = [];
+  const faceOf = (el: Element) => { const css = getComputedStyle(el), k = `${css.fontStyle} ${css.fontWeight} ${css.fontFamily}`; const i = faces.indexOf(k); return i < 0 ? faces.push(k) - 1 : i; };
   const areas = [...holders].flatMap((el) => {
     const c = clipOf(el);
-    return !c ? [] : Array.from(el.getClientRects()).flatMap((r) => {
+    if (!c) return [];
+    const face = faceOf(el);
+    return Array.from(el.getClientRects()).flatMap((r) => {
       const x = Math.max(0, Math.ceil((Math.max(r.left, c.left) - root.left) * k)), y = Math.max(0, Math.ceil((Math.max(r.top, c.top) - root.top) * k));
       const w = Math.min(width, Math.floor((Math.min(r.right, c.right) - root.left) * k)) - x, h = Math.min(height, Math.floor((Math.min(r.bottom, c.bottom) - root.top) * k)) - y;
-      return w >= 1 && h >= 1 ? [{ x, y, w, h }] : [];
+      return w >= 1 && h >= 1 ? [{ x, y, w, h, face }] : [];
     });
   });
   return { holders: [...holders], areas };
@@ -228,11 +235,12 @@ function textAreas(node: HTMLElement, k: number, width: number, height: number) 
 /** The root cause of captures with blank text: an SVG image loads the @font-face data URLs of its own document after
  * img.decode() resolves, and draws text in a face it has not loaded yet as nothing (font-display: block). Whether a
  * capture's first draw already has them depended on WebKit's memory cache still holding the decoded face from an
- * earlier image, which no wait or "same fonts as last time" guess can know. So, as for images: wait until every text
- * area of the drawing differs from the same area of the drawing with the text hidden (re-read each frame, as the
- * image repaints once its faces are in). Text that matches what is behind it, or is covered, ends the wait at the
- * timeout, which still yields the right pixels. False when the wait ended without seeing all text painted. */
-async function textPainted(img: HTMLImageElement, blank: HTMLImageElement, areas: { x: number; y: number; w: number; h: number }[], width: number, height: number): Promise<boolean> {
+ * earlier image, which no wait or "same fonts as last time" guess can know. So, as for images: wait until, for every
+ * face, some text area in it differs from the same area of the drawing with the text hidden (re-read each frame, as
+ * the image repaints once its faces are in). A face loads whole, so covered text in a face shown elsewhere does not
+ * hold the wait; a face whose every line is covered or matches what is behind it ends it at the timeout, which still
+ * yields the right pixels. False when the wait ended without seeing every face painted. */
+async function textPainted(img: HTMLImageElement, blank: HTMLImageElement, areas: { x: number; y: number; w: number; h: number; face: number }[], width: number, height: number): Promise<boolean> {
   const canvas = document.createElement("canvas");
   canvas.width = width; canvas.height = height;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -241,16 +249,17 @@ async function textPainted(img: HTMLImageElement, blank: HTMLImageElement, areas
     ctx.drawImage(source, 0, 0, width, height);
     return areas.map(({ x, y, w, h }) => ctx.getImageData(x, y, w, h).data);
   };
-  return untilEveryDiffers(() => [read(img), read(blank)], 3000);
+  return untilEveryFaceDiffers(() => [read(img), read(blank)], areas.map((a) => a.face), 2000);
 }
 
-/** Re-reads both drawings each frame until every area of the first differs from the same area of the second; false
- * at the timeout. */
-export async function untilEveryDiffers(read: () => [Uint8ClampedArray[], Uint8ClampedArray[]], ms: number, frame = nextFrame): Promise<boolean> {
+/** Re-reads both drawings each frame until, for every face, some area of the first in that face differs from the same
+ * area of the second; false at the timeout. */
+export async function untilEveryFaceDiffers(read: () => [Uint8ClampedArray[], Uint8ClampedArray[]], faces: number[], ms: number, frame = nextFrame): Promise<boolean> {
   const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray) => a.some((v, i) => v !== b[i]);
+  const all = new Set(faces);
   for (const until = performance.now() + ms; performance.now() < until; await frame()) {
-    const [real, none] = read();
-    if (real.every((d, i) => differs(d, none[i]))) return true;
+    const [real, none] = read(), shown = new Set(faces.filter((_, i) => differs(real[i], none[i])));
+    if (shown.size === all.size) return true;
   }
   return false;
 }
@@ -293,7 +302,8 @@ export async function rasterize(node: HTMLElement, width: number, height: number
   if (text.areas.length) {
     const blank = await loadImage(await svgOf(true));
     // Text over a picture is compared with a blank whose pictures are in too.
-    if (Array.from(node.querySelectorAll("img")).length) await imagesPainted(node, blank, W, H, (hide) => svgOf(true, hide), boxes(true));
+    const k = W / node.getBoundingClientRect().width, under = imageAreas(node, k, W, H).some((i) => text.areas.some((a) => a.x < i.x + i.w && i.x < a.x + a.w && a.y < i.y + i.h && i.y < a.y + a.h));
+    if (under) await imagesPainted(node, blank, W, H, (hide) => svgOf(true, hide), boxes(true));
     await textPainted(img, blank, text.areas, W, H);
   }
   const canvas = document.createElement("canvas");

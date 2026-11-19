@@ -26,7 +26,7 @@ describe("gradient paints", () => {
   it("draw as CSS: linear at 90° − angle, radial out to the corners, theme gradients by name", () => {
     const t = night().theme;
     expect(cssPaint(t, LIN)).toBe("linear-gradient(0deg, #050506e6 0%, #0b2f3c 100%)");
-    expect(cssPaint(t, "gradient.bloom")).toBe("radial-gradient(farthest-corner, #5ec8f259 0%, #5ec8f200 70%)");
+    expect(cssPaint(t, "gradient.bloom")).toBe("radial-gradient(farthest-corner, #5ec8f280 0%, #5ec8f200 70%)");
     expect(cssPaint(t, "accent1")).toBe("#5ec8f2");
   });
 
@@ -107,7 +107,7 @@ describe("depth layouts", () => {
     expect(dot.y + dot.h / 2).toBeCloseTo(img.y + 0.25 * img.h, 0);
     // The rotated line's far end reaches the dot's edge.
     const r = ((ln.rotation ?? 0) * Math.PI) / 180, end = { x: ln.x + ln.w / 2 + (Math.cos(r) * ln.w) / 2, y: ln.y + (Math.sin(r) * ln.w) / 2 };
-    expect(Math.hypot(end.x - (dot.x + 5), end.y - (dot.y + 5))).toBeCloseTo(5, 0);
+    expect(Math.hypot(end.x - (dot.x + 10), end.y - (dot.y + 10))).toBeCloseTo(10, 0);
   });
 
   it("bar-compare with two rows fills the stage: thick bars, values larger than the names", () => {

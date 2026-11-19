@@ -601,7 +601,8 @@
         "product-stage": true,
         "quote-on-image": true,
         "image-full": true,
-        "closing-line": true
+        "closing-line": true,
+        "recap-grid": true
       },
       "unit": "flag",
       "enforcedBy": [
@@ -610,7 +611,7 @@
       "status": "existing",
       "source": "study §7.2 item 6 (never on data marks, cards or buttons)",
       "confidence": "measured",
-      "note": "Gradients elsewhere (charts, tables, bento tiles, report pages) warn. Purple-band stops warn everywhere (lint:ai-palette)."
+      "note": "Gradients elsewhere (charts, tables, bento tiles, report pages) warn. Purple-band stops warn everywhere (lint:ai-palette). recap-grid takes a background gradient (haze or floor, spec v3 §4.3)."
     },
     "glow.perSlide.max": {
       "value": 1,

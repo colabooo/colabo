@@ -50,7 +50,7 @@ export const THEMES = [
   { id: "night", mood: "near-black with a sky-cyan accent; Inter SemiBold and Pretendard SemiBold headings, mono labels; keynotes and launches that alternate with a light twin (daylight)",
     colors: {bg: "#050506", surface: "#18181a", text: "#f3f3f0", muted: "#9b9ca1", accent1: "#5ec8f2", accent2: "#e9e9e4", accent3: "#6a6c70"},
     fonts: {heading: "Inter", headingEa: "Pretendard", body: "Pretendard", mono: "JetBrains Mono", headingWeight: 600, headingEaWeight: 600},
-    gradients: { hero: {kind: "linear", angle: 0, stops: [{color: "#7fd8f0", pos: 0}, {color: "#a6e3a1", pos: 0.5}, {color: "#f2d27a", pos: 1}]}, floor: {kind: "linear", angle: 270, stops: [{color: "#050506", pos: 0}, {color: "#0b2f3c", pos: 1}]}, bloom: {kind: "radial", stops: [{color: "#5ec8f2", alpha: 0.35, pos: 0}, {color: "#5ec8f2", alpha: 0, pos: 0.7}]} } },
+    gradients: { hero: {kind: "linear", angle: 0, stops: [{color: "#7fd8f0", pos: 0}, {color: "#a6e3a1", pos: 0.5}, {color: "#f2d27a", pos: 1}]}, floor: {kind: "linear", angle: 270, stops: [{color: "#050506", pos: 0}, {color: "#0b2f3c", pos: 1}]}, bloom: {kind: "radial", stops: [{color: "#5ec8f2", alpha: 0.5, pos: 0}, {color: "#5ec8f2", alpha: 0, pos: 0.7}]} } },
   { id: "daylight", mood: "light warm grey with a deep blue accent; Inter SemiBold and Pretendard SemiBold headings; keynotes and launches on a light stage, software announcements",
     colors: {bg: "#f4f4f1", surface: "#e6e6e2", text: "#121214", muted: "#55565b", accent1: "#0a62c2", accent2: "#2b2b2e", accent3: "#7c7d82"},
     fonts: {heading: "Inter", headingEa: "Pretendard", body: "Pretendard", mono: "JetBrains Mono", headingWeight: 600, headingEaWeight: 600},

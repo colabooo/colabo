@@ -56,7 +56,7 @@ export function viewLine(deck: Deck, view: { slide: number; selection: string[];
 export function styleLine(deck: Deck, preset: string | undefined): string {
   const r = recipeOf(deck.recipe);
   const gradients = Object.keys(deck.theme.gradients ?? {});
-  return [preset && `theme ${preset}`, gradients.length && `gradients ${gradients.map((g) => `gradient.${g}`).join(", ")}`, r && `recipe ${recipeLine(r)}`, r && paceLine(deck, r.pace), !r && deck.minutes && `${deck.minutes} minutes`]
+  return [preset && `theme ${preset}`, r && `recipe ${recipeLine(r)}`, r && paceLine(deck, r.pace), !r && deck.minutes && `${deck.minutes} minutes`, gradients.length && `gradients ${gradients.map((g) => `gradient.${g}`).join(", ")}`]
     .filter(Boolean).join("; ").replace(/^./, (c) => `Style: ${c}`);
 }
 

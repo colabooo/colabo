@@ -52,7 +52,7 @@ Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.jso
 | `radius.max` | shape 8, image 12, stage 24 | px |
 | `gradient.perSlide.max` | 1 | count |
 | `gradient.stops.max` | 3 | count |
-| `gradient.allowedLayouts` | cover yes, section yes, statement yes, statement-center yes, feature-name yes, hero-stat yes, product-stage yes, quote-on-image yes, image-full yes, closing-line yes | flag |
+| `gradient.allowedLayouts` | cover yes, section yes, statement yes, statement-center yes, feature-name yes, hero-stat yes, product-stage yes, quote-on-image yes, image-full yes, closing-line yes, recap-grid yes | flag |
 | `glow.perSlide.max` | 1 | count |
 | `motion.entrance.duration` | 300–500 | ms |
 | `motion.followDelay` | 150–250 | ms |

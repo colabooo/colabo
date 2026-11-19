@@ -140,7 +140,7 @@ const PURPLE = "purple/indigo reads as the default AI look; pick a hue tied to t
 // Per pair, at most one hit on x (skipped if any x kind already lines up) and one on y.
 function nearAlign(el: Element, below: Element[]): string[] {
   // A turned element's box is not where it shows (a leader line at an angle); a marker dot sits on what it points at.
-  const free = (e: Element) => !!e.rotation || (e.type === "shape" && e.w <= 12 && e.h <= 12);
+  const free = (e: Element) => !!e.rotation || (e.type === "shape" && e.w <= 20 && e.h <= 20);
   if (free(el)) return [];
   below = below.filter((o) => !free(o));
   const xs = (e: Element): [string, number][] => [["x", e.x], ["center-x", e.x + e.w / 2], ["right", e.x + e.w]];
@@ -497,7 +497,8 @@ function textOnImage(theme: Theme, slide: Slide, els: Element[], strict: boolean
     if (between.some((s) => layer(theme, s) && !isGradient(theme, s.fill))) return;
     const scrims = between.filter((s) => layer(theme, s) !== undefined);
     if (!scrims.length) {
-      if (strict) out.push([el.id, `${q(el)} sits on the photo ${q(img)} with nothing under it; put a scrim (a gradient from the background colour, as quote-on-image does) or a panel under the text`]);
+      // Page furniture (a slide number in a corner) is not the slide's text.
+      if (strict && !FURNITURE.has(el.name)) out.push([el.id, `${q(el)} sits on the photo ${q(img)} with nothing under it; put a scrim (a gradient from the background colour, as quote-on-image does) or a panel under the text`]);
       return;
     }
     const asset = getAsset(img.assetId!), c = asset && imageSourceRect(img, asset);

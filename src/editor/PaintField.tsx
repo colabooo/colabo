@@ -24,35 +24,37 @@ export function PaintField({ label = "", name, values, theme, apply }: {
   const g = gradientOf(theme, value);
   const named = Object.keys(theme.gradients ?? {});
   const solid = (
-    <ColorField label={label} name={name} theme={theme} values={values.map((v) => (v === undefined || typeof v === "string" && !v.startsWith("gradient.") ? v : JSON.stringify(v)))}
+    <ColorField name={name} theme={theme} values={values.map((v) => (v === undefined || typeof v === "string" && !v.startsWith("gradient.") ? v : JSON.stringify(v)))}
       apply={(v) => apply(v)} />
   );
   const mode = m === MIXED ? "" : g ? "gradient" : "solid";
   const toGradient = (): Paint => named.length ? `gradient.${named[0]}` : { kind: "linear", angle: 90, stops: [{ color: typeof value === "string" && value ? value : "accent1", pos: 0 }, { color: "bg", pos: 1 }] };
   const kindSelect = (
-    <Select label="" name={t("paintKind", { name })} value={mode} placeholder={t("mixed")}
+    <Select label={label} wide={!!g} name={t("paintKind", { name })} value={mode} placeholder={t("mixed")}
       options={{ solid: t("paint.solid"), gradient: t("paint.gradient") }}
       onChange={(k) => { if (k === "gradient") apply(toGradient()); else if (g) apply(g.stops[0].color); }} />
   );
-  if (!g) return <>{kindSelect}{solid}</>;
+  if (!g) return <div className="grid2">{kindSelect}{solid}</div>;
   const set = (next: Partial<Gradient>) => apply({ ...g, ...next });
   const stop = (i: number, s: Partial<Gradient["stops"][number]>) => set({ stops: g.stops.map((x, j) => (j === i ? { ...x, ...s } : x)) });
   const ref = typeof value === "string" ? value.slice(9) : "";
   return (
     <>
-      {kindSelect}
       <div className="grid2">
+        {kindSelect}
         <Select label="" name={t("themeGradient", { name })} value={ref} placeholder={t("gradient.own")}
           options={Object.fromEntries(named.map((n) => [n, (t(`gradient.${n}` as Key) ?? n)]))} onChange={(n) => apply(`gradient.${n}`)} />
         <Select label="" name={t("gradientKind", { name })} value={g.kind} options={{ linear: t("gradient.linear"), radial: t("gradient.radial") }}
           onChange={(kind) => set({ kind, ...(kind === "linear" ? { angle: g.angle ?? 0 } : { angle: undefined }) })} />
+        <Select label="" name={t("gradientStops", { name })} value={String(g.stops.length) as "2" | "3"} options={{ 2: t("gradient.stops", { n: 2 }), 3: t("gradient.stops", { n: 3 }) }}
+          onChange={(n) => set({ stops: n === "3" ? [g.stops[0], { color: g.stops[0].color, pos: 0.5 }, g.stops[g.stops.length - 1]] : [g.stops[0], g.stops[g.stops.length - 1]] })} />
+        {g.kind === "linear" && (
+          <Field label="°" num step aria={t("gradientAngle", { name })} value={String(g.angle ?? 0)}
+            apply={(s) => { const v = Number(s.startsWith("+") ? (g.angle ?? 0) + Number(s.slice(1)) : s); return Number.isFinite(v) && set({ angle: ((Math.round(v) % 360) + 360) % 360 }); }} />
+        )}
       </div>
-      {g.kind === "linear" && (
-        <Field label="°" num step aria={t("gradientAngle", { name })} value={String(g.angle ?? 0)}
-          apply={(s) => { const v = Number(s.startsWith("+") ? (g.angle ?? 0) + Number(s.slice(1)) : s); return Number.isFinite(v) && set({ angle: ((Math.round(v) % 360) + 360) % 360 }); }} />
-      )}
       {g.stops.map((s, i) => (
-        <div key={i} className="paint-stop">
+        <div key={i}>
           <ColorField name={t("gradientStop", { n: i + 1 })} theme={theme} values={[s.color]} apply={(c) => !!c && stop(i, { color: c })} />
           <div className="grid2">
             <Field label="@" num aria={t("gradientStopPos", { n: i + 1 })} value={pct(s.pos)} apply={(v) => { const f = frac(v); return f !== null && stop(i, { pos: f }); }} />
@@ -60,8 +62,6 @@ export function PaintField({ label = "", name, values, theme, apply }: {
           </div>
         </div>
       ))}
-      <Select label="" name={t("gradientStops", { name })} value={String(g.stops.length) as "2" | "3"} options={{ 2: t("gradient.stops", { n: 2 }), 3: t("gradient.stops", { n: 3 }) }}
-        onChange={(n) => set({ stops: n === "3" ? [g.stops[0], { color: g.stops[0].color, pos: 0.5 }, g.stops[g.stops.length - 1]] : [g.stops[0], g.stops[g.stops.length - 1]] })} />
     </>
   );
 }

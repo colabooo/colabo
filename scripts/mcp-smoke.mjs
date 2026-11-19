@@ -229,7 +229,7 @@ const layouts = await call("apply", { label: "Smoke layouts", ops: [
   { op: "addSlide" }, { op: "insertComponent", slide: 1, component: "cover", text: { title: "회의 자료는\n같이 만듭니다" } },
   { op: "addSlide" }, { op: "insertComponent", slide: 2, component: "metric-grid", text: { "metric-1": "38%" } },
   { op: "addSlide" }, { op: "insertComponent", slide: 3, component: "metric-grid" },
-  { op: "add", slide: 3, element: { type: "text", name: "orphan", x: 80, y: 520, w: 360, h: 110, paragraphs: [{ lineHeight: 1.3, runs: [{ text: "가나다라마바사 아", size: 48, font: "heading" }] }] } },
+  { op: "add", slide: 3, element: { type: "text", name: "orphan", x: 80, y: 0, w: 760, h: 240, paragraphs: [{ lineHeight: 1.3, runs: [{ text: "에이전트가 고치는 동안 사람은 보고 있습니다", size: 48, font: "heading" }] }] } },
 ] });
 const lint3 = text(layouts).split("Lint:")[1] ?? "";
 step("layouts insert and lint finds a repeated layout and a Korean one-word last line", !layouts.isError && /\[layout-repeat\] slide 4/.test(lint3) && /\[ko-orphan\] slide 4 .*"orphan"/.test(lint3), lint3.trim());

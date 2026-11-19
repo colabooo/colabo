@@ -19,14 +19,16 @@ const xfrm = (e: Element, inset = 0) =>
   ]);
 
 // Outer shadow, ECMA-376 Part 1, 20.1.8.49 (a:outerShdw): blurRad and dist in EMU, dir in 1/60000°
-// clockwise from +x with y down (as on screen); rotWithShape="0" keeps the offset fixed like CSS.
+// clockwise from +x with y down (as on screen); rotWithShape="0" keeps the offset fixed like CSS. PowerPoint 2016
+// blurs about 0.4 × blurRad (σ) where CSS blurs half its blur, so blurRad is 1.25 × blur (measured at 20, 40, 80px).
+const SHADOW_BLUR = 1.25;
 function effectLst(e: Element, theme: Theme, opacity: number) {
   if ((e.type !== "shape" && e.type !== "image") || !e.shadow) return undefined;
   const { color: c, blur, x, y } = e.shadow;
   const deg = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
   const dir = Math.round(deg * 60000) % 21600000;
   const clr = color(theme, c, opacity) ?? color(theme, "text", opacity);
-  return el("a:effectLst", {}, [el("a:outerShdw", { blurRad: emu(blur), dist: emu(Math.hypot(x, y)), dir, algn: "ctr", rotWithShape: 0 }, [clr])]);
+  return el("a:effectLst", {}, [el("a:outerShdw", { blurRad: emu(blur * SHADOW_BLUR), dist: emu(Math.hypot(x, y)), dir, algn: "ctr", rotWithShape: 0 }, [clr])]);
 }
 
 const geom = (prst: string, gd?: string) => el("a:prstGeom", { prst }, [el("a:avLst", {}, [gd])]);

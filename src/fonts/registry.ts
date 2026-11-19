@@ -25,8 +25,9 @@ export type FontFamily = {
   /** Mean advance (em) of each character class, the widest of the faces (scripts/font-advances.py); `hangul` for
    * families with Hangul. Drives the text-width estimate (textAdvance). */
   advances: Omit<Advances, "hangul"> & { hangul?: number };
-  /** OS/2 typo ascent, descent and line gap (em), for families with USE_TYPO_METRICS (browsers and PowerPoint read the
-   * same values); drives the PPTX first-line shift (export/pptx/text.ts). */
+  /** Ascent, descent and line gap (em) as PowerPoint 2016 sets the family's lines, for the PPTX first-line shift
+   * (export/pptx/text.ts); measured against the app per family (probe decks, 40–200px at 0.9–1.5). The font's OS/2 typo
+   * values except Geist, which PowerPoint places as it does Pretendard. A family without them is not shifted. */
   vmetrics?: [number, number, number];
 };
 
@@ -61,7 +62,7 @@ export const FONTS: FontFamily[] = [
     ],
   },
   {
-    id: "geist", vmetrics: [1.005, 0.295, 0], family: "Geist", hangul: 0, source: "https://github.com/vercel/geist-font/releases/tag/v1.9.2 (Geist/ttf)",
+    id: "geist", vmetrics: [0.9521, 0.2412, 0], family: "Geist", hangul: 0, source: "https://github.com/vercel/geist-font/releases/tag/v1.9.2 (Geist/ttf)",
     advances: { upper: 0.692, digit: 0.656, space: 0.25, narrow: 0.307, lower: 0.63, pct: 0.825, other: 0.596 },
     faces: [
       { weight: 400, pptx: "Geist", file: "Geist-Regular.ttf" },
@@ -71,7 +72,7 @@ export const FONTS: FontFamily[] = [
     ],
   },
   {
-    id: "jetbrains-mono", vmetrics: [1.02, 0.3, 0], family: "JetBrains Mono", hangul: 0, source: "https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304 (fonts/ttf)",
+    id: "jetbrains-mono", family: "JetBrains Mono", hangul: 0, source: "https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304 (fonts/ttf)",
     advances: { upper: 0.6, digit: 0.6, space: 0.6, narrow: 0.6, lower: 0.6, pct: 0.6, other: 0.6 },
     faces: [
       { weight: 400, pptx: "JetBrains Mono", file: "JetBrainsMono-Regular.ttf" },
@@ -98,7 +99,7 @@ export const FONTS: FontFamily[] = [
     ],
   },
   {
-    id: "instrument-serif", vmetrics: [0.99, 0.31, 0], family: "Instrument Serif", hangul: 0, source: "https://github.com/Instrument/instrument-serif (fonts/ttf)",
+    id: "instrument-serif", family: "Instrument Serif", hangul: 0, source: "https://github.com/Instrument/instrument-serif (fonts/ttf)",
     advances: { upper: 0.483, digit: 0.41, space: 0.17, narrow: 0.266, lower: 0.448, pct: 0.591, other: 0.5 },
     faces: [
       { weight: 400, pptx: "Instrument Serif", file: "InstrumentSerif-Regular.ttf" },

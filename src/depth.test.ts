@@ -79,7 +79,7 @@ describe("pictures", () => {
     const id = await putAsset(WIDE_PNG);
     const x = slideXml({ ...newSlide(), elements: [{ id: "i", name: "i", type: "image", assetId: id, x: 0, y: 0, w: 160, h: 80, fit: "cover", grayscale: true, shadow: { color: "#00000080", blur: 24, x: 0, y: 12 } }] }, newDeck().theme, undefined, new Map([[id, "rId2"]]));
     expect(x).toContain('<a:blip r:embed="rId2"><a:grayscl/></a:blip>');
-    expect(x).toContain('<a:effectLst><a:outerShdw blurRad="228600" dist="114300" dir="5400000" algn="ctr" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="50196"/></a:srgbClr></a:outerShdw></a:effectLst></p:spPr>');
+    expect(x).toContain('<a:effectLst><a:outerShdw blurRad="285750" dist="114300" dir="5400000" algn="ctr" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="50196"/></a:srgbClr></a:outerShdw></a:effectLst></p:spPr>');
     const html = renderToStaticMarkup(createElement(SlideView, { slide: { ...newSlide(), elements: [{ id: "i", name: "i", type: "image", assetId: id, x: 0, y: 0, w: 160, h: 80, fit: "cover", grayscale: true, shadow: { color: "#00000080", blur: 24, x: 0, y: 12 } }] }, theme: newDeck().theme }));
     expect(html).toContain("grayscale(1)");
     expect(html).toContain("drop-shadow(0px 12px 24px #00000080)");

@@ -7,7 +7,7 @@ import { measureFit } from "../lint/measure";
 import { prepareBatch, type Step } from "./batch";
 
 /** Real layout of some elements of a slide: which overflow and how many lines each lays out in; null when unmeasurable. */
-export type Measure = (slide: Slide, theme: Theme, ids: string[]) => Promise<{ overflow: Set<string>; lines: Map<string, number> } | null>;
+export type Measure = (slide: Slide, theme: Theme, ids: string[]) => Promise<{ overflow: Set<string>; lines: Map<string, number>; orphans?: Set<string> } | null>;
 
 // Families set side by side in a row: their items should wrap alike.
 const ROW = /^(step-#|step-#-body|event-#|caption-#|label-#|name-#|role-#)$/;
@@ -37,12 +37,14 @@ async function trial(deck: Deck, op: any, sq: Squeeze, measure: Measure): Promis
     const f = family(el.name), n = m.lines.get(el.id);
     if (ROW.test(f) && f !== el.name && n !== undefined) rows.set(f, (rows.get(f) ?? new Set()).add(n));
   }
-  return { op: o, over: [...new Set(overSlots.map(family))], overSlots, uneven: [...rows].filter(([, ns]) => ns.size > 1).map(([f]) => f) };
+  // A row that wraps unevenly, or display text ending in one Korean word alone, is worth a step if it mends it.
+  const orphaned = parts.filter((el) => m.orphans?.has(el.id)).map((el) => family(el.name));
+  return { op: o, over: [...new Set(overSlots.map(family))], overSlots, uneven: [...new Set([...[...rows].filter(([, ns]) => ns.size > 1).map(([f]) => f), ...orphaned])] };
 }
 
 /** `op` (an insertComponent of a built-in with text) with the `fit` that makes its text fit in real layout: each family
- * that overflows steps down once more (each row family that wraps unevenly too, at most twice, kept only if that evens
- * it out without overflow) and the insert is measured again, until it fits or nothing can step further. Deterministic
+ * that overflows steps down once more (each row family that wraps unevenly, and display text whose last line is one
+ * Korean word, too: at most twice, kept only if that mends it without overflow) and the insert is measured again, until it fits or nothing can step further. Deterministic
  * for the same text, theme and fonts. Notes name the slots that still overflow at the smallest size. */
 export async function fitInsert(deck: Deck, op: any, measure: Measure = measureFit): Promise<{ op: any; notes: string[] }> {
   let sq: Squeeze = { ...(op.fit ?? {}) };

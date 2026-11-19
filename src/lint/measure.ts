@@ -48,7 +48,7 @@ const overflowIn = (root: HTMLElement, els: Element[]) => els.flatMap((el) => {
 /** For an insert's measuring pass (ai/fit.ts): of the elements `ids` on `slide`, the ones whose text overflows (a table
  * when any cell does), and how many lines each text lays out in. Null when a face the text needs did not load (the
  * measure would be the fallback font's). */
-export const measureFit = (slide: Slide, theme: Theme, ids: string[]): Promise<{ overflow: Set<string>; lines: Map<string, number> } | null> =>
+export const measureFit = (slide: Slide, theme: Theme, ids: string[]): Promise<{ overflow: Set<string>; lines: Map<string, number>; orphans: Set<string> } | null> =>
   withTimeout(
     withOffscreenSlide(upright(slide), theme, async (root, loaded) => {
       if (!loaded) return null;
@@ -63,7 +63,8 @@ export const measureFit = (slide: Slide, theme: Theme, ids: string[]): Promise<{
         }, 0);
         return [[el.id, n] as const];
       }));
-      return { overflow, lines };
+      const orphans = new Set(orphansIn(root, els));
+      return { overflow, lines, orphans };
     }),
     10_000,
     "measure timed out",
@@ -91,14 +92,17 @@ export function lastWordAlone(p: HTMLElement): boolean {
   return Math.abs(last - before) > 2 && Math.abs(top(0) - last) > 2;
 }
 
+// Ids among `els` of display text (32px and up) whose laid-out paragraphs end in one Korean word alone (ko-orphan).
+const orphansIn = (root: HTMLElement, els: Element[]) => els.filter((el) => (el.type === "text" || el.type === "shape") && (el.paragraphs ?? []).some((p) => p.runs.some((r) => (r.size ?? 24) >= 32)))
+  .filter((el) => [...(root.querySelector(`[data-text-for="${CSS.escape(el.id)}"]`)?.children ?? [])].some((p) => lastWordAlone(p as HTMLElement)))
+  .map((el) => el.id);
+
 /** Overflowing text (by element or cell key) and Korean titles whose last line is one word (ko-orphan). */
 export const measureText = (slide: Slide, theme: Theme): Promise<{ overflow: string[]; orphans: string[] }> => {
   return withTimeout(
     withOffscreenSlide(upright(slide), theme, async (root) => {
       const overflow = overflowIn(root, leaves(slide));
-      const orphans = leaves(slide).filter((el) => (el.type === "text" || el.type === "shape") && (el.paragraphs ?? []).some((p) => p.runs.some((r) => (r.size ?? 24) >= 32)))
-        .filter((el) => [...(root.querySelector(`[data-text-for="${CSS.escape(el.id)}"]`)?.children ?? [])].some((p) => lastWordAlone(p as HTMLElement)))
-        .map((el) => el.id);
+      const orphans = orphansIn(root, leaves(slide));
       return { overflow, orphans };
     }),
     10_000,

@@ -120,7 +120,7 @@ it("a save before the op the user interrupts is still written", async () => {
 
 it("an insert that overflows in real layout steps down in the same undo step and names a slot that never fits", async () => {
   // Every measured part overflows: each family steps to the smallest size and the result names the slots.
-  vi.mocked(measureFit).mockImplementation(async (_s, _t, ids) => ({ overflow: new Set(ids), lines: new Map() }));
+  vi.mocked(measureFit).mockImplementation(async (_s, _t, ids) => ({ overflow: new Set(ids), lines: new Map(), orphans: new Set() }));
   const r = await handleTool("apply", { ops: [{ op: "insertComponent", slide: 0, component: "callout", text: { heading: "줄일 수 없을 만큼 긴 한 문장", body: "설명" } }], label: "callout" });
   expect(r.ok && r.text).toContain('Text fit:\n- op[0] insertComponent "callout": slot "heading" still overflows its box at the smallest size; shorten its text');
   const heading = (getState().deck.slides[0].elements[0] as GroupEl).children.find((c) => c.name === "heading") as any;

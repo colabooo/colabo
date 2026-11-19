@@ -61,3 +61,12 @@ it("prepares a batch with fitted ops and op-indexed notes; other ops untouched",
   expect((r.steps[1].op as any).fit).toBeDefined();
   expect(r.notes[0]).toMatch(/^op\[1\] insertComponent "process": slot "step-2"/);
 });
+
+it("steps display text whose last line is one Korean word down when that mends it", async () => {
+  const claim = { op: "insertComponent", slide: 0, component: "statement", text: { claim: "매출이 두 배가 됐습니다" } };
+  const m: Measure = async (slide, _t, ids) => {
+    const els = walk(slide.elements).map((n) => n.el).filter((el) => ids.includes(el.id)) as TextEl[];
+    return { overflow: new Set(), lines: new Map(), orphans: new Set(els.filter((el) => el.name === "claim" && (el.paragraphs[0].runs[0].size ?? 24) > 80).map((el) => el.id)) };
+  };
+  expect((await fitInsert(newDeck(), claim, m)).op.fit).toEqual({ claim: 1 });
+});

@@ -58,8 +58,9 @@ function ThemePicker({ theme }: { theme: Theme }) {
             aria-label={`${t(`theme.${p.id}`)}, ${faceName(th.fonts.heading)} · ${faceName(th.fonts.body)}`}
             onClick={() => p.id !== current && commit([{ op: "setTheme", preset: p.id }])}>
             <span className="check" aria-hidden="true">{p.id === current ? "✓" : ""}</span>
-            <span className="theme-preview" aria-hidden="true" style={{ background: p.colors.bg, color: p.colors.text, boxShadow: `inset 0 -3px ${p.colors.accent1}` }}>
+            <span className="theme-preview" aria-hidden="true" style={{ background: p.colors.bg, color: p.colors.text }}>
               <span style={headingFace}>가Aa</span>
+              <i style={{ background: p.colors.accent1 }} />
             </span>
             <span className="theme-text" aria-hidden="true">
               <span>{t(`theme.${p.id}`)}</span>

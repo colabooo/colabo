@@ -682,6 +682,14 @@ export function Canvas() {
     if (!leaf) return;
     const { id } = pick(leaf, false);
     const el = byId(slide, id);
+    // An empty image slot asks for its picture at once, even inside a group not yet entered: filling it is all it is for.
+    const slot = byId(slide, leaf);
+    if (slot?.type === "image" && !slot.assetId && id !== leaf && !lockedIn(slide, leaf)) {
+      if (!physical) throw Error("unsupported_target: choosing an image opens a native dialog; fill the slot with apply (update props {\"path\":\"/absolute/photo.jpg\"})");
+      selectSlot(slide, slot);
+      void chooseImages([leaf]).catch(imageError);
+      return;
+    }
     if (el?.type !== "group") {
       if (lockedIn(slide,id)) return;
       if (el?.type === "table") {

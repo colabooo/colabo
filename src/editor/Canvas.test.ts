@@ -6,7 +6,7 @@ import { newDeck, resolveColor } from "../core/model";
 import * as assets from "../core/assets";
 import { WIDE_PNG } from "../core/fixtures/images";
 import { Canvas } from "./Canvas";
-import { commit, getState, select, setAi, setDeck, setMode, setPresenting, setTool, setView } from "./store";
+import { commit, getState, select, setAi, setDeck, setMode, setPresenting, setScope, setTool, setView } from "./store";
 import { newTable } from "../core/table";
 import { newChart } from "../core/chart";
 import * as webview from "@tauri-apps/api/webview";
@@ -48,6 +48,24 @@ it("double-clicking an image never opens a text editor",async()=>{
   expect(content.querySelector("img")!.style.left).toBe("-100%");
   act(()=>host.querySelector('[data-el-id="image"]')!.dispatchEvent(new MouseEvent("dblclick",{bubbles:true})));
   expect(getState().editing).toBeNull();expect(host.querySelector("[contenteditable]")).toBeNull();
+});
+
+it("double-clicking an empty image slot in a group asks for its picture at once, the slot selected inside the group",()=>{
+  const choose=vi.spyOn(images,"chooseImages").mockResolvedValue();
+  const deck=newDeck();
+  deck.slides[0].elements=[{id:"g",name:"g",type:"group",x:10,y:20,w:320,h:200,children:[
+    {id:"slot",name:"image",type:"image",fit:"cover",x:10,y:20,w:320,h:160},
+    {id:"t",name:"t",type:"text",x:10,y:190,w:320,h:30,paragraphs:[{runs:[{text:"caption"}]}]},
+  ]}];
+  setDeck(deck,null);mount();
+  act(()=>host.querySelector('[data-el-id="slot"]')!.dispatchEvent(new MouseEvent("dblclick",{bubbles:true})));
+  expect(choose).toHaveBeenCalledWith(["slot"]);
+  expect(getState().selection).toEqual(["slot"]);expect(getState().scope).toBe("g");
+  // a text in the group still takes two: enter, then edit
+  act(()=>{select([]);setScope(null);});
+  act(()=>host.querySelector('[data-el-id="t"]')!.dispatchEvent(new MouseEvent("dblclick",{bubbles:true})));
+  expect(getState().selection).toEqual(["t"]);expect(getState().editing).toBeNull();
+  expect(choose).toHaveBeenCalledOnce();
 });
 
 const nativeDrop = (platform:string, dpr:number, inset=0) => {

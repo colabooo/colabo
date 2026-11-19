@@ -420,11 +420,12 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .theme-list [role="option"] { display: flex; align-items: center; gap: 8px; text-align: left; white-space: nowrap; }
 .theme-list .check { width: 14px; flex: none; }
 .theme-list [role="option"] { min-height: 40px; padding: 4px 8px; }
-.theme-preview { display: grid; place-items: center; flex: none; width: 48px; height: 30px; border-radius: 3px; outline: 1px solid var(--border); outline-offset: -1px; font-size: 13px; line-height: 1; overflow: hidden; }
+.theme-preview { position: relative; display: grid; place-items: center; flex: none; width: 48px; height: 30px; border-radius: 3px; outline: 1px solid var(--border); outline-offset: -1px; font-size: 13px; line-height: 1; overflow: hidden; }
+.theme-preview > i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
 .theme-text { display: flex; flex-direction: column; min-width: 0; }
 .theme-text > span { overflow: hidden; text-overflow: ellipsis; }
 .theme-faces { color: var(--text-dim); font-size: 11px; line-height: 15px; }
-.recipe-use { margin: 0; font-size: 11px; line-height: 15px; }
+.recipe-use { margin: 0; font-size: 11px; line-height: 15px; word-break: keep-all; text-wrap: pretty; }
 .color-pop-row { display: flex; align-items: center; gap: 6px; padding: 4px 4px 0 8px; border-top: 1px solid var(--border); }
 .color-pop-row > .field { flex: 1; min-width: 0; }
 .color-remove { text-align: left; }

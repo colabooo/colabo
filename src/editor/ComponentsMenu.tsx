@@ -117,8 +117,11 @@ export function ComponentsMenu({ disabled }: { disabled: boolean }) {
     (field.current ?? search.current)?.focus();
   }, [open, isNaming]);
   // Deleting a component removes its focused tile and focus falls to the page, where Esc and arrows act on the slide.
+  const count = useRef(mine.length);
   useLayoutEffect(() => {
-    if (open && document.activeElement === document.body) search.current?.focus();
+    const removed = mine.length < count.current;
+    count.current = mine.length;
+    if (open && removed && document.activeElement === document.body && !virtualActionRunning()) search.current?.focus();
   }, [open, mine.length]);
 
   const selected = () => {

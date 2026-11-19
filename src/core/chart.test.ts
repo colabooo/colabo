@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ChartElSchema, newDeck, resolveColor, type ChartEl } from "./model";
 import { contrastRatio } from "../lint/color";
-import { addCategory, addSeries, chartPaint, recededSteps, renameCategory, renameSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
+import { addCategory, addSeries, cartesianLayout, CHART_PAD, chartPaint, endLabelW, recededSteps, renameCategory, renameSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
 import { THEMES, presetTheme } from "./themes";
 import { applyOps } from "./ops";
 import { outline } from "./outline";
@@ -132,5 +132,27 @@ describe("chart helpers", () => {
     const two = chart({ horizontal: true, series: [{ name: "a", values: [1, -2, 3] }, { name: "b", values: [4, 5, 6] }] });
     expect(withKind(two, "pie")).toEqual({ kind: "pie", horizontal: null, donut: null, series: [{ name: "a", values: [1, 0, 3] }] });
     expect(withKind(two, "line")).toEqual({ kind: "line", horizontal: null, donut: null });
+  });
+});
+
+describe("several lines named at their ends", () => {
+  // pitch-cobalt slide 5: the plan against the actual, the actual highlighted, value labels on.
+  const c = chart({ kind: "line", w: 760, h: 440, labels: true, highlight: ["월 예약 시간"], categories: ["5월", "6월", "7월", "8월", "9월", "10월"],
+    series: [{ name: "월 예약 시간", values: [820, 1240, 1910, 2630, 3480, 4150] }, { name: "사업 계획", values: [800, 1100, 1500, 2000, 2600, 3300] }] });
+  it("reserve only the room their names need, past the half band after the last point", () => {
+    const L = cartesianLayout(c), room = c.w - CHART_PAD - L.endX, need = Math.max(...L.ends.map((e) => endLabelW(e.text)));
+    expect(room).toBeGreaterThanOrEqual(need - 1e-9);
+    expect(room - need).toBeLessThan(1);
+    // the plot (to the last point) takes most of the box
+    expect(L.mid(5) / c.w).toBeGreaterThan(0.75);
+  });
+  it("estimate Korean names close to how Pretendard sets them at 16px", () => {
+    expect(endLabelW("월 예약 시간 4,150")).toBeGreaterThan(118); // drawn 118 px wide
+    expect(endLabelW("월 예약 시간 4,150")).toBeLessThan(136);
+  });
+  it("give a highlighted line weight over the receded ones; without a highlight all lines stay 2px", () => {
+    expect(chartPaint(c, newDeck().theme).map((p) => p.width)).toEqual([4, 2]);
+    expect(chartPaint({ ...c, highlight: undefined }, newDeck().theme).map((p) => p.width)).toEqual([2, 2]);
+    expect(chartPaint({ ...c, highlight: ["7월"] }, newDeck().theme).map((p) => p.width)).toEqual([2, 2]);
   });
 });

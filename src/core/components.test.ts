@@ -6,7 +6,7 @@ import { unzipSync, strFromU8 } from "fflate";
 import { getAsset, putAsset } from "./assets";
 import {
   BUILTIN_COMPONENTS, componentId, componentName, decodeComponent, dropUserComponent, encodeComponent, getComponent,
-  koreanType, listComponents, putUserComponent, slotsOf, snapshot, splitUnit, userComponents, withText, type Component,
+  koreanType, listComponents, putUserComponent, slotsOf, snapshot, splitUnit, textLines, userComponents, withText, type Component,
 } from "./components";
 import { newDeck, type Deck, type Element, type GroupEl, type Paragraph, type TextEl } from "./model";
 import { applyOps } from "./ops";
@@ -317,6 +317,17 @@ describe("layouts that adapt to what is filled in", () => {
     expect(walk(t.children).filter((n) => n.el.name.startsWith("year-"))).toHaveLength(2);
     // with no text at all, the full placeholder preview as before
     expect(names(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "process" }]).deck).filter((n) => /^step-\d$/.test(n))).toHaveLength(4);
+  });
+  it("never sets one item to wrap more than its siblings to make the type larger", () => {
+    // pitch-cobalt slide 9: at 26px "공간 운영 도구 판매" took two lines and its neighbours one.
+    const events = ["서울 3개 구 38곳", "서울 전역 300곳", "경기 주요 도시", "공간 운영 도구 판매", "수도권 1,000곳"];
+    const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "timeline-years", text: Object.fromEntries(events.flatMap((e, i) => [[`year-${i + 1}`, String(2026 + i)], [`event-${i + 1}`, e]])) }]).deck);
+    const evs = walk(g.children).map((n) => n.el).filter((e): e is TextEl => /^event-\d$/.test(e.name));
+    const lines = evs.map((e) => textLines(e.paragraphs[0].runs[0].text, e.paragraphs[0].runs[0].size!, e.w * 0.94));
+    expect(new Set(lines)).toEqual(new Set([1]));
+    // one long item among short ones still takes the larger size when the next one down would not even them out
+    const two = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "timeline-years", text: { "year-1": "2026", "event-1": "출시", "year-2": "2027", "event-2": "두 줄 정도로 길게 쓴 설명이 들어가도 넘치지 않는지 보는 문장" } }]).deck);
+    expect((walk(two.children).find((n) => n.el.name === "event-1")!.el as TextEl).paragraphs[0].runs[0].size).toBe(28);
   });
   it("sets short text larger and long text in the standard sizes", () => {
     const size = (d: Deck, slot: string) => (walk(group(d).children).find((n) => n.el.name === slot)!.el as TextEl).paragraphs[0].runs[0].size;

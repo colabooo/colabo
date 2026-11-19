@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ChartElSchema, newDeck, resolveColor, type ChartEl } from "./model";
 import { contrastRatio } from "../lint/color";
-import { addCategory, addSeries, cartesianLayout, CHART_PAD, chartPaint, endLabelW, recededSteps, renameCategory, renameSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
+import { familyAdvances } from "../fonts/registry";
+import { labelBox, labelClear, labelPlace, addCategory, addSeries, cartesianLayout, CHART_PAD, chartPaint, endLabelW, recededSteps, renameCategory, renameSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
 import { THEMES, presetTheme } from "./themes";
 import { applyOps } from "./ops";
 import { outline } from "./outline";
@@ -150,9 +151,50 @@ describe("several lines named at their ends", () => {
     expect(endLabelW("월 예약 시간 4,150")).toBeGreaterThan(118); // drawn 118 px wide
     expect(endLabelW("월 예약 시간 4,150")).toBeLessThan(136);
   });
+  it("with the theme, size names by the body family's measured advances (a little over, never cut)", () => {
+    const pretendard = familyAdvances("Pretendard");
+    expect(endLabelW("월 예약 시간 4,150", 16, pretendard)).toBeGreaterThan(118);
+    expect(endLabelW("월 예약 시간 4,150", 16, pretendard)).toBeLessThan(130);
+    const theme = newDeck().theme, L = cartesianLayout(c, theme), need = Math.max(...L.ends.map((e) => endLabelW(e.text, 16, pretendard)));
+    expect(c.w - CHART_PAD - L.endX - need).toBeGreaterThanOrEqual(-1e-9);
+    expect(L.right).toBeGreaterThan(cartesianLayout(c).right); // tighter than the generic estimate: a wider plot
+    // a body in Instrument Serif needs less room than Pretendard
+    expect(cartesianLayout(c, { ...theme, fonts: { ...theme.fonts, body: "Instrument Serif" } }).right).toBeGreaterThan(L.right);
+  });
   it("give a highlighted line weight over the receded ones; without a highlight all lines stay 2px", () => {
     expect(chartPaint(c, newDeck().theme).map((p) => p.width)).toEqual([4, 2]);
     expect(chartPaint({ ...c, highlight: undefined }, newDeck().theme).map((p) => p.width)).toEqual([2, 2]);
     expect(chartPaint({ ...c, highlight: ["7월"] }, newDeck().theme).map((p) => p.width)).toEqual([2, 2]);
+  });
+});
+
+describe("line value labels clear of the line", () => {
+  const line = (values: number[], over: Partial<ChartEl> = {}) =>
+    chart({ kind: "line", w: 760, h: 440, labels: true, categories: values.map((_, i) => `C${i + 1}`), series: [{ name: "a", values }], ...over });
+  const side = (c: ChartEl, j: number, i: number) => labelPlace(c, j, i).side;
+  it("sit above a flat or peaking point and below a dip", () => {
+    expect([0, 1, 2].map((i) => side(line([3, 3, 3]), 0, i))).toEqual(["t", "t", "t"]);
+    expect(side(line([1, 9, 1]), 0, 1)).toBe("t");
+    expect(side(line([9, 1, 9]), 0, 1)).toBe("b");
+  });
+  it("move beside a point on a steep run, into the corner the line leaves free", () => {
+    const up = line([0, 50, 100]), down = line([100, 50, 0]);
+    expect(labelPlace(up, 0, 1)).toMatchObject({ side: "l" }); // rising: up and to the left is free
+    expect(labelPlace(up, 0, 1).dy).toBeLessThan(0);
+    expect(labelPlace(down, 0, 1)).toMatchObject({ side: "r" });
+    expect(labelPlace(down, 0, 1).dy).toBeLessThan(0);
+    for (const c of [up, down]) expect(labelClear(c, 0, 1, labelPlace(c, 0, 1))).toBe(true);
+    expect(labelClear(up, 0, 1, { side: "t", dy: 0 })).toBe(false);
+  });
+  it("offset a label by the stroke's half width, so the highlighted 4px line keeps the same clearance", () => {
+    const c = line([2, 2, 2], { series: [{ name: "a", values: [2, 2, 2] }, { name: "b", values: [1, 1, 1] }] }), L = cartesianLayout(c);
+    const y = (hl?: string[]) => labelBox({ ...c, highlight: hl }, L, 0, 1, { side: "t", dy: 0 }, false).y;
+    expect(y() - y(["a"])).toBe(1);
+    expect(L.pos(2) - y()).toBe(13); // half the label line and the 2px stroke's half
+  });
+  it("keep a lower line's labels under its points, beside them only on a steep run", () => {
+    const two = chart({ kind: "line", labels: true, series: [{ name: "Plan", values: [1, 2, 3] }, { name: "Actual", values: [2, 3, 5] }] });
+    expect(side(two, 0, 0)).toBe("b");
+    expect(side(two, 1, 0)).toBe("t");
   });
 });

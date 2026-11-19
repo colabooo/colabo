@@ -99,7 +99,14 @@ describe("exportPptx package", () => {
     for (const slot of ["dk2", "lt2", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"]) expect(theme).toContain(`<a:${slot}>`);
     expect(theme).toMatch(/<a:majorFont><a:latin typeface="Head Font"\/><a:ea typeface="Head Font"\/><a:cs typeface="Head Font"\/>/);
     expect(theme).toMatch(/<a:minorFont><a:latin typeface="Body Font"\/>/);
-    expect(theme).toContain('<a:cs typeface="Body Font"/><a:font script="Hang" typeface="맑은 고딕"/></a:minorFont>');
+    expect(theme).toContain('<a:cs typeface="Body Font"/></a:minorFont>');
+  });
+
+  // PowerPoint draws ko-KR text in a theme's script="Hang" font in preference to its a:ea (PowerPoint 2016 on Windows
+  // set every +mn-ea/+mj-ea Hangul run in Malgun Gothic even with Pretendard installed), so there is none.
+  it("leaves Hangul to the theme's a:ea font, with no script override", () => {
+    const theme = parts(newDeck())["ppt/theme/theme1.xml"];
+    expect(theme).not.toContain('script="Hang"');
   });
 
   it("gives a Latin-only bundled theme font Pretendard for Hangul", () => {

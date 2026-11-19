@@ -168,3 +168,30 @@ export function cleanTable(t: Pick<TableEl, "cells" | "rows">): Partial<TableEl>
  * new table's look (add gives tables without `rules` or `stroke` the cleanTable look). */
 export const keepGrid = <E extends { type: string }>(el: E): E =>
   el.type === "table" && !(el as unknown as TableEl).rules && !(el as unknown as TableEl).stroke ? { ...el, stroke: { color: "muted", width: 1 } } : el;
+
+/** `t` filled from tab-separated text (rows on lines, cells split by tabs), the table resized to it: its width kept,
+ * the first column twice as wide as the others when there are three or more, header row and body rows at `t`'s own
+ * heights, body rows shortened (to 36 at least) when the table would grow past `room` px. Cells take the run style of
+ * the cell in the same column of `t`'s first row (header) or second row (body); a ruled table re-reads which columns
+ * hold figures and whether the last row is a total. */
+export function fillTable(t: TableEl, tsv: string, room = Infinity): TableEl {
+  const lines = tsv.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map((l) => l.split("\t"));
+  const R = Math.max(1, lines.length), C = Math.max(1, ...lines.map((l) => l.length));
+  const unit = t.w / (C >= 3 ? C + 1 : C), columns = Array.from({ length: C }, (_, c) => (C >= 3 && c === 0 ? 2 * unit : unit));
+  const head = t.rows[0], bodyH = Math.max(36, Math.min(t.rows[1] ?? head, (room - head) / Math.max(1, R - 1)));
+  const rows = Array.from({ length: R }, (_, r) => (r === 0 ? head : bodyH));
+  const style = (r: number, c: number) => {
+    const { text: _t, ...run } = t.cells[Math.min(r === 0 ? 0 : 1, t.rows.length - 1)][Math.min(c, t.columns.length - 1)].paragraphs[0]?.runs[0] ?? { text: "" };
+    return run;
+  };
+  const template = t.cells[Math.min(1, t.rows.length - 1)][0];
+  const cells = rows.map((_, r) => columns.map((_, c) => ({
+    ...(template.verticalAlign && { verticalAlign: template.verticalAlign }),
+    paragraphs: [{ runs: [{ ...style(r, c), text: (lines[r]?.[c] ?? "").trim() }] }],
+  })));
+  const { columnAlign: _a, total: _t, ...rest } = t;
+  const next: TableEl = { ...rest, columns, rows, cells, w: sum(columns), h: sum(rows) };
+  if (!t.rules) return next;
+  const look = cleanTable(next);
+  return { ...next, ...(look.total && { total: true, rules: { ...t.rules, total: t.rules.total ?? look.rules!.total } }), ...(look.columnAlign && { columnAlign: look.columnAlign }) };
+}

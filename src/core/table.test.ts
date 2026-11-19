@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TableElSchema, newDeck } from "./model";
 import { applyOps } from "./ops";
-import { cellAt, cellParagraphs, cellStyle, cleanTable, deleteCol, deleteRow, hRule, insertCol, insertRow, isFigure, keepGrid, merge, newTable, styledTable, unmerge, vRule } from "./table";
+import { cellAt, cellParagraphs, cellStyle, cleanTable, deleteCol, fillTable, deleteRow, hRule, insertCol, insertRow, isFigure, keepGrid, merge, newTable, styledTable, unmerge, vRule } from "./table";
 import { outline } from "./outline";
 
 const text = (s: string) => [{ runs: [{ text: s }] }];
@@ -129,5 +129,22 @@ describe("ruled tables", () => {
     expect(insertCol(t, 1).columnAlign).toEqual(["left", "right", "right", "center"]);
     expect(deleteCol(t, 0).columnAlign).toEqual(["right", "center"]);
     expect(TableElSchema.safeParse({ ...t, columnAlign: ["left"] }).error?.issues[0].message).toBe("columnAlign has 1 entries for 3 columns");
+  });
+});
+
+describe("tables filled from tab-separated text", () => {
+  it("takes the rows and columns given, the first column wider, figures right and a total row", () => {
+    const r = applyOps(newDeck(), [{ op: "insertComponent", slide: 0, component: "table-clean", text: { table: "구분\t실적\t목표\t달성률\n매출\t1,284\t1,235\t104%\n영업이익\t87\t85\t102%\n합계\t1,371\t1,320\t104%\n", source: "출처: 재무팀" } }]);
+    if (!r.ok) throw new Error(r.message);
+    const t = (r.deck.slides[0].elements[0] as import("./model").GroupEl).children[0] as import("./model").TableEl;
+    expect(t.rows).toEqual([48, 56, 56, 56]);
+    expect(t.columns).toEqual([448, 224, 224, 224]);
+    expect(t.cells.map((row) => row.map((c) => c.paragraphs[0].runs[0].text))).toEqual([["구분", "실적", "목표", "달성률"], ["매출", "1,284", "1,235", "104%"], ["영업이익", "87", "85", "102%"], ["합계", "1,371", "1,320", "104%"]]);
+    expect(t).toMatchObject({ total: true, header: true, columnAlign: ["left", "right", "right", "right"] });
+    // many rows shorten to stay above the foot band; two columns split evenly; no total row
+    const long = fillTable(t, Array.from({ length: 12 }, (_, i) => `행 ${i}\t${i}`).join("\n"), 624 - 244);
+    expect(long.rows[1]).toBe(36);
+    expect(long.columns).toEqual([560, 560]);
+    expect(long.total).toBeUndefined();
   });
 });

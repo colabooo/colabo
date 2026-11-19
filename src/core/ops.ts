@@ -26,11 +26,11 @@ import {
   type Paragraph,
   type Slide,
 } from "./model";
-import { cleanTable, newTable, tableSize, anchorAt } from "./table";
+import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { NAME_RULE, componentId, componentIds, componentName, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, slotsOf, snapshot, withText, type Component } from "./components";
+import { NAME_RULE, componentId, componentIds, componentName, fitSlot, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, slotsOf, snapshot, withText, type Component } from "./components";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
 
@@ -332,7 +332,6 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
     case "insertComponent": {
       const c = getComponent(op.component) ?? fail(`insertComponent: unknown component '${op.component}'; use one of ${componentIds().join(", ")}`);
       const slide = own(d, slideIndex(deck, op.slide));
-      let children = structuredClone(c.elements);
       const slots = slotsOf(c);
       // An older slot name spreads its lines over the slots that replaced it.
       const fills = Object.entries(op.text ?? {}).flatMap(([slot, value]): [string, string | Paragraph[]][] => {
@@ -341,6 +340,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         const lines = value.split("\n");
         return to.map((s, i) => [s, (i < to.length - 1 ? lines.slice(i, i + 1) : lines.slice(i)).join("\n")]);
       });
+      // A built-in that adapts draws itself for what is filled in: items left out go, short text sets larger.
+      const given = Object.fromEntries(fills.map(([slot, v]) => [slot, typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")]));
+      let children = structuredClone(c.build ? c.build(given) : c.elements);
       const fillIn = (slot: string, f: (el: Element) => Element | null) => {
         const fill = (el: Element): Element => (el.name === slot && f(el)) || (el.type === "group" ? { ...el, children: el.children.map(fill) } : el);
         children = children.map(fill);
@@ -349,7 +351,11 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`);
         // A number slot (metric-N, number) sets a unit after its digits at half size: "38%", "1.2억".
         const unit = /^(metric-\d+|number)$/.test(slot);
-        fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], value, { unit }) } : null));
+        fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], value, { unit }) }
+          // A table slot takes tab-separated rows, staying above the foot band (y 624).
+          : el.type === "table" && typeof value === "string" ? fillTable(el, value, 624 - el.y) : null));
+        // Long text steps down the slot's size ladder until it fits its box.
+        if (c.fit?.[slot] && given[slot]?.trim()) fillIn(slot, (el) => fitSlot(el, c.fit![slot]));
       }
       const imageSlots = imageSlotsOf(c);
       for (const [slot, assetId] of Object.entries(op.images ?? {})) {

@@ -293,11 +293,61 @@ describe("filling slots", () => {
   });
 
   it("fills metric slots with half-size units through insertComponent; old ids insert the redrawn layout", () => {
-    const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { "metric-1": "38%" } }]).deck);
+    const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "metric-grid" }]).deck);
     expect((named(g, "metric-1") as TextEl).paragraphs[0].runs.map((r) => [r.text, r.size])).toEqual([["38", 112], ["%", 56]]);
+    const filled = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { "metric-1": "38%", "metric-2": "+2.3%p", "metric-3": "1,284억" } }]).deck);
+    expect((named(filled, "metric-1") as TextEl).paragraphs[0].runs.map((r) => [r.text, r.size])).toEqual([["38", 96], ["%", 48]]); // as large as "1,284억" allows
     for (const [old, now] of [["section-title", "section-panel"], ["chart-takeaway", "chart-focus"], ["steps", "process"], ["timeline", "timeline-years"]]) {
       const n = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: old }]).deck);
       expect(n.name, old).toBe(now);
     }
   });
+});
+
+describe("layouts that adapt to what is filled in", () => {
+  const SHORT = "짧은 항목", TWO = "두 줄 정도로 길게 쓴 설명이 들어가도 넘치지 않는지 보는 문장", FOUR = "네 줄 정도로 아주 길게 쓴 설명이 들어갔을 때도 상자를 넘치지 않고 아래 출처 줄과 겹치지 않는지, 글자 크기가 알맞게 줄어드는지 확인하는 아주 긴 문장입니다";
+  const value = (slot: string, t: string) => /^(metric-\d+|number)$/.test(slot) ? (t === SHORT ? "38%" : "1,284억") : /^year-\d+$/.test(slot) ? (t === FOUR ? "2026년 1분기" : "2026") : /^num-\d+$/.test(slot) ? "01" : /^mark-/.test(slot) ? "●" : t;
+  const fill = (c: Component, t: string, n?: number) => Object.fromEntries(slotsOf(c).filter((s) => s !== "page-number" && (n === undefined || !/-(\d+)/.test(s) || Number(/-(\d+)/.exec(s)![1]) <= n)).map((s) => [s, value(s, t)]));
+  const names = (d: Deck) => walk(group(d, d.slides[0].elements.length - 1).children).map((n) => n.el.name);
+  it("draws only the items given: three steps, three columns across the width", () => {
+    const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "진단", "step-2": "시범", "step-3": "확대" } }]).deck);
+    expect(walk(g.children).map((n) => n.el.name).filter((n) => n.startsWith("step-") && !n.endsWith("body"))).toEqual(["step-1", "step-2", "step-3"]);
+    expect(g.x + g.w).toBe(1200);
+    const t = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "timeline-years", text: { "year-1": "2026", "year-2": "2027" } }]).deck);
+    expect(walk(t.children).filter((n) => n.el.name.startsWith("year-"))).toHaveLength(2);
+    // with no text at all, the full placeholder preview as before
+    expect(names(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "process" }]).deck).filter((n) => /^step-\d$/.test(n))).toHaveLength(4);
+  });
+  it("sets short text larger and long text in the standard sizes", () => {
+    const size = (d: Deck, slot: string) => (walk(group(d).children).find((n) => n.el.name === slot)!.el as TextEl).paragraphs[0].runs[0].size;
+    const short = ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "진단", "step-1-body": "자료 모으기", "step-2": "시범", "step-2-body": "두 팀 4주", "step-3": "확대", "step-3-body": "전 부서로" } }]).deck;
+    expect(size(short, "step-1")).toBe(40);
+    const long = ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "진단", "step-1-body": TWO + " " + TWO } }]).deck;
+    expect(size(long, "step-1")).toBe(32);
+    // a long cover title steps down its ladder
+    const cover = ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "cover", text: { title: FOUR } }]).deck;
+    expect(size(cover, "title")).toBeLessThan(112);
+    // metric-grid-4: one row with one-line labels, 2 × 2 with longer ones
+    const four = (label: string) => group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "metric-grid-4", text: Object.fromEntries([1, 2, 3, 4].flatMap((i) => [[`metric-${i}`, "38%"], [`label-${i}`, label]])) }]).deck);
+    expect(new Set(walk(four("짧은 설명").children).filter((n) => n.el.name.startsWith("rule-")).map((n) => n.el.y)).size).toBe(1);
+    expect(new Set(walk(four(TWO).children).filter((n) => n.el.name.startsWith("rule-")).map((n) => n.el.y)).size).toBe(2);
+  });
+  // Lint agrees with the layouts' own output: every count, short and long Korean text, under a title, light and dark.
+  for (const theme of ["ink", "noir", "report", "cobalt"] as const) {
+    it(`lints clean filled with one-, two- and four-line Korean at every item count (${theme})`, () => {
+      const bad: string[] = [];
+      for (const c of BUILTIN_COMPONENTS.filter((c) => c.kind !== "furniture")) {
+        for (const t of [SHORT, TWO, FOUR]) for (const n of c.build ? [1, 2, 3, 4, 5] : [undefined]) {
+          const d = newDeck();
+          d.theme = presetTheme(theme);
+          const r = ok(d, [...(c.kind ? [] : [{ ...TITLE, element: { ...TITLE.element, paragraphs: [{ lineHeight: 1.3, runs: [{ text: "결론을 말하는 제목", size: 56, font: "heading" }] }] } }]), { op: "insertComponent", slide: 0, component: c.id, text: fill(c, t, n) }]);
+          // Content advice (a label for a title, no source, long text everywhere) is not the layout's doing.
+          const content = ["image-slot", "label-title", "missing-source", ...(t === SHORT ? [] : ["text-density", "small-text", "weak-hierarchy"])];
+          const ws = lintDeck(r.deck).filter((w) => !content.includes(w.rule));
+          bad.push(...ws.map((w) => `${c.id} len${t.length} n=${n}: ${w.rule}: ${w.message}`));
+        }
+      }
+      expect([...new Set(bad)]).toEqual([]);
+    });
+  }
 });

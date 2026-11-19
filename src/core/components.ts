@@ -174,7 +174,8 @@ function processLayout(f: Fill): Element[] {
   if (filled(f)) {
     const one = [48, 40].find((s) => names.every((t) => fits(t, s, w, 1)));
     const title = one ?? sizeFor(names, [32, 28, 24], w, 2);
-    const bodySize = [28, 24].find((s) => descs.every((t) => fits(t, s, w, 2))) ?? 22;
+    // Descriptions stay at least 8px under the titles.
+    const bodySize = [28, 24].filter((s) => s <= title - 8).find((s) => descs.every((t) => fits(t, s, w, 2))) ?? 22;
     const tl = Math.min(3, most(names, title, w)), bl = Math.min(4, most(descs, bodySize, w));
     const num = title === 48 ? 80 : title === 40 ? 64 : 56, numH = Math.round(num * 1.3), titleH = Math.ceil(tl * title * koLh(names, 1.2)) + 4, bodyH = Math.ceil(bl * bodySize * koLh(descs, 1.4)) + 4;
     const top = centred(numH + 16 + 24 + titleH + 12 + bodyH, 192);

@@ -95,16 +95,35 @@ export const CellSchema = z.strictObject({
 export type Cell = z.infer<typeof CellSchema>;
 // PowerPoint draws tables and charts (graphic frames) unrotated and refuses to rotate them, so Colabo does too.
 export const NO_FRAME_ROTATION = "tables and charts cannot be rotated (PowerPoint draws them unrotated)";
+/** Rules of a ruled table (core/table cellStyle): horizontal lines at the top and bottom edges, under the header row,
+ * above the total row and between the other rows; vertical lines at the sides and between columns. Unset: no line. */
+export const TableRulesSchema = z.strictObject({
+  top: StrokeSchema.optional(), header: StrokeSchema.optional(), rows: StrokeSchema.optional(), total: StrokeSchema.optional(),
+  bottom: StrokeSchema.optional(), columns: StrokeSchema.optional(), sides: StrokeSchema.optional(),
+});
+export type TableRules = z.infer<typeof TableRulesSchema>;
+const Align = z.enum(["left", "center", "right"]);
 export const TableElSchema = z.strictObject({
   ...base, type: z.literal("table"),
   columns: z.array(z.number().positive()).min(1),
   rows: z.array(z.number().positive()).min(1),
   cells: z.array(z.array(CellSchema)),
+  /** Without `rules`: a grid, every cell edge in this stroke (default 1px muted). */
   stroke: z.strictObject({ color: Color, width: z.number().nonnegative() }).optional(),
+  /** Set: the table draws these rules instead of the grid (outer columns then take no side padding). */
+  rules: TableRulesSchema.optional(),
+  /** First row as a header (label type: 16px, 600, muted), last row as a total (bold); runs' own style wins. */
+  header: z.boolean().optional(),
+  total: z.boolean().optional(),
+  /** Each column's text alignment, for paragraphs that set none (numbers right). */
+  columnAlign: z.array(Align).optional(),
+  /** Space left and right of the text in each cell, px (default 8; top and bottom stay 8). */
+  padding: z.number().min(0).max(64).optional(),
 }).superRefine((t, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
   if (t.rotation) ctx.addIssue({ code: "custom", path: ["rotation"], message: NO_FRAME_ROTATION });
   if (t.cells.length !== t.rows.length || t.cells.some((r) => r.length !== t.columns.length)) { issue("cells must match rows × columns"); return; }
+  if (t.columnAlign && t.columnAlign.length !== t.columns.length) issue(`columnAlign has ${t.columnAlign.length} entries for ${t.columns.length} columns`);
   if (Math.abs(t.w - t.columns.reduce((a,b) => a+b,0)) > 1e-6 || Math.abs(t.h - t.rows.reduce((a,b) => a+b,0)) > 1e-6) issue("table box must match columns and rows");
   const occupied = new Set<string>();
   t.cells.forEach((row,r) => row.forEach((c,col) => {

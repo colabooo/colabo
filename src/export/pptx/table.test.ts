@@ -41,4 +41,29 @@ describe("PPTX tables", () => {
     expect(xml).toContain(`<a:tr h="${40*9525}">`); expect(xml).toContain(`<a:tr h="${81*9525}">`); // 64.8 + 16, rounded up
     expect(xml).toContain(`<a:ext cx="${240*9525}" cy="${121*9525}"/>`);
   });
+  it("exports a ruled table: lines by role per cell edge, outer margins 0, the row's type and column alignment in the runs", () => {
+    const d=newDeck();
+    const r=applyOps(d,[{op:"add",slide:0,element:{type:"table",columns:[400,200],rows:[48,56,56],cells:[["구분","실적"],["매출","1,284"],["합계","2,206"]].map((row)=>row.map((t)=>({paragraphs:[{runs:[{text:t}]}]})))}}]);
+    if(!r.ok) throw new Error(r.message);
+    const xml=slideXml(r.deck.slides[0],r.deck.theme);
+    const tcs=[...xml.matchAll(/<a:tc>(.*?)<\/a:tc>/g)].map((m)=>m[1]);
+    expect(tcs).toHaveLength(6);
+    const lines=(tc:string)=>[...tc.matchAll(/<a:ln([LRTB]) w="(\d+)">(<a:noFill\/>|<a:solidFill><a:schemeClr val="(\w+)"\/><\/a:solidFill>)/g)].map((m)=>`${m[1]}${Number(m[2])/9525}${m[4]??""}`);
+    expect(lines(tcs[0])).toEqual(["L0","R0","T0","B2dk1"]); // header: 2px text rule below
+    expect(lines(tcs[2])).toEqual(["L0","R0","T2dk1","B1dk1"]); // body over the total row's rule
+    expect(lines(tcs[5])).toEqual(["L0","R0","T1dk1","B1dk1"]); // total: its rule above, the foot rule below
+    expect(tcs[0]).toContain('marL="0" marR="114300"');
+    expect(tcs[1]).toContain('marL="114300" marR="0"');
+    expect(tcs[1]).toContain('<a:pPr algn="r"');
+    expect(tcs[0]).toMatch(/<a:rPr lang="ko-KR" sz="1200"><a:solidFill><a:schemeClr val="dk2"\/><\/a:solidFill><a:latin typeface="Pretendard SemiBold"\/>/);
+    expect(tcs[4]).toMatch(/<a:rPr lang="ko-KR" sz="1350" b="1">/);
+  });
+  it("keeps a plain grid table's export as it was", () => {
+    const d=newDeck(); const t=newTable(1,2,200,40); t.stroke={color:"#d9d3cc",width:1};
+    t.cells[0][0].paragraphs=[{runs:[{text:"앱에서 만든 것",bold:true,color:"#ffffff",size:24}]}];
+    d.slides[0].elements=[t];
+    const xml=slideXml(d.slides[0],d.theme);
+    expect(xml.match(/<a:ln[LRTB] w="9525"><a:solidFill><a:srgbClr val="D9D3CC"\/><\/a:solidFill><\/a:ln[LRTB]>/g)).toHaveLength(8);
+    expect(xml.match(/marL="76200" marR="76200" marT="76200" marB="76200"/g)).toHaveLength(2);
+  });
 });

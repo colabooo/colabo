@@ -1,10 +1,10 @@
 import type { Element, Paragraph, Slide, Theme } from "../core/model";
-import { anchors, cellBox, cellKey } from "../core/table";
+import { anchors, cellBox, cellKey, cellStyle } from "../core/table";
 import { leaves } from "../core/tree";
 import { paragraphsToText } from "../core/text";
 import { withOffscreenSlide, withTimeout } from "../render/offscreen";
 import { toDom } from "../render/paragraphDom";
-import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, shapeInset } from "../core/textLayout";
+import { CELL_RUN_SIZE, LINE_HEIGHT, shapeInset } from "../core/textLayout";
 import { cssFamily } from "../fonts/registry";
 
 let probe: HTMLDivElement | null = null;
@@ -60,7 +60,7 @@ export const measureText = (slide: Slide, theme: Theme): Promise<{ overflow: str
     withOffscreenSlide(upright, theme, async (root) => {
       const overflow = leaves(slide).flatMap((el) => {
         const pad = shapeInset(el);
-        const boxes=el.type === "table" ? anchors(el).map(({row,col,cell}) => ({id:cellKey(el.id,row,col),ps:cell.paragraphs,h:cellBox(el,row,col).h-2*CELL_PAD,w:cellBox(el,row,col).w-2*CELL_PAD})) : [{id:el.id,ps:el.paragraphs??[],h:el.h-2*pad.y,w:el.w-2*pad.x}];
+        const boxes=el.type === "table" ? anchors(el).map(({row,col,cell}) => { const p=cellStyle(el,row,col).pad, b=cellBox(el,row,col); return {id:cellKey(el.id,row,col),ps:cell.paragraphs,h:b.h-p.t-p.b,w:b.w-p.l-p.r}; }) : [{id:el.id,ps:el.paragraphs??[],h:el.h-2*pad.y,w:el.w-2*pad.x}];
         return boxes.filter((b) => {
           if (!paragraphsToText(b.ps).trim()) return false;
           const node = root.querySelector<HTMLElement>(`[data-text-for="${CSS.escape(b.id)}"]`);

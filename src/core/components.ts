@@ -6,6 +6,7 @@ import { imageExt, type Asset } from "./assets";
 import { MB, readAssets, unzipCapped } from "./file";
 import { ElementSchema, HexColor, type Element, type ImageEl, type Paragraph, type Run, type ShapeEl, type TextEl, type Theme } from "./model";
 import { CELL_RUN_SIZE, RUN_SIZE } from "./textLayout";
+import { keepGrid } from "./table";
 import { normalize, walk } from "./tree";
 
 /** Elements in slide coordinates; x·y·w·h is their union: the default place and the design size.
@@ -439,7 +440,7 @@ export function snapshot(theme: Theme, els: Element[], name: string, id: string)
     const { locked: _l, ...e } = el;
     const fonts = (ps: Paragraph[]) => ps.map((p) => ({ ...p, runs: p.runs.map(({ font, ...r }) => (font === undefined || font === theme.fonts.body ? r : { ...r, font })) }));
     if (e.type === "group") return { ...e, children: e.children.map(strip) };
-    if (e.type === "table") return { ...e, cells: e.cells.map((row) => row.map((c) => ({ ...c, paragraphs: fonts(c.paragraphs) }))) };
+    if (e.type === "table") return keepGrid({ ...e, cells: e.cells.map((row) => row.map((c) => ({ ...c, paragraphs: fonts(c.paragraphs) }))) });
     return e.paragraphs ? ({ ...e, paragraphs: fonts(e.paragraphs) } as Element) : (e as Element);
   };
   const only = els.length === 1 && els[0].type === "group" && els[0].opacity === undefined ? els[0].children : els;

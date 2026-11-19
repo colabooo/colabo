@@ -309,6 +309,23 @@ function chartDeck(): Deck {
   return DeckSchema.parse(d);
 }
 
+// Design system v3 charts: a series highlight (line and bar), several lines named at their ends with values, value
+// labels under a lower line, horizontal bars with labels and a legend. The plot area is placed by hand from the app's
+// geometry, so the LibreOffice render and the ref render should put bars and lines in the same place.
+function chartLayoutDeck(): Deck {
+  const d = newDeck();
+  d.theme.colors.accent2 = "#0d9488";
+  const c = (x: number, y: number, name: string, over: Partial<Element & { type: "chart" }>): Element => ({ id: `e${++n}`, name, x, y, ...newChart(), w: 560, h: 300, ...over } as Element);
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
+  d.slides = [{ ...d.slides[0], elements: [
+    c(40, 40, "Series highlight", { kind: "line", categories: months, series: [{ name: "Plan", values: [10, 12, 14, 16, 18, 20] }, { name: "Actual", values: [8, 13, 15, 19, 22, 27] }, { name: "Last year", values: [6, 8, 9, 11, 12, 14] }], highlight: ["Actual"] }),
+    c(680, 40, "End labels", { kind: "line", categories: months, series: [{ name: "Seoul", values: [42, 45, 44, 50, 53, 55] }, { name: "Busan", values: [30, 33, 38, 41, 47, 54] }], labels: true }),
+    c(40, 380, "Bar series", { categories: ["Q1", "Q2", "Q3", "Q4"], series: [{ name: "2024", values: [12, 15, 14, 18] }, { name: "2025", values: [14, 18, 17, 24] }, { name: "2026", values: [16, 21, 19, 29] }], highlight: ["2026"], labels: true }),
+    c(680, 380, "Bars labelled", { horizontal: true, categories: ["Air conditioners", "Fridges", "Washers", "Other"], series: [{ name: "Units", values: [486, 352, 241, 87] }], labels: true, highlight: ["Fridges"] }),
+  ] }];
+  return DeckSchema.parse(d);
+}
+
 // Design system v2 media: rounded and ellipse-masked pictures with crop and fit, a stroke, empty image slots,
 // highlighted bar and line categories, and slide-number fields (numbers 1–3, as core keeps them).
 async function mediaDeck(): Promise<Deck> {
@@ -371,7 +388,7 @@ function expected(deck: Deck) {
 describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", () => {
   it("writes golden decks", async () => {
     mkdirSync(OUT, { recursive: true });
-    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()], ["media", await mediaDeck()], ["design-noir", designDeck("noir")], ["design-paper", designDeck("paper")]] as const) {
+    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()], ["chart-layout", chartLayoutDeck()], ["media", await mediaDeck()], ["design-noir", designDeck("noir")], ["design-paper", designDeck("paper")]] as const) {
       writeFileSync(`${OUT}/${name}.pptx`, exportPptx(deck));
       writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ ...deck, expect: expected(deck) }, null, 2));
       deck.slides.forEach((slide, i) => {

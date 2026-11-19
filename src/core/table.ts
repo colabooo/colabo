@@ -1,4 +1,5 @@
-import { newId, type Cell, type TableEl } from "./model";
+import { newId, type Cell, type Paragraph, type TableEl, type TableRules } from "./model";
+import { CELL_PAD, CELL_RUN_SIZE } from "./textLayout";
 
 const sum = (ns: number[]) => ns.reduce((a,b) => a+b,0);
 const empty = (): Cell => ({ paragraphs: [] });
@@ -50,6 +51,7 @@ function axis(t: TableEl, at: number, row: boolean, insert: boolean): TableEl {
   const next = structuredClone(t), ns = row ? next.rows : next.columns;
   ns.splice(at,insert?0:1,...(insert?[sizes[Math.min(at,sizes.length-1)]]:[]));
   next.w=sum(next.columns); next.h=sum(next.rows);
+  if(!row && next.columnAlign) next.columnAlign.splice(at,insert?0:1,...(insert?[next.columnAlign[Math.min(at,next.columnAlign.length-1)]]:[]));
   next.cells=next.rows.map(() => next.columns.map(empty));
   for (const a of anchors(t)) {
     let start=row?a.row:a.col, count=row?(a.cell.rowSpan??1):(a.cell.colSpan??1);
@@ -90,3 +92,78 @@ export function tableSize(t: TableEl, props: Record<string,unknown>): Record<str
   return next;
 }
 export const tableProps = (t:TableEl) => ({columns:t.columns,rows:t.rows,cells:t.cells});
+
+// ---- ruled tables: lines by role, header and total rows, column alignment, padding ----
+type Stroke = { color: string; width: number };
+type Side = Stroke | null;
+const line = (s: Stroke | undefined): Side => (s && s.width > 0 ? s : null);
+/** The stroke of horizontal grid line `k` (0 = top edge … rows = bottom edge) and vertical line `k` (0 = left edge). */
+export function hRule(t: TableEl, k: number): Side {
+  if (!t.rules) return line(t.stroke ?? { color: "muted", width: 1 });
+  const r = t.rules, n = t.rows.length;
+  return line(k === 0 ? r.top : k === n ? r.bottom : t.header && k === 1 ? r.header : t.total && k === n - 1 ? r.total : r.rows);
+}
+export function vRule(t: TableEl, k: number): Side {
+  if (!t.rules) return line(t.stroke ?? { color: "muted", width: 1 });
+  return line(k === 0 || k === t.columns.length ? t.rules.sides : t.rules.columns);
+}
+
+/** Size, weight and colour of runs that set none, by row: the header row in the label role, the total row bold. */
+export function rowType(t: TableEl, row: number): { size: number; weight?: number; color?: string } {
+  if (t.header && row === 0) return { size: 16, weight: 600, color: "muted" };
+  if (t.total && row === t.rows.length - 1 && !(t.header && row === 0)) return { size: CELL_RUN_SIZE, weight: 700 };
+  return { size: CELL_RUN_SIZE };
+}
+
+/** How the cell anchored at (row, col) is laid out: padding (px; a ruled table's outer columns take none at the sides
+ * unless it has side rules, so their text lines up with the table's edges), the default alignment, size, weight and
+ * colour of its text, and whether figures are tabular. A plain grid table gets exactly what it always had. */
+export function cellStyle(t: TableEl, row: number, col: number) {
+  const a = anchorAt(t, row, col)!, last = a.col + (a.cell.colSpan ?? 1) - 1;
+  const x = t.padding ?? CELL_PAD, inset = !t.rules || !!line(t.rules.sides);
+  return {
+    pad: { t: CELL_PAD, b: CELL_PAD, l: a.col === 0 && !inset ? 0 : x, r: last === t.columns.length - 1 && !inset ? 0 : x },
+    align: t.columnAlign?.[a.col], ...rowType(t, a.row), tabular: !!t.rules,
+  };
+}
+/** Whether the table draws anything beyond the plain grid (render and export then take the styled path). */
+export const styledTable = (t: TableEl) => !!(t.rules || t.header || t.total || t.columnAlign || t.padding !== undefined);
+
+/** The cell's paragraphs with the row's type and the column's alignment filled in where they set none (what PPTX
+ * writes and lint measures; the app draws the same by inheritance). */
+export function cellParagraphs(t: TableEl, row: number, col: number): Paragraph[] {
+  const cell = anchorAt(t, row, col)!.cell;
+  if (!styledTable(t)) return cell.paragraphs;
+  const s = cellStyle(t, row, col);
+  return cell.paragraphs.map((p) => ({ ...p, ...(!p.align && s.align && s.align !== "left" && { align: s.align }), runs: p.runs.map((r) => ({
+    ...r, size: r.size ?? s.size,
+    ...(s.color && !r.color && { color: s.color }),
+    // A run's own bold or weight, or a theme heading font (which carries its weight), wins.
+    ...(s.weight && r.weight === undefined && !r.bold && r.font !== "heading" && (s.weight === 700 ? { bold: true } : { weight: s.weight })),
+  })) }));
+}
+
+const NUMBER = /^[-+−–]?[$₩€£¥]?\s*[\d][\d,.]*\s*(%p?|%|[a-zA-Z]{0,3}|[가-힣]{0,2}\s?[가-힣]?)?$/u;
+/** Whether `s` reads as a figure ("1,284", "+9.6%", "−0.1%p", "₩12억", "3.2 x", "12억 원"). */
+export const isFigure = (s: string) => NUMBER.test(s.trim());
+const TOTAL = /^(합계|총계|소계|계|total|subtotal|sum)(?=[\s:(]|$)/iu;
+const cellText = (c: Cell) => c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n").trim();
+
+/** A new table's look (the default when it is added without `rules` or `stroke`): a header row over a 2px text-colour
+ * rule, 1px rules between rows and at the foot, no vertical lines, 12px between columns, figure columns right
+ * aligned, and a last row that starts with "합계"/"Total" set as a total over its own rule. */
+export function cleanTable(t: Pick<TableEl, "cells" | "rows">): Partial<TableEl> {
+  const body = t.cells.slice(1), n = t.cells[0]?.length ?? 0;
+  const total = t.rows.length > 2 && TOTAL.test(cellText(t.cells.at(-1)![0]));
+  const figures = Array.from({ length: n }, (_, c) => {
+    const texts = body.map((r) => cellText(r[c])).filter(Boolean);
+    return texts.length > 0 && texts.every(isFigure);
+  });
+  const rules: TableRules = { header: { color: "text", width: 2 }, rows: { color: "surface", width: 1 }, bottom: { color: "text", width: 1 }, ...(total && { total: { color: "text", width: 1 } }) };
+  return { header: true, ...(total && { total: true }), rules, padding: 12, ...(figures.some(Boolean) && { columnAlign: figures.map((f) => (f ? "right" : "left")) }) };
+}
+
+/** `el` with a plain grid table's default stroke written out, so a copy added again keeps the grid instead of taking a
+ * new table's look (add gives tables without `rules` or `stroke` the cleanTable look). */
+export const keepGrid = <E extends { type: string }>(el: E): E =>
+  el.type === "table" && !(el as unknown as TableEl).rules && !(el as unknown as TableEl).stroke ? { ...el, stroke: { color: "muted", width: 1 } } : el;

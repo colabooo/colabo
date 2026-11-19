@@ -26,7 +26,7 @@ import {
   type Paragraph,
   type Slide,
 } from "./model";
-import { newTable, tableSize, anchorAt } from "./table";
+import { cleanTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
@@ -281,6 +281,11 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): El
   if (type === "group" && !Array.isArray(g.children)) fail(`${label}: children must be an array of elements`);
   const children = type === "group" && { children: (g.children as unknown[]).map((c) => build(deck, c, names, false)) };
   if (type === "table") Object.assign(g, tableSize(defaults as import("./model").TableEl, g));
+  // A new table takes the ruled look unless it says how its lines go (a copy of a grid table carries its stroke).
+  if (type === "table" && g.rules === undefined && g.stroke === undefined) {
+    const t = { ...defaults, ...g } as import("./model").TableEl;
+    if (Array.isArray(t.cells) && Array.isArray(t.rows)) for (const [k, v] of Object.entries(cleanTable(t))) if (g[k] === undefined) g[k] = v;
+  }
   const el = validateElement({ x: 64, y: 64, w: 400, h: 100, ...defaults, ...imageSize, ...g, ...children, id: newId("e"), name }, label);
   checkElementColors(deck, el, Object.keys(el));
   return el;

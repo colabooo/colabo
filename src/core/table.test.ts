@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TableElSchema, newDeck } from "./model";
 import { applyOps } from "./ops";
-import { cellAt, deleteCol, deleteRow, insertCol, insertRow, merge, newTable, unmerge } from "./table";
+import { cellAt, cellParagraphs, cellStyle, cleanTable, deleteCol, deleteRow, hRule, insertCol, insertRow, isFigure, keepGrid, merge, newTable, styledTable, unmerge, vRule } from "./table";
 import { outline } from "./outline";
 
 const text = (s: string) => [{ runs: [{ text: s }] }];
@@ -83,4 +83,51 @@ it("refuses a group transform that would leave invalid table tracks",()=>{
 it("scales default tracks when an add supplies a custom box",()=>{
  const r=applyOps(newDeck(),[{op:"add",slide:0,element:{type:"table",w:360,h:120}}]);
  expect(r.ok).toBe(true);if(r.ok) expect(r.deck.slides[0].elements[0]).toMatchObject({columns:[120,120,120],rows:[40,40,40],w:360,h:120});
+});
+
+describe("ruled tables", () => {
+  const rows = [["구분", "3분기 실적", "달성률"], ["매출", "1,284", "104%"], ["매출원가", "922", "+12.1%"], ["합계", "2,206", "−0.1%p"]];
+  const cells = rows.map((r) => r.map((t) => ({ paragraphs: text(t) })));
+  const added = (element: object) => { const r = applyOps(newDeck(), [{ op: "add", slide: 0, element: { type: "table", ...element } }]); if (!r.ok) throw new Error(r.message); return r.deck.slides[0].elements[0] as import("./model").TableEl; };
+  it("gives a new table the ruled look: header, rules by role, figure columns right, a total row when it says so", () => {
+    const t = added({ cells, columns: [400, 200, 200], rows: [48, 56, 56, 56] });
+    expect(t).toMatchObject({ header: true, total: true, padding: 12, columnAlign: ["left", "right", "right"],
+      rules: { header: { color: "text", width: 2 }, rows: { color: "surface", width: 1 }, bottom: { color: "text", width: 1 }, total: { color: "text", width: 1 } } });
+    expect(t.stroke).toBeUndefined();
+    // the agent's own settings win; a stroke keeps the plain grid
+    expect(added({ cells, columns: [400, 200, 200], rows: [48, 56, 56, 56], header: false })).toMatchObject({ header: false, total: true });
+    expect(added({ cells, columns: [400, 200, 200], rows: [48, 56, 56, 56], stroke: { color: "muted", width: 1 } })).not.toHaveProperty("rules");
+  });
+  it("reads figures and totals", () => {
+    for (const f of ["1,284", "+9.6%", "−0.1%p", "₩12억", "+5.1억 원", "87", "4.6x"]) expect(isFigure(f), f).toBe(true);
+    for (const f of ["매출", "Q4 target", "구매팀", ""]) expect(isFigure(f), f).toBe(false);
+    expect(cleanTable({ cells: rows.slice(0, 3).map((r) => r.map((t) => ({ paragraphs: text(t) }))), rows: [1, 1, 1] }).total).toBeUndefined();
+  });
+  it("draws rules by role, outer columns without side padding, and fills in the row's type where runs set none", () => {
+    const t = added({ cells, columns: [400, 200, 200], rows: [48, 56, 56, 56] });
+    expect([0, 1, 2, 3, 4].map((k) => hRule(t, k)?.width ?? 0)).toEqual([0, 2, 1, 1, 1]);
+    expect([0, 1, 2, 3].map((k) => vRule(t, k))).toEqual([null, null, null, null]);
+    expect(cellStyle(t, 1, 0).pad).toEqual({ t: 8, b: 8, l: 0, r: 12 });
+    expect(cellStyle(t, 1, 2).pad).toEqual({ t: 8, b: 8, l: 12, r: 0 });
+    expect(cellParagraphs(t, 0, 1)).toEqual([{ align: "right", runs: [{ text: "3분기 실적", size: 16, weight: 600, color: "muted" }] }]);
+    expect(cellParagraphs(t, 3, 0)).toEqual([{ runs: [{ text: "합계", size: 18, bold: true }] }]);
+    // a run's own weight, bold, colour and the theme heading font win
+    const own = { ...t, cells: t.cells.map((r, i) => (i ? r : r.map(() => ({ paragraphs: [{ runs: [{ text: "x", bold: true, color: "text" }, { text: "y", font: "heading" }] }] })))) };
+    expect(cellParagraphs(own, 0, 0)[0].runs).toEqual([{ text: "x", bold: true, color: "text", size: 16 }, { text: "y", font: "heading", size: 16, color: "muted" }]);
+  });
+  it("leaves a plain grid table exactly as it was", () => {
+    const t = newTable(2, 2, 200, 100);
+    expect(styledTable(t)).toBe(false);
+    expect(cellParagraphs(t, 0, 0)).toBe(t.cells[0][0].paragraphs);
+    expect(cellStyle(t, 0, 0).pad).toEqual({ t: 8, b: 8, l: 8, r: 8 });
+    expect(hRule(t, 1)).toEqual({ color: "muted", width: 1 });
+    expect(keepGrid(t).stroke).toEqual({ color: "muted", width: 1 });
+    expect(keepGrid({ ...t, rules: {} })).not.toHaveProperty("stroke");
+  });
+  it("keeps column alignment in step with inserted and deleted columns", () => {
+    const t = { ...newTable(1, 3, 300, 40), columnAlign: ["left", "right", "center"] as ("left" | "right" | "center")[] };
+    expect(insertCol(t, 1).columnAlign).toEqual(["left", "right", "right", "center"]);
+    expect(deleteCol(t, 0).columnAlign).toEqual(["right", "center"]);
+    expect(TableElSchema.safeParse({ ...t, columnAlign: ["left"] }).error?.issues[0].message).toBe("columnAlign has 1 entries for 3 columns");
+  });
 });

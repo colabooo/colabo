@@ -6,7 +6,7 @@ import { unzipSync, strFromU8 } from "fflate";
 import { getAsset, putAsset } from "./assets";
 import {
   BUILTIN_COMPONENTS, componentId, componentName, decodeComponent, dropUserComponent, encodeComponent, getComponent,
-  listComponents, putUserComponent, slotsOf, snapshot, userComponents, type Component,
+  koreanType, listComponents, putUserComponent, slotsOf, snapshot, splitUnit, userComponents, withText, type Component,
 } from "./components";
 import { newDeck, type Deck, type Element, type GroupEl, type Paragraph, type TextEl } from "./model";
 import { applyOps } from "./ops";
@@ -35,7 +35,7 @@ afterEach(() => { for (const c of userComponents()) dropUserComponent(c.id); });
 describe("built-in components", () => {
   it("have unique ids, names, text slots and a box that is their elements' union", () => {
     expect(new Set(BUILTIN_COMPONENTS.map((c) => c.id)).size).toBe(BUILTIN_COMPONENTS.length);
-    expect(BUILTIN_COMPONENTS.length).toBeGreaterThanOrEqual(8);
+    expect(BUILTIN_COMPONENTS.length).toBeGreaterThanOrEqual(30);
     for (const c of BUILTIN_COMPONENTS) {
       const names = walk(c.elements).map((n) => n.el.name);
       expect(new Set(names).size, c.id).toBe(names.length);
@@ -49,19 +49,20 @@ describe("built-in components", () => {
   // The design rules made checkable: lint clean alone on a slide, only tokens every theme sets, ≤ 1 accent use.
   for (const theme of [...THEMES.map((t) => t.id), "plain"]) {
     it(`each lints clean alone on a slide (${theme} theme)`, () => {
-      for (const c of BUILTIN_COMPONENTS) {
+      for (const c of BUILTIN_COMPONENTS.filter((c) => c.kind !== "furniture")) {
         const d = newDeck();
         if (theme !== "plain") d.theme = presetTheme(theme as (typeof THEMES)[number]["id"]);
         const r = ok(d, [{ op: "insertComponent", slide: 0, component: c.id }]);
-        expect(lintDeck(r.deck), c.id).toEqual([]);
+        // an image layout's slots are empty until filled
+        expect(lintDeck(r.deck).filter((w) => w.rule !== "image-slot"), c.id).toEqual([]);
       }
     });
-    // They are drawn as the body under a slide title (the section divider is a slide of its own).
-    it(`each lints clean under a slide title (${theme} theme)`, () => {
-      for (const c of BUILTIN_COMPONENTS.filter((c) => c.id !== "section-title")) {
+    // Body layouts are drawn under a slide title (whole-slide layouts carry their own).
+    it(`each body layout lints clean under a slide title (${theme} theme)`, () => {
+      for (const c of BUILTIN_COMPONENTS.filter((c) => !c.kind)) {
         const d = newDeck();
         if (theme !== "plain") d.theme = presetTheme(theme as (typeof THEMES)[number]["id"]);
-        expect(lintDeck(ok(d, [TITLE, { op: "insertComponent", slide: 0, component: c.id }]).deck), c.id).toEqual([]);
+        expect(lintDeck(ok(d, [TITLE, { op: "insertComponent", slide: 0, component: c.id }]).deck).filter((w) => w.rule !== "image-slot"), c.id).toEqual([]);
       }
     });
   }
@@ -70,7 +71,9 @@ describe("built-in components", () => {
     for (const c of BUILTIN_COMPONENTS) {
       const colors: string[] = [];
       for (const { el } of walk(c.elements)) {
-        mapColorsOf(el, colors);
+        const own: string[] = [];
+        mapColorsOf(el, own);
+        colors.push(...new Set(own)); // one element is one use, however many runs
         if (el.type === "shape") expect(el.radius ?? 0).toBeLessThanOrEqual(8);
       }
       for (const col of colors) expect(["bg", "surface", "text", "muted", "accent1"], `${c.id} ${col}`).toContain(col);
@@ -83,11 +86,11 @@ describe("built-in components", () => {
     for (const c of BUILTIN_COMPONENTS.slice(1)) d.slides.push({ ...d.slides[0], id: `s_${c.id}`, elements: [] });
     const ops = BUILTIN_COMPONENTS.map((c, i) => ({ op: "insertComponent", slide: i, component: c.id }));
     const files = unzipSync(exportPptx(ok(d, ops).deck));
-    const quote = strFromU8(files["ppt/slides/slide2.xml"]);
+    const quote = strFromU8(files[`ppt/slides/slide${BUILTIN_COMPONENTS.findIndex((c) => c.id === "quote") + 1}.xml`]);
     expect(quote).toContain("<p:grpSp>");
     expect(quote).toContain("The exact words, as the person said them, kept short enough to read aloud");
     expect(quote).not.toContain("<p:pic>");
-    const chart = strFromU8(files[`ppt/slides/slide${BUILTIN_COMPONENTS.findIndex((c) => c.id === "chart-takeaway") + 1}.xml`]);
+    const chart = strFromU8(files[`ppt/slides/slide${BUILTIN_COMPONENTS.findIndex((c) => c.id === "chart-focus") + 1}.xml`]);
     expect(chart).toContain("<p:graphicFrame>");
     expect(chart).not.toContain("<p:pic>");
   });
@@ -148,7 +151,7 @@ describe("insertComponent", () => {
   });
 
   it("refuses an unknown component, slot, a taken name, a bad width and a bad index, listing what is valid", () => {
-    expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "nope" }])).toMatch(/unknown component 'nope'; use one of big-number, quote, .*before-after/);
+    expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "nope" }])).toMatch(/unknown component 'nope'; use one of cover, cover-image, statement, .*before-after/);
     expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", text: { author: "x" } }]))
       .toBe("insertComponent: component 'quote' has no text slot 'author'; slots: mark, quote-text, attribution");
     const d = ok(newDeck(), [{ op: "add", slide: 0, element: { type: "text", name: "kpi" } }]).deck;
@@ -248,8 +251,53 @@ describe("component files", () => {
   it("are listed for the agent with slots, sizes and unreadable files", () => {
     putUserComponent(card());
     const text = listComponents([{ id: "my-broken", error: "not a component file: x" }]);
-    expect(text).toContain('built-in big-number "Big number" at 80,192 1120×432; text slots: number, caption, source — one key figure');
+    expect(text).toContain('built-in big-number "Big number" at 80,176 1120×452; text slots: number, caption, source — one key figure');
     expect(text).toContain('mine my-card "Card" at 10,20 100×40; text slots: t');
     expect(text).toContain("unreadable: my-broken.component (not a component file: x); left in place");
+  });
+});
+
+describe("filling slots", () => {
+  it("splits a unit after a number's digits", () => {
+    expect(splitUnit("38%")).toEqual(["38", "%"]);
+    expect(splitUnit("1.2억")).toEqual(["1.2", "억"]);
+    expect(splitUnit("$4.2M")).toEqual(["$4.2", "M"]);
+    expect(splitUnit("2,400만 원")).toEqual(["2,400", "만 원"]);
+    expect(splitUnit("+18%p")).toEqual(["+18", "%p"]);
+    for (const t of ["Q4", "2027", "1.5", "about 40 people"]) expect(splitUnit(t), t).toBeNull();
+  });
+
+  it("sets Hangul in the Korean line height and tracking of the slot's role", () => {
+    expect(koreanType({ lineHeight: 0.95, runs: [{ text: "가", tracking: -20 }, { text: "A", tracking: 60 }] }))
+      .toEqual({ lineHeight: 1.2, runs: [{ text: "가", tracking: -10 }, { text: "A" }] });
+    expect(koreanType({ lineHeight: 1.4, runs: [{ text: "가" }] }).lineHeight).toBe(1.55);
+    expect(koreanType({ runs: [{ text: "가" }] })).toEqual({ runs: [{ text: "가" }] });
+    const slot = [{ lineHeight: 1.05, runs: [{ text: "x", font: "heading", size: 56, tracking: -10 }] }];
+    expect(withText(slot, "Plain English")).toEqual([{ lineHeight: 1.05, runs: [{ text: "Plain English", font: "heading", size: 56, tracking: -10 }] }]);
+    expect(withText(slot, "한글 제목")).toEqual([{ lineHeight: 1.3, runs: [{ text: "한글 제목", font: "heading", size: 56, tracking: -10 }] }]);
+  });
+
+  it("sets a number slot's unit at half size and keeps its Latin line height, also in Korean", () => {
+    const slot = [{ lineHeight: 1, runs: [{ text: "0", font: "heading", size: 128, color: "accent1" }] }];
+    expect(withText(slot, "1.2억", { unit: true })).toEqual([{ lineHeight: 1, runs: [
+      { text: "1.2", font: "heading", size: 128, color: "accent1" }, { text: "억", font: "heading", size: 64, color: "accent1" }] }]);
+    expect(withText(slot, "Q4", { unit: true })[0].runs).toHaveLength(1);
+  });
+
+  it("takes paragraphs whose runs override the slot's style (two tones)", () => {
+    const d = ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "statement", text: {
+      claim: [{ runs: [{ text: "Most of the week " }, { text: "goes to formatting", color: "muted" }] }] } }]);
+    const claim = named(group(d.deck), "claim") as TextEl;
+    expect(claim.paragraphs[0].runs).toMatchObject([{ text: "Most of the week ", font: "heading", size: 88 }, { text: "goes to formatting", color: "muted", font: "heading", size: 88 }]);
+    expect(claim.paragraphs[0].lineHeight).toBe(1);
+  });
+
+  it("fills metric slots with half-size units through insertComponent; old ids insert the redrawn layout", () => {
+    const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { "metric-1": "38%" } }]).deck);
+    expect((named(g, "metric-1") as TextEl).paragraphs[0].runs.map((r) => [r.text, r.size])).toEqual([["38", 112], ["%", 56]]);
+    for (const [old, now] of [["section-title", "section-panel"], ["chart-takeaway", "chart-focus"], ["steps", "process"], ["timeline", "timeline-years"]]) {
+      const n = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: old }]).deck);
+      expect(n.name, old).toBe(now);
+    }
   });
 });

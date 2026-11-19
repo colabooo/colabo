@@ -9,7 +9,7 @@ import { handleTool } from "./bridge";
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => {}) }));
 vi.mock("../editor/recovery-lifecycle", () => ({ flushRecovery: vi.fn(async () => {}) }));
-vi.mock("../lint/measure", () => ({ measureOverflow: vi.fn(async () => []) }));
+vi.mock("../lint/measure", () => ({ measureText: vi.fn(async () => ({ overflow: [], orphans: [] })) }));
 
 const card = () => commit([
   { op: "add", slide: 0, element: { type: "shape", name: "box", fill: "surface" } },
@@ -34,7 +34,7 @@ for (const speed of ["instant", "fast"] as const) {
     ], label: "components" });
     expect(r.ok, JSON.stringify(r)).toBe(true);
     const els = getState().deck.slides[0].elements as GroupEl[];
-    expect(els.map((e) => e.name)).toEqual(["steps", "quote"]);
+    expect(els.map((e) => e.name)).toEqual(["process", "quote"]); // "steps" was redrawn as process
     expect(r.ok && r.text).toContain(`Created: ${els[0].id}, ${els[1].id}`);
     expect(getState().history.past).toHaveLength(1);
     undo();
@@ -102,7 +102,7 @@ it("outline with components: true lists the library; other values are refused", 
 
 it("validation errors name the op and list the valid ids", async () => {
   const r = await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "insertComponent", slide: 0, component: "hero" }], label: "x" });
-  expect(r).toEqual({ ok: false, error: expect.stringMatching(/^op\[1\]: insertComponent: unknown component 'hero'; use one of big-number, /) });
+  expect(r).toEqual({ ok: false, error: expect.stringMatching(/^op\[1\]: insertComponent: unknown component 'hero'; use one of cover, cover-image, /) });
   expect(getState().deck.slides).toHaveLength(1);
 });
 

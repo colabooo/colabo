@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FONTS, SHA256, bundled, cssFamily, faceFor, fontFaceCss, handoffFiles, matchWeight, pptxFace, weightsOf } from "./registry";
+import { runCss, runType, FONTS, SHA256, bundled, cssFamily, faceFor, fontFaceCss, handoffFiles, matchWeight, pptxFace, weightsOf } from "./registry";
 
 const pub = (path: string) => readFileSync(new URL(`../../public${path}`, import.meta.url));
 
@@ -76,17 +76,24 @@ describe("CSS", () => {
     expect(cssFamily("Pretendard")).toBe("Pretendard, sans-serif");
     expect(cssFamily("Inter")).toBe("Inter, Pretendard, sans-serif");
     expect(cssFamily("JetBrains Mono")).toBe("JetBrains Mono, Pretendard, sans-serif");
-    expect(cssFamily("Black Han Sans")).toBe("Black Han Sans, sans-serif");
+    // partial Hangul: missing syllables in a Pretendard weight that matches the display stroke
+    expect(cssFamily("Black Han Sans")).toBe('"Black Han Sans", "Pretendard@800", Pretendard, sans-serif');
     expect(cssFamily("Arial")).toBe("Arial, sans-serif");
   });
 
-  it("declares a face per file, never Pretendard (app.css has its variable font)", () => {
+  it("declares a face per file, Pretendard's only pinned (app.css has its variable font)", () => {
     const css = fontFaceCss();
     expect(css).toContain('@font-face{font-family:"Inter";font-weight:600;font-style:normal;font-display:block;src:url("/fonts/inter/Inter-SemiBold.ttf") format("truetype")}');
     expect(css).toContain('src:url("/fonts/maruburi/MaruBuri-Bold.woff2") format("woff2")');
     expect(css).toContain('font-family:"Instrument Serif";font-weight:400;font-style:italic');
-    expect(css).not.toContain("Pretendard");
-    expect(css.split("@font-face").length - 1).toBe(FONTS.filter((f) => f.id !== "pretendard").reduce((n, f) => n + f.faces.length, 0));
+    expect(css).not.toContain('font-family:"Pretendard";');
+    // Hangul faces pinned to their weight answer every requested weight (runCss)
+    expect(css).toContain('@font-face{font-family:"Pretendard@800";font-weight:100 900;font-style:normal;font-display:block;src:url("/fonts/pretendard/Pretendard-ExtraBold.otf") format("opentype")}');
+    expect(css).toContain('font-family:"MaruBuri@400";font-weight:100 900');
+    expect(css).not.toContain('"Inter@');
+    const own = FONTS.filter((f) => f.id !== "pretendard").reduce((n, f) => n + f.faces.filter((x) => x.file || x.web).length, 0);
+    const pins = FONTS.filter((f) => f.hangul > 0).reduce((n, f) => n + f.faces.filter((x) => (x.file || x.web) && !x.italic).length, 0);
+    expect(css.split("@font-face").length - 1).toBe(own + pins);
   });
 });
 
@@ -94,5 +101,27 @@ it("hands off the used faces' files and licences, and names the ones it has none
   expect(handoffFiles([{ font: "Pretendard", weight: 400 }, { font: "Pretendard", weight: 700 }, { font: "Pretendard", weight: 900 }, { font: "MaruBuri", weight: 400 }, { font: "Arial", weight: 400 }])).toEqual({
     files: ["/fonts/pretendard/OFL.txt", "/fonts/pretendard/Pretendard-Bold.otf", "/fonts/pretendard/Pretendard-Regular.otf"],
     missing: ["MaruBuri Regular", "Pretendard Black"],
+  });
+});
+
+describe("theme fonts on runs", () => {
+  const noir = { colors: {}, fonts: { heading: "Geist", headingEa: "Pretendard", body: "Pretendard", mono: "JetBrains Mono", headingWeight: 600, headingEaWeight: 800 } };
+  const plain = { colors: {}, fonts: { heading: "Pretendard", body: "Pretendard" } };
+  it("resolves heading and mono tokens with the theme's weights, a run's own weight winning", () => {
+    expect(runType({ text: "", font: "heading" }, noir)).toEqual({ font: "Geist", weight: 600, ea: "Pretendard", eaWeight: 800 });
+    expect(runType({ text: "", font: "heading", weight: 400 }, noir)).toEqual({ font: "Geist", weight: 400, ea: "Pretendard", eaWeight: 400 });
+    expect(runType({ text: "", font: "heading", bold: true }, noir)).toMatchObject({ weight: 700, eaWeight: 700 });
+    expect(runType({ text: "", font: "heading" }, plain)).toEqual({ font: "Pretendard", weight: 700, ea: "Pretendard", eaWeight: 700 });
+    expect(runType({ text: "", font: "mono", weight: 500 }, noir)).toEqual({ font: "JetBrains Mono", weight: 500, ea: "Pretendard", eaWeight: 500 });
+    expect(runType({ text: "", font: "mono" }, plain)).toMatchObject({ font: "Pretendard", weight: 400 });
+    expect(runType({ text: "" }, noir)).toEqual({ font: "Pretendard", weight: 400, ea: "Pretendard", eaWeight: 400 });
+  });
+  it("draws a heading's Hangul in its own pinned weight", () => {
+    expect(runCss({ text: "", font: "heading" }, noir)).toBe('"Geist", "Pretendard@800", Pretendard, sans-serif');
+    expect(runCss({ text: "", font: "heading", weight: 700 }, noir)).toBe("Geist, Pretendard, sans-serif");
+    expect(runCss({ text: "", font: "heading" }, plain)).toBe("Pretendard, sans-serif");
+    expect(runCss({ text: "", font: "Inter" }, plain)).toBe("Inter, Pretendard, sans-serif");
+    // no static file for that weight: same weight as the Latin
+    expect(runCss({ text: "", font: "heading" }, { ...noir, fonts: { ...noir.fonts, headingEaWeight: 900 } })).toBe("Geist, Pretendard, sans-serif");
   });
 });

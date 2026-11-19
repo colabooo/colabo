@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newDeck, type Deck, type Paragraph } from "./model";
-import { outline, viewLine } from "./outline";
+import { outline, styleLine, viewLine } from "./outline";
 
 const p = (...runs: string[]): Paragraph => ({ runs: runs.map((text) => ({ text })) });
 
@@ -170,5 +170,15 @@ describe("viewLine", () => {
   it("omits empty parts and ids it cannot resolve", () => {
     expect(viewLine(deck, { slide: 0, selection: [], editing: null })).toBe("Viewing: slide 1 [s_a]");
     expect(viewLine(deck, { slide: 1, selection: ["gone"], editing: "gone" })).toBe("Viewing: slide 2 [s_b]");
+  });
+});
+
+describe("styleLine", () => {
+  it("names the theme preset and the recipe's layouts, and is empty with neither", () => {
+    const d = newDeck();
+    expect(styleLine(d, undefined)).toBe("");
+    expect(styleLine(d, "ink")).toBe("Style: theme ink");
+    d.recipe = "keynote";
+    expect(styleLine(d, "noir")).toMatch(/^Style: theme noir; recipe keynote \(cover cover \(no image\); .*content statement, screenshot, bento/);
   });
 });

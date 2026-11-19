@@ -5,6 +5,7 @@ import { en, ko } from "../i18n";
 import { newDeck, type Theme } from "./model";
 import { DEFAULT_THEME, THEMES, matchPreset, presetTheme, startingDeck } from "./themes";
 import { getState } from "../editor/store";
+import { bundled, pptxFace, runType } from "../fonts/registry";
 
 describe("built-in themes", () => {
   for (const { id } of THEMES) {
@@ -34,6 +35,15 @@ describe("built-in themes", () => {
       const d = newDeck();
       d.theme = presetTheme(id);
       expect(lintDeck(d)).toEqual([]);
+    });
+    it(`${id}: bundled fonts whose heading faces export as one PPTX style`, () => {
+      const f = presetTheme(id).fonts;
+      for (const font of [f.heading, f.body, f.headingEa, f.mono]) if (font) expect(bundled(font), font).toBeDefined();
+      const t = runType({ text: "", font: "heading" }, presetTheme(id));
+      // b="1" is one flag for a:latin and a:ea: both faces must be bold-style or neither (else PowerPoint fakes bold).
+      expect(pptxFace(t.font, t.weight).bold, id).toBe(pptxFace(t.ea, t.eaWeight).bold);
+      // Korean never lighter than 400 (spec 4.2 rule 4)
+      expect(t.eaWeight).toBeGreaterThanOrEqual(400);
     });
     it(`${id}: has a name in both languages`, () => {
       expect(Object.hasOwn(en, `theme.${id}`) && Object.hasOwn(ko, `theme.${id}`)).toBe(true);

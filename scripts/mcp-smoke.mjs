@@ -216,10 +216,33 @@ await call("apply", { label: "Remove slot and page number", ops: [{ op: "delete"
 const comp = await call("apply", { label: "Smoke component", ops: [{ op: "insertComponent", slide: 0, component: "quote", x: 80, y: 500, w: 480, text: { "quote-text": "스모크" } }] });
 step("apply inserts a component as one group", !comp.isError && /group "quote" \[e_\w+\]/.test(text(comp)) && text(comp).includes("스모크"), text(comp).split("\n")[0]);
 const badComp = await call("apply", { label: "Reject unknown component", ops: [{ op: "insertComponent", slide: 0, component: "nope" }] });
-step("apply rejects an unknown component", badComp.isError && text(badComp).startsWith("op[0]: insertComponent: unknown component 'nope'; use one of big-number"), text(badComp));
+step("apply rejects an unknown component", badComp.isError && text(badComp).startsWith("op[0]: insertComponent: unknown component 'nope'; use one of cover"), text(badComp));
 const library = await call("outline", { components: true });
 step("outline lists the components", !library.isError && text(library).includes("built-in quote"), text(library).split("\n")[1]);
 await call("apply", { label: "Remove smoke component", ops: [{ op: "delete", target: "quote" }] });
+
+// Design system v2: theme + recipe, whole-slide layouts with the theme's heading font, Korean type on fill, units,
+// deck rhythm and Korean last-line lint, all on slides 2–3 that are removed afterwards.
+const styled = await call("apply", { label: "Smoke theme and recipe", ops: [{ op: "setTheme", preset: "noir", recipe: "keynote" }] });
+step("setTheme sets a v2 theme and records the recipe", !styled.isError && text(await call("outline")).includes("Style: theme noir; recipe keynote"), text(styled).split("\n")[0]);
+const layouts = await call("apply", { label: "Smoke layouts", ops: [
+  { op: "addSlide" }, { op: "insertComponent", slide: 1, component: "cover", text: { title: "회의 자료는\n같이 만듭니다" } },
+  { op: "addSlide" }, { op: "insertComponent", slide: 2, component: "metric-grid", text: { "metric-1": "38%" } },
+  { op: "addSlide" }, { op: "insertComponent", slide: 3, component: "metric-grid" },
+  { op: "add", slide: 3, element: { type: "text", name: "orphan", x: 80, y: 0, w: 760, h: 240, paragraphs: [{ lineHeight: 1.3, runs: [{ text: "에이전트가 고치는 동안 사람은 보고 있습니다", size: 48, font: "heading" }] }] } },
+] });
+const lint3 = text(layouts).split("Lint:")[1] ?? "";
+step("layouts insert and lint finds a repeated layout and a Korean one-word last line", !layouts.isError && /\[layout-repeat\] slide 4/.test(lint3) && /\[ko-orphan\] slide 4 .*"orphan"/.test(lint3), lint3.trim());
+const cover = JSON.parse(text(await call("slide_get", { slide: 1 })));
+const ctitle = cover.elements[0].children.find((e) => e.name === "title");
+step("a layout's Korean title takes the heading font and the Korean line height", ctitle.paragraphs[0].runs[0].font === "heading" && ctitle.paragraphs[0].lineHeight === 1.2, JSON.stringify(ctitle.paragraphs[0]));
+const metrics = JSON.parse(text(await call("slide_get", { slide: 2 })));
+const m1 = metrics.elements[0].children.find((e) => e.name === "metric-1").paragraphs[0].runs.map((r) => `${r.text}@${r.size}`).join(" ");
+step("a number slot sets its unit at half size", m1 === "38@112 %@56", m1);
+const coverShot = await call("render", { slide: 1 });
+step("render draws a v2 layout in a v2 theme", !coverShot.isError && coverShot.content?.find((c) => c.type === "image")?.data.length > 1000, text(coverShot));
+const cleaned = await call("apply", { label: "Remove smoke layouts", ops: [{ op: "deleteSlide", slide: 3 }, { op: "deleteSlide", slide: 2 }, { op: "deleteSlide", slide: 1 }, { op: "setTheme", preset: "ink" }] });
+step("remove the layout slides and restore the theme", !cleaned.isError, text(cleaned).split("\n")[0]);
 
 const anim = await call("apply", { label: "Smoke motion", ops: [{ op: "setAnimations", slide: 0, animations: [{ target: "title", kind: "entrance", effect: "fade" }] }] });
 step("apply setAnimations", !anim.isError, text(anim).split("\n")[0]);

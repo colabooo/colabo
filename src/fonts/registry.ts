@@ -1,3 +1,5 @@
+import type { Run, Theme } from "../core/model";
+
 // The fonts Colabo ships (design system v2, Tier 1). Everything font-specific comes from here: the @font-face CSS,
 // the Inspector's font and weight lists, the PPTX typeface per weight, the export warning and the font hand-off.
 // Files live in public/fonts/<id>/ as the foundries publish them (never subset or converted; RFN fonts must stay so),
@@ -15,6 +17,8 @@ export type FontFamily = {
   /** Hangul syllables it covers (of 11,172); 0: Hangul falls back to Pretendard, in the app and in PPTX (a:ea). */
   hangul: number;
   faces: Face[];
+  /** Partial Hangul: the Pretendard weight missing syllables are drawn in, matched to this face's stroke. */
+  hangulFallback?: number;
   /** Reserved Font Name: the files must stay byte-for-byte as published. */
   rfn?: string;
   source: string;
@@ -90,7 +94,7 @@ export const FONTS: FontFamily[] = [
   },
   {
     // 2,581 syllables: display use; the rest fall back to Pretendard in the app.
-    id: "black-han-sans", family: "Black Han Sans", hangul: 2581, source: "https://github.com/google/fonts/tree/main/ofl/blackhansans",
+    id: "black-han-sans", family: "Black Han Sans", hangul: 2581, hangulFallback: 800, source: "https://github.com/google/fonts/tree/main/ofl/blackhansans",
     faces: [{ weight: 400, pptx: "Black Han Sans", file: "BlackHanSans-Regular.ttf" }],
   },
 ];
@@ -171,22 +175,61 @@ export function pptxFace(font: string, weight: number, italic = false): { typefa
   return { typeface: face.pptx, bold: !!face.bold || (weight >= 600 && face.weight < 600) };
 }
 
+/** The East Asian (a:ea) font for `font`: itself, or Pretendard for a bundled family without Hangul (as the app's
+ * CSS falls back). */
+export const eaFont = (font: string) => (bundled(font)?.hangul === 0 ? FALLBACK : font);
+
+/** Run `font` values that name a theme family instead of a font: "heading" and "mono" (ThemeFontsSchema). */
+export const FONT_TOKENS = ["heading", "mono"] as const;
+export const isFontToken = (f: string | undefined) => f === "heading" || f === "mono";
+
+/** What a run is drawn in: the Latin family and weight, and the family and weight its Hangul takes (PPTX a:latin /
+ * a:ea). A "heading" run without its own weight takes the theme's heading weights; any other run is one weight. */
+export function runType(r: Run, theme: Theme): { font: string; weight: number; ea: string; eaWeight: number } {
+  const f = theme.fonts, own = r.weight ?? (r.bold ? 700 : undefined);
+  if (r.font === "heading") {
+    const weight = own ?? f.headingWeight ?? 700;
+    return { font: f.heading, weight, ea: f.headingEa ?? eaFont(f.heading), eaWeight: own ?? f.headingEaWeight ?? weight };
+  }
+  const font = r.font === "mono" ? f.mono ?? f.body : r.font ?? f.body, weight = own ?? 400;
+  return { font, weight, ea: eaFont(font), eaWeight: weight };
+}
+
+// A Hangul family at a fixed weight (its static file under "<family>@<weight>"), so a heading can set Hangul in
+// another weight than its Latin (noir: Geist 600 with Pretendard 800), as PPTX does with two face names.
+const pinned = (f: FontFamily, x: Face) => `${f.family}@${x.weight}`;
+
+/** CSS font-family for a run: its Latin family, then the Hangul one (pinned to its own weight when that differs). */
+export function runCss(r: Run, theme: Theme): string {
+  const t = runType(r, theme);
+  const ea = bundled(t.ea), face = ea && t.eaWeight !== t.weight ? faceFor(ea, t.eaWeight) : undefined;
+  const hangul = face && (face.file || face.web) ? pinned(ea!, face) : t.ea;
+  return hangul === eaFont(t.font) ? cssFamily(t.font) : `"${t.font}", "${hangul}", ${FALLBACK}, sans-serif`;
+}
+
 /** CSS font-family for a run or theme font: bundled families without Hangul fall back to Pretendard, as their PPTX
  * a:ea does; other names keep the generic fallback only, as before. */
 export const cssFamily = (name: string) => {
   const f = bundled(name);
+  if (f?.hangulFallback) return `"${name}", "${FALLBACK}@${f.hangulFallback}", ${FALLBACK}, sans-serif`;
   return f && f.hangul === 0 ? `${name}, ${FALLBACK}, sans-serif` : `${name}, sans-serif`;
 };
 
 const url = (f: FontFamily, file: string) => `/fonts/${f.id}/${file}`;
 const format = (file: string) => (file.endsWith(".woff2") ? "woff2" : file.endsWith(".otf") ? "opentype" : "truetype");
 
-/** @font-face rules for every bundled face except Pretendard (app.css loads its variable font). The browser fetches a
- * face only when text uses it, so startup still loads Pretendard alone. */
+/** @font-face rules for every bundled face except Pretendard's own (app.css loads its variable font), plus each Hangul
+ * face pinned to its weight (runCss). The browser fetches a face only when text uses it, so startup still loads
+ * Pretendard alone. */
 export function fontFaceCss(): string {
-  return FONTS.filter((f) => f.id !== "pretendard").flatMap((f) => f.faces.flatMap((x) => {
+  const rule = (family: string, weight: string, x: Face, src: string, f: FontFamily) =>
+    `@font-face{font-family:"${family}";font-weight:${weight};font-style:${x.italic ? "italic" : "normal"};font-display:block;src:url("${url(f, src)}") format("${format(src)}")}`;
+  return FONTS.flatMap((f) => f.faces.flatMap((x) => {
     const src = x.web ?? x.file;
-    return src ? [`@font-face{font-family:"${f.family}";font-weight:${x.weight};font-style:${x.italic ? "italic" : "normal"};font-display:block;src:url("${url(f, src)}") format("${format(src)}")}`] : [];
+    if (!src) return [];
+    // Pinned Hangul faces answer every weight, so the browser neither picks another face nor fakes bold.
+    const pin = f.hangul > 0 && !x.italic ? [rule(pinned(f, x), "100 900", x, src, f)] : [];
+    return f.id === "pretendard" ? pin : [rule(f.family, String(x.weight), x, src, f), ...pin];
   })).join("\n");
 }
 

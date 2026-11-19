@@ -9,11 +9,13 @@ export const Color = z.union([z.string().regex(/^[A-Za-z][\w-]*$/), HexColor], {
 export type Color = z.infer<typeof Color>;
 export const Font = z.string().refine((f) => !/url\(|[;{}]/i.test(f), "font name may not contain url(, ;, { or }");
 
+const Weight = z.number().int().min(100).max(900).multipleOf(100);
+
 export const RunSchema = z.strictObject({
   text: z.string(),
   bold: z.boolean().optional(), // 700; `weight` wins when both are set
   /** 100–900. Unset: 700 with bold, else 400. */
-  weight: z.number().int().min(100).max(900).multipleOf(100).optional(),
+  weight: Weight.optional(),
   italic: z.boolean().optional(),
   underline: z.boolean().optional(),
   color: Color.optional(),
@@ -237,15 +239,25 @@ export const SlideSchema = z.strictObject({
 });
 export type Slide = z.infer<typeof SlideSchema>;
 
+/** A theme's type: `heading` and `body` families (PPTX major/minor fonts). A run's `font` may name the tokens
+ * "heading" (heading family, Hangul in `headingEa` when the heading is Latin-only, at `headingWeight` /
+ * `headingEaWeight` unless the run sets a weight) or "mono" (`mono`, else the body). */
+export const ThemeFontsSchema = z.strictObject({
+  heading: Font, body: Font, headingEa: Font.optional(), mono: Font.optional(),
+  headingWeight: Weight.optional(), headingEaWeight: Weight.optional(),
+});
 export const ThemeSchema = z.strictObject({
   colors: z.record(z.string(), HexColor),
-  fonts: z.strictObject({ heading: Font, body: Font }),
+  fonts: ThemeFontsSchema,
 });
 export type Theme = z.infer<typeof ThemeSchema>;
 
+export const RECIPE_IDS = ["keynote", "pitch", "editorial", "report", "lesson"] as const;
 export const DeckSchema = z.strictObject({
   version: z.literal(1),
   theme: ThemeSchema,
+  /** The deck's style recipe (core/recipes.ts): agent-facing metadata, not exported. */
+  recipe: z.enum(RECIPE_IDS).optional(),
   slides: z.array(SlideSchema).min(1),
 });
 export type Deck = z.infer<typeof DeckSchema>;

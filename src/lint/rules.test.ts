@@ -78,15 +78,17 @@ describe("lintDeck", () => {
     expect(rules(deck([shape("btn", 0, 0, 200, 100, "accent1", [p("go", { color: "#ffffff" })])]))).not.toContain("contrast");
   });
 
-  it("font-count: deck-level warning on the first slide at 3+ fonts", () => {
+  it("font-count: deck-level warning on the first slide past the theme's fonts", () => {
     const d = deck([text("a", 0, 0, 100, 50, [p("x", { font: "Inter" }), p("z")])],[text("b", 0, 0, 100, 50, [p("y", { font: "Lora" })])]);
     const unknown = { rule: "font-unknown", message: expect.stringContaining('"Lora" is not bundled with Colabo') };
-    expect(lintDeck(d)).toEqual([{ slide: "s1", rule: "font-count", message: expect.stringContaining("3 fonts") }, { slide: "s1", ...unknown }]);
-    expect(lintDeck(d)[0].message).toContain("stick to 1–2 font families");
+    expect(lintDeck(d)).toEqual([{ slide: "s1", rule: "font-count", message: expect.stringContaining("3 font families") }, { slide: "s1", ...unknown }]);
+    expect(lintDeck(d)[0].message).toContain('run font "heading" for titles');
     expect(lintDeck(d)[1].message).toContain("use a bundled font: Pretendard, Inter, Geist, JetBrains Mono, Paperlogy, MaruBuri, Instrument Serif, Black Han Sans");
     // deck-level rules attach to the first linted slide, so linting any slide surfaces them
-    expect(lintDeck(d, { slides: ["s2"] })).toEqual([{ slide: "s2", rule: "font-count", message: expect.stringContaining("3 fonts") }, { slide: "s2", ...unknown }]);
+    expect(lintDeck(d, { slides: ["s2"] })).toEqual([{ slide: "s2", rule: "font-count", message: expect.stringContaining("3 font families") }, { slide: "s2", ...unknown }]);
     expect(rules(deck([text("a", 0, 0, 100, 50, [p("x", { font: "Inter" })])]))).not.toContain("font-count");
+    // one family besides the theme's is already a second system
+    expect(rules(deck([text("a", 0, 0, 100, 50, [p("x", { font: "Inter" }), p("z")])]))).toContain("font-count");
   });
 
   it("near-align: flags 1-6px misses once per pair", () => {
@@ -200,9 +202,9 @@ describe("lintDeck", () => {
     expect(rules(deck([text("l", 0, 0, 400, 100, [p("❤️ love")])]))).toEqual(["emoji-bullet"]);
   });
 
-  it("font-count counts the theme's heading and body as one, and knows the bundled and common fonts", () => {
-    const d = deck([text("a", 0, 0, 100, 50, [p("x", { font: "Paperlogy" }), p("y", { font: "JetBrains Mono" }), p("z")])]);
-    d.theme.fonts.heading = "Paperlogy";
+  it("font-count counts the theme's heading, body and mono as one, tokens included, and knows the bundled and common fonts", () => {
+    const d = deck([text("a", 0, 0, 100, 50, [p("x", { font: "Paperlogy" }), p("y", { font: "JetBrains Mono" }), p("z"), p("h", { font: "heading" }), p("m", { font: "mono" })])]);
+    d.theme.fonts = { ...d.theme.fonts, heading: "Paperlogy", mono: "JetBrains Mono" };
     expect(rules(d)).toEqual([]);
     const e = deck([text("a", 0, 0, 100, 50, [p("x", { font: "Arial" }), p("y", { font: "Malgun Gothic" })])]);
     expect(rules(e)).not.toContain("font-unknown");
@@ -210,6 +212,7 @@ describe("lintDeck", () => {
 
   it("font-count normalises names", () => {
     const d = deck([text("a", 0, 0, 100, 50, [p("x", { font: "Inter" }), p("y", { font: " inter " }), p("z", { font: "pretendard" })])]);
+    d.theme.fonts.heading = "Inter";
     expect(rules(d)).not.toContain("font-count");
   });
 
@@ -278,11 +281,13 @@ describe("composition rules", () => {
   });
 
   it("ordinary slides stay quiet: a four-line cover, a title + chart with a source line, a title + image with a caption", () => {
-    const cover = deck([title(96), text("sub", 80, 200, 1120, 40, [p("Growth team quarterly update", { size: 24 })]),
+    // display type at display line height (display-leading)
+    const display = () => { const t = title(96) as Element & { paragraphs: { lineHeight?: number }[] }; t.paragraphs[0].lineHeight = 1; return t; };
+    const cover = deck([display(), text("sub", 80, 200, 1120, 40, [p("Growth team quarterly update", { size: 24 })]),
       text("who", 80, 560, 600, 30, [p("Jane Doe", { size: 20 })]), text("when", 80, 600, 600, 30, [p("Nov 2026", { size: 18 })])]);
     expect(lintDeck(cover)).toEqual([]);
     // A display-size title is the focal element even with a longer subtitle and a label or two.
-    const wordy = deck([title(96), text("mark", 80, 20, 400, 40, [p("Colabo", { size: 24 })]),
+    const wordy = deck([display(), text("mark", 80, 20, 400, 40, [p("Colabo", { size: 24 })]),
       text("sub", 80, 200, 1120, 40, [p(words(14), { size: 24 })]), text("when", 80, 600, 600, 30, [p("Nov 2026", { size: 24 })]),
       shape("tag", 900, 460, 112, 40, "surface", [p("Claude", { size: 18 })])]);
     expect(lintDeck(wordy)).toEqual([]);
@@ -321,5 +326,86 @@ describe("image-slot", () => {
     const w = lintDeck(deck([slot])).filter((x) => x.rule === "image-slot");
     expect(w).toEqual([{ slide: "s1", element: "i", rule: "image-slot", message: 'image slot "photo" is empty: it exports as a placeholder panel; fill it with update props {"path":"/absolute/photo.jpg"} or delete it' }]);
     expect(rules(deck([{ ...slot, assetId: "img_x" } as Element]))).not.toContain("image-slot");
+  });
+});
+
+describe("design system v2 rules", () => {
+  const group = (name: string, children: Element[]): Element => ({ id: `g-${name}-${children[0].id}`, name, type: "group", x: 0, y: 0, w: 1, h: 1, children });
+  const body = (id: string, n = 8) => text(id, 80, 200, 1120, 300, [p(Array.from({ length: n }, (_, i) => `word${i}`).join(" "))]);
+  const only = (d: Deck, rule: string, opts?: Parameters<typeof lintDeck>[1]) => lintDeck(d, opts).filter((w) => w.rule === rule);
+
+  it("layout-repeat: the same built-in layout on two slides in a row", () => {
+    const d = deck([group("metric-grid", [body("a")])], [group("metric-grid-2", [body("b")])], [group("metric-grid", [body("c")])]);
+    expect(only(d, "layout-repeat")).toEqual([]);
+    const e = deck([group("bento", [body("a")])], [group("bento", [body("b")])]);
+    expect(only(e, "layout-repeat")).toEqual([{ slide: "s2", rule: "layout-repeat", message: expect.stringContaining('"bento" layout') }]);
+    // page furniture is on every slide by design
+    expect(only(deck([group("page-furniture", [body("a")])], [group("page-furniture", [body("b")])]), "layout-repeat")).toEqual([]);
+  });
+
+  it("furniture-drift: page furniture more than 4px from where the other slides have it", () => {
+    const num = (id: string, x: number) => ({ ...text(id, x, 668, 80, 24), name: "page-number" });
+    const d = deck([num("a", 1120)], [num("b", 1120)], [num("c", 1126)], [num("d", 1123)]);
+    expect(only(d, "furniture-drift").map((w) => w.element)).toEqual(["c"]);
+  });
+
+  it("deck-rhythm: one background across 9+ slides, and 8 content slides in a row", () => {
+    const content = () => [text("t", 80, 64, 1120, 80, [p("A title that states a point", { size: 56 })]), body("b", 30)];
+    const d = deck(...Array.from({ length: 9 }, content));
+    expect(only(d, "deck-rhythm").map((w) => w.message)).toEqual([expect.stringContaining("all 9 slides share one background"), expect.stringContaining("slides 1–8 are 8 content slides")]);
+    d.slides[4].background = "text";
+    d.slides[4].elements = [text("s", 80, 300, 1120, 120, [p("Section", { size: 96 })])];
+    expect(only(d, "deck-rhythm")).toEqual([]);
+    expect(only(deck(...Array.from({ length: 9 }, content)), "deck-rhythm", { slides: ["s1"] })).toEqual([]); // a whole-deck check
+  });
+
+  it("display-leading: wrapping Latin display above 1.1, multi-line Korean titles under 1.2", () => {
+    const latin = text("t", 80, 200, 600, 300, [{ runs: [{ text: "A long display line that wraps", size: 96 }] }]);
+    expect(only(deck([latin]), "display-leading")).toHaveLength(1);
+    expect(only(deck([text("t", 80, 200, 1120, 300, [{ lineHeight: 1, runs: [{ text: "A long display line that wraps", size: 96 }] }])]), "display-leading")).toEqual([]);
+    const ko = text("k", 80, 200, 1120, 300, [{ lineHeight: 1, runs: [{ text: "회의 자료는", size: 96 }] }, { lineHeight: 1, runs: [{ text: "같이 만듭니다", size: 96 }] }]);
+    expect(only(deck([ko]), "display-leading")[0].message).toContain("Hangul needs 1.2–1.3");
+  });
+
+  it("ko-orphan comes from the measure; accent-area counts accent fills on content slides", () => {
+    const t = text("t", 80, 64, 1120, 80, [p("제목", { size: 56 })]);
+    expect(only(deck([t]), "ko-orphan", { orphans: () => ["t"] })).toEqual([{ slide: "s1", element: "t", rule: "ko-orphan", message: expect.stringContaining("one word alone") }]);
+    const loud = deck([t, shape("panel", 0, 200, 1280, 300, "accent1"), body("b", 30)]);
+    expect(only(loud, "accent-area")[0].message).toContain("accent1 fills 42%");
+    expect(only(deck([shape("panel", 0, 0, 1280, 720, "accent1"), text("s", 80, 300, 1120, 120, [p("Section", { size: 96 })])]), "accent-area")).toEqual([]); // a section
+  });
+
+  it("chart-legend, missing-source and label-title", () => {
+    const chart = (series: number, extra = {}): Element => ({ id: "c", name: "c", type: "chart", kind: "bar", x: 80, y: 180, w: 1120, h: 400, categories: ["a", "b"],
+      series: Array.from({ length: series }, (_, i) => ({ name: `s${i}`, values: [1, 2] })), ...extra });
+    const title = text("t", 80, 64, 1120, 80, [p("Revenue doubled in Q4", { size: 56 })]);
+    expect(only(deck([title, chart(1, { legend: true })]), "chart-legend")).toHaveLength(1);
+    expect(only(deck([title, chart(3)]), "chart-legend")).toHaveLength(1);
+    expect(only(deck([title, chart(3, { highlight: ["b"] })]), "chart-legend")).toEqual([]);
+    expect(only(deck([title, chart(1)]), "missing-source")).toHaveLength(1);
+    expect(only(deck([title, chart(1), text("source", 80, 640, 600, 24, [p("Finance, 2026", { size: 16 })])]), "missing-source")).toEqual([]);
+    expect(only(deck([title, chart(1), text("note", 80, 640, 600, 24, [p("출처: 재무팀", { size: 16 })])]), "missing-source")).toEqual([]);
+    const label = (s: string) => only(deck([text("t", 80, 64, 1120, 80, [p(s, { size: 56 })]), body("b", 25)]), "label-title");
+    expect(label("Market overview")).toHaveLength(1);
+    expect(label("시장 현황")).toHaveLength(1);
+    expect(label("시장이 두 배로 컸습니다")).toEqual([]);
+    expect(label("Churn fell 18%")).toEqual([]);
+  });
+
+  it("text-density follows the report recipe and asks report pages for a head message", () => {
+    const d = deck([text("t", 80, 64, 1120, 80, [p("A title that states a point", { size: 56 })]), body("b", 60)]);
+    expect(only(d, "text-density")).toHaveLength(1);
+    d.recipe = "report";
+    expect(only(d, "text-density").map((w) => w.message)).toEqual([expect.stringContaining("without a head message")]);
+    d.slides[0].elements.push({ ...text("h", 80, 132, 1120, 60, [p("결론 문장", { size: 26 })]), name: "headline" });
+    expect(only(d, "text-density")).toEqual([]);
+  });
+
+  it("small-text leaves page furniture in the head and foot bands alone", () => {
+    const t = text("t", 80, 64, 1120, 80, [p("A title that states a point", { size: 56 })]);
+    const furniture = [text("a", 80, 30, 520, 24, [p("Section name and deck name here", { size: 14 })]), text("b", 80, 664, 900, 24, [p("Source line with several words in it", { size: 14 })])];
+    expect(only(deck([t, ...furniture, body("c", 6)]), "small-text")).toEqual([]);
+    const long = text("long", 80, 664, 1120, 24, [p(Array.from({ length: 45 }, (_, i) => `w${i}`).join(" "), { size: 14 })]);
+    expect(only(deck([t, long, body("c", 6)]), "text-density")).toEqual([]);
   });
 });

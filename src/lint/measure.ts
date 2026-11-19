@@ -28,12 +28,37 @@ export function cellTextHeight(ps: Paragraph[], width: number, theme: Theme): nu
 // The text holder is a flex item with min-height:auto, so it never shrinks below its content.
 // Its bounding rect height is that content height (fractional, unlike offsetHeight); rotation is
 // dropped first because it changes the rect but not the layout.
-export const measureOverflow = (slide: Slide, theme: Theme) => {
+export const measureOverflow = (slide: Slide, theme: Theme) => measureText(slide, theme).then((r) => r.overflow);
+
+const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
+/** Whether a laid-out paragraph wrapped and its last line holds one word: the top of the last character differs from
+ * the top of the character before the last space. Titles and statements only (Hangul, 32px and up). */
+export function lastWordAlone(p: HTMLElement): boolean {
+  const nodes: Text[] = [];
+  const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
+  const text = nodes.map((n) => n.data).join("").trimEnd();
+  const space = text.lastIndexOf(" ");
+  if (space <= 0 || !HANGUL.test(text)) return false;
+  const top = (i: number) => {
+    let k = i;
+    for (const n of nodes) {
+      if (k < n.data.length) { const r = document.createRange(); r.setStart(n, k); r.setEnd(n, k + 1); return r.getBoundingClientRect().top; }
+      k -= n.data.length;
+    }
+    return NaN;
+  };
+  const last = top(text.length - 1), before = top(space - 1);
+  return Math.abs(last - before) > 2 && Math.abs(top(0) - last) > 2;
+}
+
+/** Overflowing text (by element or cell key) and Korean titles whose last line is one word (ko-orphan). */
+export const measureText = (slide: Slide, theme: Theme): Promise<{ overflow: string[]; orphans: string[] }> => {
   const level = (el: Element): Element => (el.type === "group" ? { ...el, children: el.children.map(level) } : { ...el, rotation: 0 });
   const upright = { ...slide, elements: slide.elements.map(level) };
   return withTimeout(
-    withOffscreenSlide(upright, theme, async (root) =>
-      leaves(slide).flatMap((el) => {
+    withOffscreenSlide(upright, theme, async (root) => {
+      const overflow = leaves(slide).flatMap((el) => {
         const pad = shapeInset(el);
         const boxes=el.type === "table" ? anchors(el).map(({row,col,cell}) => ({id:cellKey(el.id,row,col),ps:cell.paragraphs,h:cellBox(el,row,col).h-2*CELL_PAD,w:cellBox(el,row,col).w-2*CELL_PAD})) : [{id:el.id,ps:el.paragraphs??[],h:el.h-2*pad.y,w:el.w-2*pad.x}];
         return boxes.filter((b) => {
@@ -41,8 +66,12 @@ export const measureOverflow = (slide: Slide, theme: Theme) => {
           const node = root.querySelector<HTMLElement>(`[data-text-for="${CSS.escape(b.id)}"]`);
           return !!node && (node.getBoundingClientRect().height > b.h+1 || node.scrollWidth > b.w+1);
         }).map((b) => b.id);
-      }),
-    ),
+      });
+      const orphans = leaves(slide).filter((el) => (el.type === "text" || el.type === "shape") && (el.paragraphs ?? []).some((p) => p.runs.some((r) => (r.size ?? 24) >= 32)))
+        .filter((el) => [...(root.querySelector(`[data-text-for="${CSS.escape(el.id)}"]`)?.children ?? [])].some((p) => lastWordAlone(p as HTMLElement)))
+        .map((el) => el.id);
+      return { overflow, orphans };
+    }),
     10_000,
     "measure timed out",
   );

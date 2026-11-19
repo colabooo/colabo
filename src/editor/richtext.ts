@@ -49,6 +49,7 @@ function styleOf(node: Node, root: Node): Style {
   // Nearest says it: an exact weight (data-weight, from the model), else CSS bold or <b>; pasted CSS weights only mean bold.
   for (const n of chain) {
     const d = n.dataset.weight, w = n.style.fontWeight;
+    if (n.dataset.themeWeight !== undefined) break; // the theme's heading weight, drawn but not the run's
     if (d !== undefined) {
       const v = Number(d);
       if (Number.isInteger(v) && v >= 100 && v <= 900 && v % 100 === 0) s.weight = v;

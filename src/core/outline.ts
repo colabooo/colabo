@@ -1,5 +1,6 @@
 import type { Animation, Deck, Element, Paragraph, Slide } from "./model";
 import { walk } from "./tree";
+import { recipeOf } from "./recipes";
 
 const MAX = 80;
 
@@ -45,6 +46,13 @@ export function viewLine(deck: Deck, view: { slide: number; selection: string[];
     ...(selected ? [`selected: ${selected}`] : []),
     ...(editing ? [`editing: ${editing}`] : []),
   ].join("; ");
+}
+
+/** The deck's theme preset (if it is one) and recipe, for the agent; empty when neither applies. */
+export function styleLine(deck: Deck, preset: string | undefined): string {
+  const r = recipeOf(deck.recipe);
+  return [preset && `theme ${preset}`, r && `recipe ${r.id} (cover ${r.cover}; sections ${r.section}; content ${r.content.join(", ")}; close ${r.closing}; ${r.rhythm}; ≤ ${r.words} words a slide)`]
+    .filter(Boolean).join("; ").replace(/^./, (c) => `Style: ${c}`);
 }
 
 /** `only` limits the listing to some slides; they keep their deck numbers. */

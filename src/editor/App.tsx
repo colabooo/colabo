@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
-import { inTauri, isMac, redoYKey, shortcutKey, typing } from "../env";
+import { inTauri, isMac, redoYKey, shortcutKey, textEntry, typing, undoRedoKey } from "../env";
 import { clearRecovery, discardRecovery, flushRecovery, isRecoveryPaused, startRecovery } from "./recovery-lifecycle";
 import { RenderBoundary } from "./RenderBoundary";
 import { Canvas } from "./Canvas";
@@ -48,11 +48,12 @@ async function saveDeck({ as = false } = {}): Promise<boolean> {
 const MENU_KEYS = inTauri() && isMac();
 
 type EditCommand = "undo" | "redo" | "selectAll";
-// From the menu or keydown: a focused text field gets the native command, otherwise the deck does.
+// From the menu or keydown: a focused text field gets the native command, otherwise the deck does (a focused select,
+// checkbox or slider has no undo of its own: its change was a deck edit). Select All in any field stays the field's.
 function editCommand(cmd: EditCommand) {
   const s = getState();
   if (s.presenting) return;
-  if (typing(document.activeElement)) return void document.execCommand(cmd);
+  if (cmd === "selectAll" ? typing(document.activeElement) : textEntry(document.activeElement)) return void document.execCommand(cmd);
   if (cmd === "undo") undo();
   else if (cmd === "redo") redo();
   else if (s.mode === "single") select(scopeList(s.deck.slides[s.slide], s.scope).map((el) => el.id));
@@ -180,7 +181,9 @@ export function App() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (getState().presenting || typing(e.target) || getState().editing) return;
+      if (getState().presenting || getState().editing) return;
+      // In a field only undo / redo get through, and only from one without text undo of its own (a select).
+      if (typing(e.target) && !(undoRedoKey(e) && !textEntry(e.target))) return;
       // While the follow frame shows, Esc stops following before anything else.
       if (e.key === "Escape" && followVisible(getState().ai)) {
         setAi({ follow: false });

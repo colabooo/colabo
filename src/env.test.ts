@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { keepAltRelease, shortcutKey } from "./env";
+import { keepAltRelease, shortcutKey, textEntry } from "./env";
 
 describe("shortcutKey", () => {
   it("uses the typed Latin letter, so Dvorak / AZERTY keep their labels", () => {
@@ -31,4 +31,11 @@ describe("keepAltRelease", () => {
     expect(up("Alt")).toBe(false);
     field.remove();
   });
+});
+
+it("textEntry: fields with their own text undo, not selects, checkboxes or sliders", () => {
+  const input = (type: string) => Object.assign(document.createElement("input"), { type });
+  expect(["text", "search", "number"].map((t) => textEntry(input(t)))).toEqual([true, true, true]);
+  expect(textEntry(document.createElement("textarea"))).toBe(true);
+  expect([document.createElement("select"), input("checkbox"), input("range"), input("color")].map(textEntry)).toEqual([false, false, false, false]);
 });

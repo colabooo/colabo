@@ -288,6 +288,14 @@ function tableDeck(): Deck {
   t.cells=t.cells.map((row,r)=>row.map((cell,c)=>({...cell,fill:r===0?"accent1":r%2?"surface":"bg",verticalAlign:r===0?"middle":"top",paragraphs:[{runs:[{text:r===0?["Region","Q1","Q2","Total"][c]:c===0?["North","South","Summary"][r-1]:`${r*10+c}`,color:r===0?"bg":"text",bold:r===0}]}]})));
   const m=merge(t,1,0,2,1);m.cells[1][0].paragraphs=[{runs:[{text:"Merged 2×2",bold:true}]},{runs:[{text:"Native editable cells",color:"muted"}]}];
   d.slides[0].elements=[text(120,70,1040,70,"Tables",{paragraphs:[{runs:[{text:"Regional results",size:48,bold:true}]}]}),m];
+  // A ruled table as add gives one (header, rules by role, figures right, a total row, outer columns flush) and the
+  // table-clean component filled from tab-separated rows, with one row on a surface fill.
+  const ruled=applyOps(newDeck(),[{op:"add",slide:0,element:{type:"table",name:"Ruled table",x:80,y:200,columns:[480,200,200,240],rows:[48,56,56,56,56],
+    cells:[["Item","2025","2026","Change"],["Revenue","1,180","1,284","+8.8%"],["Cost","868","922","+6.2%"],["Margin","6.9%","6.8%","−0.1%p"],["Total","2,048","2,206","+7.7%"]].map((r)=>r.map((t)=>({verticalAlign:"middle",paragraphs:[{runs:[{text:t}]}]})))}},
+    {op:"addSlide"},{op:"insertComponent",slide:1,component:"table-clean",text:{table:"Region\tQ1\tQ2\tQ3\nNorth\t12\t18\t15\nSouth\t9\t11\t14\nTotal\t21\t29\t29",source:"Source: sales ledger"}},
+    {op:"updateCell",slide:1,target:"table",row:2,col:0,props:{fill:"surface"}}]);
+  if(!ruled.ok) throw new Error(ruled.message);
+  d.slides=[d.slides[0],...ruled.deck.slides.map((s)=>({...s,elements:[text(80,70,1120,70,"Ruled",{paragraphs:[{runs:[{text:"Ruled table",size:48,bold:true}]}]}),...s.elements]}))];
   return DeckSchema.parse(d);
 }
 
@@ -306,6 +314,23 @@ function chartDeck(): Deck {
     c(660, 160, "Donut", { kind: "pie", donut: true, categories: ["Yes", "No"], series: [{ name: "Answers", values: [72, 28] }] }),
   ] };
   d.slides = [first, second];
+  return DeckSchema.parse(d);
+}
+
+// Design system v3 charts: a series highlight (line and bar), several lines named at their ends with values, value
+// labels under a lower line, horizontal bars with labels and a legend. The plot area is placed by hand from the app's
+// geometry, so the LibreOffice render and the ref render should put bars and lines in the same place.
+function chartLayoutDeck(): Deck {
+  const d = newDeck();
+  d.theme.colors.accent2 = "#0d9488";
+  const c = (x: number, y: number, name: string, over: Partial<Element & { type: "chart" }>): Element => ({ id: `e${++n}`, name, x, y, ...newChart(), w: 560, h: 300, ...over } as Element);
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
+  d.slides = [{ ...d.slides[0], elements: [
+    c(40, 40, "Series highlight", { kind: "line", categories: months, series: [{ name: "Plan", values: [10, 12, 14, 16, 18, 20] }, { name: "Actual", values: [8, 13, 15, 19, 22, 27] }, { name: "Last year", values: [6, 8, 9, 11, 12, 14] }], highlight: ["Actual"] }),
+    c(680, 40, "End labels", { kind: "line", categories: months, series: [{ name: "Seoul", values: [42, 45, 44, 50, 53, 55] }, { name: "Busan", values: [30, 33, 38, 41, 47, 54] }], labels: true }),
+    c(40, 380, "Bar series", { categories: ["Q1", "Q2", "Q3", "Q4"], series: [{ name: "2024", values: [12, 15, 14, 18] }, { name: "2025", values: [14, 18, 17, 24] }, { name: "2026", values: [16, 21, 19, 29] }], highlight: ["2026"], labels: true }),
+    c(680, 380, "Bars labelled", { horizontal: true, categories: ["Air conditioners", "Fridges", "Washers", "Other"], series: [{ name: "Units", values: [486, 352, 241, 87] }], labels: true, highlight: ["Fridges"] }),
+  ] }];
   return DeckSchema.parse(d);
 }
 
@@ -371,7 +396,7 @@ function expected(deck: Deck) {
 describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", () => {
   it("writes golden decks", async () => {
     mkdirSync(OUT, { recursive: true });
-    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()], ["media", await mediaDeck()], ["design-noir", designDeck("noir")], ["design-paper", designDeck("paper")]] as const) {
+    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()], ["chart-layout", chartLayoutDeck()], ["media", await mediaDeck()], ["design-noir", designDeck("noir")], ["design-paper", designDeck("paper")]] as const) {
       writeFileSync(`${OUT}/${name}.pptx`, exportPptx(deck));
       writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ ...deck, expect: expected(deck) }, null, 2));
       deck.slides.forEach((slide, i) => {

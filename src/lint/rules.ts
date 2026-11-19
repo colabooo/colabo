@@ -1,7 +1,7 @@
 import { HexColor, resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
 import { chartColors } from "../core/chart";
 import { paragraphsToText } from "../core/text";
-import { anchors, cellBox, cellKey } from "../core/table";
+import { anchors, cellBox, cellKey, cellParagraphs } from "../core/table";
 import { leaves } from "../core/tree";
 import { CELL_RUN_SIZE, RUN_SIZE } from "../core/textLayout";
 import { FONTS, bundled, runType } from "../fonts/registry";
@@ -249,7 +249,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         for (const {row,col,cell} of anchors(el)) {
           const name=`${el.name} cell ${row+1},${col+1}`;
           const box=cellBox(el,row,col);
-          const proxy: Element={id:el.id,name,type:"shape",geometry:"rect",x:el.x+box.x,y:el.y+box.y,w:box.w,h:box.h,fill:cell.fill,opacity:el.opacity,paragraphs:cell.paragraphs.map((p)=>({...p,runs:p.runs.map((r)=>({...r,size:r.size??CELL_RUN_SIZE}))}))};
+          const proxy: Element={id:el.id,name,type:"shape",geometry:"rect",x:el.x+box.x,y:el.y+box.y,w:box.w,h:box.h,fill:cell.fill,opacity:el.opacity,paragraphs:cellParagraphs(el,row,col).map((p)=>({...p,runs:p.runs.map((r)=>({...r,size:r.size??CELL_RUN_SIZE}))}))};
           if (hasText(proxy)) push("contrast",contrast(theme,slide,[...below,proxy],below.length),el.id);
           if (overflowed.has(cellKey(el.id,row,col))) push("text-overflow",`"${name}" text overflows its cell; shorten it, lower the font size or enlarge the cell`,el.id);
         }
@@ -313,7 +313,9 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       const accent = leaves(slide).filter((e) => e.type === "shape" && e.geometry !== "line" && e.fill === "accent1").reduce((a, e) => a + e.w * e.h, slide.background === "accent1" ? SLIDE_W * SLIDE_H : 0);
       if (accent > 0.25 * SLIDE_W * SLIDE_H) push("accent-area", `accent1 fills ${Math.round((accent / (SLIDE_W * SLIDE_H)) * 100)}% of a content slide; keep large accent areas for covers and section slides and use the accent for one mark`);
       const texts = els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));
-      const numberText = texts.some((e) => paras(e).some((p) => p.runs.some((r) => (r.size ?? RUN_SIZE) >= 64 && /\d/.test(r.text))));
+      // A year or a step number ("2026", "2026년", "01") at display size marks a sequence, not a key figure.
+      const figure = (t: string) => /\d/.test(t) && !/^\s*((19|20)\d\d년?|0?\d)\s*$/.test(t);
+      const numberText = texts.some((e) => paras(e).some((p) => p.runs.some((r) => (r.size ?? RUN_SIZE) >= 64 && figure(r.text))));
       const sourced = texts.some((e) => /^source/i.test(e.name) || /(^|\s)(source|sources|출처|자료)\s*[:：]/i.test(paragraphsToText(paras(e))));
       if ((els.some((e) => e.type === "chart") || numberText) && !sourced)
         push("missing-source", `(info) a chart or key number with no source on the slide; add a small "source" line (who measured it, when)`);

@@ -151,10 +151,27 @@ it("an empty image slot offers Choose… instead of Replace…", () => {
   expect(buttons).not.toContain("Replace…");
 });
 
-it("a bar chart's Highlight picks one category and None clears it", () => {
-  const el = showOne({ type: "chart", categories: ["Q1", "Q2", "Q3"], series: [{ name: "s", values: [1, 2, 3] }] });
-  choose("Highlighted category", "2");
+it("a bar chart's Highlight picks one category or, with several series, one series; None clears it", () => {
+  const el = showOne({ type: "chart", categories: ["Q1", "Q2", "Q3"], series: [{ name: "s", values: [1, 2, 3] }, { name: "t", values: [3, 2, 1] }] });
+  choose("Highlighted category or series", "c2");
   expect(el().highlight).toEqual(["Q3"]);
-  choose("Highlighted category", "none");
+  choose("Highlighted category or series", "s1");
+  expect(el().highlight).toEqual(["t"]);
+  choose("Highlighted category or series", "none");
   expect(el().highlight).toBeUndefined();
+});
+
+it("a table's Lines switch between the grid and the ruled presets; Header and Total rows toggle", () => {
+  const el = showOne({ type: "table", stroke: { color: "muted", width: 1 } });
+  expect((q('select[aria-label="Lines"]') as HTMLSelectElement).value).toBe("grid");
+  choose("Lines", "rows");
+  expect(el()).toMatchObject({ rules: { header: { color: "text", width: 2 }, rows: { color: "surface", width: 1 }, bottom: { color: "text", width: 1 } } });
+  expect(el().stroke).toBeUndefined();
+  choose("Lines", "frame");
+  expect(el().rules).not.toHaveProperty("rows");
+  choose("Lines", "grid");
+  expect(el()).toMatchObject({ stroke: { color: "muted", width: 1 } });
+  expect(el().rules).toBeUndefined();
+  act(() => [...host.querySelectorAll("label.check")].find((l) => l.textContent === "Header row")!.querySelector("input")!.click());
+  expect(el().header).toBe(true);
 });

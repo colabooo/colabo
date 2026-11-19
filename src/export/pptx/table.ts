@@ -1,12 +1,12 @@
 import type { TableEl, Theme } from "../../core/model";
-import { anchorAt } from "../../core/table";
+import { anchorAt, cellParagraphs, cellStyle, hRule, styledTable, vRule } from "../../core/table";
 import { CELL_PAD, CELL_RUN_SIZE } from "../../core/textLayout";
 import { ANCHOR, txBody } from "./text";
 import { color, el, emu, lnW, rot, solidFill } from "./xml";
 
 /** Native DrawingML table; every grid slot is emitted, including horizontal/vertical merge continuations. */
 export function tableXml(t: TableEl, id: number, name: string, theme: Theme, opacity: number): string {
-  const stroke=t.stroke??{color:"muted",width:1};
+  const stroke=t.stroke??{color:"muted",width:1}, styled=styledTable(t);
   const rows=t.cells.map((row,r)=>el("a:tr",{h:emu(t.rows[r])},row.map((cell,c)=>{
     const a=anchorAt(t,r,c)!;
     const root=a.row===r && a.col===c;
@@ -17,9 +17,20 @@ export function tableXml(t: TableEl, id: number, name: string, theme: Theme, opa
     };
     // Unsized runs and empty paragraphs take the cell's 18px, as SlideView sizes them.
     const anchor=ANCHOR[cell.verticalAlign??"top"];
+    const fill=cell.fill?solidFill(color(theme,cell.fill,opacity)):el("a:noFill");
+    if(styled){
+      // A ruled table: each grid slot's lines by role (none inside a merged region); the cell's type and alignment
+      // written into its runs; margins as the app pads (CT_TableCellProperties: lnL, lnR, lnT, lnB, fill).
+      const s=cellStyle(t,a.row,a.col);
+      const span={rs:a.cell.rowSpan??1,cs:a.cell.colSpan??1};
+      const side=(st:{color:string;width:number}|null)=>st?[solidFill(color(theme,st.color,opacity))]:[el("a:noFill")];
+      const lines:[string,{color:string;width:number}|null][]=[["a:lnL",c===a.col?vRule(t,c):null],["a:lnR",c===a.col+span.cs-1?vRule(t,c+1):null],["a:lnT",r===a.row?hRule(t,r):null],["a:lnB",r===a.row+span.rs-1?hRule(t,r+1):null]];
+      const body=txBody(root?cellParagraphs(t,r,c):cell.paragraphs,theme,opacity,anchor,"left","a:txBody",s.size);
+      return el("a:tc",attrs,[body,el("a:tcPr",{marL:emu(s.pad.l),marR:emu(s.pad.r),marT:emu(s.pad.t),marB:emu(s.pad.b),anchor},[...lines.map(([tag,st])=>el(tag,{w:lnW(st?.width??0)},side(st))),fill])]);
+    }
     const body=txBody(cell.paragraphs,theme,opacity,anchor,"left","a:txBody",CELL_RUN_SIZE);
     const border=["a:lnL","a:lnR","a:lnT","a:lnB"].map((tag)=>el(tag,{w:lnW(stroke.width)},[stroke.width?solidFill(color(theme,stroke.color,opacity)):el("a:noFill")]));
-    return el("a:tc",attrs,[body,el("a:tcPr",{marL:emu(CELL_PAD),marR:emu(CELL_PAD),marT:emu(CELL_PAD),marB:emu(CELL_PAD),anchor},[...border,cell.fill?solidFill(color(theme,cell.fill,opacity)):el("a:noFill")])]);
+    return el("a:tc",attrs,[body,el("a:tcPr",{marL:emu(CELL_PAD),marR:emu(CELL_PAD),marT:emu(CELL_PAD),marB:emu(CELL_PAD),anchor},[...border,fill])]);
   })));
   return el("p:graphicFrame",{},[
     el("p:nvGraphicFramePr",{},[el("p:cNvPr",{id,name}),el("p:cNvGraphicFramePr"),el("p:nvPr")]),

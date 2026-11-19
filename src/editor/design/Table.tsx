@@ -3,6 +3,7 @@ import { SectionHead } from "../SectionHead";
 import { useState } from "react";
 import type { Cell, Element, TableEl, Theme } from "../../core/model";
 import { anchors, anchorAt, deleteCol, deleteRow, insertCol, insertRow, merge, tableProps, unmerge } from "../../core/table";
+import { Select } from "../Field";
 import { ColorField } from "../ColorField";
 import { Num } from "../Scrub";
 import { updateEach } from "../policy";
@@ -50,7 +51,45 @@ export function Table({els,theme}:{els:Element[];theme:Theme}) {
       }
       return {cells};
     })}/>}
-    <ColorField name={t("tableStroke")} theme={theme} values={[table.stroke?.color??"muted"]} apply={(color)=>updateEach([table],(e)=>e.type==="table"?{stroke:{color:color||"muted",width:color?(e.stroke?.width||1):0}}:null)}/>
-    <Num label="W" name={t("tableStrokeWidth")} els={[table]} get={(e)=>e.type==="table"?e.stroke?.width??1:1} set={(e,f)=>e.type==="table"?{stroke:{color:e.stroke?.color??"muted",width:Math.max(0,Math.round(f(e.stroke?.width??1)*10)/10)}}:{}}/>
+    <div className="chart-flags">
+      <Check label={t("tableHeader")} on={!!table.header} toggle={()=>updateEach([table],()=>({header:table.header?null:true}))}/>
+      <Check label={t("tableTotal")} on={!!table.total} toggle={()=>updateEach([table],()=>({total:table.total?null:true}))}/>
+    </div>
+    <Select label={t("tableLines")} name={t("tableLines")} value={linesOf(table)} options={{grid:t("lines.grid"),rows:t("lines.rows"),frame:t("lines.frame"),none:t("lines.none")}} onChange={(v)=>updateEach([table],(e)=>e.type==="table"?withLines(e,v):null)}/>
+    {c&&<Select label={t("columnAlign")} name={t("columnAlign")} value={c0===c1||picked.every((a)=>(table.columnAlign?.[a.col]??"left")===(table.columnAlign?.[c0]??"left"))?table.columnAlign?.[c0]??"left":""} placeholder={t("mixed")}
+      options={{left:t("align.left"),center:t("align.center"),right:t("align.right")}} onChange={(v)=>updateEach([table],(e)=>{
+        if(e.type!=="table") return null;
+        const columnAlign=e.columnAlign?[...e.columnAlign]:e.columns.map(()=>"left" as const);
+        for(let k=c0;k<=c1;k++) columnAlign[k]=v;
+        return {columnAlign};
+      })}/>}
+    {table.rules
+      ? <>
+        <ColorField name={t("rowLines")} theme={theme} values={[table.rules.rows?.color??"surface"]} apply={(color)=>updateEach([table],(e)=>e.type==="table"&&e.rules?{rules:{...e.rules,rows:{color:color||"surface",width:color?(e.rules.rows?.width||1):0}}}:null)}/>
+        <Num label="W" name={t("rowLinesWidth")} els={[table]} get={(e)=>e.type==="table"?e.rules?.rows?.width??0:0} set={(e,f)=>e.type==="table"&&e.rules?{rules:{...e.rules,rows:{color:e.rules.rows?.color??"surface",width:Math.max(0,Math.round(f(e.rules.rows?.width??0)*10)/10)}}}:{}}/>
+      </>
+      : <>
+        <ColorField name={t("tableStroke")} theme={theme} values={[table.stroke?.color??"muted"]} apply={(color)=>updateEach([table],(e)=>e.type==="table"?{stroke:{color:color||"muted",width:color?(e.stroke?.width||1):0}}:null)}/>
+        <Num label="W" name={t("tableStrokeWidth")} els={[table]} get={(e)=>e.type==="table"?e.stroke?.width??1:1} set={(e,f)=>e.type==="table"?{stroke:{color:e.stroke?.color??"muted",width:Math.max(0,Math.round(f(e.stroke?.width??1)*10)/10)}}:{}}/>
+      </>}
+    <Num label={t("cellPadding")} els={[table]} get={(e)=>e.type==="table"?e.padding??8:8} set={(e,f)=>e.type==="table"?{padding:Math.min(64,Math.max(0,Math.round(f(e.padding??8))))}:{}}/>
   </>;
+}
+
+function Check({ label, on, toggle }: { label: string; on: boolean; toggle: () => void }) {
+  return <label className="check"><input type="checkbox" checked={on} onChange={toggle} />{label}</label>;
+}
+
+type Lines = "grid" | "rows" | "frame" | "none";
+/** Which line preset a table shows: the plain grid, rules between rows, only the header and foot rules, or none. */
+export function linesOf(t: TableEl): Lines {
+  if (!t.rules) return "grid";
+  return t.rules.rows ? "rows" : t.rules.header || t.rules.bottom ? "frame" : "none";
+}
+/** Props switching `t` to a line preset; the ruled ones are the new-table look (core/table cleanTable). */
+export function withLines(t: TableEl, v: Lines): Record<string, unknown> {
+  if (v === "grid") return { rules: null, stroke: t.stroke ?? { color: "muted", width: 1 } };
+  const strong = { color: "text", width: 2 }, thin = { color: "text", width: 1 };
+  const frame = { header: strong, bottom: thin, ...(t.total && { total: thin }) };
+  return { stroke: null, rules: v === "rows" ? { ...frame, rows: { color: "surface", width: 1 } } : v === "frame" ? frame : {} };
 }

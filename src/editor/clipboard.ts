@@ -2,6 +2,7 @@
 // System image paste is handled by App before this internal element clipboard.
 import type { Element, Slide } from "../core/model";
 import { uniqueName } from "../core/names";
+import { keepGrid } from "../core/table";
 import { translate, walk } from "../core/tree";
 
 export const OFFSET = 16;
@@ -20,7 +21,7 @@ export function copyOps(slide: Slide, els: Element[], dx: number, dy: number) {
   const rename = (e: Element): Element => {
     const name = uniqueName({ elements: names }, e.name, e.type);
     names.push({ name });
-    return e.type === "group" ? { ...e, name, children: e.children.map(rename) } : { ...e, name };
+    return e.type === "group" ? { ...e, name, children: e.children.map(rename) } : keepGrid({ ...e, name });
   };
   return els.map((src) => {
     const { id: _id, ...el } = rename(translate(src, dx, dy));

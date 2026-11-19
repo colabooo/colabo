@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ChartElSchema, newDeck, resolveColor, type ChartEl } from "./model";
 import { contrastRatio } from "../lint/color";
-import { addCategory, addSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
+import { addCategory, addSeries, chartPaint, recededSteps, renameCategory, renameSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
 import { THEMES, presetTheme } from "./themes";
 import { applyOps } from "./ops";
 import { outline } from "./outline";
@@ -36,6 +36,37 @@ describe("chart model", () => {
     const d = newDeck();
     d.slides[0].elements = [chart()];
     expect(outline(d)).toContain('chart:bar "c" [c] (0,0 640×360) 3×1: Category 1, Category 2, Category 3');
+  });
+});
+
+describe("chart highlight", () => {
+  const two = [{ name: "Plan", values: [1, 2, 3] }, { name: "Actual", values: [2, 3, 5] }];
+  it("names categories or series; a wrong or mixed list fails with both lists", () => {
+    expect(issue(chart({ highlight: ["Category 2"] }))).toBe("");
+    expect(issue(chart({ series: two, highlight: ["Actual"] }))).toBe("");
+    expect(issue(chart({ series: two, highlight: ["Nope"] }))).toBe("highlight 'Nope' is not a category or a series; categories: Category 1, Category 2, Category 3; series: Plan, Actual");
+    expect(issue(chart({ series: two, highlight: ["Plan", "Category 1"] }))).toBe("highlight names categories or series, not both; categories: Category 1, Category 2, Category 3; series: Plan, Actual");
+  });
+  it("follows a renamed or removed series", () => {
+    const c = chart({ series: two, highlight: ["Actual"] });
+    expect(renameSeries(c, 1, "Real")).toMatchObject({ highlight: ["Real"] });
+    expect(removeSeries(c, 1)).toMatchObject({ highlight: null });
+    expect(renameCategory(c, 0, "A")).not.toHaveProperty("highlight");
+  });
+  it("tints accent1 for several bar series under a category highlight (a theme whose accent3 is grey still reads)", () => {
+    const c = chart({ series: [...two, { name: "Last", values: [1, 1, 1] }], highlight: ["Category 3"] });
+    const theme = presetTheme("cobalt"), keys = chartPaint(c, theme).map((p) => p.key);
+    expect(keys[0]).toBe("accent1");
+    expect(new Set(keys).size).toBe(3);
+    expect(keys.slice(1).every((k) => k.startsWith("#") && !recededSteps(theme, 3).includes(k))).toBe(true);
+  });
+  it("recedes several series in tones that stay apart, below muted and visible on every theme", () => {
+    for (const t of THEMES) {
+      const theme = presetTheme(t.id), [a, b, c] = recededSteps(theme, 3);
+      expect(a, t.id).toBe(receded(theme));
+      expect(new Set([a, b, c]).size).toBe(3);
+      for (const x of [a, b, c]) expect(contrastRatio(x, theme.colors.bg), `${t.id} ${x}`).toBeGreaterThanOrEqual(1.8);
+    }
   });
 });
 

@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { SLIDE_H, SLIDE_W, resolveColor, shapeStroke, textVAlign, type Element, type Paragraph, type Run, type Slide, type Theme } from "../core/model";
-import { anchors, cellKey } from "../core/table";
+import { anchors, cellKey, cellParagraphs, cellStyle, hRule, styledTable, vRule } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
 import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, SHAPE_INSET, paragraphSize } from "../core/textLayout";
@@ -154,6 +154,28 @@ function ElementView({ el, theme, edit, hidden, origin = { x: 0, y: 0 } }: ViewP
   // While a cell is typed in, its rows grow with the text (rows are minimums, as in PowerPoint) and the grid's height
   // follows them (a fixed height leaves no free space to grow into); the commit then fits the model.
   const typed = edit?.id === el.id ? edit.cell : undefined, typing = !!typed;
+  if (el.type === "table" && styledTable(el)) return (
+    <div data-el-id={el.id} style={outer}>
+      <div data-anim-for={el.id} style={{position:"absolute",left:0,top:0,right:0,bottom:typing?undefined:0,display:"grid",gridTemplateColumns:el.columns.map((v)=>`${v}px`).join(" "),gridTemplateRows:el.rows.map((v)=>typing?`minmax(${v}px, auto)`:`${v}px`).join(" "),whiteSpace:"pre-wrap",lineHeight:LINE_HEIGHT,color:resolveColor(theme,"text"),fontFamily:family(theme.fonts.body)}}>
+        {anchors(el).map(({row,col,cell}) => {
+          const key = cellKey(el.id, row, col), s = cellStyle(el, row, col);
+          const editing = typed?.row===row && typed.col===col;
+          const lastRow = row+(cell.rowSpan??1), lastCol = col+(cell.colSpan??1);
+          // Rules centred on the grid lines, as PowerPoint draws cell borders: each cell draws its top and left line
+          // (and the bottom and right ones on the table's edge), so every line is drawn once.
+          const rule = (side: "t"|"b"|"l"|"r", st: { color: string; width: number } | null) => st && <span key={side} style={{position:"absolute",background:resolveColor(theme,st.color),pointerEvents:"none",
+            ...(side==="t"||side==="b" ? {left:0,right:0,height:st.width,[side==="t"?"top":"bottom"]:-st.width/2} : {top:0,bottom:0,width:st.width,[side==="l"?"left":"right"]:-st.width/2})}} />;
+          return <div key={key} data-cell-row={row} data-cell-col={col} style={{position:"relative",gridRow:`${row+1} / span ${cell.rowSpan??1}`,gridColumn:`${col+1} / span ${cell.colSpan??1}`,minWidth:0,minHeight:0,padding:`${s.pad.t}px ${s.pad.r}px ${s.pad.b}px ${s.pad.l}px`,boxSizing:"border-box",background:cell.fill?resolveColor(theme,cell.fill):undefined,display:"flex",flexDirection:"column",justifyContent:justify[cell.verticalAlign??"top"]}}>
+            <div data-text-for={key} style={{position:"relative",overflowWrap:"anywhere",wordBreak:"keep-all",fontSize:s.size,fontWeight:s.weight,color:s.color&&resolveColor(theme,s.color),textAlign:s.align,fontVariantNumeric:s.tabular?"tabular-nums":undefined}}>
+              {editing ? edit?.field(cell.paragraphs) : <Paragraphs ps={cellParagraphs(el,row,col)} theme={theme} defaultSize={s.size}/>}
+            </div>
+            {rule("t",hRule(el,row))}{rule("l",vRule(el,col))}
+            {lastRow===el.rows.length && rule("b",hRule(el,lastRow))}{lastCol===el.columns.length && rule("r",vRule(el,lastCol))}
+          </div>;
+        })}
+      </div>
+    </div>
+  );
   if (el.type === "table") return (
     <div data-el-id={el.id} style={outer}>
       <div data-anim-for={el.id} style={{position:"absolute",left:0,top:0,right:0,bottom:typing?undefined:0,display:"grid",gridTemplateColumns:el.columns.map((v)=>`${v}px`).join(" "),gridTemplateRows:el.rows.map((v)=>typing?`minmax(${v}px, auto)`:`${v}px`).join(" "),whiteSpace:"pre-wrap",lineHeight:LINE_HEIGHT,color:resolveColor(theme,"text"),fontFamily:family(theme.fonts.body)}}>

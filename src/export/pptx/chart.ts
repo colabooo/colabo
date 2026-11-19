@@ -1,7 +1,7 @@
 // DrawingML chart part (ECMA-376 Part 1 §21.2, c:chartSpace). Child order follows the schema sequences
 // (CT_ChartSpace, CT_Chart, CT_BarChart/CT_LineChart/CT_PieChart/CT_DoughnutChart, CT_*Ser, CT_CatAx, CT_ValAx).
 // The value axis uses niceScale so PowerPoint draws the ticks the app draws.
-import { BAR_FILL, CHART_FONT, chartColors, DONUT_HOLE, highlighted, HIGHLIGHT_MARKER, legendShown, niceScale, receded } from "../../core/chart";
+import { BAR_FILL, cartesianLayout, groupThousands, CHART_FONT, chartColors, chartPaint, directLabels, DONUT_HOLE, endLabelColor, HIGHLIGHT_MARKER, labelBelow, LEGEND_H, legendLayout, legendShown, pieLayout, valueLabelShown } from "../../core/chart";
 import type { ChartEl, Color, Theme } from "../../core/model";
 import { column } from "./xlsx";
 import { NS, XML_DECL, color, el, emu, esc, lnW, rot, solidFill, sz } from "./xml";
@@ -22,15 +22,25 @@ const strRef = (f: string, items: string[]) =>
 const numRef = (f: string, items: number[]) =>
   el("c:numRef", {}, [el("c:f", {}, [f]), el("c:numCache", {}, [el("c:formatCode", {}, ["General"]), v("c:ptCount", items.length), ...items.map((n, i) => el("c:pt", { idx: i }, [el("c:v", {}, [String(n)])]))])]);
 
-function dLbls(theme: Theme, opacity: number, pos: string | undefined) {
-  return el("c:dLbls", {}, [noLine, txPr(theme, "text", opacity), pos && v("c:dLblPos", pos),
-    v("c:showLegendKey", 0), v("c:showVal", 1), v("c:showCatName", 0), v("c:showSerName", 0), v("c:showPercent", 0), v("c:showBubbleSize", 0)]);
+const flags = (val: number, ser: number) =>
+  [v("c:showLegendKey", 0), v("c:showVal", val), v("c:showCatName", 0), v("c:showSerName", ser), v("c:showPercent", 0), v("c:showBubbleSize", 0)];
+/** CT_DLbls: per-point labels first, then the series' own settings. */
+function dLbls(theme: Theme, opacity: number, pos: string | undefined, val: number, points: string[] = [], fmt?: string) {
+  return el("c:dLbls", {}, [...points, fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, "text", opacity), pos && v("c:dLblPos", pos), ...flags(val, 0)]);
+}
+/** Fractions of the chart space (CT_ManualLayout): `inner` places the plot area without its axis labels. */
+const fr = (n: number, of: number) => Math.round((n / of) * 1e6) / 1e6;
+function manual(c: { w: number; h: number }, box: { x: number; y: number; w: number; h: number }, target?: "inner") {
+  return el("c:layout", {}, [el("c:manualLayout", {}, [target && v("c:layoutTarget", target), v("c:xMode", "edge"), v("c:yMode", "edge"),
+    v("c:x", fr(box.x, c.w)), v("c:y", fr(box.y, c.h)), v("c:w", fr(box.w, c.w)), v("c:h", fr(box.h, c.h))])]);
 }
 
-/** `background` is the slide background, used for the pie slice borders. */
+/** `background` is the slide background, used for the pie slice borders. The plot area, legend and line end labels
+ * are placed by hand (c:manualLayout) from core/chart's geometry, the one the app draws, so PowerPoint's plot matches. */
 export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: Color = "bg"): string {
-  const colors = chartColors(c, theme);
   const last = c.categories.length + 1;
+  // Thousands grouped as the app shows them ("4,150"); the workbook keeps the plain numbers.
+  const fmt = groupThousands(c) ? "#,##0" : undefined;
   const cat = el("c:cat", {}, [strRef(`Sheet1!$A$2:$A$${last}`, c.categories)]);
   const ser = (j: number, spPr: string, extra: { before?: string[]; after?: string[] } = {}) => {
     const col = column(j + 1), s = c.series[j];
@@ -38,32 +48,51 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
       cat, el("c:val", {}, [numRef(`Sheet1!$${col}$2:$${col}$${last}`, s.values)]), ...(extra.after ?? [])]);
   };
   const fill = (clr: string) => el("c:spPr", {}, [solidFill(color(theme, clr, opacity))]);
-  const labels = (pos: string | undefined) => (c.labels ? [dLbls(theme, opacity, pos)] : []);
   // A one-category line is a single point with no visible segment, so it gets a marker (CT_Marker: symbol, size, spPr).
-  const marker = (clr: string) => c.categories.length === 1
-    ? el("c:marker", {}, [v("c:symbol", "circle"), v("c:size", 5), fill(clr)])
-    : el("c:marker", {}, [v("c:symbol", "none")]);
-  let plot: string[];
+  const marker = (clr: string, one: boolean) => (one ? el("c:marker", {}, [v("c:symbol", "circle"), v("c:size", 5), fill(clr)]) : el("c:marker", {}, [v("c:symbol", "none")]));
+  let plot: string[], plotBox: { x: number; y: number; w: number; h: number };
   if (c.kind === "pie") {
+    const colors = chartColors(c, theme);
     const border = el("a:ln", { w: lnW(2) }, [solidFill(color(theme, background, opacity))]);
     const dPts = colors.map((clr, i) => el("c:dPt", {}, [v("c:idx", i), v("c:bubble3D", 0), el("c:spPr", {}, [solidFill(color(theme, clr, opacity)), border])]));
-    const one = ser(0, el("c:spPr", {}, [border]), { before: [...dPts, ...labels(c.donut ? undefined : "ctr")] });
+    const one = ser(0, el("c:spPr", {}, [border]), { before: [...dPts, ...(c.labels ? [dLbls(theme, opacity, c.donut ? undefined : "ctr", 1, [], fmt)] : [])] });
     plot = [c.donut
       ? el("c:doughnutChart", {}, [v("c:varyColors", 1), one, v("c:firstSliceAng", 0), v("c:holeSize", DONUT_HOLE * 100)])
       : el("c:pieChart", {}, [v("c:varyColors", 1), one, v("c:firstSliceAng", 0)])];
+    const { cx, cy, r } = pieLayout(c);
+    plotBox = { x: cx - r, y: cy - r, w: 2 * r, h: 2 * r };
   } else {
-    const s = niceScale(c.series.flatMap((x) => x.values));
-    const horiz = c.kind === "bar" && !!c.horizontal;
-    // A highlight: bars outside it are receded data points (CT_DPt), so the series (and its legend key) keeps its colour;
-    // a line goes receded and each highlighted point gets a marker in the series colour.
-    const lit = c.highlight?.length ? c.categories.map((_, i) => highlighted(c, i)) : [], off = receded(theme);
-    const dPts = (on: boolean, kids: string[]) => lit.flatMap((l, i) => (l === on ? [el("c:dPt", {}, [v("c:idx", i), ...kids])] : []));
+    const L = cartesianLayout(c), s = L.scale, horiz = L.horiz, n = c.categories.length;
+    const paint = chartPaint(c, theme);
+    const hide = (i: number) => el("c:dLbl", {}, [v("c:idx", i), v("c:delete", 1)]);
+    // Value labels: hidden where core says so; a line's label below its point where another line is higher.
+    const points = (j: number, below: boolean) => c.categories.flatMap((_, i) => {
+      if (!valueLabelShown(c, j, i)) return directLabels(c) && i === n - 1 ? [] : [hide(i)];
+      return below && labelBelow(c, j, i) ? [el("c:dLbl", {}, [v("c:idx", i), fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, "text", opacity), v("c:dLblPos", "b"), ...flags(1, 0)])] : [];
+    });
+    // A line's end label: its series name (and last value) right of the last point, nudged apart (offset in chart fractions).
+    const end = (j: number) => {
+      const e = L.ends.find((x) => x.series === j);
+      if (!e) return [];
+      const withValue = e.text !== c.series[j].name;
+      return [el("c:dLbl", {}, [v("c:idx", n - 1),
+        el("c:layout", {}, [el("c:manualLayout", {}, [v("c:x", 0), v("c:y", fr(e.dy, c.h))])]),
+        fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, endLabelColor(c, paint, j), opacity), v("c:dLblPos", "r"), ...flags(withValue ? 1 : 0, 1), el("c:separator", {}, [" "])])];
+    };
+    const labels = (j: number, pos: string) => {
+      const ends = end(j), pts = c.labels ? points(j, c.kind === "line") : [];
+      return c.labels || ends.length ? [dLbls(theme, opacity, pos, c.labels ? 1 : 0, [...pts, ...ends].sort((a, b) => idxOf(a) - idxOf(b)), fmt)] : [];
+    };
+    // Bars: the series fill is its legend key; bars that recede are data points (CT_DPt). A line: its stroke, and a
+    // marker in the series colour on each highlighted point.
     const series = c.kind === "bar"
-      ? c.series.map((_, j) => ser(j, fill(colors[j]), { before: [v("c:invertIfNegative", 0), ...dPts(false, [v("c:invertIfNegative", 0), v("c:bubble3D", 0), fill(off)]), ...labels("outEnd")] }))
-      : c.series.map((_, j) => ser(j, el("c:spPr", {}, [el("a:ln", { w: lnW(2), cap: "rnd" }, [solidFill(color(theme, lit.length ? off : colors[j], opacity)), el("a:round")])]), {
-          before: [lit.length ? el("c:marker", {}, [v("c:symbol", "none")]) : marker(colors[j]),
-            ...dPts(true, [el("c:marker", {}, [v("c:symbol", "circle"), v("c:size", HIGHLIGHT_MARKER), el("c:spPr", {}, [solidFill(color(theme, colors[j], opacity)), el("a:ln", {}, [el("a:noFill")])])]), v("c:bubble3D", 0)]),
-            ...labels("t")], after: [v("c:smooth", 0)],
+      ? c.series.map((_, j) => ser(j, fill(paint[j].key), { before: [v("c:invertIfNegative", 0),
+          ...c.categories.flatMap((_, i) => (paint[j].fill(i) === paint[j].key ? [] : [el("c:dPt", {}, [v("c:idx", i), v("c:invertIfNegative", 0), v("c:bubble3D", 0), fill(paint[j].fill(i))])])),
+          ...labels(j, "outEnd")] }))
+      : c.series.map((_, j) => ser(j, el("c:spPr", {}, [el("a:ln", { w: lnW(2), cap: "rnd" }, [solidFill(color(theme, paint[j].line, opacity)), el("a:round")])]), {
+          before: [marker(paint[j].line, n === 1 && !paint[j].dot(0)),
+            ...c.categories.flatMap((_, i) => (paint[j].dot(i) ? [el("c:dPt", {}, [v("c:idx", i), el("c:marker", {}, [v("c:symbol", "circle"), v("c:size", HIGHLIGHT_MARKER), el("c:spPr", {}, [solidFill(color(theme, paint[j].fill(i), opacity)), el("a:ln", {}, [el("a:noFill")])])]), v("c:bubble3D", 0)])] : [])),
+            ...labels(j, "t")], after: [v("c:smooth", 0)],
         }));
     // Bars fill BAR_FILL of each category band: gapWidth is the gap as a percentage of one bar's width.
     const chartEl = c.kind === "bar"
@@ -76,21 +105,26 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
       v("c:auto", 1), v("c:lblAlgn", "ctr"), v("c:lblOffset", 100), v("c:noMultiLvlLbl", 0)]);
     const grid = el("c:majorGridlines", {}, [el("c:spPr", {}, [el("a:ln", { w: lnW(1) }, [solidFill(color(theme, "muted", 0.2 * opacity))])])]);
     const valAx = el("c:valAx", {}, [v("c:axId", 2), el("c:scaling", {}, [v("c:orientation", "minMax"), v("c:max", s.max), v("c:min", s.min)]), v("c:delete", 0), v("c:axPos", horiz ? "b" : "l"),
-      grid, el("c:numFmt", { formatCode: "General", sourceLinked: 1 }), v("c:majorTickMark", "none"), v("c:minorTickMark", "none"), v("c:tickLblPos", "nextTo"), noLine, axisText,
+      grid, el("c:numFmt", fmt ? { formatCode: fmt, sourceLinked: 0 } : { formatCode: "General", sourceLinked: 1 }), v("c:majorTickMark", "none"), v("c:minorTickMark", "none"), v("c:tickLblPos", "nextTo"), noLine, axisText,
       v("c:crossAx", 1), v("c:crosses", horiz ? "max" : "autoZero"), v("c:crossBetween", "between"), v("c:majorUnit", s.step)]);
     // maxMin puts the first category at the top; crossing at max keeps the value axis at the bottom as in the app.
     plot = [chartEl, catAx, valAx];
+    plotBox = { x: L.left, y: L.top, w: L.right - L.left, h: L.base - L.top };
   }
-  const legend = legendShown(c) && el("c:legend", {}, [v("c:legendPos", "b"), v("c:overlay", 0), txPr(theme, "muted", opacity)]);
+  const lg = legendShown(c) && legendLayout(c);
+  // The legend row as the app lays it out, a little wider so PowerPoint's own entry spacing still fits on one line.
+  const legend = lg && el("c:legend", {}, [v("c:legendPos", "b"),
+    manual(c, { x: Math.max(0, (c.w - lg.width) / 2 - 16), y: lg.y - LEGEND_H / 2, w: Math.min(c.w, lg.width + 32), h: LEGEND_H }), v("c:overlay", 0), txPr(theme, "muted", opacity)]);
   return XML_DECL + el("c:chartSpace", { "xmlns:c": C, "xmlns:a": NS.a, "xmlns:r": NS.r }, [
     v("c:roundedCorners", 0),
-    el("c:chart", {}, [v("c:autoTitleDeleted", 1), el("c:plotArea", {}, [el("c:layout"), ...plot]), legend, v("c:plotVisOnly", 1), v("c:dispBlanksAs", "gap")]),
+    el("c:chart", {}, [v("c:autoTitleDeleted", 1), el("c:plotArea", {}, [manual(c, plotBox, "inner"), ...plot]), legend, v("c:plotVisOnly", 1), v("c:dispBlanksAs", "gap")]),
     noLine,
     txPr(theme, "muted", opacity),
     el("c:externalData", { "r:id": "rId1" }, [v("c:autoUpdate", 0)]),
   ]);
 }
 
+const idxOf = (dLbl: string) => Number(/<c:idx val="(\d+)"/.exec(dLbl)![1]);
 /** The slide's p:graphicFrame pointing at the chart part through relationship `rId`. */
 export function chartFrame(c: ChartEl, id: number, name: string, rId: string): string {
   return el("p:graphicFrame", {}, [

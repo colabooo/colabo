@@ -95,16 +95,35 @@ export const CellSchema = z.strictObject({
 export type Cell = z.infer<typeof CellSchema>;
 // PowerPoint draws tables and charts (graphic frames) unrotated and refuses to rotate them, so Colabo does too.
 export const NO_FRAME_ROTATION = "tables and charts cannot be rotated (PowerPoint draws them unrotated)";
+/** Rules of a ruled table (core/table cellStyle): horizontal lines at the top and bottom edges, under the header row,
+ * above the total row and between the other rows; vertical lines at the sides and between columns. Unset: no line. */
+export const TableRulesSchema = z.strictObject({
+  top: StrokeSchema.optional(), header: StrokeSchema.optional(), rows: StrokeSchema.optional(), total: StrokeSchema.optional(),
+  bottom: StrokeSchema.optional(), columns: StrokeSchema.optional(), sides: StrokeSchema.optional(),
+});
+export type TableRules = z.infer<typeof TableRulesSchema>;
+const Align = z.enum(["left", "center", "right"]);
 export const TableElSchema = z.strictObject({
   ...base, type: z.literal("table"),
   columns: z.array(z.number().positive()).min(1),
   rows: z.array(z.number().positive()).min(1),
   cells: z.array(z.array(CellSchema)),
+  /** Without `rules`: a grid, every cell edge in this stroke (default 1px muted). */
   stroke: z.strictObject({ color: Color, width: z.number().nonnegative() }).optional(),
+  /** Set: the table draws these rules instead of the grid (outer columns then take no side padding). */
+  rules: TableRulesSchema.optional(),
+  /** First row as a header (label type: 16px, 600, muted), last row as a total (bold); runs' own style wins. */
+  header: z.boolean().optional(),
+  total: z.boolean().optional(),
+  /** Each column's text alignment, for paragraphs that set none (numbers right). */
+  columnAlign: z.array(Align).optional(),
+  /** Space left and right of the text in each cell, px (default 8; top and bottom stay 8). */
+  padding: z.number().min(0).max(64).optional(),
 }).superRefine((t, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
   if (t.rotation) ctx.addIssue({ code: "custom", path: ["rotation"], message: NO_FRAME_ROTATION });
   if (t.cells.length !== t.rows.length || t.cells.some((r) => r.length !== t.columns.length)) { issue("cells must match rows × columns"); return; }
+  if (t.columnAlign && t.columnAlign.length !== t.columns.length) issue(`columnAlign has ${t.columnAlign.length} entries for ${t.columns.length} columns`);
   if (Math.abs(t.w - t.columns.reduce((a,b) => a+b,0)) > 1e-6 || Math.abs(t.h - t.rows.reduce((a,b) => a+b,0)) > 1e-6) issue("table box must match columns and rows");
   const occupied = new Set<string>();
   t.cells.forEach((row,r) => row.forEach((c,col) => {
@@ -122,6 +141,23 @@ export const TableElSchema = z.strictObject({
   }));
 });
 export type TableEl = z.infer<typeof TableElSchema> & { paragraphs?: undefined };
+type HighlightOf = { highlight?: string[]; categories: string[]; series: { name: string }[] };
+/** What `highlight` names: categories (all of them are), else series (all of them are), else null (none or invalid). */
+export function highlightMode(c: HighlightOf): "category" | "series" | null {
+  const h = c.highlight ?? [];
+  if (!h.length) return null;
+  if (h.every((n) => c.categories.includes(n))) return "category";
+  if (h.every((n) => c.series.some((s) => s.name === n))) return "series";
+  return null;
+}
+/** Why `highlight` is invalid, or "" (checked by the chart schema). */
+export function highlightIssue(c: HighlightOf): string {
+  if (!c.highlight?.length || highlightMode(c)) return "";
+  const lists = `categories: ${c.categories.join(", ")}; series: ${c.series.map((s) => s.name).join(", ")}`;
+  const bad = c.highlight.find((n) => !c.categories.includes(n) && !c.series.some((s) => s.name === n));
+  return bad !== undefined ? `highlight '${bad}' is not a category or a series; ${lists}` : `highlight names categories or series, not both; ${lists}`;
+}
+
 export const ChartSeriesSchema = z.strictObject({ name: z.string(), values: z.array(z.number()), color: Color.optional() });
 export type ChartKind = "bar" | "line" | "pie";
 export const ChartElSchema = z.strictObject({
@@ -133,7 +169,7 @@ export const ChartElSchema = z.strictObject({
   series: z.array(ChartSeriesSchema).min(1, "a chart needs at least one series"),
   legend: z.boolean().optional(),
   labels: z.boolean().optional(),
-  /** Categories drawn in their series colour while the rest go muted (bar, line). */
+  /** Category names, or series names, kept in colour while the rest recede (bar, line); see core/chart chartPaint. */
   highlight: z.array(z.string()).optional(),
 }).superRefine((c, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
@@ -146,7 +182,7 @@ export const ChartElSchema = z.strictObject({
   if (c.horizontal && c.kind !== "bar") issue("horizontal applies only to bar charts");
   if (c.donut && c.kind !== "pie") issue("donut applies only to pie charts");
   if (c.highlight?.length && c.kind === "pie") issue("highlight applies only to bar and line charts (pie colours every slice)");
-  for (const h of c.highlight ?? []) if (!c.categories.includes(h)) issue(`highlight '${h}' is not a category; categories: ${c.categories.join(", ")}`);
+  else if (highlightIssue(c)) issue(highlightIssue(c));
   if (c.kind === "pie") {
     if (c.series.length !== 1) issue(`a pie chart takes exactly one series (got ${c.series.length})`);
     else if (c.series[0].values.some((v) => v < 0) || !(c.series[0].values.reduce((a, b) => a + b, 0) > 0)) issue("pie values must be ≥ 0 and add up to more than 0");

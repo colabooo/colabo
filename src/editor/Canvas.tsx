@@ -10,7 +10,7 @@ import { chooseImages, imageError, insertImageFiles, insertImagePaths } from "./
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide } from "../core/model";
 import { CELL_RUN_SIZE } from "../core/textLayout";
-import { anchors, anchorAt, cellKey, insertRow, tableProps } from "../core/table";
+import { anchors, anchorAt, cellKey, insertRow, rowType, tableProps } from "../core/table";
 import { TableEdit } from "./TableEdit";
 import { findElement } from "../core/ops";
 import { chainOf, getAt, normalize, translate, updated, walk } from "../core/tree";
@@ -710,7 +710,10 @@ export function Canvas() {
     const cell = tableCell?.id === editing ? tableCell : null;
     if (!cell) return { id: editing, field: (ps) => <Editable id={editing} ps={ps} theme={deck.theme} onCommit={onTextCommit} canCommit={canCommit} /> };
     const key = cellKey(editing, cell.row, cell.col);
-    return { id: editing, cell, field: (ps) => <Editable key={key} id={key} ps={ps} theme={deck.theme} defaultSize={CELL_RUN_SIZE} onCommit={(_, next) => onCellCommit(editing, cell.row, cell.col, next)} onTab={onCellTab} canCommit={canCommit} /> };
+    // A header row's unsized runs are drawn at its label size, so they are typed at it too.
+    const table = walk(slide.elements).find((n) => n.el.id === editing)?.el;
+    const size = table?.type === "table" ? rowType(table, cell.row).size : CELL_RUN_SIZE;
+    return { id: editing, cell, field: (ps) => <Editable key={key} id={key} ps={ps} theme={deck.theme} defaultSize={size} onCommit={(_, next) => onCellCommit(editing, cell.row, cell.col, next)} onTab={onCellTab} canCommit={canCommit} /> };
   }
 
   function onTextCommit(id: string, paragraphs: Paragraph[]) {

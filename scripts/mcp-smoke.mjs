@@ -199,7 +199,10 @@ step("render a slide with a chart", !chartRender.isError && chartRender.content?
 const lit = await call("apply", { label: "Highlight a bar", ops: [{ op: "update", target: "smoke-chart", props: { highlight: ["B"] } }] });
 step("apply highlights a chart category", !lit.isError && text(lit).includes("highlight B"), text(lit).split("\n")[0]);
 const litBad = await call("apply", { label: "Reject bad highlight", ops: [{ op: "update", target: "smoke-chart", props: { highlight: ["Z"] } }] });
-step("apply lists the categories for a bad highlight", litBad.isError && text(litBad).includes("highlight 'Z' is not a category; categories: A, B"), text(litBad));
+step("apply lists the categories and series for a bad highlight", litBad.isError && text(litBad).includes("highlight 'Z' is not a category or a series; categories: A, B; series: S"), text(litBad));
+// Design system v3: a series highlight on a two-series line names its lines at their ends (no legend).
+const litSeries = await call("apply", { label: "Highlight a series", ops: [{ op: "update", target: "smoke-chart", props: { kind: "line", series: [{ name: "S", values: [2, 5] }, { name: "T", values: [3, 4] }], highlight: ["T"] } }] });
+step("apply highlights a chart series", !litSeries.isError && text(litSeries).includes("highlight T"), text(litSeries).split("\n")[0]);
 const slotPath = join(tmpdir(), `colabo-smoke-slot-${process.pid}.png`);
 temporary.add(slotPath);
 writeFileSync(slotPath, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==", "base64"));
@@ -212,7 +215,7 @@ step("a slide-number field shows the slide's number", text(slot).includes('"smok
 const filled = await call("apply", { label: "Fill the slot", ops: [{ op: "update", target: "smoke-slot", props: { path: slotPath } }] });
 rmSync(slotPath, { force: true });
 step("apply fills an image slot from a path", !filled.isError && /image "smoke-slot" .* fit=cover asset=img_\w+ mask=ellipse/.test(text(filled)), text(filled).split("\n").find((l) => l.includes("smoke-slot")));
-await call("apply", { label: "Remove slot and page number", ops: [{ op: "delete", target: "smoke-slot" }, { op: "delete", target: "smoke-page" }, { op: "update", target: "smoke-chart", props: { highlight: null } }] });
+await call("apply", { label: "Remove slot and page number", ops: [{ op: "delete", target: "smoke-slot" }, { op: "delete", target: "smoke-page" }, { op: "update", target: "smoke-chart", props: { kind: "bar", series: [{ name: "S", values: [2, 5] }], highlight: null } }] });
 const comp = await call("apply", { label: "Smoke component", ops: [{ op: "insertComponent", slide: 0, component: "quote", x: 80, y: 500, w: 480, text: { "quote-text": "스모크" } }] });
 step("apply inserts a component as one group", !comp.isError && /group "quote" \[e_\w+\]/.test(text(comp)) && text(comp).includes("스모크"), text(comp).split("\n")[0]);
 const badComp = await call("apply", { label: "Reject unknown component", ops: [{ op: "insertComponent", slide: 0, component: "nope" }] });
@@ -238,10 +241,31 @@ const ctitle = cover.elements[0].children.find((e) => e.name === "title");
 step("a layout's Korean title takes the heading font and the Korean line height", ctitle.paragraphs[0].runs[0].font === "heading" && ctitle.paragraphs[0].lineHeight === 1.2, JSON.stringify(ctitle.paragraphs[0]));
 const metrics = JSON.parse(text(await call("slide_get", { slide: 2 })));
 const m1 = metrics.elements[0].children.find((e) => e.name === "metric-1").paragraphs[0].runs.map((r) => `${r.text}@${r.size}`).join(" ");
-step("a number slot sets its unit at half size", m1 === "38@112 %@56", m1);
+step("a number slot sets its unit at half size, as large as two numbers allow", m1 === "38@160 %@80" && metrics.elements[0].children.filter((e) => /^metric-\d$/.test(e.name)).length === 2, m1);
 const coverShot = await call("render", { slide: 1 });
 step("render draws a v2 layout in a v2 theme", !coverShot.isError && coverShot.content?.find((c) => c.type === "image")?.data.length > 1000, text(coverShot));
-const cleaned = await call("apply", { label: "Remove smoke layouts", ops: [{ op: "deleteSlide", slide: 3 }, { op: "deleteSlide", slide: 2 }, { op: "deleteSlide", slide: 1 }, { op: "setTheme", preset: "ink" }] });
+// Design system v3: layouts draw only the items given; table-clean takes tab-separated rows as a ruled table that
+// exports with its rules per cell edge; the chart part carries the app's plot layout.
+const v3 = await call("apply", { label: "Smoke v3 layouts", ops: [
+  { op: "addSlide" }, { op: "insertComponent", slide: 4, component: "process", text: { "step-1": "진단", "step-2": "시범", "step-3": "확대" } },
+  { op: "addSlide" }, { op: "insertComponent", slide: 5, component: "table-clean", text: { table: "구분\t실적\n매출\t1,284\n합계\t1,284", source: "출처: 스모크" } },
+] });
+const steps3 = JSON.parse(text(await call("slide_get", { slide: 4 }))).elements[0].children.filter((e) => /^step-\d$/.test(e.name));
+step("a process filled with three steps draws three columns across the width", !v3.isError && steps3.length === 3 && steps3[2].x + steps3[2].w === 1200, steps3.map((e) => `${e.name}@${e.x}`).join(" "));
+const ruled = JSON.parse(text(await call("slide_get", { slide: 5 }))).elements[0].children.find((e) => e.type === "table");
+step("table-clean takes the rows given as a ruled table with a total row", ruled?.rows.length === 3 && ruled.header && ruled.total && ruled.columnAlign?.[1] === "right" && ruled.rules?.header?.width === 2, JSON.stringify({ rows: ruled?.rows, total: ruled?.total, align: ruled?.columnAlign }));
+{
+  const path = join(tmpdir(), `colabo-smoke-v3-${process.pid}.pptx`);
+  temporary.add(path);
+  const r = await call("export", { format: "pptx", path });
+  const parts = existsSync(path) ? unzipSync(readFileSync(path)) : {};
+  rmSync(path, { force: true });
+  const table = parts["ppt/slides/slide6.xml"] ? strFromU8(parts["ppt/slides/slide6.xml"]) : "";
+  step("PPTX writes the ruled table natively with its rules per cell edge", !r.isError && table.includes("<a:tbl>") && table.includes('<a:lnB w="19050"><a:solidFill><a:schemeClr val="dk1"/>') && table.includes('marL="0"'), text(r));
+  const chart = parts["ppt/charts/chart1.xml"] ? strFromU8(parts["ppt/charts/chart1.xml"]) : "";
+  step("PPTX chart carries the app's plot area layout", chart.includes('<c:layoutTarget val="inner"/>'));
+}
+const cleaned = await call("apply", { label: "Remove smoke layouts", ops: [{ op: "deleteSlide", slide: 5 }, { op: "deleteSlide", slide: 4 }, { op: "deleteSlide", slide: 3 }, { op: "deleteSlide", slide: 2 }, { op: "deleteSlide", slide: 1 }, { op: "setTheme", preset: "ink" }] });
 step("remove the layout slides and restore the theme", !cleaned.isError, text(cleaned).split("\n")[0]);
 
 const anim = await call("apply", { label: "Smoke motion", ops: [{ op: "setAnimations", slide: 0, animations: [{ target: "title", kind: "entrance", effect: "fade" }] }] });

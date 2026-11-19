@@ -1,7 +1,6 @@
 import type { Deck, Paragraph, TableEl, Theme } from "./model";
-import { anchors } from "./table";
+import { anchors, cellParagraphs, cellStyle } from "./table";
 import { walk } from "./tree";
-import { CELL_PAD as PAD } from "./textLayout";
 
 /** Laid-out height of cell text `ps` wrapped at `width` (18px default size, the paragraphs' line heights), in px. */
 export type TextHeight = (ps: Paragraph[], width: number, theme: Theme) => number;
@@ -16,8 +15,9 @@ export function fitRows(t: TableEl, height: (ps: Paragraph[], width: number) => 
   const cells = anchors(t).sort((a, b) => (a.cell.rowSpan ?? 1) - (b.cell.rowSpan ?? 1));
   for (const { row, col, cell } of cells) {
     const last = row + (cell.rowSpan ?? 1) - 1;
-    const w = Math.max(0, sum(t.columns.slice(col, col + (cell.colSpan ?? 1))) - 2 * PAD);
-    const extra = Math.ceil(height(cell.paragraphs.length ? cell.paragraphs : [{ runs: [] }], w) + 2 * PAD) - sum(rows.slice(row, last + 1));
+    const { pad } = cellStyle(t, row, col), ps = cellParagraphs(t, row, col);
+    const w = Math.max(0, sum(t.columns.slice(col, col + (cell.colSpan ?? 1))) - pad.l - pad.r);
+    const extra = Math.ceil(height(ps.length ? ps : [{ runs: [] }], w) + pad.t + pad.b) - sum(rows.slice(row, last + 1));
     if (extra > 1e-6) rows[last] += extra;
   }
   return rows.some((r, i) => r !== t.rows[i]) ? rows : null;

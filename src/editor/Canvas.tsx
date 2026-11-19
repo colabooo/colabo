@@ -14,7 +14,7 @@ import { anchors, anchorAt, cellKey, insertRow, rowType, tableProps } from "../c
 import { TableEdit } from "./TableEdit";
 import { findElement } from "../core/ops";
 import { chainOf, getAt, normalize, translate, updated, walk } from "../core/tree";
-import { lockedIn, pickAt, scopeAt, scopeList, updateEach } from "./policy";
+import { lockedIn, nextSlot, pickAt, scopeAt, scopeList, selectSlot, updateEach } from "./policy";
 import { SlideView, type SlideEdit } from "../render/SlideView";
 import { Editable } from "./Editable";
 import { AiCursor } from "../ai/AiCursor";
@@ -708,7 +708,7 @@ export function Canvas() {
     if (!editing) return null;
     const canCommit = () => getState().documentGeneration === documentGeneration;
     const cell = tableCell?.id === editing ? tableCell : null;
-    if (!cell) return { id: editing, field: (ps) => <Editable id={editing} ps={ps} theme={deck.theme} onCommit={onTextCommit} canCommit={canCommit} /> };
+    if (!cell) return { id: editing, field: (ps) => <Editable id={editing} ps={ps} theme={deck.theme} onCommit={onTextCommit} canCommit={canCommit} onTab={nextSlot(slide, editing, false) ? (back) => onSlotTab(editing, back) : undefined} /> };
     const key = cellKey(editing, cell.row, cell.col);
     // A header row's unsized runs are drawn at its label size, so they are typed at it too.
     const table = walk(slide.elements).find((n) => n.el.id === editing)?.el;
@@ -742,6 +742,14 @@ export function Canvas() {
     if(getState().editing===id && cur?.row===row && cur.col===col) setEditing(null);
     return ok;
   }
+  // Tab while typing in a component's text slot: commit it and type in the next one (Shift: the previous).
+  function onSlotTab(id: string, back: boolean) {
+    const s = getState(), now = s.deck.slides[s.slide];
+    const next = nextSlot(now, id, back);
+    if (!next) return;
+    selectSlot(now, next);
+    setEditing(next.id);
+  }
   function onCellTab(back: boolean) {
     const active=getState().tableCell;
     const el=active && byId(getState().deck.slides[getState().slide],active.id);
@@ -769,6 +777,8 @@ export function Canvas() {
     <>
     <div
       ref={wrap}
+      // Focusable so an insert can hand the keyboard to the canvas (focusCanvas); the selection frame shows the focus.
+      tabIndex={-1}
       className={`canvas${space ? " grab" : ""}${panning ? " panning" : ""}${smooth ? " smooth" : ""}${single && tool !== "V" ? " draw" : ""}`}
       onDragOver={(e) => { if (single && e.dataTransfer.types.includes("Files")) { e.preventDefault(); e.dataTransfer.dropEffect="copy"; } }}
       onDrop={(e) => {

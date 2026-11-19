@@ -20,7 +20,7 @@ it("reads every file once, keeps unreadable ones listed and untouched, and retri
     cmd === "component_list" ? Object.keys(files) : cmd === "component_read" ? files[args.id].buffer : undefined);
   const lib = await import("./library");
   const core = await import("../core/components");
-  await expect(lib.loadLibrary()).rejects.toBe("no folder");
+  await expect(lib.loadLibrary()).rejects.toMatchObject({ message: "no folder" });
   await lib.loadLibrary();
   await lib.loadLibrary();
   expect(vi.mocked(invoke).mock.calls.filter(([c]) => c === "component_list")).toHaveLength(2);
@@ -57,4 +57,37 @@ it("never reuses the id of a file it could not read, and creates new files witho
   expect(vi.mocked(invoke)).toHaveBeenLastCalledWith("component_write", expect.any(Uint8Array), { headers: { "x-colabo-component": "my-card-2" } });
   await lib.renameComponent("my-card-2", "Card 2");
   expect(vi.mocked(invoke)).toHaveBeenLastCalledWith("component_write", expect.any(Uint8Array), { headers: { "x-colabo-component": "my-card-2", "x-colabo-replace": "1" } });
+});
+
+it("words file errors for people in the UI language and keeps the raw text for the agent", async () => {
+  const { errorText, setLang } = await import("../i18n");
+  const lib = await import("./library");
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+    if (cmd === "component_list") return [];
+    if (cmd === "component_write") throw "full: my-card: No space left on device (os error 28)";
+    if (cmd === "component_delete") throw "denied: my-card: Permission denied (os error 13)";
+    if (cmd === "component_reveal") throw "missing: my-gone: no such component file";
+  });
+  const card = snapshot(newDeck().theme, [{ id: "e", name: "s", type: "shape", geometry: "rect", x: 0, y: 0, w: 1, h: 1 }], "Card", "my-card");
+  const saving = await lib.saveComponent(card).catch((e) => e);
+  expect(saving.message).toBe("full: my-card: No space left on device (os error 28)");
+  setLang("en");
+  expect(errorText(saving)).toBe("Couldn’t save the component “Card”. The disk is full. Free up some space, then try again.");
+  setLang("ko");
+  expect(errorText(saving)).toBe("“Card” 컴포넌트를 저장하지 못했어요. 디스크 공간이 부족해요. 공간을 비운 뒤 다시 해 보세요.");
+  setLang("en");
+  expect(errorText(await lib.deleteComponent("my-card").catch((e) => e))).toMatch(/^Couldn’t delete the component “my-card”\. Colabo isn’t allowed/);
+  expect(errorText(await lib.revealComponent("my-gone").catch((e) => e))).toMatch(/^Couldn’t show “my-gone\.component”\. The file is gone/);
+  expect(errorText(saving)).not.toMatch(/os error|my-card:/);
+});
+
+it("says why each unreadable file could not be read", async () => {
+  const lib = await import("./library");
+  const files: Record<string, Uint8Array> = { "my-bad": new Uint8Array([1, 2]), "my-c": file("my-other") };
+  vi.mocked(invoke).mockImplementation(async (cmd: string, args?: any) => {
+    if (cmd === "component_list") return [...Object.keys(files), "my-locked"];
+    if (cmd === "component_read") { if (args.id === "my-locked") throw "denied: my-locked: Permission denied (os error 13)"; return files[args.id].buffer; }
+  });
+  await lib.loadLibrary();
+  expect(lib.unreadable.map((u) => [u.id, u.cause])).toEqual([["my-bad", "corrupt"], ["my-c", "mismatch"], ["my-locked", "denied"]]);
 });

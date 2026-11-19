@@ -3,7 +3,7 @@
 import { chainOf, findPath, getAt, walk } from "../core/tree";
 import type { Element, GroupEl, Slide } from "../core/model";
 import type { Pt } from "./geometry";
-import { commit, getState } from "./store";
+import { commit, getState, select, setScope } from "./store";
 
 type HasElements = { elements: Element[] };
 
@@ -76,4 +76,29 @@ export function updateEach(els: readonly Element[], props: (el: Element) => Prop
     if (e instanceof BadEntry) return false;
     throw e;
   }
+}
+
+/** A group's text slots, the leaves a person fills in (texts and shapes holding text), in reading order: rows of
+ * 8 px top to bottom, then left to right. Locked ones are left out. */
+export function textSlots(slide: Slide, g: GroupEl): Element[] {
+  return walk(g.children).map((n) => n.el)
+    .filter((el) => (el.type === "text" || (el.type === "shape" && el.geometry !== "line" && !!el.paragraphs?.some((p) => p.runs.some((r) => r.text)))) && !lockedIn(slide, el.id))
+    .sort((a, b) => Math.round(a.y / 8) - Math.round(b.y / 8) || a.x - b.x);
+}
+
+/** Selects text slot `el` inside its group (entering the group it sits in), as a press on it with the group entered would. */
+export function selectSlot(slide: Slide, el: Element) {
+  setScope(chainOf(slide, el.id).at(-2)?.id ?? null);
+  select([el.id]);
+}
+
+/** The slot after (or before) element `id` among the text slots of the outermost group around it, wrapping; null when
+ * `id` is not inside a group with slots. Tab and Shift+Tab move through a component's slots this way. */
+export function nextSlot(slide: Slide, id: string, back: boolean): Element | null {
+  const top = chainOf(slide, id)[0];
+  if (top?.type !== "group" || top.id === id) return null;
+  const slots = textSlots(slide, top);
+  if (!slots.length) return null;
+  const i = slots.findIndex((s) => s.id === id);
+  return slots[i < 0 ? (back ? slots.length - 1 : 0) : (i + (back ? -1 : 1) + slots.length) % slots.length];
 }

@@ -17,7 +17,7 @@ import { WorkPill } from "./WorkPill";
 import { FollowFrame, followVisible } from "./FollowFrame";
 import { listen } from "@tauri-apps/api/event";
 import { copy, copyOps, MIME, OFFSET, pasteOps, zOrderOps } from "./clipboard";
-import { lockedIn, lockOps, scopeList } from "./policy";
+import { lockedIn, lockOps, nextSlot, scopeList, selectSlot, textSlots } from "./policy";
 import { commit, getState, markSaved, redo, select, setAi, setDeck, setEditing, setScope, setTool, undo, useStore, type State, type Tool } from "./store";
 import { chainOf, walk } from "../core/tree";
 import type { GroupEl } from "../core/model";
@@ -228,14 +228,20 @@ export function App() {
         const els = selected.filter((el) => !lockedIn(slide, el.id));
         if (els.length) commit(els.map((el) => ({ op: "update", target: el.id, props: { x: el.x + dx, y: el.y + dy } })));
       } else if (e.key === "Enter") {
-        // Enter a group selecting all its children (Figma's Enter; a key press has no pointer to pick one child
-        // as double-click does), or edit a text.
+        // Enter a group as double-click does, at its first text slot (where a component is filled in; Enter again edits
+        // it, Tab moves on); a group without text selects all its children (Figma's Enter). On a text: edit it.
         const el = selected.length === 1 ? selected[0] : null;
         if (el?.type === "group") {
-          setScope(el.id);
-          select(el.children.map((c) => c.id));
+          const first = textSlots(slide, el)[0];
+          if (first) selectSlot(slide, first);
+          else { setScope(el.id); select(el.children.map((c) => c.id)); }
         } else if (el && (el.type === "text" || el.type === "shape") && !lockedIn(slide, el.id)) setEditing(el.id);
         else return;
+      } else if (e.key === "Tab" && selected.length === 1 && (e.target === document.body || (e.target as HTMLElement).classList?.contains("canvas"))) {
+        // On the canvas, inside a group: the next (Shift: previous) text slot. Elsewhere Tab moves focus as usual.
+        const next = nextSlot(slide, selected[0].id, e.shiftKey);
+        if (!next) return;
+        selectSlot(slide, next);
       } else if (e.key === "Escape") {
         // One level up: select the entered group and leave it; at slide level clear the selection.
         setTool("V");

@@ -74,6 +74,36 @@ export const en = {
   renameComponent: "Rename {name}",
   deleteComponent: "Delete {name}",
   deleteComponentAsk: "Delete the component “{name}”? This cannot be undone.",
+  "library.save": "Couldn’t save the component “{name}”. {why}",
+  "library.rename": "Couldn’t rename the component to “{name}”. {why}",
+  "library.delete": "Couldn’t delete the component “{name}”. {why}",
+  "library.load": "Couldn’t load your components. {why}",
+  "library.reveal": "Couldn’t show “{name}”. {why}",
+  "library.why.denied": "Colabo isn’t allowed to read or write the components folder. Check the folder’s permissions, then try again.",
+  "library.why.full": "The disk is full. Free up some space, then try again.",
+  "library.why.too_large": "It is larger than 64 MB. Shrink or remove large images, then try again.",
+  "library.why.exists": "A file with this name is already in the folder. Save it under another name.",
+  "library.why.missing": "The file is gone; it may have been moved or deleted.",
+  "library.why.io": "Something went wrong reading or writing the file. Try again.",
+  "library.why.corrupt": "The file is damaged or isn’t a component file.",
+  "library.why.mismatch": "The file name doesn’t match the component inside. If you renamed the file, change it back.",
+  "library.why.newer": "It was made by a newer Colabo, which this version can’t read.",
+  componentUnreadable: "{file} could not be read. {why} The file was left as it is.",
+  revealFinder: "Show {file} in Finder",
+  revealExplorer: "Show {file} in Explorer",
+  revealFolder: "Show {file} in its folder",
+  componentSearch: "Search components",
+  componentsNoMatch: "No component matches “{q}”.",
+  "componentGroup.numbers": "Numbers",
+  "componentGroup.statements": "Statements",
+  "componentGroup.images": "Images",
+  "componentGroup.lists": "Features and lists",
+  "componentGroup.comparisons": "Comparisons",
+  "componentGroup.sequence": "Steps and timelines",
+  "componentGroup.data": "Data",
+  "componentGroup.quotes": "Quotes",
+  "componentGroup.structure": "Cover, sections and close",
+  "componentGroup.furniture": "Page furniture",
   "component.cover": "Cover",
   "component.cover-image": "Cover with image",
   "component.statement": "Statement",
@@ -423,6 +453,36 @@ export const ko: Record<keyof typeof en, string> = {
   renameComponent: "{name} 이름 바꾸기",
   deleteComponent: "{name} 삭제",
   deleteComponentAsk: "“{name}” 컴포넌트를 삭제할까요? 되돌릴 수 없어요.",
+  "library.save": "“{name}” 컴포넌트를 저장하지 못했어요. {why}",
+  "library.rename": "컴포넌트 이름을 “{name}”(으)로 바꾸지 못했어요. {why}",
+  "library.delete": "“{name}” 컴포넌트를 지우지 못했어요. {why}",
+  "library.load": "내 컴포넌트를 불러오지 못했어요. {why}",
+  "library.reveal": "“{name}” 파일을 보여 주지 못했어요. {why}",
+  "library.why.denied": "Colabo에 컴포넌트 폴더를 읽거나 쓸 권한이 없어요. 폴더 권한을 확인한 뒤 다시 해 보세요.",
+  "library.why.full": "디스크 공간이 부족해요. 공간을 비운 뒤 다시 해 보세요.",
+  "library.why.too_large": "64 MB보다 커요. 큰 이미지를 줄이거나 뺀 뒤 다시 해 보세요.",
+  "library.why.exists": "폴더에 같은 이름의 파일이 이미 있어요. 다른 이름으로 저장하세요.",
+  "library.why.missing": "파일이 없어요. 다른 곳으로 옮겨졌거나 지워졌을 수 있어요.",
+  "library.why.io": "파일을 읽거나 쓰다가 문제가 생겼어요. 다시 해 보세요.",
+  "library.why.corrupt": "파일이 손상됐거나 컴포넌트 파일이 아니에요.",
+  "library.why.mismatch": "파일 이름이 안에 든 컴포넌트와 맞지 않아요. 파일 이름을 바꿨다면 되돌려 주세요.",
+  "library.why.newer": "더 새로운 Colabo에서 만든 파일이라 이 버전으로는 읽을 수 없어요.",
+  componentUnreadable: "{file} 파일을 읽지 못했어요. {why} 파일은 그대로 두었어요.",
+  revealFinder: "Finder에서 {file} 보기",
+  revealExplorer: "탐색기에서 {file} 보기",
+  revealFolder: "폴더에서 {file} 보기",
+  componentSearch: "컴포넌트 검색",
+  componentsNoMatch: "“{q}”에 맞는 컴포넌트가 없어요.",
+  "componentGroup.numbers": "숫자",
+  "componentGroup.statements": "한 문장·강조",
+  "componentGroup.images": "이미지",
+  "componentGroup.lists": "기능·목록",
+  "componentGroup.comparisons": "비교",
+  "componentGroup.sequence": "단계·타임라인",
+  "componentGroup.data": "데이터",
+  "componentGroup.quotes": "인용",
+  "componentGroup.structure": "표지·구획·맺음",
+  "componentGroup.furniture": "정보 글자",
   "component.cover": "표지",
   "component.cover-image": "이미지 표지",
   "component.statement": "한 문장",
@@ -710,11 +770,12 @@ export function t(key: Key, vars?: Record<string, string | number>): string {
 
 /** An error whose English message goes to agents while the UI shows `key` in its own language. */
 export class NoticeError extends Error {
-  constructor(message: string, readonly key: Key, readonly vars?: Record<string, string>) { super(message); }
+  /** `vars` may be a function, for wording that itself depends on the UI language at the time it is shown. */
+  constructor(message: string, readonly key: Key, readonly vars?: Record<string, string> | (() => Record<string, string>)) { super(message); }
 }
 
 /** What the UI shows for a caught error: its notice in the UI language, else its message as is. */
-export const errorText = (e: unknown) => (e instanceof NoticeError ? t(e.key, e.vars) : String(e instanceof Error ? e.message : e));
+export const errorText = (e: unknown) => (e instanceof NoticeError ? t(e.key, typeof e.vars === "function" ? e.vars() : e.vars) : String(e instanceof Error ? e.message : e));
 
 /** Display name of a theme colour token; the stored value stays the token. */
 export function tokenName(token: string): string {

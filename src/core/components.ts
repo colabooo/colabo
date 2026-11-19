@@ -433,14 +433,16 @@ export const BUILTIN_COMPONENTS: Component[] = [
       text(`sub-${i + 1}`, x, 200 + ih + Math.max(36, ch), w, 52, "What it shows, one line", caption(18)),
     ]);
   }, { fit: Object.fromEntries(n3.flatMap((i) => [[`caption-${i + 1}`, [24, 20]], [`sub-${i + 1}`, [18, 16]]])) }),
-  adaptive("matrix-2x2", "2 × 2 matrix", "positioning on two axes; ours a larger accent dot; up to three others (those left out go)", (f) => [
+  adaptive("matrix-2x2", "2 × 2 matrix", "positioning on two axes; ours a larger accent dot; up to three others (those left out go)", (f, theme, sq) => [
     line("x-axis", 160, 404, 960, 0, "muted", 1),
     line("y-axis", 640, 168, 0, 472, "muted", 1),
     text("x-label", 880, 412, 240, 24, "Axis label →", label(16, { align: "right" })),
     text("y-label", 656, 168, 200, 24, "↑ Axis label", label(16)),
-    // Room for two lines (Korean at 1.4), the top two ending where the "us" label starts.
-    ...([[160, 184, "left"], [880, 184, "right"], [160, 604, "left"], [880, 604, "right"]] as const).map(([x, y, align], i) =>
-      text(`q${i + 1}`, x, y, 240, 56, ["Quadrant one", "Quadrant two", "Quadrant three", "Quadrant four"][i], body(20, { align, color: "muted", lh: 1.2 }))),
+    // A label that needs two lines gets room for them (Korean at 1.4), the top two ending where the "us" label starts.
+    ...([[160, 184, "left"], [880, 184, "right"], [160, 604, "left"], [880, 604, "right"]] as const).map(([x, y, align], i) => {
+      const two = !!f[`q${i + 1}`] && !fits(f[`q${i + 1}`], 20, 240, 1, faceOf(theme, body(), wideOf(sq, "q#")));
+      return text(`q${i + 1}`, x, y, 240, two ? 56 : 32, ["Quadrant one", "Quadrant two", "Quadrant three", "Quadrant four"][i], body(20, { align, color: "muted", ...(two && { lh: 1.2 }) }));
+    }),
     dot("us", 840, 248, 28, "accent1"),
     text("us-label", 888, 240, 180, 44, "Us", lead(28, { weight: 700 }), { verticalAlign: "middle" }),
     ...([[320, 300], [440, 520], [760, 520]] as const).slice(0, count(f, /^item-(\d+)/, 0, 3)).flatMap(([x, y], i) => [

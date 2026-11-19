@@ -169,6 +169,13 @@ it("copies current form state, including a select changed after its initial rend
   expect(node.querySelector("input")!.value).toBe("new input");
   expect(node.querySelector("textarea")!.value).toBe("new text");
 });
+it("marks the chosen option of a select with option groups, which html-to-image looks for only among direct children", async () => {
+  captureMocks(); document.body.innerHTML = '<div class="app"><select><optgroup label="A"><option value="a">A</option></optgroup><optgroup label="B"><option value="b">B</option></optgroup></select></div>';
+  document.querySelector("select")!.value = "b";
+  await captureViewport();
+  const node = vi.mocked(htmlToImage.toSvg).mock.calls[0][0];
+  expect([...node.querySelectorAll("option")].map((o) => o.hasAttribute("selected"))).toEqual([false, true]);
+});
 
 
 it.each(["slide", "viewport"])("embeds validated image bytes in %s capture when CSP blocks blob fetch", async mode => {

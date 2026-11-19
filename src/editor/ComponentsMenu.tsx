@@ -264,7 +264,7 @@ export function ComponentsMenu({ disabled }: { disabled: boolean }) {
             <input ref={search} type="search" aria-label={t("componentSearch")} placeholder={t("componentSearch")} value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
           <div className="component-scroll">
-            <div role="group" aria-label={t("componentsMine")}>
+            {(!q || myShown.length > 0) && <div role="group" aria-label={t("componentsMine")}>
               <div className="component-heading">
                 <span>{t("componentsMine")}</span>
                 <button className="icon-btn component-save" title={t("saveAsComponent")} aria-label={t("saveAsComponent")} disabled={!selection.length}
@@ -282,7 +282,7 @@ export function ComponentsMenu({ disabled }: { disabled: boolean }) {
                   </div>
                 );
               })}
-            </div>
+            </div>}
             {groups.map(([k, cs]) => (
               <div key={k} role="group" aria-label={t(k)}>
                 <div className="component-heading"><span>{t(k)}</span></div>

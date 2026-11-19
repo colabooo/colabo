@@ -480,3 +480,11 @@ it("Enter enters a component at its first text slot, Tab moves through the slots
   await act(async () => { document.body.dispatchEvent(tab); });
   expect(tab.defaultPrevented).toBe(false);
 });
+
+it("reads a bento's slots hero first: tops a few px apart share a row, left to right", async () => {
+  commit([{ op: "insertComponent", slide: 0, component: "bento" }]);
+  const g = getState().deck.slides[0].elements.at(-1) as import("../core/model").GroupEl;
+  act(() => select([g.id]));
+  await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+  expect(g.children.find((c) => c.id === getState().selection[0])?.name).toBe("hero-title");
+});

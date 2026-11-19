@@ -286,6 +286,7 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 
 .toolbar {
   position: absolute;
+  z-index: 5; /* its popovers over the work pill just above it */
   left: 50%;
   bottom: 16px;
   transform: translateX(-50%);

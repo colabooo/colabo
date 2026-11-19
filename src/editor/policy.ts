@@ -78,12 +78,20 @@ export function updateEach(els: readonly Element[], props: (el: Element) => Prop
   }
 }
 
-/** A group's text slots, the leaves a person fills in (texts and shapes holding text), in reading order: rows of
- * 8 px top to bottom, then left to right. Locked ones are left out. */
+/** A group's text slots, the leaves a person fills in (texts and shapes holding text), in reading order: rows top to
+ * bottom (tops within 24 px share a row, so a hero title and a tile's title beside it read left first), each row left
+ * to right. Locked ones are left out. */
 export function textSlots(slide: Slide, g: GroupEl): Element[] {
-  return walk(g.children).map((n) => n.el)
+  const slots = walk(g.children).map((n) => n.el)
     .filter((el) => (el.type === "text" || (el.type === "shape" && el.geometry !== "line" && !!el.paragraphs?.some((p) => p.runs.some((r) => r.text)))) && !lockedIn(slide, el.id))
-    .sort((a, b) => Math.round(a.y / 8) - Math.round(b.y / 8) || a.x - b.x);
+    .sort((a, b) => a.y - b.y);
+  const rows: Element[][] = [];
+  for (const el of slots) {
+    const row = rows.at(-1);
+    if (row && el.y - row[0].y <= 24) row.push(el);
+    else rows.push([el]);
+  }
+  return rows.flatMap((r) => r.sort((a, b) => a.x - b.x));
 }
 
 /** Selects text slot `el` inside its group (entering the group it sits in), as a press on it with the group entered would. */

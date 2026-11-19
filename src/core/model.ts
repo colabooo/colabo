@@ -381,10 +381,12 @@ export function withAlpha(hex: string, a = 1): string {
   const own = h.length === 8 ? parseInt(h.slice(6), 16) / 255 : 1;
   return `#${h.slice(0, 6)}${Math.round(own * a * 255).toString(16).padStart(2, "0")}`;
 }
-/** CSS for a gradient: linear at CSS angle 90° − angle; radial an ellipse out to the box's corners (PPTX path circle). */
-export function cssGradient(theme: Theme, g: Gradient): string {
+/** CSS for a gradient: linear at CSS angle 90° − angle; radial a circle out to the box's farthest corner, as
+ * PowerPoint draws a:path circle (measured in PowerPoint 2016: a circle, not an ellipse, in a wide box). In an ellipse
+ * (`ellipse`) it is the ellipse through the box's corners, which PPTX writes as a:path shape with the stops × √2. */
+export function cssGradient(theme: Theme, g: Gradient, ellipse = false): string {
   const stops = g.stops.map((s) => `${withAlpha(resolveColor(theme, s.color), s.alpha)} ${+(s.pos * 100).toFixed(2)}%`).join(", ");
-  return g.kind === "radial" ? `radial-gradient(farthest-corner, ${stops})` : `linear-gradient(${+(90 - (g.angle ?? 0)).toFixed(2)}deg, ${stops})`;
+  return g.kind === "radial" ? `radial-gradient(${ellipse ? "" : "circle "}farthest-corner, ${stops})` : `linear-gradient(${+(90 - (g.angle ?? 0)).toFixed(2)}deg, ${stops})`;
 }
-/** CSS background for a paint. */
-export const cssPaint = (theme: Theme, p: Paint): string => { const g = gradientOf(theme, p); return g ? cssGradient(theme, g) : paintColor(theme, p); };
+/** CSS background for a paint (`ellipse`: an ellipse shape's fill, see cssGradient). */
+export const cssPaint = (theme: Theme, p: Paint, ellipse = false): string => { const g = gradientOf(theme, p); return g ? cssGradient(theme, g, ellipse) : paintColor(theme, p); };

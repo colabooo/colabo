@@ -1,4 +1,4 @@
-import { gradientOf, resolveColor, type Color, type Paint, type Theme } from "../../core/model";
+import { gradientOf, resolveColor, type Color, type Gradient, type Paint, type Theme } from "../../core/model";
 
 // Units (ECMA-376 Part 1, 20.1.10): 1 px = 9525 EMU, font size in 1/100 pt, angles in 1/60000 deg.
 export const emu = (px: number) => Math.round(px * 9525);
@@ -66,17 +66,47 @@ export function color(theme: Theme, c: Color, opacity = 1): string | undefined {
 export const solidFill = (clr: string | undefined) => (clr ? el("a:solidFill", {}, [clr]) : el("a:noFill"));
 
 /** DrawingML fill for a paint (20.1.8.33 a:gradFill): stops at pos × 100000 with their alpha; linear a:lin at OOXML's
- * clockwise-from-→ angle (360 − angle), radial a:path circle from the centre. A colour is a:solidFill; `fallback`
- * stands in for a colour or stop that resolves to nothing. */
-export function paintFill(theme: Theme, p: Paint, opacity = 1, fallback?: Color): string {
+ * clockwise-from-→ angle (360 − angle), radial a:path circle from the centre (a circle to the farthest corner, as
+ * cssGradient draws it). In an ellipse (`ellipse`) radial is a:path shape: rings that follow the outline, 1 at the
+ * edge, where the app's corner-reaching ellipse is at 1/√2, so the stops move out by √2 and the rest is cut at the
+ * edge. A colour is a:solidFill; `fallback` stands in for a colour or stop that resolves to nothing. */
+export function paintFill(theme: Theme, p: Paint, opacity = 1, fallback?: Color, ellipse = false): string {
   const clr = (c: Color, a: number) => color(theme, c, a) ?? (fallback === undefined ? undefined : color(theme, fallback, a));
   const g = gradientOf(theme, p);
   if (!g) return solidFill(clr(typeof p === "string" ? p : "text", opacity));
-  const stops = [...g.stops].sort((a, b) => a.pos - b.pos).map((s) => el("a:gs", { pos: Math.round(s.pos * 100000) }, [clr(s.color, opacity * (s.alpha ?? 1)) ?? color(theme, "text", 0)]));
+  const shape = ellipse && g.kind === "radial";
+  const sorted = [...g.stops].sort((a, b) => a.pos - b.pos);
+  const stops = densify(theme, shape ? edgeStops(theme, sorted) : sorted).map((s) => el("a:gs", { pos: Math.round(Math.min(1, s.pos * (shape ? Math.SQRT2 : 1)) * 100000) }, [clr(s.color, opacity * (s.alpha ?? 1)) ?? color(theme, "text", 0)]));
   const shade = g.kind === "radial"
-    ? el("a:path", { path: "circle" }, [el("a:fillToRect", { l: 50000, t: 50000, r: 50000, b: 50000 })])
+    ? el("a:path", { path: shape ? "shape" : "circle" }, [el("a:fillToRect", { l: 50000, t: 50000, r: 50000, b: 50000 })])
     : el("a:lin", { ang: Math.round((((360 - (g.angle ?? 0)) % 360 + 360) % 360) * 60000), scaled: 0 });
   return el("a:gradFill", { rotWithShape: 1 }, [el("a:gsLst", {}, stops), shade]);
+}
+
+type Stop = Gradient["stops"][number];
+const rgb = (theme: Theme, c: string) => { const h = resolveColor(theme, c).replace("#", "").slice(0, 6); return [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16)); };
+const mixStop = (theme: Theme, a: Stop, b: Stop, t: number): Stop => {
+  const [ca, cb] = [rgb(theme, a.color), rgb(theme, b.color)];
+  const mix = "#" + ca.map((v, k) => Math.round(v + (cb[k] - v) * t).toString(16).padStart(2, "0")).join("");
+  return { color: mix, pos: a.pos + (b.pos - a.pos) * t, alpha: (a.alpha ?? 1) + ((b.alpha ?? 1) - (a.alpha ?? 1)) * t };
+};
+/** Stops between the stops, nine in all: PowerPoint 2016 eases each span (a rising channel goes about 1 − (1 − t)²,
+ * a falling one 1 − t², so a red–blue midpoint is #BA00BA where CSS draws #800080); over spans an eighth as wide the
+ * app's straight sRGB blend survives to within a few levels. Stops that already match (the same colour and alpha) are
+ * not split. */
+function densify(theme: Theme, stops: Stop[]): Stop[] {
+  const spans = stops.length - 1, k = Math.max(1, Math.floor(8 / spans));
+  return stops.flatMap((s, i) => {
+    if (i === spans) return [s];
+    const next = stops[i + 1], same = rgb(theme, s.color).join() === rgb(theme, next.color).join() && (s.alpha ?? 1) === (next.alpha ?? 1);
+    return same ? [s] : [s, ...Array.from({ length: k - 1 }, (_, j) => mixStop(theme, s, next, (j + 1) / k))];
+  });
+}
+/** Stops up to the ellipse's edge (pos 1/√2): those past it give way to the colour there. */
+function edgeStops(theme: Theme, stops: Stop[]): Stop[] {
+  const edge = Math.SQRT1_2, i = stops.findIndex((s) => s.pos > edge);
+  if (i <= 0) return i < 0 ? stops : [{ ...stops[0], pos: edge }];
+  return [...stops.slice(0, i), mixStop(theme, stops[i - 1], stops[i], (edge - stops[i - 1].pos) / (stops[i].pos - stops[i - 1].pos))];
 }
 
 /** Standard master colour map (bg1→lt1, tx1→dk1, …), as PowerPoint writes it. */

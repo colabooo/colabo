@@ -23,10 +23,12 @@ const leaves = (g: Element): Element[] => (g.type === "group" ? g.children.flatM
 const named = (d: Deck, name: string, s = 0) => d.slides[s].elements.flatMap(leaves).find((e) => e.name === name)!;
 
 describe("gradient paints", () => {
-  it("draw as CSS: linear at 90° − angle, radial out to the corners, theme gradients by name", () => {
+  it("draw as CSS: linear at 90° − angle, radial a circle out to the corners (an ellipse in an ellipse), theme gradients by name", () => {
     const t = night().theme;
     expect(cssPaint(t, LIN)).toBe("linear-gradient(0deg, #050506e6 0%, #0b2f3c 100%)");
-    expect(cssPaint(t, "gradient.bloom")).toBe("radial-gradient(farthest-corner, #5ec8f280 0%, #5ec8f200 70%)");
+    // PowerPoint 2016 draws a:path circle as a circle to the farthest corner, also in a wide box: so does the app.
+    expect(cssPaint(t, "gradient.bloom")).toBe("radial-gradient(circle farthest-corner, #5ec8f280 0%, #5ec8f200 70%)");
+    expect(cssPaint(t, "gradient.bloom", true)).toBe("radial-gradient(farthest-corner, #5ec8f280 0%, #5ec8f200 70%)");
     expect(cssPaint(t, "accent1")).toBe("#5ec8f2");
   });
 
@@ -38,10 +40,16 @@ describe("gradient paints", () => {
       { id: "c", name: "c", type: "text", x: 0, y: 0, w: 100, h: 100, paragraphs: [{ runs: [{ text: "Hero", color: "gradient.hero" }] }] },
     ] as Element[] };
     const x = slideXml(slide, t);
-    expect(x).toContain('<p:bgPr><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="050506"/></a:gs><a:gs pos="100000"><a:srgbClr val="0B2F3C"/></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill>');
-    expect(x).toContain('<a:gs pos="0"><a:schemeClr val="lt1"><a:alpha val="90000"/></a:schemeClr></a:gs><a:gs pos="100000"><a:srgbClr val="0B2F3C"/></a:gs></a:gsLst><a:lin ang="16200000" scaled="0"/>');
-    expect(x).toContain('<a:path path="circle"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path>');
-    expect(x).toMatch(/<a:rPr [^>]*><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="7FD8F0"\/><\/a:gs><a:gs pos="50000">/);
+    // Eight spans between the two stops (PowerPoint eases each span; see densify), the first an eighth along.
+    expect(x).toContain('<p:bgPr><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="050506"/></a:gs><a:gs pos="12500"><a:srgbClr val="060A0D"/></a:gs>');
+    expect(x).toContain('<a:gs pos="87500"><a:srgbClr val="0A2A35"/></a:gs><a:gs pos="100000"><a:srgbClr val="0B2F3C"/></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill>');
+    expect(x.match(/<p:bgPr>.*?<\/a:gsLst>/)![0].match(/<a:gs /g)).toHaveLength(9);
+    expect(x).toContain('<a:gs pos="0"><a:schemeClr val="lt1"><a:alpha val="90000"/></a:schemeClr></a:gs><a:gs pos="12500">');
+    expect(x).toContain('<a:gs pos="100000"><a:srgbClr val="0B2F3C"/></a:gs></a:gsLst><a:lin ang="16200000" scaled="0"/>');
+    // The ellipse's light follows its outline (a:path shape), the stops √2 out: 0.7 lands at 0.99 of the edge.
+    expect(x).toContain('<a:gs pos="98995"><a:srgbClr val="5EC8F2"><a:alpha val="0"/></a:srgbClr></a:gs></a:gsLst><a:path path="shape"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path>');
+    expect(slideXml({ ...newSlide(), background: "gradient.bloom", elements: [] }, t)).toContain('<a:path path="circle">');
+    expect(x).toMatch(/<a:rPr [^>]*><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:srgbClr val="7FD8F0"\/><\/a:gs><a:gs pos="12500">.*<a:gs pos="50000">/);
   });
 
   it("are checked as paints: a theme gradient the deck lacks fails and lists the ones it has; presets bring theirs", () => {

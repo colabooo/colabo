@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { newDeck, newSlide, type Element, type Slide } from "../../core/model";
 import { slideXml } from "./slide";
+import { firstLineShift } from "./text";
 
 const theme = newDeck().theme;
 const base = { id: "e", name: "Box", x: 10, y: 20, w: 100, h: 50 };
@@ -54,8 +55,8 @@ describe("slideXml", () => {
       { lineHeight: 0.95, runs: [{ text: "Big", size: 96, weight: 600, tracking: -20 }] },
       { runs: [{ text: "가", size: 40, weight: 800, font: "Inter" }, { text: "b", weight: 700 }, { text: "c", font: "Paperlogy", bold: true }] },
     ] });
-    // 0.95 × 96px = 91.2px = 68.4pt; −20/1000 em of 72pt = −1.44pt = spc −144.
-    expect(x).toContain('<a:lnSpc><a:spcPts val="6840"/></a:lnSpc>');
+    // 0.95 × 96px = 91.2px, drawn whole (91px = 68.25pt); −20/1000 em of 72pt = −1.44pt = spc −144.
+    expect(x).toContain('<a:lnSpc><a:spcPts val="6825"/></a:lnSpc>');
     expect(x).toContain('<a:rPr lang="en-US" sz="7200" spc="-144"><a:solidFill><a:schemeClr val="dk1"/></a:solidFill><a:latin typeface="Pretendard SemiBold"/><a:ea typeface="Pretendard SemiBold"/></a:rPr>');
     // Inter has no 800 face: CSS draws its 700 (Inter Bold); Hangul goes to Pretendard ExtraBold.
     expect(x).toContain('<a:rPr lang="ko-KR" sz="3000" b="1"><a:solidFill><a:schemeClr val="dk1"/></a:solidFill><a:latin typeface="Inter"/><a:ea typeface="Pretendard ExtraBold"/></a:rPr>');
@@ -76,7 +77,7 @@ describe("slideXml", () => {
 
   it("writes empty paragraphs with endParaRPr only", () => {
     const x = one({ ...base, type: "text", paragraphs: [{ runs: [{ text: "", size: 32 }] }] });
-    expect(x).toContain('<a:p><a:pPr algn="l" latinLnBrk="0"><a:lnSpc><a:spcPts val="2880"/></a:lnSpc></a:pPr><a:endParaRPr lang="en-US" sz="2400"/></a:p>');
+    expect(x).toContain('<a:p><a:pPr algn="l" latinLnBrk="0"><a:lnSpc><a:spcPts val="2850"/></a:lnSpc></a:pPr><a:endParaRPr lang="en-US" sz="2400"/></a:p>');
     expect(x).not.toContain("<a:r>");
   });
 
@@ -296,5 +297,25 @@ describe("slideXml", () => {
     expect(x).toContain('<a:srgbClr val="FF0000"><a:alpha val="50000"/></a:srgbClr>');
     expect(x).toContain('<p:spTgt spid="2"/>');
     expect(x).not.toContain("<p:bldP");
+  });
+});
+
+describe("PowerPoint first-line shift and ellipse light", () => {
+  const p = (text: string, size: number, lineHeight: number, font?: string) => [{ lineHeight, runs: [{ text, size, ...(font && { font }) }] }];
+  it("moves text set tighter than its font's line down by half the shortfall, as PowerPoint 2016 keeps the descent at the foot", () => {
+    // Inter 280px at 0.9: line 252px, ascent + descent 338.8px; PowerPoint drew it 38px high (the model says 43).
+    expect(firstLineShift(p("71", 280, 0.9, "Inter"), theme)).toBeCloseTo(43.4, 1);
+    // Black Han Sans has a line gap: at 1.2 it is under its 1.25 line yet over ascent + descent, so it moves up.
+    expect(firstLineShift(p("가나", 96, 1.2, "Black Han Sans"), theme)).toBeCloseTo(-9.5, 1);
+    // A line as tall as the font's own is centred by both; fonts without vertical metrics are left alone.
+    expect(firstLineShift(p("본문", 24, 1.4), theme)).toBe(0);
+    expect(firstLineShift(p("x", 200, 0.9, "Paperlogy"), theme)).toBe(0);
+    const x = one({ ...base, type: "text", paragraphs: p("71", 280, 0.9, "Inter") });
+    expect(x).toContain(`tIns="${Math.round(43.4 * 9525)}" rIns="0" bIns="-${Math.round(43.4 * 9525)}"`);
+  });
+  it("writes a radial light in an ellipse as a:path shape, cutting stops past the edge to the colour there", () => {
+    const x = one({ ...base, type: "shape", geometry: "ellipse", fill: { kind: "radial", stops: [{ color: "#000000", pos: 0 }, { color: "#ffffff", pos: 1 }] } });
+    expect(x).toContain('<a:gs pos="0"><a:srgbClr val="000000"/></a:gs>');
+    expect(x).toContain('<a:gs pos="100000"><a:srgbClr val="B4B4B4"/></a:gs></a:gsLst><a:path path="shape">');
   });
 });

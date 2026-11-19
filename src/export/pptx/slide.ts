@@ -6,7 +6,7 @@ import { getAsset } from "../../core/assets";
 // Mirrors src/render/SlideView.tsx: shape text centred, CSS border-box strokes, line from top-left to
 // bottom-right; text bodies in ./text.
 import { shapeStroke, textVAlign, type Element, type Slide, type Theme } from "../../core/model";
-import { LINE_HEIGHT, RUN_SIZE, shapeInset } from "../../core/textLayout";
+import { LINE_HEIGHT, RUN_SIZE, linePx, shapeInset } from "../../core/textLayout";
 import { NS, XML_DECL, color, el, emu, lnW, paintFill, rot, solidFill } from "./xml";
 import { ANCHOR, txBody } from "./text";
 import { timingXml, type Targets } from "./timing";
@@ -88,7 +88,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   // uses, and a connector cannot hold text; so that text rides in its own box directly above the shape
   // (the element's box and rotation, so the label sits level in it as in SlideView).
   // A flat line (h = 0) still needs one line of height for its label, centred on the line.
-  const lineH = Math.max(0, ...ps.flatMap((p) => p.runs.map((r) => (p.lineHeight ?? LINE_HEIGHT) * (r.size ?? RUN_SIZE))));
+  const lineH = Math.max(0, ...ps.flatMap((p) => p.runs.map((r) => linePx(p.lineHeight ?? LINE_HEIGHT, r.size ?? RUN_SIZE))));
   const boxEl = e.h >= lineH ? e : { ...e, y: e.y + (e.h - lineH) / 2, h: lineH };
   const textBox = () => sp(nextId(true), `${name} text`, [xfrm(boxEl), geom("rect"), el("a:noFill")], shapeText(), true);
   if (e.geometry === "line") {
@@ -109,7 +109,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   const adj = Math.min(50000, Math.round((radius / Math.max(1e-9, Math.min(w, h))) * 100000));
   const gd = e.geometry === "roundRect" ? el("a:gd", { name: "adj", fmla: `val ${adj}` }) : undefined;
   // Unknown tokens (only possible in legacy files) export as noFill, matching the browser ignoring them.
-  const fill = e.fill ? paintFill(theme, e.fill, op) : el("a:noFill");
+  const fill = e.fill ? paintFill(theme, e.fill, op, undefined, e.geometry === "ellipse") : el("a:noFill");
   const ln = stroke ? el("a:ln", { w: lnW(stroke.width) }, [solidFill(color(theme, stroke.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
   const spPr = [xfrm(e, inset), geom(e.geometry, gd), fill, ln, effectLst(e, theme, op)];
   if (splitsText(e)) return [sp(nextId(false), name, spPr), textBox()];

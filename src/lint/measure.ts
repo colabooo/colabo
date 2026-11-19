@@ -20,7 +20,7 @@ export function cellTextHeight(ps: Paragraph[], width: number, theme: Theme): nu
   }
   probe.style.width = `${width}px`;
   probe.style.fontFamily = cssFamily(theme.fonts.body);
-  probe.replaceChildren(toDom(ps, theme));
+  probe.replaceChildren(toDom(ps, theme, CELL_RUN_SIZE));
   return probe.getBoundingClientRect().height;
 }
 

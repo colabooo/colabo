@@ -1,10 +1,11 @@
 import type { Paragraph, Theme } from "../core/model";
-import { runPaint } from "./SlideView";
-import { paragraphSize } from "../core/textLayout";
+import { runPaint, strutFamily } from "./SlideView";
+import { LINE_HEIGHT, lineBox, paragraphSize } from "../core/textLayout";
 import { isFontToken, runCss, runType } from "../fonts/registry";
 
-/** Editor DOM for paragraphs: a div per paragraph, a span per run. Spans keep the raw colour/size/font in data-*. */
-export function toDom(ps: Paragraph[], theme: Theme): DocumentFragment {
+/** Editor DOM for paragraphs: a div per paragraph, a span per run. Spans keep the raw colour/size/font in data-*.
+ * With `defaultSize` (the size an unsized run inherits) lines are spaced as SlideView spaces them (whole-px strut). */
+export function toDom(ps: Paragraph[], theme: Theme, defaultSize?: number): DocumentFragment {
   const frag = document.createDocumentFragment();
   for (const p of ps) {
     const block = document.createElement("div");
@@ -16,6 +17,11 @@ export function toDom(ps: Paragraph[], theme: Theme): DocumentFragment {
       block.dataset.lineHeight = String(p.lineHeight);
       block.style.lineHeight = String(p.lineHeight);
     }
+    if (defaultSize !== undefined) {
+      block.style.lineHeight = `${lineBox(p, defaultSize)}px`;
+      const strut = strutFamily(p, theme, defaultSize);
+      if (strut) block.style.fontFamily = strut;
+    }
     if (p.align) {
       block.dataset.align = p.align;
       block.style.textAlign = p.align;
@@ -23,6 +29,7 @@ export function toDom(ps: Paragraph[], theme: Theme): DocumentFragment {
     const runs = p.runs.filter((r) => r.text);
     for (const r of runs.length ? runs : [p.runs[0] ?? { text: "" }]) {
       const span = document.createElement("span");
+      if (defaultSize !== undefined) span.style.lineHeight = String(p.lineHeight ?? LINE_HEIGHT);
       if (r.color) {
         span.dataset.color = typeof r.color === "string" ? r.color : JSON.stringify(r.color);
         Object.assign(span.style, runPaint(r, theme));

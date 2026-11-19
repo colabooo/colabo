@@ -13,7 +13,7 @@ export function Editable({ id, ps, theme, onCommit, defaultSize = RUN_SIZE, onTa
   const finish = useRef(() => {});
   useEffect(() => {
     const el = ref.current!;
-    el.replaceChildren(toDom(ps.length ? ps : [{ runs: [{ text: "" }] }], theme));
+    el.replaceChildren(toDom(ps.length ? ps : [{ runs: [{ text: "" }] }], theme, defaultSize));
     const initial = JSON.stringify(fromDom(el));
     let done = false;
     // Once only: blur, Esc, or unmount (slide switch, AI follow) without a blur, whichever comes first.

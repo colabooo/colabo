@@ -1,0 +1,78 @@
+// skills/colabo-design/kb/numbers.md: the knowledge base's numbers as the agent reads them (an installed skill holds
+// Markdown, not JSON). kb.test.ts fails when the committed page is stale; `npm run gen:kb` rewrites it.
+import { KB_RECIPES, RULES, TYPE_SCALE } from "./index";
+import { SCALE_IDS } from "./schema";
+import { RECIPE_IDS } from "../core/model";
+import { THEME_IDS } from "../core/themes";
+
+// Only what the app ships: recipes and themes of a later phase are left out until they exist.
+const SHIPPED = KB_RECIPES.filter((r) => (RECIPE_IDS as readonly string[]).includes(r.id));
+const RECIPES = SHIPPED.map((r) => r.id);
+const show = (v: unknown): string => (Array.isArray(v) ? `${v[0]}–${v[1]}` : typeof v === "boolean" ? (v ? "yes" : "no") : String(v));
+const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
+const head = (cells: string[]) => [row(cells), row(cells.map(() => "---"))];
+
+export function renderNumbers(): string {
+  const entries = Object.entries(RULES);
+  const keyed = (v: unknown) => typeof v === "object" && !Array.isArray(v) && Object.keys(v as object).some((k) => RECIPES.includes(k));
+  const perRecipe = entries.filter(([, r]) => keyed(r.value));
+  const plain = entries.filter(([, r]) => !keyed(r.value));
+  const recipeRow = ([k, r]: (typeof entries)[number]) => {
+    const v = r.value as Record<string, unknown>;
+    return row([`\`${k}\``, ...RECIPES.map((id) => (Object.hasOwn(v, id) ? show(v[id]) : "–")), r.unit]);
+  };
+  const face = (f: { size: number[]; weight: number; lineHeight: number; tracking: number; font?: string; caps?: boolean }, heading: boolean) =>
+    `${show(f.size)} · ${heading ? "theme weight" : f.weight} · ${f.lineHeight} · ${f.tracking}${f.caps ? " caps" : ""}`;
+  const HEADING = new Set(["hero", "display", "statement", "title"]);
+  return [
+    "# Numbers",
+    "",
+    "Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.json` (`npm run gen:kb`); do not edit by hand. The prose cites these as `` `key` `` (a rule) or `key.<recipe>` (that recipe's entry).",
+    "",
+    "## Per recipe",
+    "",
+    "\"–\": the rule does not apply to that recipe. A deck without a recipe uses the `none` column where a rule has one (see the next table), else today's defaults.",
+    "",
+    ...head(["key", ...RECIPES, "unit"]),
+    ...perRecipe.map(recipeRow),
+    "",
+    "## Fixed values and bands",
+    "",
+    ...head(["key", "value", "unit"]),
+    ...plain.map(([k, r]) => {
+      const v = r.value;
+      const shown = typeof v === "object" && !Array.isArray(v) ? Object.entries(v).map(([b, x]) => `${b} ${show(x)}`).join(", ") : show(v);
+      return row([`\`${k}\``, shown, r.unit]);
+    }),
+    ...perRecipe.filter(([, r]) => Object.hasOwn(r.value as object, "none")).length ? [
+      "",
+      "Decks without a recipe: " + perRecipe.filter(([, r]) => Object.hasOwn(r.value as object, "none")).map(([k, r]) => `\`${k}\` ${show((r.value as Record<string, unknown>).none)}`).join(", ") + ".",
+    ] : [],
+    "",
+    "## Type scales",
+    "",
+    `Recipe → scale: ${Object.entries(TYPE_SCALE.recipeScale).filter(([r]) => RECIPES.includes(r)).map(([r, s]) => `${r} ${s}`).join(", ")}; no recipe: talk. Cells: size px · weight · line height · tracking (em/1000). Heading-font roles (hero, display, statement, title) take the theme's heading weights. Component slots set these for you; the fitter steps a slot down inside its role's range.`,
+    "",
+    ...SCALE_IDS.flatMap((s) => [
+      `### ${s}`,
+      "",
+      ...head(["role", "Latin", "Hangul", "use"]),
+      ...Object.entries(TYPE_SCALE.scales[s].roles).map(([role, f]) => row([role, face(f.latin, HEADING.has(role)), face(f.hangul, HEADING.has(role)), TYPE_SCALE.roles[role] ?? ""])),
+      "",
+    ]),
+    "## Recipes",
+    "",
+    ...SHIPPED.flatMap((r) => [
+      `### ${r.id}`,
+      "",
+      `${r.use}. Scale ${TYPE_SCALE.recipeScale[r.id] ?? "talk"}; themes ${r.themes.filter((t) => (THEME_IDS as string[]).includes(t)).join(", ")}; mix statement ${r.mix.statement} / evidence ${r.mix.evidence} / breather ${r.mix.breather}.`,
+      "",
+      // Layouts that ship in a later phase (id*) are left out until they exist.
+      ...r.beats.map((b) => `- \`${b.id}\`${b.repeat ? " (repeats per section)" : ""} ${b.min}–${b.max}: ${b.layouts.filter((l) => !l.endsWith("*")).map((l) => `\`${l}\``).join(", ") || "(none yet)"}${b.note ? ` — ${b.note}` : ""}`),
+      `- Motion: transition ${r.motion.transition.effect}${r.motion.transition.duration ? ` ${r.motion.transition.duration} ms` : ""}${r.motion.transition.sectionEffect ? `, into sections ${r.motion.transition.sectionEffect}` : ""}; builds ${r.motion.builds}${r.motion.note ? ` (${r.motion.note})` : ""}.`,
+      `- Furniture: page numbers ${show(r.furniture.pageNumber)}, section label ${show(r.furniture.sectionLabel)}, deck mark ${show(r.furniture.deckMark)}, source ${r.furniture.source}.`,
+      `- Backgrounds: ${r.background.states} (${r.background.note}).`,
+      "",
+    ]),
+  ].join("\n");
+}

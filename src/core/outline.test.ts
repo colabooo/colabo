@@ -179,6 +179,9 @@ describe("styleLine", () => {
     expect(styleLine(d, undefined)).toBe("");
     expect(styleLine(d, "ink")).toBe("Style: theme ink");
     d.recipe = "keynote";
-    expect(styleLine(d, "noir")).toMatch(/^Style: theme noir; recipe keynote \(cover cover \(no image\); .*content statement, screenshot, bento/);
+    const line = styleLine(d, "noir");
+    expect(line).toMatch(/^Style: theme noir; recipe keynote \(conference talks.*; show type scale; themes noir\/graphite; ≤ 12 words a slide, aim 6;/);
+    expect(line).toContain("open cover → premise statement");
+    expect(line).toContain("no page numbers or section labels");
   });
 });

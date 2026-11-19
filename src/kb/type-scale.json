@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "roles": {
+    "hero": "one key number on a hero-stat / big-number slide (unit run at ko.unitScale)",
+    "display": "cover title, section title, feature-name",
+    "statement": "a one-claim sentence (statement, statement-center, quote)",
+    "title": "content slide title (action or label title)",
+    "lead": "verdict / head message, subtitle, the label under a hero number, product label",
+    "body": "running text, list items, table body",
+    "label": "furniture, kickers, chips, table header",
+    "caption": "source, notes, image captions",
+    "data": "chart value labels and axis text"
+  },
+  "recipeScale": {
+    "keynote": "show", "launch": "show",
+    "pitch": "talk", "editorial": "talk", "lesson": "talk",
+    "report": "read", "ir": "read", "review": "read"
+  },
+  "scales": {
+    "show": {
+      "status": "proposed",
+      "source": "study §3.1 (feature names ≈100px, number ≈270px, caption ≈42px, product label 36–48px), §4.2 H2–H6, §7.1",
+      "roles": {
+        "hero":      { "latin": { "size": [200, 280], "weight": 600, "lineHeight": 0.9,  "tracking": -30 }, "hangul": { "size": [160, 240], "weight": 700, "lineHeight": 1.0,  "tracking": -20 } },
+        "display":   { "latin": { "size": [88, 120],  "weight": 600, "lineHeight": 1.0,  "tracking": -20 }, "hangul": { "size": [72, 104],  "weight": 700, "lineHeight": 1.18, "tracking": -10 } },
+        "statement": { "latin": { "size": [64, 88],   "weight": 500, "lineHeight": 1.1,  "tracking": -10 }, "hangul": { "size": [64, 80],   "weight": 600, "lineHeight": 1.4,  "tracking": -10 } },
+        "title":     { "latin": { "size": [48, 56],   "weight": 600, "lineHeight": 1.05, "tracking": -10 }, "hangul": { "size": [44, 52],   "weight": 700, "lineHeight": 1.3,  "tracking": -10 } },
+        "lead":      { "latin": { "size": [36, 48],   "weight": 500, "lineHeight": 1.15, "tracking": 0 },   "hangul": { "size": [32, 44],   "weight": 500, "lineHeight": 1.4, "tracking": 0 } },
+        "body":      { "latin": { "size": [28, 32],   "weight": 400, "lineHeight": 1.3,  "tracking": 0 },   "hangul": { "size": [28, 30],   "weight": 400, "lineHeight": 1.5,  "tracking": 0 } },
+        "label":     { "latin": { "size": [14, 16],   "weight": 500, "lineHeight": 1.2,  "tracking": 60, "font": "mono", "caps": true }, "hangul": { "size": [14, 16], "weight": 500, "lineHeight": 1.2, "tracking": 0 } },
+        "caption":   { "latin": { "size": [16, 18],   "weight": 400, "lineHeight": 1.35, "tracking": 0 },   "hangul": { "size": [16, 18],   "weight": 400, "lineHeight": 1.45, "tracking": 0 } },
+        "data":      { "latin": { "size": [20, 24],   "weight": 500, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [20, 24],   "weight": 500, "lineHeight": 1.3,  "tracking": 0 } }
+      }
+    },
+    "talk": {
+      "status": "existing",
+      "source": "spec v2 §2 role table (as built); statement Hangul line height from study §4.2 H2",
+      "roles": {
+        "hero":      { "latin": { "size": [160, 200], "weight": 700, "lineHeight": 1.0,  "tracking": -20 }, "hangul": { "size": [128, 200], "weight": 700, "lineHeight": 1.0,  "tracking": -10 } },
+        "display":   { "latin": { "size": [88, 128],  "weight": 700, "lineHeight": 0.95, "tracking": -20 }, "hangul": { "size": [72, 112],  "weight": 700, "lineHeight": 1.2,  "tracking": -10 } },
+        "statement": { "latin": { "size": [56, 88],   "weight": 700, "lineHeight": 1.0,  "tracking": -20 }, "hangul": { "size": [56, 88],   "weight": 700, "lineHeight": 1.4,  "tracking": -10 } },
+        "title":     { "latin": { "size": [44, 56],   "weight": 700, "lineHeight": 1.05, "tracking": -10 }, "hangul": { "size": [44, 56],   "weight": 700, "lineHeight": 1.3,  "tracking": -10 } },
+        "lead":      { "latin": { "size": [28, 32],   "weight": 600, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [28, 32],   "weight": 600, "lineHeight": 1.4,  "tracking": 0 } },
+        "body":      { "latin": { "size": [22, 24],   "weight": 400, "lineHeight": 1.4,  "tracking": 0 },   "hangul": { "size": [22, 24],   "weight": 400, "lineHeight": 1.55, "tracking": 0 } },
+        "label":     { "latin": { "size": [14, 16],   "weight": 500, "lineHeight": 1.2,  "tracking": 60, "font": "mono", "caps": true }, "hangul": { "size": [14, 16], "weight": 500, "lineHeight": 1.2, "tracking": 0 } },
+        "caption":   { "latin": { "size": [16, 18],   "weight": 400, "lineHeight": 1.35, "tracking": 0 },   "hangul": { "size": [16, 18],   "weight": 400, "lineHeight": 1.45, "tracking": 0 } },
+        "data":      { "latin": { "size": [16, 18],   "weight": 400, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [16, 18],   "weight": 400, "lineHeight": 1.3,  "tracking": 0 } }
+      }
+    },
+    "read": {
+      "status": "proposed",
+      "source": "study §5.5 item 2 (titles 22–43px, verdict 15–34px, body 14–17px, sources 10–12px; raised one step for a 1280px screen), §4.2 H8 (IR body line height 1.6)",
+      "roles": {
+        "hero":      { "latin": { "size": [64, 96],   "weight": 700, "lineHeight": 1.0,  "tracking": -20 }, "hangul": { "size": [64, 96],   "weight": 700, "lineHeight": 1.0,  "tracking": -10 } },
+        "display":   { "latin": { "size": [64, 96],   "weight": 700, "lineHeight": 1.05, "tracking": -10 }, "hangul": { "size": [56, 88],   "weight": 700, "lineHeight": 1.25, "tracking": -10 } },
+        "statement": { "latin": { "size": [40, 56],   "weight": 700, "lineHeight": 1.15, "tracking": -10 }, "hangul": { "size": [40, 56],   "weight": 700, "lineHeight": 1.35, "tracking": -10 } },
+        "title":     { "latin": { "size": [32, 40],   "weight": 700, "lineHeight": 1.15, "tracking": -10 }, "hangul": { "size": [32, 40],   "weight": 700, "lineHeight": 1.3,  "tracking": -10 } },
+        "lead":      { "latin": { "size": [24, 28],   "weight": 700, "lineHeight": 1.25, "tracking": 0 },   "hangul": { "size": [24, 28],   "weight": 700, "lineHeight": 1.4,  "tracking": 0 } },
+        "body":      { "latin": { "size": [18, 20],   "weight": 400, "lineHeight": 1.45, "tracking": 0 },   "hangul": { "size": [18, 20],   "weight": 400, "lineHeight": 1.6,  "tracking": 0 } },
+        "label":     { "latin": { "size": [14, 16],   "weight": 600, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [14, 16],   "weight": 600, "lineHeight": 1.2,  "tracking": 0 } },
+        "caption":   { "latin": { "size": [14, 14],   "weight": 400, "lineHeight": 1.35, "tracking": 0 },   "hangul": { "size": [14, 14],   "weight": 400, "lineHeight": 1.45, "tracking": 0 } },
+        "data":      { "latin": { "size": [14, 16],   "weight": 400, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [14, 16],   "weight": 400, "lineHeight": 1.3,  "tracking": 0 } }
+      }
+    }
+  }
+}

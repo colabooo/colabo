@@ -1,0 +1,395 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "note": {
+      "type": "string"
+    },
+    "themes": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z]+$"
+              },
+              "phase": {
+                "type": "string",
+                "pattern": "^V\\d+-\\d+$",
+                "description": "The spec v3 phase that ships it; while that phase is open (open-phase.json) code may lack it"
+              },
+              "mood": {
+                "type": "string"
+              },
+              "colors": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                }
+              },
+              "fonts": {
+                "type": "object",
+                "properties": {
+                  "heading": {
+                    "type": "string",
+                    "enum": [
+                      "Pretendard",
+                      "Inter",
+                      "Geist",
+                      "JetBrains Mono",
+                      "Paperlogy",
+                      "MaruBuri",
+                      "Instrument Serif",
+                      "Black Han Sans"
+                    ]
+                  },
+                  "body": {
+                    "type": "string",
+                    "enum": [
+                      "Pretendard",
+                      "Inter",
+                      "Geist",
+                      "JetBrains Mono",
+                      "Paperlogy",
+                      "MaruBuri",
+                      "Instrument Serif",
+                      "Black Han Sans"
+                    ]
+                  },
+                  "headingEa": {
+                    "type": "string",
+                    "enum": [
+                      "Pretendard",
+                      "Inter",
+                      "Geist",
+                      "JetBrains Mono",
+                      "Paperlogy",
+                      "MaruBuri",
+                      "Instrument Serif",
+                      "Black Han Sans"
+                    ]
+                  },
+                  "mono": {
+                    "type": "string",
+                    "enum": [
+                      "Pretendard",
+                      "Inter",
+                      "Geist",
+                      "JetBrains Mono",
+                      "Paperlogy",
+                      "MaruBuri",
+                      "Instrument Serif",
+                      "Black Han Sans"
+                    ]
+                  },
+                  "headingWeight": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 900,
+                    "multipleOf": 100
+                  },
+                  "headingEaWeight": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 900,
+                    "multipleOf": 100
+                  },
+                  "headingMin": {
+                    "type": "integer",
+                    "minimum": 8,
+                    "maximum": 400
+                  }
+                },
+                "required": [
+                  "heading",
+                  "body"
+                ],
+                "additionalProperties": false
+              },
+              "gradients": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z]+$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "linear",
+                        "radial"
+                      ]
+                    },
+                    "angle": {
+                      "description": "linear only; 0 = left → right, 90 = bottom → top",
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 360
+                    },
+                    "stops": {
+                      "minItems": 2,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "color": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "pos": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "alpha": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "color",
+                          "pos"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "use": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "stops",
+                    "use"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "checked": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "const": "new"
+              }
+            },
+            "required": [
+              "id",
+              "mood",
+              "colors",
+              "fonts",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z]+$"
+              },
+              "phase": {
+                "type": "string",
+                "pattern": "^V\\d+-\\d+$",
+                "description": "The spec v3 phase that ships it; while that phase is open (open-phase.json) code may lack it"
+              },
+              "mood": {
+                "type": "string"
+              },
+              "colors": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                }
+              },
+              "fonts": {
+                "type": "object",
+                "properties": {
+                  "heading": {
+                    "type": "string",
+                    "enum": [
+                      "Pretendard",
+                      "Inter",
+                      "Geist",
+                      "JetBrains Mono",
+                      "Paperlogy",
+                      "MaruBuri",
+                      "Instrument Serif",
+                      "Black Han Sans"
+                    ]
+                  },
+                  "body": {
+                    "type": "string",
+                    "enum": [
+                      "Pretendard",
+                      "Inter",
+                      "Geist",
+                      "JetBrains Mono",
+                      "Paperlogy",
+                      "MaruBuri",
+                      "Instrument Serif",
+                      "Black Han Sans"
+                    ]
+                  },
+                  "headingEa": {
+                    "type": "string",
+                    "enum": [
+                      "Pretendard",
+                      "Inter",
+                      "Geist",
+                      "JetBrains Mono",
+                      "Paperlogy",
+                      "MaruBuri",
+                      "Instrument Serif",
+                      "Black Han Sans"
+                    ]
+                  },
+                  "mono": {
+                    "type": "string",
+                    "enum": [
+                      "Pretendard",
+                      "Inter",
+                      "Geist",
+                      "JetBrains Mono",
+                      "Paperlogy",
+                      "MaruBuri",
+                      "Instrument Serif",
+                      "Black Han Sans"
+                    ]
+                  },
+                  "headingWeight": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 900,
+                    "multipleOf": 100
+                  },
+                  "headingEaWeight": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 900,
+                    "multipleOf": 100
+                  },
+                  "headingMin": {
+                    "type": "integer",
+                    "minimum": 8,
+                    "maximum": 400
+                  }
+                },
+                "required": [
+                  "heading",
+                  "body"
+                ],
+                "additionalProperties": false
+              },
+              "gradients": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-z]+$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "linear",
+                        "radial"
+                      ]
+                    },
+                    "angle": {
+                      "description": "linear only; 0 = left → right, 90 = bottom → top",
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 360
+                    },
+                    "stops": {
+                      "minItems": 2,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "color": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "pos": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "alpha": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "color",
+                          "pos"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "use": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "stops",
+                    "use"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "checked": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "const": "changed"
+              },
+              "change": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "change"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "version",
+    "themes"
+  ],
+  "additionalProperties": false,
+  "title": "New and changed Colabo themes (THEMES shape)"
+}

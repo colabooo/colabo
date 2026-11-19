@@ -5,6 +5,8 @@ description: Use whenever you place, style or write content for slides in Colabo
 
 # Slides that don't look AI-made
 
+The design knowledge base sits beside this file: `kb/principles.md` (the rules, each with its reason), `kb/layouts.md` (content shape → layout, slot limits, misuse) and `kb/numbers.md` (every threshold, budget and type size, per recipe). Read the one you need when a rule below points at it; lint enforces the same numbers.
+
 Generated decks look alike: purple gradients, a centred title over three icon cards, emoji bullets, "Key Takeaways" on every slide. Avoid the defaults. Make the choices a designer would make for *this* content.
 
 ## Layout

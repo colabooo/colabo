@@ -5,6 +5,8 @@ description: Use when the user asks to make, edit or improve slides, a deck, a p
 
 # Building decks in Colabo
 
+Per-recipe guidance (sequence, pacing, words, layouts by beat, open and close, motion) is in `kb/recipes/<recipe>.md`; the final review list is `kb/checklist.md`. Numbers live in colabo-design's `kb/numbers.md`.
+
 The user is watching the Colabo window while you work. Every `apply` is animated with your cursor and is one undo step for them. Work like a careful designer sitting next to them, not like a generator.
 
 ## Order of work

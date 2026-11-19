@@ -12,12 +12,10 @@ import { getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { BUILTIN_COMPONENTS } from "../core/components";
 import { recipeOf } from "../core/recipes";
+import { num, pair } from "../kb";
 
-export type RuleId = "off-canvas" | "text-overlap" | "contrast" | "font-count" | "near-align"
-  | "ai-palette" | "emoji-bullet" | "text-density" | "text-overflow" | "chart-series" | "pie-slices"
-  | "vertical-balance" | "weak-hierarchy" | "small-text" | "font-unknown" | "image-slot"
-  | "layout-repeat" | "deck-rhythm" | "furniture-drift" | "display-leading" | "ko-orphan" | "accent-area" | "image-upscale"
-  | "chart-legend" | "missing-source" | "label-title" | "double-rule";
+export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule"] as const;
+export type RuleId = (typeof RULE_IDS)[number];
 export type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
 const paras = (el: Element): Paragraph[] => el.type === "table" ? el.cells.flatMap((row) => row.flatMap((c) => c.paragraphs)) : el.paragraphs ?? [];
@@ -149,7 +147,7 @@ function composition(els: Element[]): [RuleId, string, string?][] {
   const content = els.filter((e) => e !== title && !fullSlide(e));
   if (!cover && content.length && !els.some((e) => e.type === "image" && fullSlide(e))) {
     const bottom = Math.max(...content.map((e) => e.y + e.h));
-    if (bottom < 0.7 * SLIDE_H)
+    if (bottom < (num("layout.balance.min") / 100) * SLIDE_H)
       out.push(["vertical-balance", `content ends at y=${fmt(bottom)} (${Math.round((bottom / SLIDE_H) * 100)}% of the height), leaving the bottom ${fmt(SLIDE_H - bottom)}px empty; centre the content in the space under the title, anchor it to the bottom, or give the slide one larger focal element`]);
   }
 
@@ -199,14 +197,16 @@ function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: strin
       push("furniture-drift", `${q(el)} is at ${fmt(el.x)},${fmt(el.y)} but at ${x},${y} on ${best[1]} other slides; put page furniture in the same place on every slide`, el.id);
   }
   if (!whole || i !== 0) return;
-  const states = new Set(deck.slides.map(backState));
-  if (deck.slides.length >= 9 && states.size === 1)
+  const states = new Set(deck.slides.map(backState)), most = num("deck.backgroundStates.max"), every = pair("deck.sectionEvery")[1];
+  if (states.size > most)
+    push("deck-rhythm", `${states.size} slide backgrounds (${[...states].join(", ")}); keep to ${most}: the page background, one for sections and at most one more`);
+  if (deck.slides.length > every && states.size === 1)
     push("deck-rhythm", `all ${deck.slides.length} slides share one background; give sections a different one (a section-panel, or the slide background set to surface, text or accent1)`);
   let run = 0;
   for (const [k, s] of deck.slides.entries()) {
     const brk = BREAKS.has(layoutOf(s) ?? "") || sparseSlide(s) || leaves(s).some((e) => e.type === "image" && e.w * e.h >= 0.3 * SLIDE_W * SLIDE_H);
     run = brk ? 0 : run + 1;
-    if (run === 8) push("deck-rhythm", `slides ${k - 6}–${k + 1} are 8 content slides in a row with no section, statement or image slide; break them up`);
+    if (run === every) push("deck-rhythm", `slides ${k - every + 2}–${k + 1} are ${every} content slides in a row with no section, statement or image slide; break them up`);
   }
 }
 
@@ -279,8 +279,9 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         }
       } else if (hasText(el)) push("contrast", contrast(theme, slide, els, i), el.id);
       if (el.type === "chart") {
-        if (el.kind !== "pie" && el.series.length >= 5) push("chart-series", `${q(el)} has ${el.series.length} series; keep to 4 or fewer, or split the chart`, el.id);
-        if (el.kind === "pie" && el.categories.length >= 7) push("pie-slices", `${q(el)} has ${el.categories.length} slices; group the small ones into "Other" (5 or fewer reads best)`, el.id);
+        const series = num("chart.series.max"), slices = num("chart.pie.maxSlices");
+        if (el.kind !== "pie" && el.series.length > series) push("chart-series", `${q(el)} has ${el.series.length} series; keep to ${series} or fewer, or split the chart`, el.id);
+        if (el.kind === "pie" && el.categories.length > slices) push("pie-slices", `${q(el)} has ${el.categories.length} slices; group the small ones into "Other" (5 or fewer reads best)`, el.id);
         // ponytail: checks against the slide background only, not shapes behind the chart.
         const bg = hexOf(theme, slide.background);
         chartColors(el, theme).forEach((c, j) => {
@@ -303,7 +304,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         const a = getAsset(el.assetId);
         if (a) {
           const c = imageSourceRect(el, a), k = el.w / (a.width * (1 - c.l - c.r));
-          if (k > 1.5) push("image-upscale", `${q(el)} shows a ${a.width}×${a.height} picture enlarged ${fmt(k)}× (it will look soft); use a larger image or show it smaller`, el.id);
+          if (k > num("image.upscale.max")) push("image-upscale", `${q(el)} shows a ${a.width}×${a.height} picture enlarged ${fmt(k)}× (it will look soft); use a larger image or show it smaller`, el.id);
         }
       }
       if (el.type === "chart" && el.kind !== "pie") {
@@ -335,7 +336,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     const sparse = sparseSlide(slide);
     if (!sparse) {
       const accent = leaves(slide).filter((e) => e.type === "shape" && e.geometry !== "line" && e.fill === "accent1").reduce((a, e) => a + e.w * e.h, slide.background === "accent1" ? SLIDE_W * SLIDE_H : 0);
-      if (accent > 0.25 * SLIDE_W * SLIDE_H) push("accent-area", `accent1 fills ${Math.round((accent / (SLIDE_W * SLIDE_H)) * 100)}% of a content slide; keep large accent areas for covers and section slides and use the accent for one mark`);
+      if (accent > (num("color.accentArea.max") / 100) * SLIDE_W * SLIDE_H) push("accent-area", `accent1 fills ${Math.round((accent / (SLIDE_W * SLIDE_H)) * 100)}% of a content slide; keep large accent areas for covers and section slides and use the accent for one mark`);
       const texts = els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));
       // A year or a step number ("2026", "2026년", "01") at display size marks a sequence, not a key figure.
       const figure = (t: string) => /\d/.test(t) && !/^\s*((19|20)\d\d년?|0?\d)\s*$/.test(t);

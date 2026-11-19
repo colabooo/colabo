@@ -69,8 +69,8 @@ const capture = (slide: Slide, theme: Theme, { hidden, pixelRatio = 1, format = 
 // stylesheet and rebuild it on each capture. Built for the font families the captured node uses (their every face),
 // cached per family set, so a Pretendard-only slide embeds Pretendard alone however many fonts the app bundles.
 const fontCss = new Map<string, Promise<string | undefined>>();
-// Family sets whose embedded faces a capture has already drawn with (see rasterize).
-const warmed = new Set<string>();
+// The family set the previous capture drew with (see rasterize).
+let drawnKey = "";
 let lastKey = "";
 function fontEmbedCSS(node: HTMLElement): Promise<string | undefined> {
   const fonts = (document as { fonts?: Iterable<FontFace> }).fonts;
@@ -214,15 +214,17 @@ export async function rasterize(node: HTMLElement, width: number, height: number
   const svg = await toSvg(node, options);
   let img = await loadImage(svg);
   // WebKit decodes an SVG image's embedded web fonts after the image itself: the first drawing with a new, large face
-  // (a 1.5 MB pinned Hangul weight) shows its text blank. Draw such a family set once, let it settle, then load again.
+  // (a 1.5 MB pinned Hangul weight) shows its text blank. Draw the family set once, let it settle, then load again —
+  // whenever it differs from the previous capture's: a set drawn long before can come back blank too (a sample deck's
+  // cover, re-rendered after other decks).
   const key = lastKey;
-  if (fontEmbed && !warmed.has(key)) {
+  if (fontEmbed && key !== drawnKey) {
     const c = document.createElement("canvas").getContext("2d");
     c?.drawImage(img, 0, 0, 1, 1);
     for (const end = performance.now() + 400; performance.now() < end; ) await nextFrame();
     img = await loadImage(svg);
-    warmed.add(key);
   }
+  drawnKey = key;
   const boxes = async () => {
     const imgs = Array.from(node.querySelectorAll("img")), was = imgs.map((i) => i.style.background);
     imgs.forEach((i) => (i.style.background = "#f0f")); // a probe, never shown

@@ -183,10 +183,19 @@ export const eaFont = (font: string) => (bundled(font)?.hangul === 0 ? FALLBACK 
 export const FONT_TOKENS = ["heading", "mono"] as const;
 export const isFontToken = (f: string | undefined) => f === "heading" || f === "mono";
 
+/** Weight of a "heading" run set below the theme's `headingMin` in the body family. */
+export const SMALL_HEADING_WEIGHT = 800;
+
 /** What a run is drawn in: the Latin family and weight, and the family and weight its Hangul takes (PPTX a:latin /
- * a:ea). A "heading" run without its own weight takes the theme's heading weights; any other run is one weight. */
+ * a:ea). A "heading" run without its own weight takes the theme's heading weights; any other run is one weight.
+ * Below the theme's `headingMin` (a run without a size counts as small) a heading is the body family at
+ * SMALL_HEADING_WEIGHT: a display-only face (Black Han Sans) has one weight and turns crude at text sizes. */
 export function runType(r: Run, theme: Theme): { font: string; weight: number; ea: string; eaWeight: number } {
   const f = theme.fonts, own = r.weight ?? (r.bold ? 700 : undefined);
+  if (r.font === "heading" && f.headingMin && (r.size ?? 0) < f.headingMin) {
+    const weight = own ?? SMALL_HEADING_WEIGHT;
+    return { font: f.body, weight, ea: eaFont(f.body), eaWeight: weight };
+  }
   if (r.font === "heading") {
     const weight = own ?? f.headingWeight ?? 700;
     return { font: f.heading, weight, ea: f.headingEa ?? eaFont(f.heading), eaWeight: own ?? f.headingEaWeight ?? weight };

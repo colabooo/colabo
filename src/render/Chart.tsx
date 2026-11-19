@@ -1,4 +1,4 @@
-import { BAR_FILL, CHART_FONT, chartColors, DONUT_HOLE, fmtValue, highlighted, HIGHLIGHT_MARKER, legendShown, niceScale, pieSlices, scaleTicks } from "../core/chart";
+import { BAR_FILL, CHART_FONT, chartColors, DONUT_HOLE, fmtValue, highlighted, HIGHLIGHT_MARKER, legendShown, niceScale, pieSlices, receded, scaleTicks } from "../core/chart";
 import { resolveColor, type ChartEl, type Theme } from "../core/model";
 
 // Fixed sizes like PowerPoint chart text: they don't scale with the box.
@@ -9,19 +9,19 @@ const textW = (s: string) => [...s].reduce((w, ch) => w + (ch.codePointAt(0)! > 
 
 export function Chart({ el, theme }: { el: ChartEl; theme: Theme }) {
   const colors = chartColors(el, theme).map((c) => resolveColor(theme, c));
-  const tone = { muted: resolveColor(theme, "muted"), text: resolveColor(theme, "text"), bg: resolveColor(theme, "bg") };
+  const tone = { muted: resolveColor(theme, "muted"), off: receded(theme), text: resolveColor(theme, "text"), bg: resolveColor(theme, "bg") };
   const legend = legendShown(el);
   const bottom = el.h - PAD - (legend ? LEGEND_H : 0);
   return (
     <svg width={el.w} height={el.h} style={{ position: "absolute", inset: 0, overflow: "visible" }} fontFamily={`${theme.fonts.body}, sans-serif`} fontSize={FONT}>
       {el.kind === "pie" ? <Pie el={el} colors={colors} tone={tone} bottom={bottom} /> : <Cartesian el={el} colors={colors} tone={tone} bottom={bottom} />}
-      {/* A highlighted line chart draws its lines muted (as PowerPoint's legend keys show them). */}
-      {legend && <Legend names={el.kind === "pie" ? el.categories : el.series.map((s) => s.name)} colors={el.kind === "line" && el.highlight?.length ? colors.map(() => tone.muted) : colors} muted={tone.muted} y={el.h - PAD - LEGEND_H / 2} w={el.w} />}
+      {/* A highlighted line chart draws its lines receded (as PowerPoint's legend keys show them). */}
+      {legend && <Legend names={el.kind === "pie" ? el.categories : el.series.map((s) => s.name)} colors={el.kind === "line" && el.highlight?.length ? colors.map(() => tone.off) : colors} muted={tone.muted} y={el.h - PAD - LEGEND_H / 2} w={el.w} />}
     </svg>
   );
 }
 
-type Tone = { muted: string; text: string; bg: string };
+type Tone = { muted: string; off: string; text: string; bg: string };
 
 function Cartesian({ el, colors, tone, bottom }: { el: ChartEl; colors: string[]; tone: Tone; bottom: number }) {
   const s = niceScale(el.series.flatMap((x) => x.values));
@@ -55,7 +55,7 @@ function Cartesian({ el, colors, tone, bottom }: { el: ChartEl; colors: string[]
             const a = pos(0), b = pos(v), lo = Math.min(a, b), size = Math.abs(b - a);
             return (
               <g key={`${j}:${i}`}>
-                {horiz ? <rect data-bar="" x={lo} y={start} width={size} height={w} fill={highlighted(el, i) ? colors[j] : tone.muted} /> : <rect data-bar="" x={start} y={lo} width={w} height={size} fill={highlighted(el, i) ? colors[j] : tone.muted} />}
+                {horiz ? <rect data-bar="" x={lo} y={start} width={size} height={w} fill={highlighted(el, i) ? colors[j] : tone.off} /> : <rect data-bar="" x={start} y={lo} width={w} height={size} fill={highlighted(el, i) ? colors[j] : tone.off} />}
                 {el.labels && (horiz
                   ? label(v < 0 ? lo - 4 : lo + size + 4, start + w / 2, v, v < 0 ? "end" : "start")
                   : label(start + w / 2, v < 0 ? lo + size + LABEL_H / 2 : lo - LABEL_H / 2, v))}
@@ -64,7 +64,7 @@ function Cartesian({ el, colors, tone, bottom }: { el: ChartEl; colors: string[]
           }))
         : el.series.map((ser, j) => (
             <g key={j}>
-              <polyline data-line="" points={ser.values.map((v, i) => `${mid(i)},${pos(v)}`).join(" ")} fill="none" stroke={el.highlight?.length ? tone.muted : colors[j]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+              <polyline data-line="" points={ser.values.map((v, i) => `${mid(i)},${pos(v)}`).join(" ")} fill="none" stroke={el.highlight?.length ? tone.off : colors[j]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               {el.highlight?.length
                 ? ser.values.map((v, i) => highlighted(el, i) && <circle key={i} data-point="" cx={mid(i)} cy={pos(v)} r={DOT} fill={colors[j]} />)
                 : n === 1 && <circle data-point="" cx={mid(0)} cy={pos(ser.values[0])} r={3} fill={colors[j]} />}

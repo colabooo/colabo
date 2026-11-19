@@ -70,14 +70,16 @@ const n3 = [0, 1, 2], n4 = [0, 1, 2, 3];
 // A number slot's placeholder set as a fill would set it (unit at half size).
 const unitText = (el: TextEl): TextEl => ({ ...el, paragraphs: withText(el.paragraphs, el.paragraphs[0].runs[0].text, { unit: true }) });
 const metricGrid = (n: 2 | 3 | 4): Element[] => {
-  // 2 and 3 side by side; 4 as 2 × 2.
-  const cells = n === 4 ? [[80, 192], [656, 192], [80, 416], [656, 416]] : cols(n, 48).map((x) => [x, 248]);
-  const w = n === 3 ? 342 : 544, size = n === 4 ? 96 : n === 3 ? 112 : 128, examples = ["38%", "1.2억", "4.6×", "12곳"];
+  // 2 and 3 side by side, set low enough that a one-line label leaves as much room below as the title leaves above
+  // and a three-line one still clears the source; 4 as 2 × 2 (it fills the slide already).
+  const row = n === 2 ? 272 : 288;
+  const cells = n === 4 ? [[80, 192], [656, 192], [80, 416], [656, 416]] : cols(n, 48).map((x) => [x, row]);
+  const w = n === 3 ? 342 : 544, size = n === 4 ? 96 : n === 3 ? 112 : 144, examples = ["38%", "1.2억", "4.6×", "12곳"];
   return [
     ...cells.flatMap(([x, y], i) => [
       line(`rule-${i + 1}`, x, y, w, 0, "text", 2),
       unitText(text(`metric-${i + 1}`, x, y + 16, w, size * 1.25, examples[i], number(size, i === 0 ? { color: "accent1" } : {}))),
-      text(`label-${i + 1}`, x, y + 32 + size * 1.25, w, n === 4 ? 64 : 96, "What this number measures", body(24, { color: "muted" })),
+      text(`label-${i + 1}`, x, y + 36 + size * 1.25, w, n === 4 ? 64 : 120, "What this number measures", body(24, { color: "muted" })),
     ]),
     text("source", 80, 636, 1120, 28, "Source: name, date", caption(16)),
   ];
@@ -116,7 +118,8 @@ export const BUILTIN_COMPONENTS: Component[] = [
     text("number", 80, 96, 400, 136, "01", number(128, { color: "accent1" })),
     text("title", 80, 304, 1080, 200, "Section title", display(96), { verticalAlign: "bottom" }),
     line("rule", 80, 536, 1120, 0, "text", 1),
-    ...n3.map((i) => text(`next-${i + 1}`, 680, 556 + i * 40, 520, 36, ["What comes first", "What comes next", "Where it ends"][i], body(22, { color: "muted" }))),
+    // What the section covers, on the grid's three columns under the rule (the first at the title's left edge).
+    ...cols(3, 48).map((x, i) => text(`next-${i + 1}`, x, 560, 341, 72, ["What comes first", "What comes next", "Where it ends"][i], body(22, { color: "muted" }))),
   ], { kind: "slide" }),
   def("section-panel", "Section divider", "louder section opener on a full-bleed text-colour panel (or accent1)", [
     rect("panel", 0, 0, 1280, 720, "text"),
@@ -180,20 +183,23 @@ export const BUILTIN_COMPONENTS: Component[] = [
       text(`item-${i + 1}-body`, 640, 236 + i * 120, 560, 56, "One sentence that explains it", body(20, { color: "muted" })),
     ]),
   ]),
+  // Step and year numbers at display size above the track (under 64px, which lint reads as a key number wanting a
+  // source), the row set a little below the middle of the space under the title: one line of description leaves about
+  // as much room below as the title leaves above, four lines still end above the source line.
   def("process", "Steps", "four steps in order, the current one in the accent", [
     ...cols(4, 32).flatMap((x, i) => [
-      line(`track-${i + 1}`, x, 280, 256, 0, i === 0 ? "accent1" : "text", i === 0 ? 4 : 2),
-      text(`num-${i + 1}`, x, 300, 256, 24, `0${i + 1}`, label(16, i === 0 ? { color: "text", weight: 700 } : {})),
-      text(`step-${i + 1}`, x, 328, 256, 96, ["Define the problem", "Try two fixes", "Measure both", "Roll out the winner"][i], title(32, { lh: 1.2 }), { verticalAlign: "bottom" }),
-      text(`step-${i + 1}-body`, x, 440, 256, 168, "What this step involves", body(22, { color: "muted" })),
+      text(`num-${i + 1}`, x, 264, 256, 72, `0${i + 1}`, number(56, { tracking: -10, ...(i === 0 ? {} : { color: "muted" }) })),
+      line(`track-${i + 1}`, x, 352, 256, 0, i === 0 ? "accent1" : "text", i === 0 ? 4 : 2),
+      text(`step-${i + 1}`, x, 368, 256, 96, ["Define the problem", "Try two fixes", "Measure both", "Roll out the winner"][i], title(32, { lh: 1.2 }), { verticalAlign: "bottom" }),
+      text(`step-${i + 1}-body`, x, 476, 256, 144, "What this step involves", body(22, { color: "muted" })),
     ]),
   ]),
   def("timeline-years", "Timeline", "five years or dates on an axis, the current span marked", [
-    line("axis", 80, 400, 1120, 0, "text", 1),
-    rect("now", 80, 392, 208, 8, "accent1"),
+    line("axis", 80, 428, 1120, 0, "text", 1),
+    rect("now", 80, 420, 208, 8, "accent1"),
     ...[0, 1, 2, 3, 4].flatMap((i) => [
-      text(`year-${i + 1}`, 80 + i * 228, 304, 208, 72, String(2025 + i), number(56, { tracking: -10, ...(i === 0 ? {} : { color: "muted" }) })),
-      text(`event-${i + 1}`, 80 + i * 228, 432, 208, 144, "What happens that year", body(22, i === 0 ? {} : { color: "muted" })),
+      text(`year-${i + 1}`, 80 + i * 228, 332, 208, 80, String(2025 + i), number(60, { tracking: -10, ...(i === 0 ? {} : { color: "muted" }) })),
+      text(`event-${i + 1}`, 80 + i * 228, 460, 208, 160, "What happens that year", body(22, i === 0 ? {} : { color: "muted" })),
     ]),
   ], { aliases: Object.fromEntries(n4.map((i) => [`date-${i + 1}`, [`year-${i + 1}`]])) }),
   def("team", "Team", "three or four people: photo, name, role", [

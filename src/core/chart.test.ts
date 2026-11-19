@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ChartElSchema, newDeck, resolveColor, type ChartEl } from "./model";
 import { contrastRatio } from "../lint/color";
-import { addCategory, addSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
+import { addCategory, addSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
+import { THEMES, presetTheme } from "./themes";
 import { applyOps } from "./ops";
 import { outline } from "./outline";
 
@@ -73,6 +74,15 @@ describe("chart helpers", () => {
   });
   it("splits a pie clockwise from 12 o'clock", () =>
     expect(pieSlices([1, 1, 2])).toEqual([{ start: 0, end: 90 }, { start: 90, end: 180 }, { start: 180, end: 360 }]));
+  it("recedes the categories outside a highlight: a third of the way to the text on dark, half on light, still visible", () => {
+    expect(receded(presetTheme("noir"))).toBe("#585858"); // #0a0a0b → #f4f4f1
+    expect(receded(theme)).toBe("#8c8c8d"); // #ffffff → #18181b
+    for (const t of THEMES) {
+      const th = presetTheme(t.id), bg = th.colors.bg, off = receded(th);
+      expect(contrastRatio(off, bg), t.id).toBeGreaterThan(2.5);
+      expect(contrastRatio(off, bg), t.id).toBeLessThan(contrastRatio(th.colors.muted, bg));
+    }
+  });
   it("edits data as update props that keep every series the category length", () => {
     const c = chart();
     expect(addCategory(c)).toEqual({ categories: [...c.categories, "Category 4"], series: [{ name: "Series 1", values: [1, 2, 3, 0] }] });

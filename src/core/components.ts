@@ -138,7 +138,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   def("report-page", "Report page", "Korean report/IR page: section label, topic title, head message, body, source, page number", [
     text("section-label", 80, 30, 760, 24, "1. Section", label(14, { color: "text", weight: 700 })),
     text("page-number", 1120, 666, 80, 24, "", label(14, { align: "right", field: "slideNumber" })),
-    text("title", 80, 64, 1120, 52, "Topic of this page", title(40)),
+    text("title", 80, 60, 1120, 60, "Topic of this page", title(40)),
     text("headline", 80, 132, 1120, 72, "The conclusion of this page in one sentence, with the number that proves it", lead(26, { weight: 700, color: "accent1", lh: 1.3 })),
     line("rule", 80, 220, 1120, 0, "text", 2),
     text("body", 80, 244, 1120, 368, "First finding, in a line\nSecond finding, with its figure\nThird finding", body(24, { lh: 1.6 })),
@@ -253,7 +253,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     text("source", 80, 600, 1120, 28, "Source: name, date", caption(18)),
   ]),
   def("quote", "Quote", "a short quotation large under an accent quotation mark", [
-    text("mark", 72, 240, 96, 264, "“", display(200, { color: "accent1", tracking: 0, lh: 0.8 })),
+    text("mark", 56, 240, 112, 264, "“", display(200, { color: "accent1", tracking: 0, lh: 0.8 })),
     text("quote-text", 176, 296, 1024, 176, "The exact words, as the person said them, kept short enough to read aloud", title(48, { lh: 1.2 })),
     line("rule", 176, 520, 40, 0, "text", 2),
     text("attribution", 232, 504, 968, 32, "Name, role", body(24, { color: "muted", lh: 1.2 })),

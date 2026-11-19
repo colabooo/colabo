@@ -79,17 +79,20 @@ export function Field({ label, value, apply, swatch, placeholder, step, aria, nu
 export const named = <T extends string>(values: readonly T[], name: (v: T) => string) =>
   Object.fromEntries(values.map((v) => [v, name(v)])) as Record<T, string>;
 
-/** `value` "" shows `placeholder` (e.g. Mixed) until a choice is made. */
-export function Select<T extends string>({ label, name, value, options, onChange, placeholder, wide }: {
+/** `value` "" shows `placeholder` (e.g. Mixed) until a choice is made. `groups` lists the options under headings
+ * (optgroups) instead of `options`. */
+export function Select<T extends string>({ label, name, value, options, groups, onChange, placeholder, wide }: {
   label: string;
   name?: string; // accessible name when the label is a symbol
   value: T | "";
-  options: Record<T, string>; // value → display name; see named()
+  options?: Record<T, string>; // value → display name; see named()
+  groups?: [string, Record<T, string>][];
   onChange: (v: T) => void;
   placeholder?: string;
   wide?: boolean; // spans both columns of a .grid2
 }) {
-  const entries = Object.entries(options) as [T, string][];
+  const entries = Object.entries(options ?? {}) as [T, string][];
+  const option = ([v, text]: [T, string]) => <option key={v} value={v}>{text}</option>;
   return (
     <label className={wide ? "field wide" : "field"}>
       <span>{label}</span>
@@ -99,11 +102,8 @@ export function Select<T extends string>({ label, name, value, options, onChange
             {placeholder}
           </option>
         )}
-        {entries.map(([v, text]) => (
-          <option key={v} value={v}>
-            {text}
-          </option>
-        ))}
+        {entries.map(option)}
+        {groups?.map(([heading, opts]) => <optgroup key={heading} label={heading}>{(Object.entries(opts) as [T, string][]).map(option)}</optgroup>)}
       </select>
     </label>
   );

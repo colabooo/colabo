@@ -419,8 +419,12 @@ button:disabled { color: var(--text-dim); opacity: 0.5; cursor: default; backgro
 .theme-list { display: flex; flex-direction: column; }
 .theme-list [role="option"] { display: flex; align-items: center; gap: 8px; text-align: left; white-space: nowrap; }
 .theme-list .check { width: 14px; flex: none; }
-.theme-swatch { display: flex; align-items: flex-end; overflow: hidden; }
-.theme-swatch > i { flex: 1; height: 5px; }
+.theme-list [role="option"] { min-height: 40px; padding: 4px 8px; }
+.theme-preview { display: grid; place-items: center; flex: none; width: 48px; height: 30px; border-radius: 3px; outline: 1px solid var(--border); outline-offset: -1px; font-size: 13px; line-height: 1; overflow: hidden; }
+.theme-text { display: flex; flex-direction: column; min-width: 0; }
+.theme-text > span { overflow: hidden; text-overflow: ellipsis; }
+.theme-faces { color: var(--text-dim); font-size: 11px; line-height: 15px; }
+.recipe-use { margin: 0; font-size: 11px; line-height: 15px; }
 .color-pop-row { display: flex; align-items: center; gap: 6px; padding: 4px 4px 0 8px; border-top: 1px solid var(--border); }
 .color-pop-row > .field { flex: 1; min-width: 0; }
 .color-remove { text-align: left; }
@@ -433,6 +437,9 @@ label.swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
 .flag-bold { font-weight: 700; }
 .flag-italic { font-style: italic; }
 .flag-underline { text-decoration: underline; }
+.flags .flag-number { flex: 0 0 calc((100% - 4px) / 3); font-variant-numeric: tabular-nums; }
+/* A slide-number field while its text is being typed in: shaded as one piece, as a word processor shows a field. */
+.stage [contenteditable="true"] [data-field] { background: var(--select-soft); border-radius: 2px; }
 .inspector-panel > .field > span { max-width: 64px; }
 .tabs { display: flex; gap: 2px; margin: -4px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
 .tabs button { border-color: transparent; color: var(--text-dim); padding: 0 8px; font-size: 11px; font-weight: 500; }

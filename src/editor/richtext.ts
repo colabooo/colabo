@@ -160,3 +160,23 @@ export function replaceTextRange(ps: Paragraph[], theme: Theme, start: number, e
   node.append(toDom([...source.slice(0, a.i), ...inserted, ...source.slice(b.i + 1)], theme));
   return fromDom(node);
 }
+
+/** Puts a slide-number field at the caret (over a selected range) of the text being typed in, in the style there, as
+ * one atom like the ones toDom makes. False when no text editor has a caret. `n` is the slide's number. */
+export function insertSlideNumber(n: number): boolean {
+  const root = document.activeElement as HTMLElement | null, sel = getSelection();
+  if (!root?.isContentEditable || !sel?.rangeCount || !root.contains(sel.getRangeAt(0).startContainer)) return false;
+  const range = sel.getRangeAt(0);
+  range.deleteContents();
+  const span = document.createElement("span");
+  span.dataset.field = "slideNumber";
+  span.contentEditable = "false";
+  span.textContent = String(n);
+  range.insertNode(span);
+  range.setStartAfter(span);
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  root.dispatchEvent(new Event("input", { bubbles: true }));
+  return true;
+}

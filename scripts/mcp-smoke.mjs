@@ -268,6 +268,33 @@ step("table-clean takes the rows given as a ruled table with a total row", ruled
 const cleaned = await call("apply", { label: "Remove smoke layouts", ops: [{ op: "deleteSlide", slide: 5 }, { op: "deleteSlide", slide: 4 }, { op: "deleteSlide", slide: 3 }, { op: "deleteSlide", slide: 2 }, { op: "deleteSlide", slide: 1 }, { op: "setTheme", preset: "ink" }] });
 step("remove the layout slides and restore the theme", !cleaned.isError, text(cleaned).split("\n")[0]);
 
+// Editor UI v3: the components popover and the theme cards, driven by the virtual pointer. Thumbnails take the deck's
+// background, so a magenta one (the slide itself on surface) shows where the first tile is.
+{
+  const shotOf = async () => decodePng(Buffer.from((await call("screenshot")).content.find((c) => c.type === "image").data, "base64"));
+  const marked = await call("apply", { label: "Mark thumbnails", ops: [{ op: "setTheme", theme: { colors: { bg: "#ff00ff" } } }, { op: "updateSlide", slide: 0, props: { background: "surface" } }] });
+  if (marked.isError) step("mark thumbnails", false, text(marked));
+  // app.css/Toolbar.tsx: the components button sits 101 px right of the toolbar's centre.
+  await pointerStep("open the components popover", { action: "click", x: slideBox.x + slideBox.w / 2 + 101, y: viewport.height - 34 });
+  let tile = null; // thumbnails draw once they scroll into view: allow them a moment
+  for (let i = 0; i < 5 && !tile; i++) { if (i) await new Promise((r) => setTimeout(r, 300)); tile = findBox(await shotOf(), [255, 0, 255]); }
+  step("the popover draws thumbnails in the deck's theme", !!tile && tile.w > 100 && tile.w < 200 && tile.h > 50 && tile.h < 120, JSON.stringify(tile));
+  // The agent opened it: focus stayed put, so its next action is not refused as the user typing.
+  const picked = await call("pointer", { action: "click", x: tile.x + tile.w / 2, y: tile.y + tile.h / 2 });
+  const placed = text(await call("outline"));
+  const group = /group "([^"]+)" \[(e_\w+)\]/.exec(placed.split("\n").filter((l) => l.startsWith("  group ")).at(-1) ?? "");
+  step("a tile inserts its component, selected as one group", !picked.isError && !!group && placed.split("\n")[0].includes(`selected: "${group[1]}" [${group[2]}]`), placed.split("\n")[0]);
+  const unmark = await call("apply", { label: "Unmark thumbnails", ops: [{ op: "delete", target: group?.[2] ?? "none" }, { op: "setTheme", preset: "ink" }, { op: "updateSlide", slide: 0, props: { background: "bg" } }] });
+  step("remove the inserted component and restore the theme", !unmark.isError, text(unmark).split("\n")[0]);
+  // With nothing selected the Inspector shows the theme cards: marigold's yellow is the only one of its kind.
+  const card = findBox(await shotOf(), [0xf1, 0xc6, 0x4b]);
+  step("the Inspector shows a preview card for each theme", !!card && card.w > 60 && card.h > 30, JSON.stringify(card));
+  await pointerStep("pick the marigold theme card", { action: "click", x: card.x + card.w / 2, y: card.y + card.h / 2 });
+  step("a theme card sets that theme", text(await call("outline")).includes("Style: theme marigold"));
+  const ink = await call("apply", { label: "Restore ink", ops: [{ op: "setTheme", preset: "ink" }] });
+  step("restore the ink theme", !ink.isError, text(ink).split("\n")[0]);
+}
+
 const anim = await call("apply", { label: "Smoke motion", ops: [{ op: "setAnimations", slide: 0, animations: [{ target: "title", kind: "entrance", effect: "fade" }] }] });
 step("apply setAnimations", !anim.isError, text(anim).split("\n")[0]);
 

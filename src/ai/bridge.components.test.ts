@@ -5,11 +5,12 @@ import { dropUserComponent, getComponent, userComponents } from "../core/compone
 import { newDeck, type GroupEl } from "../core/model";
 import { commit, getState, setAi, setDeck, setEditing, undo } from "../editor/store";
 import { handleTool } from "./bridge";
+import { measureFit } from "../lint/measure";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => {}) }));
 vi.mock("../editor/recovery-lifecycle", () => ({ flushRecovery: vi.fn(async () => {}) }));
-vi.mock("../lint/measure", () => ({ measureText: vi.fn(async () => ({ overflow: [], orphans: [] })) }));
+vi.mock("../lint/measure", () => ({ measureText: vi.fn(async () => ({ overflow: [], orphans: [] })), measureFit: vi.fn(async () => ({ overflow: new Set(), lines: new Map() })) }));
 
 const card = () => commit([
   { op: "add", slide: 0, element: { type: "shape", name: "box", fill: "surface" } },
@@ -115,4 +116,14 @@ it("a save before the op the user interrupts is still written", async () => {
   const r = await run;
   expect(r).toEqual({ ok: false, error: expect.stringMatching(/^op\[1\]: interrupted: .*\nsaved component my-early \("Early"\)$/s) });
   expect(getComponent("my-early")).toBeDefined();
+});
+
+it("an insert that overflows in real layout steps down in the same undo step and names a slot that never fits", async () => {
+  // Every measured part overflows: each family steps to the smallest size and the result names the slots.
+  vi.mocked(measureFit).mockImplementation(async (_s, _t, ids) => ({ overflow: new Set(ids), lines: new Map() }));
+  const r = await handleTool("apply", { ops: [{ op: "insertComponent", slide: 0, component: "callout", text: { heading: "줄일 수 없을 만큼 긴 한 문장", body: "설명" } }], label: "callout" });
+  expect(r.ok && r.text).toContain('Text fit:\n- op[0] insertComponent "callout": slot "heading" still overflows its box at the smallest size; shorten its text');
+  const heading = (getState().deck.slides[0].elements[0] as GroupEl).children.find((c) => c.name === "heading") as any;
+  expect(heading.paragraphs[0].runs[0].size).toBeLessThan(56);
+  expect(getState().history.past).toHaveLength(1);
 });

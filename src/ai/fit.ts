@@ -1,0 +1,93 @@
+import type { Deck, Slide, Theme } from "../core/model";
+import { applyOps } from "../core/ops";
+import { family, getComponent, isUserComponentId, SQUEEZE_MAX, type Squeeze } from "../core/components";
+import { paragraphsToText } from "../core/text";
+import { walk } from "../core/tree";
+import { measureFit } from "../lint/measure";
+import { prepareBatch, type Step } from "./batch";
+
+/** Real layout of some elements of a slide: which overflow and how many lines each lays out in; null when unmeasurable. */
+export type Measure = (slide: Slide, theme: Theme, ids: string[]) => Promise<{ overflow: Set<string>; lines: Map<string, number> } | null>;
+
+// Families set side by side in a row: their items should wrap alike.
+const ROW = /^(step-#|step-#-body|event-#|caption-#|label-#|name-#|role-#)$/;
+const MAX_TRIES = 16, EVEN_TRIES = 2;
+
+const fittable = (op: any) => op?.op === "insertComponent" && typeof op.component === "string" && !isUserComponentId(op.component) && !!getComponent(op.component)
+  && !!op.text && typeof op.text === "object" && Object.values(op.text).some((v) => (typeof v === "string" ? v.trim() : Array.isArray(v) && v.length));
+
+type Trial = { op: any; over: string[]; overSlots: string[]; uneven: string[] };
+
+async function trial(deck: Deck, op: any, sq: Squeeze, measure: Measure): Promise<Trial | null> {
+  const fit = Object.fromEntries(Object.entries(sq).filter(([, n]) => n > 0));
+  const o = { ...op, ...(Object.keys(fit).length ? { fit } : {}) };
+  if (!Object.keys(fit).length) delete o.fit;
+  const r = applyOps(deck, [o]);
+  if (!r.ok) return null;
+  const id = r.created[0], slide = r.deck.slides.find((s) => walk(s.elements).some((n) => n.el.id === id));
+  const group = slide && walk(slide.elements).find((n) => n.el.id === id)?.el;
+  if (!slide || !group) return null;
+  const parts = walk([group]).map((n) => n.el).filter((el) => el.id !== id && el.type !== "group"
+    && paragraphsToText(el.type === "table" ? el.cells.flat().flatMap((c) => c.paragraphs) : el.paragraphs ?? []).trim());
+  const m = await measure(slide, r.deck.theme, parts.map((el) => el.id));
+  if (!m) return null;
+  const overSlots = parts.filter((el) => m.overflow.has(el.id)).map((el) => el.name);
+  const rows = new Map<string, Set<number>>();
+  for (const el of parts) {
+    const f = family(el.name), n = m.lines.get(el.id);
+    if (ROW.test(f) && f !== el.name && n !== undefined) rows.set(f, (rows.get(f) ?? new Set()).add(n));
+  }
+  return { op: o, over: [...new Set(overSlots.map(family))], overSlots, uneven: [...rows].filter(([, ns]) => ns.size > 1).map(([f]) => f) };
+}
+
+/** `op` (an insertComponent of a built-in with text) with the `fit` that makes its text fit in real layout: each family
+ * that overflows steps down once more (each row family that wraps unevenly too, at most twice, kept only if that evens
+ * it out without overflow) and the insert is measured again, until it fits or nothing can step further. Deterministic
+ * for the same text, theme and fonts. Notes name the slots that still overflow at the smallest size. */
+export async function fitInsert(deck: Deck, op: any, measure: Measure = measureFit): Promise<{ op: any; notes: string[] }> {
+  let sq: Squeeze = { ...(op.fit ?? {}) };
+  let cur: Trial | null;
+  try { cur = await trial(deck, op, sq, measure); } catch { cur = null; }
+  if (!cur) return { op, notes: ["text not measured (fonts not ready); sizes are the estimate — render to check"] };
+  let fallback: Trial | null = null, even = 0;
+  for (let n = 0; n < MAX_TRIES; n++) {
+    let bump = cur.over;
+    if (!bump.length) {
+      if (!cur.uneven.length || even >= EVEN_TRIES) break;
+      fallback ??= cur;
+      even++;
+      bump = cur.uneven;
+    }
+    const can = bump.filter((f) => (sq[f] ?? 0) < SQUEEZE_MAX);
+    if (!can.length) break;
+    sq = { ...sq };
+    for (const f of can) sq[f] = (sq[f] ?? 0) + 1;
+    let next: Trial | null;
+    try { next = await trial(deck, op, sq, measure); } catch { next = null; }
+    if (!next) break;
+    cur = next;
+  }
+  if (fallback && (cur.over.length || cur.uneven.length)) cur = fallback;
+  return { op: cur.op, notes: cur.overSlots.map((s) => `slot "${s}" still overflows its box at the smallest size; shorten its text`) };
+}
+
+/** A prepared batch with each built-in insert's text fitted by measuring it (fitInsert), on a private op copy, each op
+ * re-prepared against the deck the ops before it leave. Notes are "op[i] …" lines for the apply result. */
+export async function prepareFitOps(deck: Deck, batch: Step[], measure: Measure = measureFit): Promise<{ steps: Step[]; notes: string[] }> {
+  if (!batch.some((s) => fittable(s.op))) return { steps: batch, notes: [] };
+  const steps: Step[] = [], notes: string[] = [];
+  let draft = deck;
+  for (const [index, step] of batch.entries()) {
+    let op = step.op;
+    if (fittable(op)) {
+      const r = await fitInsert(draft, op, measure);
+      op = r.op;
+      notes.push(...r.notes.map((t) => `op[${index}] insertComponent "${(op as any).component}": ${t}`));
+    }
+    const p = prepareBatch(draft, [op]);
+    if (p.steps[0].error !== undefined) throw new Error(`op[${index}]: ${p.steps[0].error}`);
+    steps.push(p.steps[0]);
+    draft = p.deck;
+  }
+  return { steps, notes };
+}

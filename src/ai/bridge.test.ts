@@ -25,7 +25,7 @@ vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array
 vi.mock("./capture", () => ({ captureViewport: vi.fn() }));
 vi.mock("../render/capture", () => ({ captureSlide: vi.fn(), captureTransition: vi.fn(), toBytes: (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)) }));
 vi.mock("./pointer", { spy: true });
-vi.mock("../lint/measure", () => ({ measureText: vi.fn(async () => ({ overflow: [], orphans: [] })) }));
+vi.mock("../lint/measure", () => ({ measureText: vi.fn(async () => ({ overflow: [], orphans: [] })), measureFit: vi.fn(async () => ({ overflow: new Set(), lines: new Map() })) }));
 vi.mock("../lint/rules", async (orig) => {
   const real = await orig<typeof import("../lint/rules")>();
   return { ...real, lintDeck: vi.fn(real.lintDeck) };

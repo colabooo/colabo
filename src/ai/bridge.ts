@@ -1,5 +1,6 @@
 import { prepareBatch } from "./batch";
 import { prepareImageOps } from "./images";
+import { prepareFitOps } from "./fit";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { type Deck, type Slide } from "../core/model";
@@ -98,6 +99,11 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   try { steps = await prepareImageOps(prev, steps); }
   catch (e) { return err(e instanceof Error ? e.message : String(e)); }
   if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck during image import; read the outline and retry");
+  // Built-in inserts are laid out and measured first, and step down until their text fits (one undo step, as given).
+  let fitNotes: string[];
+  try { ({ steps, notes: fitNotes } = await prepareFitOps(prev, steps)); }
+  catch (e) { return err(e instanceof Error ? e.message : String(e)); }
+  if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck while the text was measured; read the outline and retry");
   ops = steps.map((s) => s.op);
   const theme = JSON.stringify(prev.theme);
   const before = new Map(prev.slides.map((s) => [s.id, JSON.stringify(s)]));
@@ -121,7 +127,8 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   const deleted = ids.filter((id) => !deck.slides.some((s) => s.id === id));
   const n = deck.slides.length;
   const summary = `Deck: ${n} slide${n === 1 ? "" : "s"}${shown.size < n ? "; unchanged slides omitted — call outline to see all" : ""}${deleted.length ? `; deleted: ${deleted.join(", ")}` : ""}`;
-  let text = `Applied ${ops.length} ops (${label}). Created: ${created}${saves}${library}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
+  const fitted = fitNotes.length ? `\n\nText fit:\n${fitNotes.map((n) => `- ${n}`).join("\n")}` : "";
+  let text = `Applied ${ops.length} ops (${label}). Created: ${created}${saves}${library}${fitted}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
   try {
     // A theme change can affect every slide (colours, fonts), so lint them all.
     const all = JSON.stringify(deck.theme) !== theme;

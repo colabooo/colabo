@@ -20,13 +20,23 @@ export type Component = { id: string; name: string; x: number; y: number; w: num
   kind?: "slide" | "furniture";
   /** Built-ins that adapt to what is filled in: the elements for an insert's text (slot → text, lines joined by
    * "\n"); `elements` is build({}), the most items in the standard sizes. Deterministic, chosen once at insert. */
-  build?: (fill: Fill, theme?: Theme) => Element[];
+  build?: (fill: Fill, theme?: Theme, squeeze?: Squeeze) => Element[];
   /** Built-ins: type sizes a slot steps down through, largest first, until its filled text fits its box. */
   fit?: Record<string, number[]>;
   /** Built-ins that adapt: text slots of a variant the preview (`elements`) does not draw. */
   slots?: string[] };
 /** An insert's text by slot (paragraph values as their lines). */
 export type Fill = Record<string, string>;
+/** Steps an insert takes its text down by, per slot family (`family`): each step estimates that family's text 15% wider,
+ * so the variant and size chosen are the next denser ones. The app's measuring pass (ai/fit.ts) sets it from real layout. */
+export type Squeeze = Record<string, number>;
+/** A slot's family: its name with item numbers as "#" ("step-2-body" → "step-#-body"), so a row's items step together. */
+export const family = (slot: string) => slot.replace(/\d+/g, "#");
+/** Most steps a family takes. */
+export const SQUEEZE_MAX = 6;
+/** How much wider a family's text is estimated after `steps` steps. */
+export const widen = (steps = 0) => 1 + 0.15 * steps;
+const wideOf = (sq: Squeeze | undefined, ...fams: string[]) => widen(Math.max(0, ...fams.map((f) => sq?.[f] ?? 0)));
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 // The type roles' Latin line heights and their Korean ones (spec v2 §2): Hangul needs more room between lines.
@@ -77,7 +87,7 @@ type DefOpts = { aliases?: Record<string, string[]>; kind?: Component["kind"]; f
 const def = (id: string, name: string, use: string, elements: Element[], opts: DefOpts = {}): Component =>
   ({ id, name, use, ...box(elements), elements, ...(opts.aliases && { aliases: opts.aliases }), ...(opts.kind && { kind: opts.kind }), ...(opts.fit && { fit: opts.fit }), ...(opts.slots && { slots: opts.slots }) });
 /** A built-in drawn from what is filled in (see Component.build). */
-const adaptive = (id: string, name: string, use: string, build: (f: Fill, theme?: Theme) => Element[], opts: DefOpts = {}): Component =>
+const adaptive = (id: string, name: string, use: string, build: (f: Fill, theme?: Theme, sq?: Squeeze) => Element[], opts: DefOpts = {}): Component =>
   ({ ...def(id, name, use, build({}), opts), build });
 const cols = (n: number, gap: number) => Array.from({ length: n }, (_, i) => 80 + i * ((1120 - (n - 1) * gap) / n + gap));
 const n3 = [0, 1, 2], n4 = [0, 1, 2, 3];
@@ -93,7 +103,9 @@ const unitText = (el: TextEl): TextEl => ({ ...el, paragraphs: withText(el.parag
 /** A role's advances at a size under the inserting deck's theme (a heading below the theme's headingMin is the body family). */
 type Face = (size: number) => Advances;
 const generic: Face = () => GENERIC_ADVANCES;
-const faceOf = (theme: Theme | undefined, style: Style): Face => (theme ? (size) => runAdvances({ ...style, text: "", size }, theme) : generic);
+const wider = (a: Advances, k: number): Advances => (k === 1 ? a : Object.fromEntries(Object.entries(a).map(([c, v]) => [c, v * k])) as Advances);
+const faceOf = (theme: Theme | undefined, style: Style, k = 1): Face =>
+  (theme ? (size) => wider(runAdvances({ ...style, text: "", size }, theme), k) : (size) => wider(generic(size), k));
 /** Lines `text` takes at `size` px in `width` px, words kept whole (as keep-all) unless one is wider than the line. */
 export function textLines(text: string, size: number, width: number, face: Face = generic): number {
   const a = face(size);
@@ -142,8 +154,8 @@ const koLh = (texts: string[], latin: number) => (texts.some((t) => HANGUL.test(
 // Two, three or four numbers. A row of two or three (four when every label is one short line), the numbers as large as
 // the widest one allows, the block centred under the title; four with longer labels as 2 × 2.
 const EXAMPLES = ["38%", "1.2억", "4.6×", "12곳"];
-function metricGrid(f: Fill, fixed?: 2 | 4, theme?: Theme): Element[] {
-  const num = faceOf(theme, number()), lab = faceOf(theme, body());
+function metricGrid(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze): Element[] {
+  const num = faceOf(theme, number(), wideOf(sq, "metric-#")), lab = faceOf(theme, body(), wideOf(sq, "label-#"));
   const n = fixed ?? count(f, /^(?:metric|label)-(\d+)/, 2, 3);
   const metric = (i: number) => f[`metric-${i + 1}`] ?? EXAMPLES[i], label = (i: number) => f[`label-${i + 1}`] ?? "What this number measures";
   const source = text("source", 80, 636, 1120, 28, "Source: name, date", caption(16));
@@ -183,8 +195,8 @@ function metricGrid(f: Fill, fixed?: 2 | 4, theme?: Theme): Element[] {
 // Steps in order, two to four. Filled, the type follows the text (titles 48 or 40px when every one fits a line, else
 // 32 and smaller past two lines; descriptions 28 or 24px up to two lines, else 22) and the block is centred under the title.
 const STEPS = ["Define the problem", "Try two fixes", "Measure both", "Roll out the winner"];
-function processLayout(f: Fill, theme?: Theme): Element[] {
-  const head = faceOf(theme, title()), copy = faceOf(theme, body());
+function processLayout(f: Fill, theme?: Theme, sq?: Squeeze): Element[] {
+  const head = faceOf(theme, title(), wideOf(sq, "step-#")), copy = faceOf(theme, body(), wideOf(sq, "step-#-body"));
   const n = count(f, /^(?:num|step)-(\d+)/, 2, 4), { xs, w } = columns(n, 32);
   const names = range(n).map((i) => f[`step-${i + 1}`] ?? STEPS[i]), descs = range(n).map((i) => f[`step-${i + 1}-body`] ?? "What this step involves");
   let L = { num: 56, numY: 264, numH: 72, track: 352, title: 32, titleY: 368, titleH: 96, body: 22, bodyY: 476, bodyH: 144, bottom: true };
@@ -209,8 +221,8 @@ function processLayout(f: Fill, theme?: Theme): Element[] {
 // Years or dates on an axis, two to five; the first span marked. Filled, events take 28 or 26px up to two lines (else 22)
 // and the block is centred under the title; a long date ("2026년 1분기") steps down so it stays on one line, keeping
 // at least a gap's width clear of the next date (large digits close to the column edge read as one run).
-function timelineLayout(f: Fill, theme?: Theme): Element[] {
-  const num = faceOf(theme, number()), copy = faceOf(theme, body());
+function timelineLayout(f: Fill, theme?: Theme, sq?: Squeeze): Element[] {
+  const num = faceOf(theme, number(), wideOf(sq, "year-#")), copy = faceOf(theme, body(), wideOf(sq, "event-#"));
   const n = count(f, /^(?:year|event)-(\d+)/, 2, 5), gap = 20, w = (1120 - gap * (n - 1)) / n, xs = range(n).map((i) => 80 + i * (w + gap));
   const years = range(n).map((i) => f[`year-${i + 1}`] ?? String(2025 + i)), events = range(n).map((i) => f[`event-${i + 1}`] ?? "What happens that year");
   let L = { year: 60, yearY: 332, yearH: 80, axis: 428, ev: 22, evY: 460, evH: 160 };
@@ -231,8 +243,8 @@ function timelineLayout(f: Fill, theme?: Theme): Element[] {
 
 // A heading left and two to four points right, the list centred under the title; long descriptions open the rows up
 // and, when four would not fit, take smaller type.
-function labelList(f: Fill, theme?: Theme): Element[] {
-  const head = faceOf(theme, lead()), copy = faceOf(theme, body());
+function labelList(f: Fill, theme?: Theme, sq?: Squeeze): Element[] {
+  const head = faceOf(theme, lead(), wideOf(sq, "item-#")), copy = faceOf(theme, body(), wideOf(sq, "item-#-body"));
   const n = count(f, /^item-(\d+)/, 2, 4);
   const points = ["First point", "Second point", "Third point", "Fourth point"];
   if (!filled(f)) return [ // the placeholder preview, as before
@@ -329,9 +341,9 @@ export const BUILTIN_COMPONENTS: Component[] = [
   // The body area starts at y 244 (table-clean's default place); a few short findings take larger type. Filled with a
   // table (tab-separated), the ruled table takes the body's place and the rule under the head message goes: the table's
   // own 2px header rule would sit just below it and read as a double line.
-  adaptive("report-page", "Report page", "Korean report/IR page: section label, topic title, head message, body (or fill \"table\" with tab-separated rows for a ruled table there; or delete body and put a chart or metric-grid at y 244), source, page number", (f, theme) => {
+  adaptive("report-page", "Report page", "Korean report/IR page: section label, topic title, head message, body (or fill \"table\" with tab-separated rows for a ruled table there; or delete body and put a chart or metric-grid at y 244), source, page number", (f, theme, sq) => {
     const lines = (f.body ?? "").split("\n").filter((l) => l.trim());
-    const roomy = lines.length > 0 && lines.length <= 5 && lines.every((l) => fits(l, 28, 1120, 1, faceOf(theme, body())));
+    const roomy = lines.length > 0 && lines.length <= 5 && lines.every((l) => fits(l, 28, 1120, 1, faceOf(theme, body(), wideOf(sq, "body"))));
     const table = !!f.table?.trim();
     return [
       text("section-label", 80, 30, 760, 24, "1. Section", label(14, { color: "text", weight: 700 })),
@@ -352,9 +364,9 @@ export const BUILTIN_COMPONENTS: Component[] = [
     image("image", 160, 224, 960, 496, { radius: 12, stroke: { color: "muted", width: 1 } }),
   ], { kind: "slide", fit: { title: [44, 36, 32], caption: [18, 16] } }),
   // ---- body layouts, under a slide title ----
-  adaptive("metric-grid", "Numbers", "two or three key numbers over hairlines, each with what it measures; source (numbers as large as the widest allows)", (f, theme) => metricGrid(f, undefined, theme)),
-  adaptive("metric-grid-2", "Two numbers", "two key numbers", (f, theme) => metricGrid(f, 2, theme)),
-  adaptive("metric-grid-4", "Four numbers", "four key numbers: one row when every label is one short line, else 2 × 2", (f, theme) => metricGrid(f, 4, theme)),
+  adaptive("metric-grid", "Numbers", "two or three key numbers over hairlines, each with what it measures; source (numbers as large as the widest allows)", (f, theme, sq) => metricGrid(f, undefined, theme, sq)),
+  adaptive("metric-grid-2", "Two numbers", "two key numbers", (f, theme, sq) => metricGrid(f, 2, theme, sq)),
+  adaptive("metric-grid-4", "Four numbers", "four key numbers: one row when every label is one short line, else 2 × 2", (f, theme, sq) => metricGrid(f, 4, theme, sq)),
   // A ruled table for figures: header over a 2px rule, hairlines between rows, figure columns right; filled from
   // tab-separated text, it takes the rows and columns given. At y 244, under a report-page's head message too.
   def("table-clean", "Table", "a ruled table for figures: fill \"table\" with tab-separated rows (first row the header; a last row starting 합계/Total is set as a total); source; on a report page use its own table slot instead", [
@@ -406,9 +418,9 @@ export const BUILTIN_COMPONENTS: Component[] = [
     text("caption", 80, 660, 840, 40, "What and where this is", caption(18, { color: "text" }), { verticalAlign: "middle" }),
     text("label", 920, 660, 280, 40, "Credit or date", label(14, { align: "right" }), { verticalAlign: "middle" }),
   ], { kind: "slide" }),
-  adaptive("image-grid", "Image grid", "two or three examples, an image and caption each", (f, theme) => {
+  adaptive("image-grid", "Image grid", "two or three examples, an image and caption each", (f, theme, sq) => {
     const n = count(f, /^(?:image|caption|sub)-(\d+)/, 2, 3), { xs, w } = columns(n, 48), ih = n === 3 ? 256 : 300;
-    const caps = range(n).map((i) => f[`caption-${i + 1}`] ?? "Name of the example"), ch = Math.ceil(Math.min(2, most(caps, 24, w, faceOf(theme, lead()))) * 24 * koLh(caps, 1.2)) + 2;
+    const caps = range(n).map((i) => f[`caption-${i + 1}`] ?? "Name of the example"), ch = Math.ceil(Math.min(2, most(caps, 24, w, faceOf(theme, lead(), wideOf(sq, "caption-#")))) * 24 * koLh(caps, 1.2)) + 2;
     return xs.flatMap((x, i) => [
       image(`image-${i + 1}`, x, 176, w, ih),
       text(`caption-${i + 1}`, x, 194 + ih, w, Math.max(36, ch), "Name of the example", lead(24)),
@@ -581,16 +593,21 @@ export function withText(ps: Paragraph[], value: string | Paragraph[], opts: { u
   return HANGUL.test(text) && !opts.unit ? lines.map(koreanType) : lines;
 }
 
+/** Sizes a squeezed slot also steps through: to 70% of its size, not below 12px. */
+const squeezeSizes = (size: number) => [0.9, 0.8, 0.7].map((k) => Math.round(size * k)).filter((s) => s >= 12);
 /** `el` (a filled slot) with its type stepped down through `ladder` (largest first, the slot's own size first) to the
- * largest size at which its text fits its box, by estimate; every run scales alike (a unit stays half the number). */
-export function fitSlot(el: Element, ladder: number[], theme?: Theme): Element {
-  if (el.type !== "text" || !ladder.length) return el;
+ * largest size at which its text fits its box, by estimate; every run scales alike (a unit stays half the number).
+ * Squeezed (`squeeze` steps, from measuring it in real layout), the ladder also holds 90/80/70% of the slot's size and
+ * the type goes at least `squeeze` sizes down: the measure, not the estimate, said it does not fit. */
+export function fitSlot(el: Element, ladder: number[], theme?: Theme, squeeze = 0): Element {
+  if (el.type !== "text" || !(ladder.length || squeeze)) return el;
   const base = Math.max(...el.paragraphs.flatMap((p) => p.runs.map((r) => r.size ?? RUN_SIZE)));
   const text = el.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n");
   const lh = el.paragraphs[0]?.lineHeight ?? 1.2;
-  const steps = [base, ...ladder.filter((s) => s < base)];
+  const steps = [...new Set([base, ...ladder, ...(squeeze ? squeezeSizes(base) : [])])].filter((s) => s <= base).sort((a, b) => b - a);
   const first = el.paragraphs[0]?.runs[0], face = theme && first ? (s: number) => runAdvances({ ...first, size: s }, theme) : undefined;
-  const size = steps.find((s) => textLines(text, s, el.w * 0.94, face) * s * lh <= el.h + 2) ?? steps.at(-1)!;
+  const i = steps.findIndex((s) => textLines(text, s, el.w * 0.94, face) * s * lh <= el.h + 2), fit = i < 0 ? steps.length - 1 : i;
+  const size = steps[Math.min(steps.length - 1, Math.max(fit, squeeze))];
   return size === base ? el : scaleType(el, size / base);
 }
 

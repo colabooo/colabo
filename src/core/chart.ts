@@ -18,6 +18,14 @@ export function niceScale(values: number[]): Scale {
 
 export const scaleTicks = (s: Scale) => Array.from({ length: Math.round((s.max - s.min) / s.step) + 1 }, (_, i) => fix(s.min + i * s.step));
 export const fmtValue = (v: number) => String(fix(v));
+/** Number format of a chart's axis and labels: thousands grouped ("4,150") when every value is a whole number and
+ * one reaches 1,000 (PPTX numFmt "#,##0"), else as typed (General). */
+export const groupThousands = (c: Pick<ChartEl, "series">) => {
+  const vs = c.series.flatMap((s) => s.values);
+  return vs.every(Number.isInteger) && vs.some((v) => Math.abs(v) >= 1000);
+};
+/** A value as the chart shows it. */
+export const chartValue = (c: Pick<ChartEl, "series">, v: number) => (groupThousands(c) ? fix(v).toLocaleString("en-US", { maximumFractionDigits: 12 }) : fmtValue(v));
 
 /** Appearance shared by the app render and the PPTX chart part. Text is fixed-size like PowerPoint chart text:
  * 16px = 12pt, PowerPoint's own chart text size, the smallest that reads on a projected slide. */
@@ -138,10 +146,10 @@ export function cartesianLayout(c: ChartEl): CartesianLayout {
   const horiz = c.kind === "bar" && !!c.horizontal;
   const bottom = c.h - CHART_PAD - (legendShown(c) ? LEGEND_H : 0);
   const top = CHART_PAD + (c.labels && !horiz ? LABEL_H : 0);
-  const left = CHART_PAD + Math.max(...(horiz ? c.categories : ticks.map(fmtValue)).map((s) => chartTextW(s))) + CHART_PAD;
-  const valueW = c.labels && horiz ? Math.max(...c.series.flatMap((s) => s.values).map((v) => chartTextW(fmtValue(v)))) + 8 : 0;
+  const left = CHART_PAD + Math.max(...(horiz ? c.categories : ticks.map((t) => chartValue(c, t))).map((s) => chartTextW(s))) + CHART_PAD;
+  const valueW = c.labels && horiz ? Math.max(...c.series.flatMap((s) => s.values).map((v) => chartTextW(chartValue(c, v)))) + 8 : 0;
   const n = c.categories.length, last = n - 1;
-  const endText = directLabels(c) ? c.series.map((s, j) => (labelAt(c, j, last) ? `${s.name} ${fmtValue(s.values[last])}` : s.name)) : [];
+  const endText = directLabels(c) ? c.series.map((s, j) => (labelAt(c, j, last) ? `${s.name} ${chartValue(c, s.values[last])}` : s.name)) : [];
   const endW = endText.length ? Math.min(0.4 * c.w, Math.max(...endText.map((t) => chartTextW(t)))) + END_GAP : 0;
   const right = Math.max(left, c.w - CHART_PAD - valueW - endW);
   const base = Math.max(top, bottom - CAT_H); // clamp: tiny boxes give an empty plot, never negative sizes

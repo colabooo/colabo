@@ -1,4 +1,4 @@
-import { BAR_FILL, CHART_FONT, DONUT_HOLE, cartesianLayout, chartColors, chartPaint, directLabels, endLabelColor, fmtValue, HIGHLIGHT_MARKER, labelBelow, legendLayout, legendShown, pieLayout, pieSlices, valueLabelShown } from "../core/chart";
+import { BAR_FILL, CHART_FONT, DONUT_HOLE, cartesianLayout, chartColors, chartPaint, chartValue, directLabels, endLabelColor, HIGHLIGHT_MARKER, labelBelow, legendLayout, legendShown, pieLayout, pieSlices, valueLabelShown } from "../core/chart";
 import { resolveColor, type ChartEl, type Theme } from "../core/model";
 
 // Fixed sizes like PowerPoint chart text: they don't scale with the box. Geometry comes from core/chart, which the
@@ -26,14 +26,14 @@ function Cartesian({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone 
   const lit = chartPaint(el, theme), paint = lit.map((p) => ({ line: resolveColor(theme, p.line), fill: (i: number) => resolveColor(theme, p.fill(i)), dot: p.dot }));
   const k = el.series.length, n = el.categories.length;
   const label = (x: number, y: number, v: number, anchor: "middle" | "start" | "end" = "middle") => (
-    <text x={x} y={y} textAnchor={anchor} dominantBaseline="central" fill={tone.text}>{fmtValue(v)}</text>
+    <text x={x} y={y} textAnchor={anchor} dominantBaseline="central" fill={tone.text}>{chartValue(el, v)}</text>
   );
   return (
     <g>
       {ticks.map((t) => horiz ? (
-        <g key={t}><line x1={pos(t)} x2={pos(t)} y1={top} y2={base} stroke={tone.muted} strokeOpacity={0.2} /><text x={pos(t)} y={base + 14} textAnchor="middle" dominantBaseline="central" fill={tone.muted}>{fmtValue(t)}</text></g>
+        <g key={t}><line x1={pos(t)} x2={pos(t)} y1={top} y2={base} stroke={tone.muted} strokeOpacity={0.2} /><text x={pos(t)} y={base + 14} textAnchor="middle" dominantBaseline="central" fill={tone.muted}>{chartValue(el, t)}</text></g>
       ) : (
-        <g key={t}><line x1={left} x2={right} y1={pos(t)} y2={pos(t)} stroke={tone.muted} strokeOpacity={0.2} /><text x={left - 8} y={pos(t)} textAnchor="end" dominantBaseline="central" fill={tone.muted}>{fmtValue(t)}</text></g>
+        <g key={t}><line x1={left} x2={right} y1={pos(t)} y2={pos(t)} stroke={tone.muted} strokeOpacity={0.2} /><text x={left - 8} y={pos(t)} textAnchor="end" dominantBaseline="central" fill={tone.muted}>{chartValue(el, t)}</text></g>
       ))}
       {el.categories.map((c, i) => horiz
         ? <text key={i} x={left - 8} y={mid(i)} textAnchor="end" dominantBaseline="central" fill={tone.muted}>{c}</text>
@@ -91,7 +91,7 @@ function Pie({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone }) {
         return (
           <g key={i}>
             <path data-slice="" d={slicePath(cx, cy, r, hole, start, end)} fill={colors[i]} strokeWidth={2} style={{ stroke: `var(--slide-bg, ${tone.bg})` }} />
-            {el.labels && <text x={cx + lr * Math.sin(at)} y={cy - lr * Math.cos(at)} textAnchor="middle" dominantBaseline="central" fill={tone.text}>{fmtValue(values[i])}</text>}
+            {el.labels && <text x={cx + lr * Math.sin(at)} y={cy - lr * Math.cos(at)} textAnchor="middle" dominantBaseline="central" fill={tone.text}>{chartValue(el, values[i])}</text>}
           </g>
         );
       })}

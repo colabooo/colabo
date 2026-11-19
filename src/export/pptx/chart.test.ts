@@ -1,6 +1,6 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { cartesianLayout, newChart } from "../../core/chart";
+import { cartesianLayout, chartValue, newChart } from "../../core/chart";
 import { newDeck, type ChartEl, type Deck } from "../../core/model";
 import { chartWorkbook } from "./xlsx";
 import { chartXml } from "./chart";
@@ -144,5 +144,18 @@ describe("chart package", () => {
     const parts = unzipSync(exportPptx(newDeck()));
     expect(Object.keys(parts).some((p) => p.includes("chart"))).toBe(false);
     expect(strFromU8(parts["[Content_Types].xml"])).not.toContain("xlsx");
+  });
+});
+
+describe("chart number format", () => {
+  it("groups thousands in the app and the part alike when every value is whole and one reaches 1,000", () => {
+    const c = chart({ series: [{ name: "Hours", values: [820, 1240, 4150] }], labels: true });
+    expect(chartValue(c, 4150)).toBe("4,150");
+    expect(chartValue(chart(), 3)).toBe("3");
+    expect(chartValue(chart({ series: [{ name: "s", values: [1000.5, 2, 3] }] }), 1000.5)).toBe("1000.5");
+    const xml = chartXml(c, theme, 1);
+    expect(xml).toContain('<c:dLbls><c:numFmt formatCode="#,##0" sourceLinked="0"/>');
+    expect(xml).toMatch(/<c:valAx>.*<c:numFmt formatCode="#,##0" sourceLinked="0"\/>/);
+    expect(chartXml(chart(), theme, 1)).toContain('<c:numFmt formatCode="General" sourceLinked="1"/>');
   });
 });

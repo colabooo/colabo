@@ -11,6 +11,22 @@ const SKILLS: [(&str, &str); 4] = [
     ("colabo-figma", include_str!("../../skills/colabo-figma/SKILL.md")),
 ];
 
+/// The design knowledge base each skill links to (kb/), copied beside its SKILL.md.
+const KB: [(&str, &str); 12] = [
+    ("colabo-design/kb/principles.md", include_str!("../../skills/colabo-design/kb/principles.md")),
+    ("colabo-design/kb/layouts.md", include_str!("../../skills/colabo-design/kb/layouts.md")),
+    ("colabo-design/kb/numbers.md", include_str!("../../skills/colabo-design/kb/numbers.md")),
+    ("colabo-deck/kb/checklist.md", include_str!("../../skills/colabo-deck/kb/checklist.md")),
+    ("colabo-deck/kb/recipes/keynote.md", include_str!("../../skills/colabo-deck/kb/recipes/keynote.md")),
+    ("colabo-deck/kb/recipes/launch.md", include_str!("../../skills/colabo-deck/kb/recipes/launch.md")),
+    ("colabo-deck/kb/recipes/pitch.md", include_str!("../../skills/colabo-deck/kb/recipes/pitch.md")),
+    ("colabo-deck/kb/recipes/editorial.md", include_str!("../../skills/colabo-deck/kb/recipes/editorial.md")),
+    ("colabo-deck/kb/recipes/lesson.md", include_str!("../../skills/colabo-deck/kb/recipes/lesson.md")),
+    ("colabo-deck/kb/recipes/report.md", include_str!("../../skills/colabo-deck/kb/recipes/report.md")),
+    ("colabo-deck/kb/recipes/ir.md", include_str!("../../skills/colabo-deck/kb/recipes/ir.md")),
+    ("colabo-deck/kb/recipes/review.md", include_str!("../../skills/colabo-deck/kb/recipes/review.md")),
+];
+
 const USAGE: &str = "Usage: colabo install|uninstall [--agent claude|codex] [--skills-dir <path>] [--claude-dir <path>] [--codex-home <path>] [--no-mcp]
   install    copy the Colabo skills and register the MCP server with the selected agent
   uninstall  delete the Colabo skill directories, including edits and backups, and remove the MCP registration
@@ -123,8 +139,8 @@ fn free_backup(path: &Path) -> PathBuf {
 }
 
 fn install_skills(dir: &Path, log: &mut dyn FnMut(String)) -> io::Result<()> {
-    for (name, content) in SKILLS {
-        let path = dir.join(name).join("SKILL.md");
+    let files = SKILLS.iter().map(|(name, content)| (dir.join(name).join("SKILL.md"), *content)).chain(KB.iter().map(|(file, content)| (dir.join(file), *content)));
+    for (path, content) in files {
         match fs::read(&path) {
             Ok(old) if old == content.as_bytes() => {
                 log(format!("unchanged {}", path.display()));
@@ -317,12 +333,15 @@ mod tests {
     #[test]
     fn fresh_install_writes_all_skills() {
         let d = temp_dir("fresh");
-        assert_eq!(install(&d).len(), 4);
+        assert_eq!(install(&d).len(), SKILLS.len() + KB.len());
         assert!(skill(&d, "colabo-motion").exists());
         assert!(skill(&d, "colabo-figma").exists());
         for (name, content) in SKILLS {
             assert_eq!(fs::read_to_string(skill(&d, name)).unwrap(), content);
             assert!(content.starts_with(&format!("---\nname: {name}\n")));
+        }
+        for (file, content) in KB {
+            assert_eq!(fs::read_to_string(d.join(file)).unwrap(), content);
         }
         fs::remove_dir_all(d).unwrap();
     }

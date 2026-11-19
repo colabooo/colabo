@@ -238,7 +238,8 @@ const lint3 = text(layouts).split("Lint:")[1] ?? "";
 step("layouts insert and lint finds a repeated layout and a Korean one-word last line", !layouts.isError && /\[layout-repeat\] slide 4/.test(lint3) && /\[ko-orphan\] slide 4 .*"orphan"/.test(lint3), lint3.trim());
 const cover = JSON.parse(text(await call("slide_get", { slide: 1 })));
 const ctitle = cover.elements[0].children.find((e) => e.name === "title");
-step("a layout's Korean title takes the heading font and the Korean line height", ctitle.paragraphs[0].runs[0].font === "heading" && ctitle.paragraphs[0].lineHeight === 1.2, JSON.stringify(ctitle.paragraphs[0]));
+// A keynote cover is the shown-deck design: centred, display size, the show scale's Hangul line height.
+step("a layout's Korean title takes the heading font and the Korean line height", ctitle.paragraphs[0].runs[0].font === "heading" && ctitle.paragraphs[0].lineHeight === 1.18 && ctitle.paragraphs[0].align === "center", JSON.stringify(ctitle.paragraphs[0]));
 const metrics = JSON.parse(text(await call("slide_get", { slide: 2 })));
 const m1 = metrics.elements[0].children.find((e) => e.name === "metric-1").paragraphs[0].runs.map((r) => `${r.text}@${r.size}`).join(" ");
 step("a number slot sets its unit at half size, as large as two numbers allow", m1 === "38@160 %@80" && metrics.elements[0].children.filter((e) => /^metric-\d$/.test(e.name)).length === 2, m1);
@@ -265,7 +266,39 @@ step("table-clean takes the rows given as a ruled table with a total row", ruled
   const chart = parts["ppt/charts/chart1.xml"] ? strFromU8(parts["ppt/charts/chart1.xml"]) : "";
   step("PPTX chart carries the app's plot area layout", chart.includes('<c:layoutTarget val="inner"/>'));
 }
-const cleaned = await call("apply", { label: "Remove smoke layouts", ops: [{ op: "deleteSlide", slide: 5 }, { op: "deleteSlide", slide: 4 }, { op: "deleteSlide", slide: 3 }, { op: "deleteSlide", slide: 2 }, { op: "deleteSlide", slide: 1 }, { op: "setTheme", preset: "ink" }] });
+// Design system v3 (spec 2026-11-20): the talk's length and slide count, a hero number at stage size, a step run, a
+// chart with no value axis and its ends labelled, a framed table column; PPTX deletes the axis and frames the column.
+{
+  const timed = await call("apply", { label: "Smoke minutes", ops: [{ op: "setTheme", minutes: 15 }] });
+  step("outline gives the slide count for the talk's length", !timed.isError && text(await call("outline")).includes("≈ 30–60 slides for 15 minutes"));
+  const shown = await call("apply", { label: "Smoke shown deck", ops: [
+    { op: "addSlide" }, { op: "insertComponent", slide: 6, component: "hero-stat", text: { number: "71%", caption: "반복된 덱", footnote: "출처: 스모크" } },
+    { op: "addSlide" }, { op: "insertComponent", slide: 7, component: "focus-list", text: { "item-1": "하나", "item-2": "둘", "item-3": "셋" } },
+    { op: "stepRun", slide: 7, steps: [{ focus: ["item-1"] }, { focus: ["item-2"] }, { focus: ["item-3"] }] },
+    { op: "addSlide" }, { op: "add", slide: 10, element: { type: "chart", name: "q", kind: "bar", x: 80, y: 200, w: 760, h: 400, categories: ["2Q", "3Q", "4Q"], series: [{ name: "s", values: [1, 2, 3] }], highlight: ["4Q"] } },
+    { op: "add", slide: 10, element: { type: "table", name: "pl", x: 80, y: 120, columns: [300, 200], rows: [40, 40], cells: [["구분", "3Q"], ["매출", "1"]].map((r) => r.map((t) => ({ paragraphs: [{ runs: [{ text: t }] }] }))), emphasisColumn: { index: 1 } } },
+  ] });
+  const hero = JSON.parse(text(await call("slide_get", { slide: 6 }))).elements[0].children.find((e) => e.name === "number");
+  step("a keynote hero number is set at stage size", !shown.isError && hero.paragraphs[0].runs[0].size >= 200, `${hero?.paragraphs[0].runs[0].size}px`);
+  const steps = [7, 8, 9].map(async (i) => JSON.parse(text(await call("slide_get", { slide: i }))));
+  const [s7, s8, s9] = await Promise.all(steps);
+  const lit = (s) => s.elements[0].children.filter((e) => e.opacity === undefined).map((e) => e.name).join();
+  step("stepRun makes a slide per step, each lighting its item", s8.stepOf === s7.id && s9.stepOf === s7.id && lit(s7) === "item-1" && lit(s9) === "item-3", [lit(s7), lit(s8), lit(s9)].join(" / "));
+  const qc = JSON.parse(text(await call("slide_get", { slide: 10 }))).elements.find((e) => e.name === "q");
+  step("a chart added to a keynote deck takes the recipe's axis, labels and text size", qc.axis === "none" && qc.labels === "focus" && qc.fontSize === 24, JSON.stringify({ axis: qc.axis, labels: qc.labels, fontSize: qc.fontSize }));
+  const path = join(tmpdir(), `colabo-smoke-dsv3-${process.pid}.pptx`);
+  temporary.add(path);
+  const r = await call("export", { format: "pptx", path });
+  const parts = existsSync(path) ? unzipSync(readFileSync(path)) : {};
+  rmSync(path, { force: true });
+  const chartPart = Object.keys(parts).filter((k) => /^ppt\/charts\/chart\d+\.xml$/.test(k)).map((k) => strFromU8(parts[k])).find((x) => x.includes("<c:v>4Q</c:v>")) ?? "";
+  step("PPTX deletes the value axis and labels the highlighted point alone", !r.isError && /<c:valAx>.*<c:delete val="1"\/>/.test(chartPart) && !/<c:valAx>.*majorGridlines/.test(chartPart) && /<c:dLbl><c:idx val="2"\/>/.test(chartPart));
+  const slide11 = parts["ppt/slides/slide11.xml"] ? strFromU8(parts["ppt/slides/slide11.xml"]) : "";
+  step("PPTX frames the table column with its own cell lines", (slide11.match(/<a:lnR w="19050"><a:solidFill><a:schemeClr val="dk1"\/>/g) ?? []).length >= 2);
+  const lintAll = text(await call("lint", {}));
+  step("lint counts the step run as one slide (no layout-repeat on it)", !/\[layout-repeat\] slide (9|10)/.test(lintAll), lintAll.split("\n").slice(0, 3).join(" | "));
+}
+const cleaned = await call("apply", { label: "Remove smoke layouts", ops: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((slide) => ({ op: "deleteSlide", slide })).concat([{ op: "setTheme", preset: "ink", minutes: null }]) });
 step("remove the layout slides and restore the theme", !cleaned.isError, text(cleaned).split("\n")[0]);
 
 // Editor UI v3: the components popover and the theme cards, driven by the virtual pointer. Thumbnails take the deck's

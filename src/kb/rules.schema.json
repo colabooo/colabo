@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "rules": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(\\.[a-zA-Z0-9-]+)+$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "items": false,
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  ]
+                }
+              }
+            ],
+            "description": "A number, a flag, a [min, max] pair, or an object keyed by recipe or band. \"none\" is a deck without a recipe."
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "px",
+              "words",
+              "count",
+              "ratio",
+              "opacity",
+              "percent-of-height",
+              "percent-of-width",
+              "percent-of-area",
+              "contrast",
+              "em/1000",
+              "line-height",
+              "ms",
+              "seconds",
+              "flag",
+              "mode"
+            ]
+          },
+          "enforcedBy": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(lint:[a-z-]+|fitter|recipes|skill|themes-test)$"
+            },
+            "description": "lint:<rule id>, fitter (component sizing), recipes (outline guidance), skill (agent guidance only), themes-test"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "existing",
+              "changed",
+              "proposed"
+            ],
+            "description": "existing: the app uses exactly this value; changed: it uses another today (note says which); proposed: not in the app yet"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 3,
+            "description": "Where the value comes from: study section and source id"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "measured",
+              "estimated",
+              "convention"
+            ]
+          },
+          "phase": {
+            "type": "string",
+            "pattern": "^V\\d+-\\d+$",
+            "description": "The spec v3 phase that ships it; while that phase is open (open-phase.json) code may lack it"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "enforcedBy",
+          "status",
+          "source",
+          "confidence"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Flat map of dotted keys; md files cite them as `key` or `key.<recipe>`"
+    }
+  },
+  "required": [
+    "version",
+    "rules"
+  ],
+  "additionalProperties": false,
+  "title": "Colabo design rules (numeric thresholds)"
+}

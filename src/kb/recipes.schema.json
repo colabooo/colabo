@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "recipes": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z]+$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "existing",
+              "changed",
+              "new"
+            ]
+          },
+          "use": {
+            "type": "string"
+          },
+          "themes": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Theme ids, first = default; ids that ship in a later phase are skipped until then"
+          },
+          "density": {
+            "type": "object",
+            "properties": {
+              "wordsKey": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "wordsKey"
+            ],
+            "additionalProperties": false
+          },
+          "mix": {
+            "type": "object",
+            "properties": {
+              "statement": {
+                "type": "number"
+              },
+              "evidence": {
+                "type": "number"
+              },
+              "breather": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "statement",
+              "evidence",
+              "breather"
+            ],
+            "additionalProperties": false,
+            "description": "Target share of slide kinds (0–1, sums to 1): statement = one claim/number/name; evidence = chart, table, screen, comparison; breather = image, section, quote"
+          },
+          "beats": {
+            "minItems": 2,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z-]+$"
+                },
+                "layouts": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9-]+\\*?$"
+                  },
+                  "description": "Component ids; a trailing * marks one that ships in an open phase"
+                },
+                "min": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "max": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "repeat": {
+                  "description": "This beat and the ones after it up to the next non-repeat beat repeat once per section",
+                  "type": "boolean"
+                },
+                "note": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "layouts",
+                "min",
+                "max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "motion": {
+            "type": "object",
+            "properties": {
+              "transition": {
+                "type": "object",
+                "properties": {
+                  "effect": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "fade",
+                      "push",
+                      "wipe",
+                      "morph"
+                    ]
+                  },
+                  "duration": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "sectionEffect": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "fade",
+                      "push",
+                      "wipe",
+                      "morph"
+                    ]
+                  }
+                },
+                "required": [
+                  "effect",
+                  "duration"
+                ],
+                "additionalProperties": false
+              },
+              "builds": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "sparing",
+                  "speaking-order"
+                ]
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "transition",
+              "builds"
+            ],
+            "additionalProperties": false
+          },
+          "furniture": {
+            "type": "object",
+            "properties": {
+              "pageNumber": {
+                "type": "boolean"
+              },
+              "sectionLabel": {
+                "type": "boolean"
+              },
+              "deckMark": {
+                "type": "boolean"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "required",
+                  "when-data",
+                  "never"
+                ]
+              }
+            },
+            "required": [
+              "pageNumber",
+              "sectionLabel",
+              "deckMark",
+              "source"
+            ],
+            "additionalProperties": false
+          },
+          "background": {
+            "type": "object",
+            "properties": {
+              "states": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "states",
+              "note"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "use",
+          "themes",
+          "density",
+          "mix",
+          "beats",
+          "motion",
+          "furniture",
+          "background"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "recipes"
+  ],
+  "additionalProperties": false,
+  "title": "Colabo deck recipes"
+}

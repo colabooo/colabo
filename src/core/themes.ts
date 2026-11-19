@@ -4,7 +4,7 @@ import { newDeck, type Deck, type Theme } from "./model";
 // selected. Each sets every standard token and the fonts, so switching presets replaces the whole palette and type
 // (custom tokens stay). `mood` is agent-facing (tools.ts); the UI name is t(`theme.${id}`). Fonts are bundled ones
 // (fonts/registry.ts): runs with font "heading" take `heading` (Hangul in `headingEa`) at the heading weights, runs
-// with font "mono" take `mono`; cobalt's display-only face draws titles from 56px up, smaller headings are Pretendard
+// with font "mono" take `mono`; cobalt's display-only face draws titles from 72px up, smaller headings are Pretendard
 // ExtraBold (headingMin). themes.test.ts checks WCAG AA for every palette and that each pairing exports cleanly.
 type Fonts = Theme["fonts"];
 const sans: Fonts = { heading: "Pretendard", body: "Pretendard" }; // headings 700 unless a theme says otherwise
@@ -37,9 +37,9 @@ export const THEMES = [
   { id: "stone", mood: "light warm grey with a rust accent; Inter Light and Pretendard Medium headings; architecture, spaces, research findings",
     colors: { bg: "#e3e0d8", surface: "#d3cfc4", text: "#1b1a17", muted: "#4f4b44", accent1: "#8f3a1c", accent2: "#3d3a35", accent3: "#7a7366" },
     fonts: { heading: "Inter", headingEa: "Pretendard", body: "Pretendard", headingWeight: 300, headingEaWeight: 500 } },
-  { id: "cobalt", mood: "white with cobalt blue and black; Black Han Sans display headings (56px and up; smaller headings Pretendard ExtraBold); posters, campaigns, education (no gradients)",
+  { id: "cobalt", mood: "white with cobalt blue and black; Black Han Sans display headings (72px and up; content titles and smaller headings Pretendard ExtraBold); posters, campaigns, education (no gradients)",
     colors: { bg: "#ffffff", surface: "#eef0f3", text: "#0d0d0d", muted: "#55585e", accent1: "#1745d1", accent2: "#0d0d0d", accent3: "#8a8f98" },
-    fonts: { heading: "Black Han Sans", body: "Pretendard", headingWeight: 400, headingMin: 56 } },
+    fonts: { heading: "Black Han Sans", body: "Pretendard", headingWeight: 400, headingMin: 72 } },
   { id: "marigold", mood: "marigold-yellow background with a deep green accent for text and covers; Paperlogy Bold headings; colour-block decks, events, brands",
     colors: { bg: "#f1c64b", surface: "#e3b53a", text: "#1c1708", muted: "#4a3d12", accent1: "#1f4a33", accent2: "#a4401c", accent3: "#5f6f86" },
     fonts: { heading: "Paperlogy", body: "Pretendard" } },

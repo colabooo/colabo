@@ -1,9 +1,9 @@
-import { BAR_FILL, CHART_FONT, DONUT_HOLE, DOT_R as DOT, cartesianLayout, chartColors, chartPaint, chartValue, directLabels, endLabelColor, labelBox, legendLayout, lineLabels, legendShown, pieLayout, pieSlices, valueLabelShown } from "../core/chart";
+import { BAR_FILL, CHART_FONT, chartFont, axisOf, BASELINE_OPACITY, DONUT_HOLE, DOT_R as DOT, cartesianLayout, chartColors, chartPaint, chartValue, directLabels, endLabelColor, labelBox, legendLayout, lineLabels, legendShown, pieLayout, pieSlices, valueLabelShown } from "../core/chart";
 import { resolveColor, type ChartEl, type Theme } from "../core/model";
 
 // Fixed sizes like PowerPoint chart text: they don't scale with the box. Geometry comes from core/chart, which the
 // PPTX writes as the plot area's manual layout, so PowerPoint draws the same plot.
-const FONT = CHART_FONT, LABEL_H = 24;
+const LABEL_H = 24;
 
 export function Chart({ el, theme }: { el: ChartEl; theme: Theme }) {
   const tone = { muted: resolveColor(theme, "muted"), text: resolveColor(theme, "text"), bg: resolveColor(theme, "bg") };
@@ -11,7 +11,7 @@ export function Chart({ el, theme }: { el: ChartEl; theme: Theme }) {
   // Legend keys: pie slices, else each series' key (a short line for line charts, as PowerPoint draws them).
   const keys = el.kind === "pie" ? chartColors(el, theme).map((c) => resolveColor(theme, c)) : chartPaint(el, theme).map((p) => resolveColor(theme, p.key));
   return (
-    <svg width={el.w} height={el.h} style={{ position: "absolute", inset: 0, overflow: "visible" }} fontFamily={`${theme.fonts.body}, sans-serif`} fontSize={FONT}>
+    <svg width={el.w} height={el.h} style={{ position: "absolute", inset: 0, overflow: "visible" }} fontFamily={`${theme.fonts.body}, sans-serif`} fontSize={chartFont(el)}>
       {el.kind === "pie" ? <Pie el={el} theme={theme} tone={tone} /> : <Cartesian el={el} theme={theme} tone={tone} />}
       {legend && <Legend el={el} colors={keys} muted={tone.muted} />}
     </svg>
@@ -28,16 +28,21 @@ function Cartesian({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone 
   const label = (x: number, y: number, v: number, anchor: "middle" | "start" | "end" = "middle") => (
     <text x={x} y={y} textAnchor={anchor} dominantBaseline="central" fill={tone.text}>{chartValue(el, v)}</text>
   );
+  const axis = axisOf(el);
   return (
     <g>
-      {ticks.map((t) => horiz ? (
-        <g key={t}><line x1={pos(t)} x2={pos(t)} y1={top} y2={base} stroke={tone.muted} strokeOpacity={0.2} /><text x={pos(t)} y={base + 14} textAnchor="middle" dominantBaseline="central" fill={tone.muted}>{chartValue(el, t)}</text></g>
+      {/* No axis: one baseline at zero (PPTX: the category axis line). */}
+      {axis === "none" && (horiz
+        ? <line x1={pos(0)} x2={pos(0)} y1={top} y2={base} stroke={tone.muted} strokeOpacity={BASELINE_OPACITY} />
+        : <line x1={left} x2={right} y1={pos(0)} y2={pos(0)} stroke={tone.muted} strokeOpacity={BASELINE_OPACITY} />)}
+      {axis !== "none" && ticks.map((t) => horiz ? (
+        <g key={t}><line x1={pos(t)} x2={pos(t)} y1={top} y2={base} stroke={tone.muted} strokeOpacity={0.2} />{axis === "full" && <text x={pos(t)} y={base + (14 * chartFont(el)) / CHART_FONT} textAnchor="middle" dominantBaseline="central" fill={tone.muted}>{chartValue(el, t)}</text>}</g>
       ) : (
-        <g key={t}><line x1={left} x2={right} y1={pos(t)} y2={pos(t)} stroke={tone.muted} strokeOpacity={0.2} /><text x={left - 8} y={pos(t)} textAnchor="end" dominantBaseline="central" fill={tone.muted}>{chartValue(el, t)}</text></g>
+        <g key={t}><line x1={left} x2={right} y1={pos(t)} y2={pos(t)} stroke={tone.muted} strokeOpacity={0.2} />{axis === "full" && <text x={left - 8} y={pos(t)} textAnchor="end" dominantBaseline="central" fill={tone.muted}>{chartValue(el, t)}</text>}</g>
       ))}
       {el.categories.map((c, i) => horiz
         ? <text key={i} x={left - 8} y={mid(i)} textAnchor="end" dominantBaseline="central" fill={tone.muted}>{c}</text>
-        : <text key={i} x={mid(i)} y={base + 14} textAnchor="middle" dominantBaseline="central" fill={tone.muted}>{c}</text>)}
+        : <text key={i} x={mid(i)} y={base + (14 * chartFont(el)) / CHART_FONT} textAnchor="middle" dominantBaseline="central" fill={tone.muted}>{c}</text>)}
       {el.kind === "bar"
         ? el.series.map((ser, j) => ser.values.map((v, i) => {
             const w = (band * BAR_FILL) / k, start = (horiz ? top : left) + band * i + (band * (1 - BAR_FILL)) / 2 + w * j;
@@ -47,7 +52,7 @@ function Cartesian({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone 
                 {horiz ? <rect data-bar="" x={lo} y={start} width={size} height={w} fill={paint[j].fill(i)} /> : <rect data-bar="" x={start} y={lo} width={w} height={size} fill={paint[j].fill(i)} />}
                 {valueLabelShown(el, j, i) && (horiz
                   ? label(v < 0 ? lo - 4 : lo + size + 4, start + w / 2, v, v < 0 ? "end" : "start")
-                  : label(start + w / 2, v < 0 ? lo + size + LABEL_H / 2 : lo - LABEL_H / 2, v))}
+                  : label(start + w / 2, v < 0 ? lo + size + (LABEL_H * chartFont(el)) / CHART_FONT / 2 : lo - (LABEL_H * chartFont(el)) / CHART_FONT / 2, v))}
               </g>
             );
           }))

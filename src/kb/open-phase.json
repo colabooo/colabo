@@ -1,0 +1,16 @@
+{
+  "open": [
+    "V3-3",
+    "V3-4"
+  ],
+  "layouts": {
+    "product-stage": "V3-3",
+    "quote-on-image": "V3-3",
+    "pricing": "V3-4"
+  },
+  "lint": {
+    "gradient-use": "V3-3",
+    "text-on-image": "V3-3",
+    "photo-treatment": "V3-3"
+  }
+}

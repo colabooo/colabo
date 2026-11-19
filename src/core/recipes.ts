@@ -1,31 +1,33 @@
-import type { RECIPE_IDS } from "./model";
-import type { ThemeId } from "./themes";
+import { RECIPE_IDS } from "./model";
+import { THEME_IDS, type ThemeId } from "./themes";
+import { BUILTIN_COMPONENTS } from "./components";
+import { KB_RECIPES, num, pair, scaleOf, type ScaleId } from "../kb";
+import type { KbRecipe } from "../kb/schema";
 
-// Deck style recipes (spec v2 §5.1): a theme, the layouts that open, turn, carry and close the deck, and its rhythm.
-// The agent records one with setTheme {recipe}; it is agent-facing metadata (outline, lint), never exported.
-export type Recipe = { id: (typeof RECIPE_IDS)[number]; use: string; themes: ThemeId[]; cover: string; section: string; content: string[]; closing: string; rhythm: string; words: number };
+// Deck style recipes: src/kb/recipes.json read as the app ships it. The agent records one with setTheme {recipe}; it
+// is agent-facing metadata (outline, lint, the components' type scale), never exported. Layouts and themes of a later
+// phase (id* in the file, or not yet built) are left out until they exist.
+export type RecipeId = (typeof RECIPE_IDS)[number];
+export type Recipe = Omit<KbRecipe, "id" | "themes"> & { id: RecipeId; themes: ThemeId[]; scale: ScaleId; words: number; target: number; pace: [number, number] };
 
-export const RECIPES: Recipe[] = [
-  { id: "keynote", use: "tech talks, launches, conference keynotes", themes: ["noir", "graphite"],
-    cover: "cover (no image)", section: "section on the surface background (updateSlide background surface), number in the accent",
-    content: ["statement", "screenshot", "bento", "chart-focus", "metric-grid"], closing: "closing",
-    rhythm: "a statement every 2–4 slides; one idea per slide", words: 15 },
-  { id: "pitch", use: "investor and sales decks", themes: ["cobalt", "marigold", "tomato", "forest"],
-    cover: "cover with meta lines", section: "section-panel with its panel set to accent1",
-    content: ["statement", "metric-grid", "chart-focus", "feature-matrix", "matrix-2x2", "team", "timeline-years"], closing: "closing (the ask and next steps)",
-    rhythm: "problem → solution → why now → market → competition → model → team → financials → ask; 3–4 sections", words: 30 },
-  { id: "editorial", use: "talks, humanities, annual reports, culture", themes: ["paper", "ink", "moss", "stone"],
-    cover: "cover-image", section: "section (large number)",
-    content: ["split-image", "quote-portrait", "label-list", "image-full", "statement"], closing: "closing",
-    rhythm: "alternate text slides and image slides", words: 30 },
-  { id: "report", use: "Korean business reports, IR, public sector", themes: ["report", "forest", "harbor"],
-    cover: "cover with organisation and date", section: "section-panel, then agenda-tracker on its pages",
-    content: ["report-page", "table-clean", "chart-focus", "metric-grid", "spec-list", "comparison"], closing: "closing (conclusion and requests)",
-    rhythm: "3–6 report-pages per section, each with a head message; figures in the report-page's own table slot (tab-separated rows; the ruled table takes the body's place and the page rule goes, so there is no double line); a chart or metric-grid: delete body, insert at y 244; page-furniture or report-page labels on every page", words: 70 },
-  { id: "lesson", use: "teaching and workshops", themes: ["moss", "marigold", "cobalt"],
-    cover: "cover", section: "section",
-    content: ["process", "label-list", "image-grid", "comparison", "before-after"], closing: "closing (assignment and next session)",
-    rhythm: "a recap slide every 5–7 slides", words: 40 },
-];
+const built = new Set(BUILTIN_COMPONENTS.map((c) => c.id));
+export const RECIPES: Recipe[] = KB_RECIPES.filter((r) => (RECIPE_IDS as readonly string[]).includes(r.id)).map((r) => ({
+  ...r,
+  id: r.id as RecipeId,
+  themes: r.themes.filter((t): t is ThemeId => (THEME_IDS as string[]).includes(t)),
+  beats: r.beats.map((b) => ({ ...b, layouts: b.layouts.filter((l) => built.has(l)) })).filter((b) => b.layouts.length),
+  scale: scaleOf(r.id),
+  words: num("words.max", r.id),
+  target: num("words.target", r.id),
+  pace: pair("pace.secondsPerSlide", r.id),
+}));
 
 export const recipeOf = (id: string | undefined) => RECIPES.find((r) => r.id === id);
+
+/** The recipe in one line for the agent: use, scale, themes, budgets, its beats and their layouts, furniture. */
+export function recipeLine(r: Recipe): string {
+  const beats = r.beats.map((b) => `${b.repeat ? "per section " : ""}${b.id} ${b.layouts.join("/")}`).join(" → ");
+  const f = r.furniture;
+  const furniture = f.pageNumber ? "page furniture on content slides" : `no page numbers or section labels${f.deckMark ? " (a deck-mark at most)" : ""}`;
+  return `${r.id} (${r.use}; ${r.scale} type scale; themes ${r.themes.join("/")}; ≤ ${r.words} words a slide, aim ${r.target}; ${r.pace[0]}–${r.pace[1]} s a slide; ${beats}; ${furniture}; sources ${f.source})`;
+}

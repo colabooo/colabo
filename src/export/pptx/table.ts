@@ -1,5 +1,5 @@
 import type { TableEl, Theme } from "../../core/model";
-import { anchorAt, cellParagraphs, cellStyle, hRule, styledTable, vRule } from "../../core/table";
+import { anchorAt, cellFill, cellParagraphs, cellStyle, hRule, styledTable, vRule } from "../../core/table";
 import { CELL_PAD, CELL_RUN_SIZE } from "../../core/textLayout";
 import { ANCHOR, txBody } from "./text";
 import { color, el, emu, lnW, rot, solidFill } from "./xml";
@@ -17,14 +17,14 @@ export function tableXml(t: TableEl, id: number, name: string, theme: Theme, opa
     };
     // Unsized runs and empty paragraphs take the cell's 18px, as SlideView sizes them.
     const anchor=ANCHOR[cell.verticalAlign??"top"];
-    const fill=cell.fill?solidFill(color(theme,cell.fill,opacity)):el("a:noFill");
+    const own=cellFill(t,a.cell,a.col), fill=own?solidFill(color(theme,own,opacity)):el("a:noFill");
     if(styled){
       // A ruled table: each grid slot's lines by role (none inside a merged region); the cell's type and alignment
       // written into its runs; margins as the app pads (CT_TableCellProperties: lnL, lnR, lnT, lnB, fill).
       const s=cellStyle(t,a.row,a.col);
       const span={rs:a.cell.rowSpan??1,cs:a.cell.colSpan??1};
       const side=(st:{color:string;width:number}|null)=>st?[solidFill(color(theme,st.color,opacity))]:[el("a:noFill")];
-      const lines:[string,{color:string;width:number}|null][]=[["a:lnL",c===a.col?vRule(t,c):null],["a:lnR",c===a.col+span.cs-1?vRule(t,c+1):null],["a:lnT",r===a.row?hRule(t,r):null],["a:lnB",r===a.row+span.rs-1?hRule(t,r+1):null]];
+      const lines:[string,{color:string;width:number}|null][]=[["a:lnL",c===a.col?vRule(t,c):null],["a:lnR",c===a.col+span.cs-1?vRule(t,c+1):null],["a:lnT",r===a.row?hRule(t,r,c):null],["a:lnB",r===a.row+span.rs-1?hRule(t,r+1,c):null]];
       const body=txBody(root?cellParagraphs(t,r,c):cell.paragraphs,theme,opacity,anchor,"left","a:txBody",s.size);
       return el("a:tc",attrs,[body,el("a:tcPr",{marL:emu(s.pad.l),marR:emu(s.pad.r),marT:emu(s.pad.t),marB:emu(s.pad.b),anchor},[...lines.map(([tag,st])=>el(tag,{w:lnW(st?.width??0)},side(st))),fill])]);
     }

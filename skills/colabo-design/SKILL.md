@@ -5,6 +5,10 @@ description: Use whenever you place, style or write content for slides in Colabo
 
 # Slides that don't look AI-made
 
+The design knowledge base sits beside this file: `kb/principles.md` (the rules, each with its reason), `kb/layouts.md` (content shape → layout, slot limits, misuse) and `kb/numbers.md` (every threshold, budget and type size, per recipe). Read the one you need when a rule below points at it; lint enforces the same numbers.
+
+**First: is the deck shown or read?** A shown deck (`keynote`, `launch`, also `pitch`, `editorial`, `lesson`) is watched while someone talks: few words, huge type, centred statements, no page furniture, the sentence said aloud and kept in notes. A read deck (`report`, `ir`, `review`) is read on its own: the conclusion written on the page, small dense type, a unit and a source on every exhibit, furniture on every page. The two point in opposite directions on every number; the recipe picks the type scale (show / talk / read, `kb/numbers.md`) and the components follow it.
+
 Generated decks look alike: purple gradients, a centred title over three icon cards, emoji bullets, "Key Takeaways" on every slide. Avoid the defaults. Make the choices a designer would make for *this* content.
 
 ## Layout
@@ -12,45 +16,27 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 - Pick a grid (12 columns of 1120 px with 24 px gutters works) and put every left edge on it. Elements either align exactly or are clearly apart.
 - Compose over the whole canvas. Under the title, centre the content block optically in the space that is left (a little above true centre), or anchor it on purpose to the bottom margin. Content that simply stops halfway down, leaving the bottom quarter empty, looks unfinished (lint: `vertical-balance`).
 - One focal element per slide, clearly the biggest thing after the title or bigger than it: a key number, a short phrase, an image, a chart. Everything else is smaller and supports it (lint: `weak-hierarchy`).
-- Left-align text. Centre only a short title on a section or cover slide.
+- Alignment: in `keynote` and `launch`, centre a statement, name or number of up to `align.centerMaxWords` words (statement, cover, section, hero number do it); everything longer and every other recipe is left-aligned. Never centre a bulleted list.
 - One idea per slide. If a slide needs two headings, it is two slides.
-- Pick the layout by the content's shape (component ids):
-  - one number: `big-number`; two to four: `metric-grid-2`, `metric-grid`, `metric-grid-4`
-  - one claim, a turn, the problem: `statement`
-  - a person, place or product photo: `split-image`, `image-full`; several: `image-grid`, `team`
-  - the product's screen: `screenshot` (never a device frame)
-  - four to six features or results: `bento`, `label-list`
-  - a comparison: `comparison`, `feature-matrix`, `before-after`; positioning: `matrix-2x2`
-  - an order: `process`, `timeline-years`
-  - data: `chart-focus` (or a chart with its takeaway), figures to compare: `table-clean` (tab-separated `table` slot; on a `report-page`, its own `table` slot instead, which replaces the body and the rule above it; a table put under the page's rule reads as a double line, lint `double-rule`), a key–value `spec-list`
-  - a quotation: `quote`, `quote-portrait`
-  - open: `cover`, `cover-image`; a section: `section`, `section-panel`; the end: `closing`; Korean report pages: `report-page`
+- Pick the layout by the content's shape: `kb/layouts.md` maps each shape to its component, with slot limits and the common misuse. In short — shown decks: one number `hero-stat`, one claim `statement-center`, a section or feature `feature-name`, the agenda again `agenda-progress`, a list in focus `focus-list`, versions on one measure `bar-compare`, a screen `screenshot` / `screen-zoom`, a product detail `spec-callout`, when and where `availability`, everything announced `recap-grid`, the end `closing-line`. Read decks: an IR figure `kpi-verdict`, a consulting exhibit `exhibit`, a Korean report page `report-page`, figures `table-clean` (frame the current period's column: table `emphasisColumn`). Either: `metric-grid*`, `process`, `timeline-years`, `chart-focus`, `split-image`, `image-full`, `cover`, `section`, `closing`.
+- A diagram or list explained part by part is one slide plus a `stepRun` (each step lights a part, the rest dims); a number that is the result of the diagram before it is a `hero-stat` inserted with `"over":"previous"`.
+- Shown decks split one idea over several slides (claim → number → screen) rather than stacking it on one; no composition more than `deck.compositionRun.max` slides in a row (title-top-left + body block again and again is the generator tell).
 - Never three equal cards in a row as the default.
 - Tables: use `table-clean` (or a plain `add` table, which gets the same look): a header row over a rule, hairlines between rows, no vertical lines, figures right-aligned, a 합계/Total row set bold. One row may take a `surface` fill to stand out (updateCell). Keep cell text short; 4–8 rows.
 - Rhythm: no layout twice in a row (lint `layout-repeat`). After two text-heavy slides, a number, image or statement slide. A section slide every 4–8 slides; past 8 slides an agenda or `agenda-tracker`. At most three background states in a deck (`bg`, `surface`, inverted panel or `accent1`), and more than one (lint `deck-rhythm`).
 - Leave space empty on purpose, as margins and gaps around the focal element, not as a dead band where the content ran out.
-- Page furniture: insert `page-furniture` (section name, deck name, live slide number) on every content slide, at its own place, never on the cover or section slides; same names, same place on every slide (lint `furniture-drift`). A slide number by hand is a run with `field: "slideNumber"` (stays right when slides move; live in PowerPoint).
+- Page furniture follows the recipe (`kb/numbers.md`, recipe furniture; lint `furniture-mismatch`): read decks and pitch/lesson put `page-furniture` (section name, deck name, live slide number) on every content slide, never on the cover or section slides, same names in the same place (lint `furniture-drift`); `keynote` and `launch` show no page numbers or section labels at all. A slide number by hand is a run with `field: "slideNumber"` (stays right when slides move; live in PowerPoint).
 - Built-in components (`insertComponent`) follow these rules; use one when the slide's content has its shape, and fill its slots with real content in the same insert: layouts with repeated items draw only the items you fill (three steps → three columns) and set short text larger, so never leave or pad placeholder items.
 
 ## Type
 - The theme owns the type: its heading face (with a Hangul face and weights of its own), body and mono. Titles, display text and key numbers take run `font: "heading"` with no `weight`/`bold` (the theme's weight); small labels take `font: "mono"`; everything else the body (no font). Then a theme change restyles the whole deck. Other families: only for a reason (lint `font-count`).
-- Roles and sizes (ladder 128 / 96 / 72 / 56 / 48 / 36 / 32 / 28 / 24 / 20 / 18 / 16 / 14):
-
-  | role | size | line height Latin / Korean | tracking | font |
-  |---|---|---|---|---|
-  | display (cover, statement, section) | 88–128 | 0.95 / 1.2 | −20 / −10 | heading |
-  | title (content slide, a conclusion) | 44–56 | 1.05 / 1.3 | −10 | heading |
-  | number | 64–200, unit run at half size | 1.0 | −20 | heading |
-  | lead (head message, step titles) | 28–32 | 1.2 / 1.4 | 0 | body 600 |
-  | body | 22–24 | 1.4 / 1.55 | 0 | body |
-  | label (furniture, chips) | 14–16 | 1.2 | +60 Latin caps, else 0 | mono 500 |
-  | caption (source, axis) | 16–18 | 1.35 / 1.45 | 0 | body, muted |
-- Component slots set these for you, Korean line height included. Never 18 px or less for main content (lint `small-text`); never a title at body size.
-- Bundled fonts, drawn the same in the app, PNG and PDF: Pretendard (Korean + Latin; 400–800), Inter (300–700), Geist (400–700), JetBrains Mono (400/500/700), Paperlogy (400/700), MaruBuri (Korean serif; 400/700), Instrument Serif (Latin display serif; 400, italic), Black Han Sans (Korean display, titles only: theme cobalt draws "heading" runs under 56px in Pretendard ExtraBold, `headingMin`). Latin-only ones draw Hangul in Pretendard. Any other font shows only where installed (lint `font-unknown`).
+- Roles and sizes come from the recipe's type scale (`kb/numbers.md`, Type scales): show (keynote, launch) sets hero numbers 200–280, display ~100, statements 64–88, body ≥ 28; talk (pitch, editorial, lesson, no recipe) is the middle; read (report, ir, review) sets titles 32–40, body 18–20, sources 14. The jump between levels is big on stage (number : caption ≈ 6 : 1, focal : next ≥ `type.focalRatio.min`) and small on paper (verdict : body ≈ 1.4 : 1).
+- Component slots set these for you, Korean line height included (statements 1.4, heavy display 1.18, read-deck body 1.6). Main text never under `type.body.min` for the recipe, nothing under `type.caption.min` (lint `small-text`); never a title at body size.
+- Bundled fonts, drawn the same in the app, PNG and PDF: Pretendard (Korean + Latin; 400–800), Inter (300–700), Geist (400–700), JetBrains Mono (400/500/700), Paperlogy (400/700), MaruBuri (Korean serif; 400/700), Instrument Serif (Latin display serif; 400, italic), Black Han Sans (Korean display, titles only: theme cobalt draws "heading" runs under 72px — content titles too — in Pretendard ExtraBold, `headingMin`). Latin-only ones draw Hangul in Pretendard. Any other font shows only where installed (lint `font-unknown`).
 - Weight: `weight` 100–900 (`bold: true` is 700). Korean never below 400.
-- Title as a sentence that states the point, not a label (lint `label-title`). Sentence case, no trailing period, no title case. Capitals only for small Latin labels.
+- Where the conclusion goes depends on the deck. Shown: the slide shows the name or the number; the sentence is said and lives in notes. Read, consulting style: an action title, one sentence that states the point. Read, IR / Korean report style: a short label title with a verdict or head-message line under it (`kpi-verdict`, `report-page` headline). Talk decks: a sentence title (lint `label-title`). Never a label title alone on an evidence slide. Sentence case, no trailing period, no title case. Capitals only for small Latin labels, in mono, tracked wide.
 - Two-tone titles: the key phrase in `text`, the rest in `muted` (insertComponent text as paragraphs with two runs). Not the accent: the accent belongs to data. Exception: when the title names the highlighted chart category, that word's run may be `accent1`.
-- At most ~30 words on a slide. Detail goes in notes.
+- Words: the recipe's `words.max` (aim for `words.target`); a statement within `words.statement.max`. Everything else goes in speaker notes (`updateSlide` notes; they export to PPTX).
 - Bullets only for genuinely parallel items, 3–5 of them, no sub-bullets. No emoji as bullets or decoration.
 - Korean: titles two lines at most, broken by meaning with `\n` yourself; never leave one 어절 alone on the last line (lint `ko-orphan`). Numbers with units: the number in the heading font, the unit (억, 만, %, 곳) at half size — number slots do it. Report pages (개조식): end bullets in ~함, ~임 or a noun, one level only.
 
@@ -59,7 +45,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 - The accent means one thing across the whole deck: pick it on the first content slide (the number that matters, the key word, the line to follow) and use it only for that, once per slide.
 - Do not use the accent for large areas on content slides (lint `accent-area`) or for every heading. Full accent or inverted backgrounds are for covers and section slides.
 - Check contrast: text must pass WCAG AA against what is behind it. Lint does not check text over an image or a translucent shape; judge those in `render`, or put a solid panel behind the text.
-- Charts: no 3D, no dual axes, no decorative gridlines or backgrounds. When the point is one category (the quarter, region or product the title names), set `highlight: ["Q4"]`: that bar, or a dot on that point of a line, keeps its colour and the rest recedes to grey. When it is one series of several (this year against plan), set `highlight: ["<series name>"]`: that series keeps `accent1`, the others recede, each in its own grey. The run naming it in the title may be `accent1` too. Several lines are named at their ends, not in a legend. Pie slice colours are automatic (first slice `accent1`, then any `accent2`/`accent3` the theme sets, then shades of `muted`), so put the slice the slide is about first. Pies: 5 slices or fewer; group the rest into "Other". One series: no legend; label the bars directly (lint `chart-legend`). Every chart and key number has a small source line on its slide (lint `missing-source`).
+- Charts: no 3D, no dual axes, no decorative gridlines or backgrounds. The recipe sets the axis (`chart.axis`: shown decks none, consulting a hairline grid, IR none) and the value labels (`chart.valueLabels`: the highlight only on stage, first-last-highlight in IR); charts added to the deck take them. When the point is one category (the quarter, region or product the title names), set `highlight: ["Q4"]`: that bar, or a dot on that point of a line, keeps its colour and the rest recedes to grey. When it is one series of several (this year against plan), set `highlight: ["<series name>"]`: that series keeps `accent1`, the others recede, each in its own grey. The run naming it in the title may be `accent1` too. Several lines are named at their ends, not in a legend. Pie slice colours are automatic (first slice `accent1`, then any `accent2`/`accent3` the theme sets, then shades of `muted`), so put the slice the slide is about first. Pies: 5 slices or fewer; group the rest into "Other". One series: no legend; label the bars directly (lint `chart-legend`). Every chart and key number has a small source line on its slide (lint `missing-source`).
 
 ## Images
 - Product and demo decks show the real product: screenshots of the actual screens, placed with an `add` image op (absolute PNG/JPEG path). To show Colabo itself, call `screenshot` with `path` (an absolute .png) and `chrome: false` (no selection frames or AI cursor), or `render` with `path` for one slide, then add that file; for another app, capture it to a file (on macOS `screencapture -x <path>.png`) or ask the user for screenshots. A real screen beats any icon or mock-up.
@@ -70,7 +56,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 
 ## Shapes and decoration
 - Square or slightly rounded corners (radius ≤ 8; images up to 12) consistently across the deck. No pill shapes for everything.
-- Avoid decorative shadows by default; use a subtle shadow only when the user asks or it separates layered content. No glows or glass effects. No decorative blobs or icons that carry no meaning.
+- Avoid decorative shadows by default; use a subtle shadow only when the user asks or it separates layered content. No glows or glass effects. No decorative blobs or icons that carry no meaning. (Gradients are not in the element model yet; when they arrive: one surface or one word a slide, never on data.)
 - A shape is there to group, separate or highlight. If you can't say which, remove it.
 - Shape text sits 9.6 px in from the left and right edges and 4.8 px from the top and bottom (PowerPoint's default), so a button or tag can carry its label itself. For a card with more room around its text (16–24 px), put a separate text element inside the shape and `group` the two. Shape text is centred by default; `verticalAlign` moves it.
 
@@ -79,7 +65,7 @@ Generated decks look alike: purple gradients, a centred title over three icon ca
 - Banned: "unlock", "leverage", "seamless", "revolutionize", "game-changer", "in today's fast-paced world", "not just X — it's Y", "Key Takeaways", "Let's dive in", and their Korean equivalents ("혁신적인", "~의 힘", "단순한 X가 아닌 Y", "한눈에 보는", "핵심 요약").
 - No invented statistics, quotes, logos or customer names. If the user didn't give you a number, don't make one up — leave a clearly marked placeholder and tell them.
 - No promotional kicker line above titles. Page furniture is different: a section name in the same place on every content slide is good (`page-furniture`).
-- End on one sentence the audience should remember plus the next step (who does what, by when). Not "Thank you" or "Questions?" alone.
+- End on something to act on: shown decks the one line to remember plus where to go next (what is available when, a URL); read decks the decision asked for with owner and date. Never a "Thank you", "감사합니다" or "Q&A" slide (Korean IR may close on 감사합니다 + contact).
 
 ## Before you call a slide done
 Render it and ask: would a good designer at a real company ship this? Is there one clear focal point? Is anything there only because generators always put it there? Fix it, then move on.

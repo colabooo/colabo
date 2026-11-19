@@ -181,3 +181,29 @@ describe("chart number format", () => {
     expect(chartXml(chart(), theme, 1)).toContain('<c:numFmt formatCode="General" sourceLinked="1"/>');
   });
 });
+
+describe("chart axis and value-label modes (spec v3 M3)", () => {
+  const bars = (over: Partial<ChartEl> = {}) => chart({ categories: ["Q1", "Q2", "Q3", "Q4", "Q5"], series: [{ name: "Revenue", values: [79, 81, 80, 86, 93] }], highlight: ["Q5"], ...over });
+  const valAx = (xml: string) => /<c:valAx>.*<\/c:valAx>/.exec(xml)![0];
+  it("full keeps today's axis; minimal deletes the value axis and keeps the grid; none drops the grid too", () => {
+    expect(valAx(chartXml(bars(), theme, 1))).toMatch(/<c:delete val="0"\/>.*<c:majorGridlines>/);
+    expect(valAx(chartXml(bars({ axis: "minimal" }), theme, 1))).toMatch(/<c:delete val="1"\/>.*<c:majorGridlines>/);
+    const none = chartXml(bars({ axis: "none" }), theme, 1);
+    expect(valAx(none)).toContain('<c:delete val="1"/>');
+    expect(valAx(none)).not.toContain("c:majorGridlines");
+    // The baseline is the category axis line.
+    expect(/<c:catAx>.*<\/c:catAx>/.exec(none)![0]).toContain('<a:ln w="9525"><a:solidFill>');
+  });
+  it("without tick labels the plot area starts at the chart's padding", () => {
+    expect(cartesianLayout(bars({ axis: "none" })).left).toBe(8);
+    expect(cartesianLayout(bars()).left).toBeGreaterThan(30);
+  });
+  it("ends and focus: the series shows no values, the chosen points each carry a dLbl with showVal on", () => {
+    const shown = (xml: string) => [...xml.matchAll(/<c:dLbl><c:idx val="(\d+)"\/>.*?<\/c:dLbl>/g)].filter((m) => m[0].includes('<c:showVal val="1"/>')).map((m) => Number(m[1]));
+    const ends = chartXml(bars({ labels: "ends", highlight: ["Q3"] }), theme, 1);
+    expect(ends).toMatch(/<c:dLbls>(<c:dLbl>.*<\/c:dLbl>)+<c:spPr>.*<c:showVal val="0"\/>/);
+    expect(shown(ends)).toEqual([0, 2, 4]);
+    expect(shown(chartXml(bars({ labels: "focus" }), theme, 1))).toEqual([4]);
+    expect(shown(chartXml(bars({ labels: "focus", highlight: undefined }), theme, 1))).toEqual([4]);
+  });
+});

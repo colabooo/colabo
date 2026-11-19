@@ -67,3 +67,24 @@ describe("PPTX tables", () => {
     expect(xml.match(/marL="76200" marR="76200" marT="76200" marB="76200"/g)).toHaveLength(2);
   });
 });
+
+describe("PPTX table emphasis column (spec v3 M6)", () => {
+  it("frames one column: a 2px rule down both sides, closed above the header and under the last row", () => {
+    const d = newDeck();
+    const r = applyOps(d, [{ op: "add", slide: 0, element: { type: "table", name: "pl", x: 80, y: 200, cells: [["구분", "2Q26", "3Q26"], ["매출", "1,180", "1,284"], ["영업이익", "80", "87"]].map((row) => row.map((t) => ({ paragraphs: [{ runs: [{ text: t }] }] }))),
+      columns: [400, 300, 300], rows: [48, 56, 56], emphasisColumn: { index: 2, fill: "surface" } } }]);
+    if (!r.ok) throw new Error(r.message);
+    const xml = slideXml(r.deck.slides[0], r.deck.theme);
+    const cells = [...xml.matchAll(/<a:tc>.*?<\/a:tc>/g)].map((m) => m[0]);
+    const two = '<a:solidFill><a:schemeClr val="dk1"/></a:solidFill>';
+    const side = (c: string, tag: string) => new RegExp(`<a:${tag} w="(\\d+)">(.*?)</a:${tag}>`).exec(c)!;
+    // Column 2 of every row: both sides 2px text; header top and last-row bottom closed.
+    for (const i of [2, 5, 8]) { expect(side(cells[i], "lnL")[1]).toBe("19050"); expect(side(cells[i], "lnR")[2]).toBe(two); }
+    expect(side(cells[2], "lnT")[1]).toBe("19050");
+    expect(side(cells[8], "lnB")[1]).toBe("19050");
+    expect(side(cells[8], "lnT")[0]).toBe(side(cells[7], "lnT")[0]); // inside the frame: the table's own row rule
+    expect(side(cells[0], "lnT")[1]).toBe("0"); // other columns keep no top rule
+    expect(cells[5]).toContain('<a:schemeClr val="lt2"/></a:solidFill></a:tcPr>'); // the frame's fill under cells that set none
+    expect(applyOps(d, [{ op: "add", slide: 0, element: { type: "table", name: "x", x: 0, y: 0, emphasisColumn: { index: 3 } } }]).ok).toBe(false);
+  });
+});

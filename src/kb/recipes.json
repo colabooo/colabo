@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "recipes": [
+    {
+      "id": "keynote",
+      "status": "changed",
+      "use": "conference talks and tech keynotes: an idea or a body of work presented on stage",
+      "themes": ["night", "noir", "daylight", "graphite"],
+      "density": { "wordsKey": "words.max.keynote" },
+      "mix": { "statement": 0.45, "evidence": 0.3, "breather": 0.25 },
+      "beats": [
+        { "id": "open", "layouts": ["cover"], "min": 1, "max": 1, "note": "show variant: centred title, no meta row" },
+        { "id": "premise", "layouts": ["statement-center", "statement", "hero-stat"], "min": 1, "max": 3, "note": "the problem or the change in one claim or one number" },
+        { "id": "section-open", "layouts": ["feature-name", "agenda-progress", "section"], "min": 1, "max": 1, "repeat": true },
+        { "id": "section-body", "layouts": ["statement-center", "hero-stat", "screenshot", "screen-zoom", "focus-list", "bar-compare", "chart-focus", "split-image", "image-full", "quote", "process"], "min": 3, "max": 10, "note": "alternate claim → evidence → breather; step runs count once" },
+        { "id": "section-close", "layouts": ["statement-center", "hero-stat"], "min": 0, "max": 1 },
+        { "id": "recap", "layouts": ["recap-grid", "bento"], "min": 0, "max": 1 },
+        { "id": "close", "layouts": ["closing-line"], "min": 1, "max": 1, "note": "the one line to remember + where to go next" }
+      ],
+      "motion": { "transition": { "effect": "none", "duration": 0, "sectionEffect": "fade" }, "builds": "speaking-order", "note": "entering focal element fades ~400ms; supporting line 150–250ms later; lists and diagrams by focus (dim) steps" },
+      "furniture": { "pageNumber": false, "sectionLabel": false, "deckMark": true, "source": "when-data" },
+      "background": { "states": 2, "note": "dark and light by section, or one dark with surface for section openers" }
+    },
+    {
+      "id": "launch",
+      "status": "new",
+      "use": "product or feature launches: what it is, what it does, how good it is, when you can have it",
+      "themes": ["daylight", "night", "noir", "tomato"],
+      "density": { "wordsKey": "words.max.launch" },
+      "mix": { "statement": 0.4, "evidence": 0.35, "breather": 0.25 },
+      "beats": [
+        { "id": "open", "layouts": ["cover", "image-full"], "min": 1, "max": 1 },
+        { "id": "why", "layouts": ["statement-center", "hero-stat"], "min": 1, "max": 2 },
+        { "id": "reveal", "layouts": ["product-stage*", "feature-name", "screenshot"], "min": 1, "max": 2, "note": "the product alone, name and one line" },
+        { "id": "feature-open", "layouts": ["feature-name"], "min": 1, "max": 1, "repeat": true },
+        { "id": "feature-body", "layouts": ["screen-zoom", "screenshot", "spec-callout", "hero-stat", "bar-compare", "before-after", "split-image"], "min": 2, "max": 6 },
+        { "id": "availability", "layouts": ["availability", "pricing*"], "min": 1, "max": 2 },
+        { "id": "recap", "layouts": ["recap-grid", "bento"], "min": 0, "max": 1 },
+        { "id": "close", "layouts": ["closing-line"], "min": 1, "max": 1 }
+      ],
+      "motion": { "transition": { "effect": "none", "duration": 0, "sectionEffect": "fade" }, "builds": "speaking-order", "note": "product reveal may take a 600–800ms morph from a cropped detail to the whole" },
+      "furniture": { "pageNumber": false, "sectionLabel": false, "deckMark": true, "source": "when-data" },
+      "background": { "states": 2, "note": "light for software, dark for hardware/premium sections" }
+    },
+    {
+      "id": "pitch",
+      "status": "changed",
+      "use": "investor and sales decks presented live (and sent afterwards)",
+      "themes": ["cobalt", "forest", "marigold", "tomato"],
+      "density": { "wordsKey": "words.max.pitch" },
+      "mix": { "statement": 0.3, "evidence": 0.5, "breather": 0.2 },
+      "beats": [
+        { "id": "open", "layouts": ["cover", "cover-image"], "min": 1, "max": 1 },
+        { "id": "problem", "layouts": ["statement", "statement-center", "hero-stat"], "min": 1, "max": 2 },
+        { "id": "solution", "layouts": ["split-image", "screenshot", "product-stage*"], "min": 1, "max": 2 },
+        { "id": "why-now", "layouts": ["statement", "chart-focus", "timeline-years"], "min": 0, "max": 1 },
+        { "id": "traction", "layouts": ["hero-stat", "metric-grid", "chart-focus", "kpi-verdict"], "min": 1, "max": 3 },
+        { "id": "market", "layouts": ["metric-grid-2", "chart-focus", "hero-stat"], "min": 1, "max": 1 },
+        { "id": "competition", "layouts": ["matrix-2x2", "feature-matrix"], "min": 1, "max": 1 },
+        { "id": "model", "layouts": ["pricing*", "spec-list", "process"], "min": 1, "max": 1 },
+        { "id": "team", "layouts": ["team"], "min": 1, "max": 1 },
+        { "id": "plan", "layouts": ["timeline-years", "metric-grid"], "min": 0, "max": 1 },
+        { "id": "close", "layouts": ["closing"], "min": 1, "max": 1, "note": "the ask (amount, use) and the next step with dates" }
+      ],
+      "motion": { "transition": { "effect": "fade", "duration": 300, "sectionEffect": "fade" }, "builds": "sparing", "note": "no element animation in the version that is sent" },
+      "furniture": { "pageNumber": true, "sectionLabel": true, "deckMark": false, "source": "required" },
+      "background": { "states": 3, "note": "bg, accent panel for sections, surface for the ask" }
+    },
+    {
+      "id": "editorial",
+      "status": "changed",
+      "use": "talks, humanities, annual reports, culture",
+      "themes": ["paper", "ink", "moss", "stone"],
+      "density": { "wordsKey": "words.max.editorial" },
+      "mix": { "statement": 0.3, "evidence": 0.3, "breather": 0.4 },
+      "beats": [
+        { "id": "open", "layouts": ["cover-image", "cover"], "min": 1, "max": 1 },
+        { "id": "section-open", "layouts": ["section", "feature-name"], "min": 1, "max": 1, "repeat": true },
+        { "id": "section-body", "layouts": ["split-image", "quote-portrait", "quote-on-image*", "label-list", "image-full", "statement", "image-grid", "chart-focus"], "min": 3, "max": 8, "note": "alternate a text slide and an image slide" },
+        { "id": "close", "layouts": ["closing-line", "closing"], "min": 1, "max": 1 }
+      ],
+      "motion": { "transition": { "effect": "fade", "duration": 400, "sectionEffect": "fade" }, "builds": "sparing" },
+      "furniture": { "pageNumber": false, "sectionLabel": true, "deckMark": false, "source": "when-data" },
+      "background": { "states": 2, "note": "bg and surface; photos do the rest" }
+    },
+    {
+      "id": "lesson",
+      "status": "existing",
+      "use": "teaching and workshops",
+      "themes": ["moss", "marigold", "cobalt", "daylight"],
+      "density": { "wordsKey": "words.max.lesson" },
+      "mix": { "statement": 0.25, "evidence": 0.5, "breather": 0.25 },
+      "beats": [
+        { "id": "open", "layouts": ["cover"], "min": 1, "max": 1 },
+        { "id": "goals", "layouts": ["label-list", "agenda-progress"], "min": 1, "max": 1 },
+        { "id": "section-open", "layouts": ["section", "agenda-progress"], "min": 1, "max": 1, "repeat": true },
+        { "id": "section-body", "layouts": ["process", "label-list", "image-grid", "comparison", "before-after", "focus-list", "screenshot", "chart-focus", "statement"], "min": 3, "max": 7 },
+        { "id": "recap", "layouts": ["label-list", "recap-grid"], "min": 1, "max": 1, "note": "every 5–7 slides" },
+        { "id": "close", "layouts": ["closing"], "min": 1, "max": 1, "note": "assignment and next session" }
+      ],
+      "motion": { "transition": { "effect": "fade", "duration": 300, "sectionEffect": "fade" }, "builds": "speaking-order" },
+      "furniture": { "pageNumber": true, "sectionLabel": true, "deckMark": false, "source": "when-data" },
+      "background": { "states": 2, "note": "bg and one section state" }
+    },
+    {
+      "id": "report",
+      "status": "changed",
+      "use": "Korean business reports, public sector, management meetings (보고서형)",
+      "themes": ["report", "ledger", "forest", "harbor"],
+      "density": { "wordsKey": "words.max.report" },
+      "mix": { "statement": 0.1, "evidence": 0.8, "breather": 0.1 },
+      "beats": [
+        { "id": "open", "layouts": ["cover"], "min": 1, "max": 1, "note": "organisation and date in the meta row" },
+        { "id": "summary", "layouts": ["report-page", "metric-grid"], "min": 1, "max": 1, "note": "the conclusion first (두괄식)" },
+        { "id": "agenda", "layouts": ["agenda", "agenda-progress"], "min": 0, "max": 1 },
+        { "id": "section-open", "layouts": ["section-panel", "agenda-progress"], "min": 1, "max": 1, "repeat": true },
+        { "id": "section-body", "layouts": ["report-page", "table-clean", "chart-focus", "kpi-verdict", "exhibit", "metric-grid", "spec-list", "comparison"], "min": 3, "max": 6 },
+        { "id": "close", "layouts": ["closing"], "min": 1, "max": 1, "note": "decisions requested: owner, item, date" }
+      ],
+      "motion": { "transition": { "effect": "none", "duration": 0 }, "builds": "none" },
+      "furniture": { "pageNumber": true, "sectionLabel": true, "deckMark": false, "source": "required" },
+      "background": { "states": 2, "note": "bg for pages, inverted panel for sections" }
+    },
+    {
+      "id": "ir",
+      "status": "new",
+      "use": "earnings releases, investor updates, investor days (read decks with figures)",
+      "themes": ["ledger", "report", "harbor"],
+      "density": { "wordsKey": "words.max.ir" },
+      "mix": { "statement": 0.1, "evidence": 0.85, "breather": 0.05 },
+      "beats": [
+        { "id": "open", "layouts": ["cover"], "min": 1, "max": 1, "note": "period, company, date" },
+        { "id": "disclaimer", "layouts": ["report-page"], "min": 0, "max": 1, "note": "forward-looking statements, small type allowed" },
+        { "id": "highlights", "layouts": ["metric-grid", "metric-grid-4", "kpi-verdict"], "min": 1, "max": 2 },
+        { "id": "section-open", "layouts": ["agenda-progress", "section-panel"], "min": 0, "max": 1, "repeat": true },
+        { "id": "section-body", "layouts": ["kpi-verdict", "exhibit", "table-clean", "chart-focus", "report-page"], "min": 2, "max": 8, "note": "one segment or metric per slide; current period in accent1, prior in accent2" },
+        { "id": "outlook", "layouts": ["report-page", "spec-list", "timeline-years"], "min": 0, "max": 1 },
+        { "id": "close", "layouts": ["closing"], "min": 1, "max": 1, "note": "IR contact; 감사합니다 allowed (closing.thanksOnly)" }
+      ],
+      "motion": { "transition": { "effect": "none", "duration": 0 }, "builds": "none" },
+      "furniture": { "pageNumber": true, "sectionLabel": true, "deckMark": false, "source": "required" },
+      "background": { "states": 1, "note": "one background; segments differ by tab colour, not page colour" }
+    },
+    {
+      "id": "review",
+      "status": "new",
+      "use": "internal reviews: weekly / monthly business reviews, project status, post-mortems",
+      "themes": ["ledger", "report", "forest", "graphite"],
+      "density": { "wordsKey": "words.max.review" },
+      "mix": { "statement": 0.15, "evidence": 0.75, "breather": 0.1 },
+      "beats": [
+        { "id": "open", "layouts": ["cover"], "min": 1, "max": 1 },
+        { "id": "verdict", "layouts": ["statement", "metric-grid", "kpi-verdict"], "min": 1, "max": 1, "note": "on track / off track and why, first" },
+        { "id": "body", "layouts": ["kpi-verdict", "chart-focus", "table-clean", "comparison", "before-after", "timeline-years", "focus-list", "report-page"], "min": 2, "max": 10 },
+        { "id": "risks", "layouts": ["label-list", "table-clean"], "min": 0, "max": 1 },
+        { "id": "close", "layouts": ["closing"], "min": 1, "max": 1, "note": "decisions and owners" }
+      ],
+      "motion": { "transition": { "effect": "none", "duration": 0 }, "builds": "none" },
+      "furniture": { "pageNumber": true, "sectionLabel": true, "deckMark": false, "source": "required" },
+      "background": { "states": 1, "note": "one background" }
+    }
+  ]
+}

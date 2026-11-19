@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "open": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^V\\d+-\\d+$",
+        "description": "The spec v3 phase that ships it; while that phase is open (open-phase.json) code may lack it"
+      },
+      "description": "Phases not shipped yet"
+    },
+    "layouts": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^V\\d+-\\d+$",
+        "description": "The spec v3 phase that ships it; while that phase is open (open-phase.json) code may lack it"
+      },
+      "description": "Layout ids recipes.json marks with * → the phase that ships them"
+    },
+    "lint": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^V\\d+-\\d+$",
+        "description": "The spec v3 phase that ships it; while that phase is open (open-phase.json) code may lack it"
+      },
+      "description": "Lint rule ids rules.json names that the app lacks → the phase that ships them"
+    }
+  },
+  "required": [
+    "open",
+    "layouts",
+    "lint"
+  ],
+  "additionalProperties": false,
+  "title": "Open spec v3 phases"
+}

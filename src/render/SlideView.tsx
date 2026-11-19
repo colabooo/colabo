@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { SLIDE_H, SLIDE_W, resolveColor, shapeStroke, textVAlign, type Element, type Paragraph, type Run, type Slide, type Theme } from "../core/model";
-import { anchors, cellKey, cellParagraphs, cellStyle, hRule, styledTable, vRule } from "../core/table";
+import { anchors, cellFill, cellKey, cellParagraphs, cellStyle, hRule, styledTable, vRule } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
 import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, SHAPE_INSET, paragraphSize } from "../core/textLayout";
@@ -165,12 +165,12 @@ function ElementView({ el, theme, edit, hidden, origin = { x: 0, y: 0 } }: ViewP
           // (and the bottom and right ones on the table's edge), so every line is drawn once.
           const rule = (side: "t"|"b"|"l"|"r", st: { color: string; width: number } | null) => st && <span key={side} style={{position:"absolute",background:resolveColor(theme,st.color),pointerEvents:"none",
             ...(side==="t"||side==="b" ? {left:0,right:0,height:st.width,[side==="t"?"top":"bottom"]:-st.width/2} : {top:0,bottom:0,width:st.width,[side==="l"?"left":"right"]:-st.width/2})}} />;
-          return <div key={key} data-cell-row={row} data-cell-col={col} style={{position:"relative",gridRow:`${row+1} / span ${cell.rowSpan??1}`,gridColumn:`${col+1} / span ${cell.colSpan??1}`,minWidth:0,minHeight:0,padding:`${s.pad.t}px ${s.pad.r}px ${s.pad.b}px ${s.pad.l}px`,boxSizing:"border-box",background:cell.fill?resolveColor(theme,cell.fill):undefined,display:"flex",flexDirection:"column",justifyContent:justify[cell.verticalAlign??"top"]}}>
+          return <div key={key} data-cell-row={row} data-cell-col={col} style={{position:"relative",gridRow:`${row+1} / span ${cell.rowSpan??1}`,gridColumn:`${col+1} / span ${cell.colSpan??1}`,minWidth:0,minHeight:0,padding:`${s.pad.t}px ${s.pad.r}px ${s.pad.b}px ${s.pad.l}px`,boxSizing:"border-box",background:cellFill(el,cell,col)?resolveColor(theme,cellFill(el,cell,col)!):undefined,display:"flex",flexDirection:"column",justifyContent:justify[cell.verticalAlign??"top"]}}>
             <div data-text-for={key} style={{position:"relative",overflowWrap:"anywhere",wordBreak:"keep-all",fontSize:s.size,fontWeight:s.weight,color:s.color&&resolveColor(theme,s.color),textAlign:s.align,fontVariantNumeric:s.tabular?"tabular-nums":undefined}}>
               {editing ? edit?.field(cell.paragraphs) : <Paragraphs ps={cellParagraphs(el,row,col)} theme={theme} defaultSize={s.size}/>}
             </div>
-            {rule("t",hRule(el,row))}{rule("l",vRule(el,col))}
-            {lastRow===el.rows.length && rule("b",hRule(el,lastRow))}{lastCol===el.columns.length && rule("r",vRule(el,lastCol))}
+            {rule("t",hRule(el,row,col))}{rule("l",vRule(el,col))}
+            {lastRow===el.rows.length && rule("b",hRule(el,lastRow,col))}{lastCol===el.columns.length && rule("r",vRule(el,lastCol))}
           </div>;
         })}
       </div>

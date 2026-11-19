@@ -1,7 +1,7 @@
 // DrawingML chart part (ECMA-376 Part 1 §21.2, c:chartSpace). Child order follows the schema sequences
 // (CT_ChartSpace, CT_Chart, CT_BarChart/CT_LineChart/CT_PieChart/CT_DoughnutChart, CT_*Ser, CT_CatAx, CT_ValAx).
 // The value axis uses niceScale so PowerPoint draws the ticks the app draws.
-import { BAR_FILL, cartesianLayout, groupThousands, CHART_FONT, chartColors, chartPaint, directLabels, DONUT_HOLE, endLabelColor, HIGHLIGHT_MARKER, lineLabels, LEGEND_H, legendLayout, legendShown, pieLayout, valueLabelShown } from "../../core/chart";
+import { BAR_FILL, axisOf, chartFont, BASELINE_OPACITY, cartesianLayout, sparseLabels, groupThousands, CHART_FONT, chartColors, chartPaint, directLabels, DONUT_HOLE, endLabelColor, HIGHLIGHT_MARKER, lineLabels, LEGEND_H, legendLayout, legendShown, pieLayout, valueLabelShown } from "../../core/chart";
 import type { ChartEl, Color, Theme } from "../../core/model";
 import { column } from "./xlsx";
 import { NS, XML_DECL, color, el, emu, esc, lnW, rot, solidFill, sz } from "./xml";
@@ -9,9 +9,9 @@ import { NS, XML_DECL, color, el, emu, esc, lnW, rot, solidFill, sz } from "./xm
 const C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 const v = (tag: string, val: string | number) => el(tag, { val });
 
-function txPr(theme: Theme, clr: string, opacity: number) {
+function txPr(theme: Theme, clr: string, opacity: number, size = CHART_FONT) {
   return el("c:txPr", {}, [el("a:bodyPr"), el("a:lstStyle"), el("a:p", {}, [
-    el("a:pPr", {}, [el("a:defRPr", { sz: sz(CHART_FONT) }, [solidFill(color(theme, clr, opacity)), el("a:latin", { typeface: "+mn-lt" }), el("a:ea", { typeface: "+mn-ea" })])]),
+    el("a:pPr", {}, [el("a:defRPr", { sz: sz(size) }, [solidFill(color(theme, clr, opacity)), el("a:latin", { typeface: "+mn-lt" }), el("a:ea", { typeface: "+mn-ea" })])]),
     el("a:endParaRPr", { lang: "en-US" }),
   ])]);
 }
@@ -25,8 +25,8 @@ const numRef = (f: string, items: number[]) =>
 const flags = (val: number, ser: number) =>
   [v("c:showLegendKey", 0), v("c:showVal", val), v("c:showCatName", 0), v("c:showSerName", ser), v("c:showPercent", 0), v("c:showBubbleSize", 0)];
 /** CT_DLbls: per-point labels first, then the series' own settings. */
-function dLbls(theme: Theme, opacity: number, pos: string | undefined, val: number, points: string[] = [], fmt?: string) {
-  return el("c:dLbls", {}, [...points, fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, "text", opacity), pos && v("c:dLblPos", pos), ...flags(val, 0)]);
+function dLbls(theme: Theme, opacity: number, pos: string | undefined, val: number, points: string[] = [], fmt?: string, size = CHART_FONT) {
+  return el("c:dLbls", {}, [...points, fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, "text", opacity, size), pos && v("c:dLblPos", pos), ...flags(val, 0)]);
 }
 /** Fractions of the chart space (CT_ManualLayout): `inner` places the plot area without its axis labels. */
 const fr = (n: number, of: number) => Math.round((n / of) * 1e6) / 1e6;
@@ -55,7 +55,7 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
     const colors = chartColors(c, theme);
     const border = el("a:ln", { w: lnW(2) }, [solidFill(color(theme, background, opacity))]);
     const dPts = colors.map((clr, i) => el("c:dPt", {}, [v("c:idx", i), v("c:bubble3D", 0), el("c:spPr", {}, [solidFill(color(theme, clr, opacity)), border])]));
-    const one = ser(0, el("c:spPr", {}, [border]), { before: [...dPts, ...(c.labels ? [dLbls(theme, opacity, c.donut ? undefined : "ctr", 1, [], fmt)] : [])] });
+    const one = ser(0, el("c:spPr", {}, [border]), { before: [...dPts, ...(c.labels ? [dLbls(theme, opacity, c.donut ? undefined : "ctr", 1, [], fmt, chartFont(c))] : [])] });
     plot = [c.donut
       ? el("c:doughnutChart", {}, [v("c:varyColors", 1), one, v("c:firstSliceAng", 0), v("c:holeSize", DONUT_HOLE * 100)])
       : el("c:pieChart", {}, [v("c:varyColors", 1), one, v("c:firstSliceAng", 0)])];
@@ -68,13 +68,15 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
     // Value labels: hidden where core says so; a line's label where lineLabels puts it (hidden where it drops it) (the series default is above):
     // below, or beside the point lifted or lowered into the free corner (c:manualLayout y, a fraction of the chart).
     const places = lineLabels(c, L, (j, i) => paint[j].dot(i));
+    // Labels on some points only (ends, focus): off for the series, each shown point its own c:dLbl with showVal on.
+    const sparse = sparseLabels(c);
     const points = (j: number, line: boolean) => c.categories.flatMap((_, i) => {
-      if (!valueLabelShown(c, j, i)) return directLabels(c) && i === n - 1 ? [] : [hide(i)];
+      if (!valueLabelShown(c, j, i)) return directLabels(c) && i === n - 1 ? [] : sparse ? [] : [hide(i)];
       const at = line ? places[j][i] : null;
-      if (line && !at) return [hide(i)]; // dropped: nothing around the point clears the lines and the other labels
-      if (!at || (at.side === "t" && !at.dy)) return [];
-      return [el("c:dLbl", {}, [v("c:idx", i), at.dy ? el("c:layout", {}, [el("c:manualLayout", {}, [v("c:x", 0), v("c:y", fr(at.dy, c.h))])]) : "",
-        fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, "text", opacity), v("c:dLblPos", at.side), ...flags(1, 0)])];
+      if (line && !at) return sparse ? [] : [hide(i)]; // dropped: nothing around the point clears the lines and the other labels
+      if (!sparse && (!at || (at.side === "t" && !at.dy))) return [];
+      return [el("c:dLbl", {}, [v("c:idx", i), at?.dy ? el("c:layout", {}, [el("c:manualLayout", {}, [v("c:x", 0), v("c:y", fr(at.dy, c.h))])]) : "",
+        fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, "text", opacity, chartFont(c)), v("c:dLblPos", at?.side ?? "outEnd"), ...flags(1, 0)])];
     });
     // A line's end label: its series name (and last value) right of the last point, nudged apart (offset in chart fractions).
     const end = (j: number) => {
@@ -83,11 +85,11 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
       const withValue = e.text !== c.series[j].name;
       return [el("c:dLbl", {}, [v("c:idx", n - 1),
         el("c:layout", {}, [el("c:manualLayout", {}, [v("c:x", 0), v("c:y", fr(e.dy, c.h))])]),
-        fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, endLabelColor(c, paint, j), opacity), v("c:dLblPos", "r"), ...flags(withValue ? 1 : 0, 1), el("c:separator", {}, [" "])])];
+        fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, endLabelColor(c, paint, j), opacity, chartFont(c)), v("c:dLblPos", "r"), ...flags(withValue ? 1 : 0, 1), el("c:separator", {}, [" "])])];
     };
     const labels = (j: number, pos: string) => {
       const ends = end(j), pts = c.labels ? points(j, c.kind === "line") : [];
-      return c.labels || ends.length ? [dLbls(theme, opacity, pos, c.labels ? 1 : 0, [...pts, ...ends].sort((a, b) => idxOf(a) - idxOf(b)), fmt)] : [];
+      return c.labels || ends.length ? [dLbls(theme, opacity, pos, c.labels && !sparse ? 1 : 0, [...pts, ...ends].sort((a, b) => idxOf(a) - idxOf(b)), fmt, chartFont(c))] : [];
     };
     // Bars: the series fill is its legend key; bars that recede are data points (CT_DPt). A line: its stroke, and a
     // marker in the series colour on each highlighted point.
@@ -105,13 +107,17 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
       ? el("c:barChart", {}, [v("c:barDir", horiz ? "bar" : "col"), v("c:grouping", "clustered"), v("c:varyColors", 0), ...series,
           v("c:gapWidth", Math.min(500, Math.round(((1 - BAR_FILL) / (BAR_FILL / c.series.length)) * 100))), v("c:overlap", 0), v("c:axId", 1), v("c:axId", 2)])
       : el("c:lineChart", {}, [v("c:grouping", "standard"), v("c:varyColors", 0), ...series, v("c:axId", 1), v("c:axId", 2)]);
-    const axisText = txPr(theme, "muted", opacity);
+    const axisText = txPr(theme, "muted", opacity, chartFont(c));
+    // No value axis: the value axis is deleted, no gridlines; the category axis line at zero is the baseline.
+    // Minimal: deleted too, gridlines kept.
+    const axis = axisOf(c);
+    const baseline = axis === "none" ? el("c:spPr", {}, [el("a:noFill"), el("a:ln", { w: lnW(1) }, [solidFill(color(theme, "muted", BASELINE_OPACITY * opacity))])]) : noLine;
     const catAx = el("c:catAx", {}, [v("c:axId", 1), el("c:scaling", {}, [v("c:orientation", horiz ? "maxMin" : "minMax")]), v("c:delete", 0), v("c:axPos", horiz ? "l" : "b"),
-      v("c:majorTickMark", "none"), v("c:minorTickMark", "none"), v("c:tickLblPos", "low"), noLine, axisText, v("c:crossAx", 2), v("c:crosses", "autoZero"),
+      v("c:majorTickMark", "none"), v("c:minorTickMark", "none"), v("c:tickLblPos", "low"), baseline, axisText, v("c:crossAx", 2), v("c:crosses", "autoZero"),
       v("c:auto", 1), v("c:lblAlgn", "ctr"), v("c:lblOffset", 100), v("c:noMultiLvlLbl", 0)]);
     const grid = el("c:majorGridlines", {}, [el("c:spPr", {}, [el("a:ln", { w: lnW(1) }, [solidFill(color(theme, "muted", 0.2 * opacity))])])]);
-    const valAx = el("c:valAx", {}, [v("c:axId", 2), el("c:scaling", {}, [v("c:orientation", "minMax"), v("c:max", s.max), v("c:min", s.min)]), v("c:delete", 0), v("c:axPos", horiz ? "b" : "l"),
-      grid, el("c:numFmt", fmt ? { formatCode: fmt, sourceLinked: 0 } : { formatCode: "General", sourceLinked: 1 }), v("c:majorTickMark", "none"), v("c:minorTickMark", "none"), v("c:tickLblPos", "nextTo"), noLine, axisText,
+    const valAx = el("c:valAx", {}, [v("c:axId", 2), el("c:scaling", {}, [v("c:orientation", "minMax"), v("c:max", s.max), v("c:min", s.min)]), v("c:delete", axis === "full" ? 0 : 1), v("c:axPos", horiz ? "b" : "l"),
+      axis !== "none" && grid, el("c:numFmt", fmt ? { formatCode: fmt, sourceLinked: 0 } : { formatCode: "General", sourceLinked: 1 }), v("c:majorTickMark", "none"), v("c:minorTickMark", "none"), v("c:tickLblPos", "nextTo"), noLine, axisText,
       v("c:crossAx", 1), v("c:crosses", horiz ? "max" : "autoZero"), v("c:crossBetween", "between"), v("c:majorUnit", s.step)]);
     // maxMin puts the first category at the top; crossing at max keeps the value axis at the bottom as in the app.
     plot = [chartEl, catAx, valAx];
@@ -120,12 +126,12 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
   const lg = legendShown(c) && legendLayout(c);
   // The legend row as the app lays it out, a little wider so PowerPoint's own entry spacing still fits on one line.
   const legend = lg && el("c:legend", {}, [v("c:legendPos", "b"),
-    manual(c, { x: Math.max(0, (c.w - lg.width) / 2 - 16), y: lg.y - LEGEND_H / 2, w: Math.min(c.w, lg.width + 32), h: LEGEND_H }), v("c:overlay", 0), txPr(theme, "muted", opacity)]);
+    manual(c, { x: Math.max(0, (c.w - lg.width) / 2 - 16), y: lg.y - LEGEND_H / 2, w: Math.min(c.w, lg.width + 32), h: LEGEND_H }), v("c:overlay", 0), txPr(theme, "muted", opacity, chartFont(c))]);
   return XML_DECL + el("c:chartSpace", { "xmlns:c": C, "xmlns:a": NS.a, "xmlns:r": NS.r }, [
     v("c:roundedCorners", 0),
     el("c:chart", {}, [v("c:autoTitleDeleted", 1), el("c:plotArea", {}, [manual(c, plotBox, "inner"), ...plot]), legend, v("c:plotVisOnly", 1), v("c:dispBlanksAs", "gap")]),
     noLine,
-    txPr(theme, "muted", opacity),
+    txPr(theme, "muted", opacity, chartFont(c)),
     el("c:externalData", { "r:id": "rId1" }, [v("c:autoUpdate", 0)]),
   ]);
 }

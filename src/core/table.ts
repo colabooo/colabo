@@ -99,15 +99,24 @@ type Stroke = { color: string; width: number };
 type Side = Stroke | null;
 const line = (s: Stroke | undefined): Side => (s && s.width > 0 ? s : null);
 /** The stroke of horizontal grid line `k` (0 = top edge … rows = bottom edge) and vertical line `k` (0 = left edge). */
-export function hRule(t: TableEl, k: number): Side {
+/** The stroke of the emphasised column's frame. */
+const frame = (t: TableEl) => line(t.emphasisColumn?.rule ?? { color: "text", width: 2 });
+/** `col`: the segment of the line over that column (the emphasised column closes its frame at the top and bottom edges). */
+export function hRule(t: TableEl, k: number, col?: number): Side {
+  const e = t.emphasisColumn;
+  if (e && col === e.index && (k === 0 || k === t.rows.length)) return frame(t);
   if (!t.rules) return line(t.stroke ?? { color: "muted", width: 1 });
   const r = t.rules, n = t.rows.length;
   return line(k === 0 ? r.top : k === n ? r.bottom : t.header && k === 1 ? r.header : t.total && k === n - 1 ? r.total : r.rows);
 }
 export function vRule(t: TableEl, k: number): Side {
+  const e = t.emphasisColumn;
+  if (e && (k === e.index || k === e.index + 1)) return frame(t);
   if (!t.rules) return line(t.stroke ?? { color: "muted", width: 1 });
   return line(k === 0 || k === t.columns.length ? t.rules.sides : t.rules.columns);
 }
+/** A cell's fill: its own, else the emphasised column's. */
+export const cellFill = (t: TableEl, cell: { fill?: string }, col: number) => cell.fill ?? (t.emphasisColumn?.index === col ? t.emphasisColumn.fill : undefined);
 
 /** Size, weight and colour of runs that set none, by row: the header row in the label role, the total row bold. */
 export function rowType(t: TableEl, row: number): { size: number; weight?: number; color?: string } {
@@ -130,7 +139,7 @@ export function cellStyle(t: TableEl, row: number, col: number) {
   };
 }
 /** Whether the table draws anything beyond the plain grid (render and export then take the styled path). */
-export const styledTable = (t: TableEl) => !!(t.rules || t.header || t.total || t.columnAlign || t.padding !== undefined);
+export const styledTable = (t: TableEl) => !!(t.rules || t.header || t.total || t.columnAlign || t.padding !== undefined || t.emphasisColumn);
 
 /** The cell's paragraphs with the row's type and the column's alignment filled in where they set none (what PPTX
  * writes and lint measures; the app draws the same by inheritance). */

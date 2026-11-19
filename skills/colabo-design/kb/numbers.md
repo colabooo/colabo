@@ -1,0 +1,229 @@
+# Numbers
+
+Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.json` (`npm run gen:kb`); do not edit by hand. The prose cites these as `` `key` `` (a rule) or `key.<recipe>` (that recipe's entry).
+
+## Per recipe
+
+"–": the rule does not apply to that recipe. A deck without a recipe uses the `none` column where a rule has one (see the next table), else today's defaults.
+
+| key | keynote | launch | pitch | editorial | lesson | report | ir | review | unit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `words.max` | 12 | 12 | 30 | 30 | 40 | 70 | 80 | 60 | words |
+| `words.target` | 6 | 6 | 20 | 20 | 25 | 50 | 50 | 40 | words |
+| `type.focal.min` | 64 | 64 | 56 | 56 | 48 | 32 | 32 | 32 | px |
+| `type.focalRatio.min` | 2.5 | 2.5 | 2 | 2 | 1.8 | 1.3 | 1.3 | 1.3 | ratio |
+| `type.body.min` | 28 | 28 | 22 | 22 | 22 | 18 | 16 | 18 | px |
+| `color.accentHues.max` | 1 | 1 | 1 | 1 | 2 | 2 | 5 | 2 | count |
+| `deck.compositionRun.max` | 3 | 3 | 3 | 3 | 4 | – | – | – | count |
+| `pace.secondsPerSlide` | 15–30 | 15–30 | 30–90 | 40–90 | 60–120 | 60–180 | 60–180 | 60–180 | seconds |
+| `chart.axis` | none | none | minimal | minimal | full | minimal | none | full | mode |
+| `chart.valueLabels` | focus | focus | all | all | all | all | ends | all | mode |
+| `chart.categories.max` | 5 | 5 | 8 | 8 | 10 | 12 | 8 | 12 | count |
+| `chart.unitLine` | no | no | yes | yes | yes | yes | yes | yes | flag |
+| `verdict.required` | no | no | no | no | no | yes | yes | yes | flag |
+| `closing.thanksOnly` | – | – | – | – | – | – | yes | – | flag |
+
+## Fixed values and bands
+
+| key | value | unit |
+| --- | --- | --- |
+| `words.statement.max` | latin 12, hangul 9 | words |
+| `words.actionTitle` | latin 8–18, hangul 6–14 | words |
+| `words.labelTitle` | latin 1–8, hangul 2–5 | words |
+| `type.caption.min` | 14 | px |
+| `type.labelCaps.tracking` | 60 | em/1000 |
+| `ko.tracking` | display -10, title -10, body 0 | em/1000 |
+| `ko.unitScale` | 0.5 | ratio |
+| `align.centerMaxWords` | latin 8, hangul 7 | words |
+| `margin.left` | 54–88 | px |
+| `color.accentUsesPerSlide.max` | 1 | count |
+| `color.accentArea.max` | 25 | percent-of-area |
+| `contrast.text.min` | normal 4.5, large 3 | contrast |
+| `emphasis.dimOpacity` | min 0.2, default 0.3, max 0.35 | opacity |
+| `deck.backgroundStates.max` | 3 | count |
+| `deck.layoutRepeat.max` | 1 | count |
+| `deck.stepRun.max` | 6 | count |
+| `deck.sectionEvery` | 4–8 | count |
+| `layout.balance.min` | 70 | percent-of-height |
+| `chart.pie.maxSlices` | 6 | count |
+| `chart.series.max` | 4 | count |
+| `table.rows.max` | 8 | count |
+| `image.upscale.max` | 1.5 | ratio |
+| `radius.max` | shape 8, image 12, stage 24 | px |
+| `gradient.perSlide.max` | 1 | count |
+| `gradient.stops.max` | 3 | count |
+| `gradient.allowedLayouts` | cover yes, section yes, statement yes, statement-center yes, feature-name yes, hero-stat yes, product-stage yes, quote-on-image yes, image-full yes, closing-line yes | flag |
+| `glow.perSlide.max` | 1 | count |
+| `motion.entrance.duration` | 300–500 | ms |
+| `motion.followDelay` | 150–250 | ms |
+| `motion.clickBudget` | 1500 | ms |
+| `ko.lineHeight.min` | display 1.15, statement 1.3, title 1.25, body 1.4, none 1.2 | line-height |
+
+Decks without a recipe: `words.max` 40, `words.target` 30, `type.body.min` 19.
+
+## Type scales
+
+Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson talk, report read, ir read, review read; no recipe: talk. Cells: size px · weight · line height · tracking (em/1000). Heading-font roles (hero, display, statement, title) take the theme's heading weights. Component slots set these for you; the fitter steps a slot down inside its role's range.
+
+### show
+
+| role | Latin | Hangul | use |
+| --- | --- | --- | --- |
+| hero | 200–280 · theme weight · 0.9 · -30 | 160–240 · theme weight · 1 · -20 | one key number on a hero-stat / big-number slide (unit run at ko.unitScale) |
+| display | 88–120 · theme weight · 1 · -20 | 72–104 · theme weight · 1.18 · -10 | cover title, section title, feature-name |
+| statement | 64–88 · theme weight · 1.1 · -10 | 64–80 · theme weight · 1.4 · -10 | a one-claim sentence (statement, statement-center, quote) |
+| title | 48–56 · theme weight · 1.05 · -10 | 44–52 · theme weight · 1.3 · -10 | content slide title (action or label title) |
+| lead | 36–48 · 500 · 1.15 · 0 | 32–44 · 500 · 1.4 · 0 | verdict / head message, subtitle, the label under a hero number, product label |
+| body | 28–32 · 400 · 1.3 · 0 | 28–30 · 400 · 1.5 · 0 | running text, list items, table body |
+| label | 14–16 · 500 · 1.2 · 60 caps | 14–16 · 500 · 1.4 · 0 | furniture, kickers, chips, table header |
+| caption | 16–18 · 400 · 1.35 · 0 | 16–18 · 400 · 1.45 · 0 | source, notes, image captions |
+| data | 20–24 · 500 · 1.2 · 0 | 20–24 · 500 · 1.3 · 0 | chart value labels and axis text |
+
+### talk
+
+| role | Latin | Hangul | use |
+| --- | --- | --- | --- |
+| hero | 160–200 · theme weight · 1 · -20 | 128–200 · theme weight · 1 · -10 | one key number on a hero-stat / big-number slide (unit run at ko.unitScale) |
+| display | 88–128 · theme weight · 0.95 · -20 | 72–112 · theme weight · 1.2 · -10 | cover title, section title, feature-name |
+| statement | 56–88 · theme weight · 1 · -20 | 56–88 · theme weight · 1.4 · -10 | a one-claim sentence (statement, statement-center, quote) |
+| title | 44–56 · theme weight · 1.05 · -10 | 44–56 · theme weight · 1.3 · -10 | content slide title (action or label title) |
+| lead | 28–32 · 600 · 1.2 · 0 | 28–32 · 600 · 1.4 · 0 | verdict / head message, subtitle, the label under a hero number, product label |
+| body | 22–24 · 400 · 1.4 · 0 | 22–24 · 400 · 1.55 · 0 | running text, list items, table body |
+| label | 14–16 · 500 · 1.2 · 60 caps | 14–16 · 500 · 1.4 · 0 | furniture, kickers, chips, table header |
+| caption | 16–18 · 400 · 1.35 · 0 | 16–18 · 400 · 1.45 · 0 | source, notes, image captions |
+| data | 16–18 · 400 · 1.2 · 0 | 16–18 · 400 · 1.3 · 0 | chart value labels and axis text |
+
+### read
+
+| role | Latin | Hangul | use |
+| --- | --- | --- | --- |
+| hero | 64–96 · theme weight · 1 · -20 | 64–96 · theme weight · 1 · -10 | one key number on a hero-stat / big-number slide (unit run at ko.unitScale) |
+| display | 64–96 · theme weight · 1.05 · -10 | 56–88 · theme weight · 1.3 · -10 | cover title, section title, feature-name |
+| statement | 40–56 · theme weight · 1.15 · -10 | 40–56 · theme weight · 1.35 · -10 | a one-claim sentence (statement, statement-center, quote) |
+| title | 32–40 · theme weight · 1.15 · -10 | 32–40 · theme weight · 1.3 · -10 | content slide title (action or label title) |
+| lead | 24–28 · 700 · 1.25 · 0 | 24–28 · 700 · 1.4 · 0 | verdict / head message, subtitle, the label under a hero number, product label |
+| body | 18–20 · 400 · 1.45 · 0 | 18–20 · 400 · 1.6 · 0 | running text, list items, table body |
+| label | 14–16 · 600 · 1.2 · 0 | 14–16 · 600 · 1.4 · 0 | furniture, kickers, chips, table header |
+| caption | 14–14 · 400 · 1.35 · 0 | 14–14 · 400 · 1.45 · 0 | source, notes, image captions |
+| data | 14–16 · 400 · 1.2 · 0 | 14–16 · 400 · 1.3 · 0 | chart value labels and axis text |
+
+## Recipes
+
+### keynote
+
+conference talks and tech keynotes: an idea or a body of work presented on stage. Scale show; themes noir, graphite; mix statement 0.45 / evidence 0.3 / breather 0.25.
+
+- `open` 1–1: `cover` — show variant: centred title, no meta row
+- `premise` 1–3: `statement-center`, `statement`, `hero-stat` — the problem or the change in one claim or one number
+- `section-open` (repeats per section) 1–1: `feature-name`, `agenda-progress`, `section`
+- `section-body` 3–10: `statement-center`, `hero-stat`, `screenshot`, `screen-zoom`, `focus-list`, `bar-compare`, `chart-focus`, `split-image`, `image-full`, `quote`, `process` — alternate claim → evidence → breather; step runs count once
+- `section-close` 0–1: `statement-center`, `hero-stat`
+- `recap` 0–1: `recap-grid`, `bento`
+- `close` 1–1: `closing-line` — the one line to remember + where to go next
+- Motion: transition none, into sections fade; builds speaking-order (entering focal element fades ~400ms; supporting line 150–250ms later; lists and diagrams by focus (dim) steps).
+- Furniture: page numbers no, section label no, deck mark yes, source when-data.
+- Backgrounds: 2 (dark and light by section, or one dark with surface for section openers).
+
+### launch
+
+product or feature launches: what it is, what it does, how good it is, when you can have it. Scale show; themes noir, tomato; mix statement 0.4 / evidence 0.35 / breather 0.25.
+
+- `open` 1–1: `cover`, `image-full`
+- `why` 1–2: `statement-center`, `hero-stat`
+- `reveal` 1–2: `feature-name`, `screenshot` — the product alone, name and one line
+- `feature-open` (repeats per section) 1–1: `feature-name`
+- `feature-body` 2–6: `screen-zoom`, `screenshot`, `spec-callout`, `hero-stat`, `bar-compare`, `before-after`, `split-image`
+- `availability` 1–2: `availability`
+- `recap` 0–1: `recap-grid`, `bento`
+- `close` 1–1: `closing-line`
+- Motion: transition none, into sections fade; builds speaking-order (product reveal may take a 600–800ms morph from a cropped detail to the whole).
+- Furniture: page numbers no, section label no, deck mark yes, source when-data.
+- Backgrounds: 2 (light for software, dark for hardware/premium sections).
+
+### pitch
+
+investor and sales decks presented live (and sent afterwards). Scale talk; themes cobalt, forest, marigold, tomato; mix statement 0.3 / evidence 0.5 / breather 0.2.
+
+- `open` 1–1: `cover`, `cover-image`
+- `problem` 1–2: `statement`, `statement-center`, `hero-stat`
+- `solution` 1–2: `split-image`, `screenshot`
+- `why-now` 0–1: `statement`, `chart-focus`, `timeline-years`
+- `traction` 1–3: `hero-stat`, `metric-grid`, `chart-focus`, `kpi-verdict`
+- `market` 1–1: `metric-grid-2`, `chart-focus`, `hero-stat`
+- `competition` 1–1: `matrix-2x2`, `feature-matrix`
+- `model` 1–1: `spec-list`, `process`
+- `team` 1–1: `team`
+- `plan` 0–1: `timeline-years`, `metric-grid`
+- `close` 1–1: `closing` — the ask (amount, use) and the next step with dates
+- Motion: transition fade 300 ms, into sections fade; builds sparing (no element animation in the version that is sent).
+- Furniture: page numbers yes, section label yes, deck mark no, source required.
+- Backgrounds: 3 (bg, accent panel for sections, surface for the ask).
+
+### editorial
+
+talks, humanities, annual reports, culture. Scale talk; themes paper, ink, moss, stone; mix statement 0.3 / evidence 0.3 / breather 0.4.
+
+- `open` 1–1: `cover-image`, `cover`
+- `section-open` (repeats per section) 1–1: `section`, `feature-name`
+- `section-body` 3–8: `split-image`, `quote-portrait`, `label-list`, `image-full`, `statement`, `image-grid`, `chart-focus` — alternate a text slide and an image slide
+- `close` 1–1: `closing-line`, `closing`
+- Motion: transition fade 400 ms, into sections fade; builds sparing.
+- Furniture: page numbers no, section label yes, deck mark no, source when-data.
+- Backgrounds: 2 (bg and surface; photos do the rest).
+
+### lesson
+
+teaching and workshops. Scale talk; themes moss, marigold, cobalt; mix statement 0.25 / evidence 0.5 / breather 0.25.
+
+- `open` 1–1: `cover`
+- `goals` 1–1: `label-list`, `agenda-progress`
+- `section-open` (repeats per section) 1–1: `section`, `agenda-progress`
+- `section-body` 3–7: `process`, `label-list`, `image-grid`, `comparison`, `before-after`, `focus-list`, `screenshot`, `chart-focus`, `statement`
+- `recap` 1–1: `label-list`, `recap-grid` — every 5–7 slides
+- `close` 1–1: `closing` — assignment and next session
+- Motion: transition fade 300 ms, into sections fade; builds speaking-order.
+- Furniture: page numbers yes, section label yes, deck mark no, source when-data.
+- Backgrounds: 2 (bg and one section state).
+
+### report
+
+Korean business reports, public sector, management meetings (보고서형). Scale read; themes report, forest, harbor; mix statement 0.1 / evidence 0.8 / breather 0.1.
+
+- `open` 1–1: `cover` — organisation and date in the meta row
+- `summary` 1–1: `report-page`, `metric-grid` — the conclusion first (두괄식)
+- `agenda` 0–1: `agenda`, `agenda-progress`
+- `section-open` (repeats per section) 1–1: `section-panel`, `agenda-progress`
+- `section-body` 3–6: `report-page`, `table-clean`, `chart-focus`, `kpi-verdict`, `exhibit`, `metric-grid`, `spec-list`, `comparison`
+- `close` 1–1: `closing` — decisions requested: owner, item, date
+- Motion: transition none; builds none.
+- Furniture: page numbers yes, section label yes, deck mark no, source required.
+- Backgrounds: 2 (bg for pages, inverted panel for sections).
+
+### ir
+
+earnings releases, investor updates, investor days (read decks with figures). Scale read; themes report, harbor; mix statement 0.1 / evidence 0.85 / breather 0.05.
+
+- `open` 1–1: `cover` — period, company, date
+- `disclaimer` 0–1: `report-page` — forward-looking statements, small type allowed
+- `highlights` 1–2: `metric-grid`, `metric-grid-4`, `kpi-verdict`
+- `section-open` (repeats per section) 0–1: `agenda-progress`, `section-panel`
+- `section-body` 2–8: `kpi-verdict`, `exhibit`, `table-clean`, `chart-focus`, `report-page` — one segment or metric per slide; current period in accent1, prior in accent2
+- `outlook` 0–1: `report-page`, `spec-list`, `timeline-years`
+- `close` 1–1: `closing` — IR contact; 감사합니다 allowed (closing.thanksOnly)
+- Motion: transition none; builds none.
+- Furniture: page numbers yes, section label yes, deck mark no, source required.
+- Backgrounds: 1 (one background; segments differ by tab colour, not page colour).
+
+### review
+
+internal reviews: weekly / monthly business reviews, project status, post-mortems. Scale read; themes report, forest, graphite; mix statement 0.15 / evidence 0.75 / breather 0.1.
+
+- `open` 1–1: `cover`
+- `verdict` 1–1: `statement`, `metric-grid`, `kpi-verdict` — on track / off track and why, first
+- `body` 2–10: `kpi-verdict`, `chart-focus`, `table-clean`, `comparison`, `before-after`, `timeline-years`, `focus-list`, `report-page`
+- `risks` 0–1: `label-list`, `table-clean`
+- `close` 1–1: `closing` — decisions and owners
+- Motion: transition none; builds none.
+- Furniture: page numbers yes, section label yes, deck mark no, source required.
+- Backgrounds: 1 (one background).
+

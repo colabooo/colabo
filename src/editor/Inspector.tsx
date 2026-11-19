@@ -1,8 +1,10 @@
 import { undoRedoKey } from "../env";
-import { t } from "../i18n";
+import { t, type Key } from "../i18n";
 import { Fragment, useState, type KeyboardEvent } from "react";
-import type { Element, Theme } from "../core/model";
-import { THEMES, matchPreset } from "../core/themes";
+import { RECIPE_IDS, type Deck, type Element, type Theme } from "../core/model";
+import { THEMES, matchPreset, presetTheme } from "../core/themes";
+import { cssFamily, runCss, runType } from "../fonts/registry";
+import { named, Select } from "./Field";
 import { updated, walk } from "../core/tree";
 import { AnimatePanel } from "./AnimatePanel";
 import { ColorField } from "./ColorField";
@@ -13,7 +15,7 @@ import { Fill } from "./design/Fill";
 import { Layer, Position } from "./design/Position";
 import { Stroke } from "./design/Stroke";
 import { Table } from "./design/Table";
-import { Text } from "./design/Text";
+import { faceName, Text } from "./design/Text";
 import { SectionHead } from "./SectionHead";
 import { commit, useStore } from "./store";
 
@@ -32,30 +34,51 @@ function ElementPanel({ els, theme }: { els: Element[]; theme: Theme }) {
   );
 }
 
-// Built-in deck themes; the swatch is the theme's background with its accent along the bottom.
-// Arrows only move focus: a click or Enter applies, one undo step.
+// Built-in deck themes as cards, two to a row, each a small slide of the theme: "가Aa" in its heading face and colour,
+// a line in its body face, its accent along the foot; the faces are named in the card's accessible name and tooltip.
+// Arrows only move focus (up and down by row): a click or Enter applies, one undo step.
 function ThemePicker({ theme }: { theme: Theme }) {
   const current = matchPreset(theme);
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "Tab" && !undoRedoKey(e)) e.stopPropagation(); // the list's keys, not App's shortcuts
-    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    const step = { ArrowDown: 2, ArrowRight: 1, ArrowUp: -2, ArrowLeft: -1 }[e.key];
     if (!step && e.key !== "Home" && e.key !== "End") return;
     e.preventDefault();
     const list = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]')];
     const i = list.indexOf(document.activeElement as HTMLButtonElement);
-    list[e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : (i + step! + list.length) % list.length].focus();
+    list[e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : Math.min(list.length - 1, Math.max(0, i + step!))].focus();
   };
   return (
     <div className="theme-list" role="listbox" aria-label={t("deckTheme")} onKeyDown={keys}>
-      {THEMES.map((p, i) => (
-        <button key={p.id} role="option" aria-selected={p.id === current} tabIndex={p.id === current || (!current && i === 0) ? 0 : -1}
-          onClick={() => p.id !== current && commit([{ op: "setTheme", preset: p.id }])}>
-          <span className="check" aria-hidden="true">{p.id === current ? "✓" : ""}</span>
-          <i className="swatch theme-swatch" style={{ background: p.colors.bg }}><i style={{ background: p.colors.accent1 }} /></i>
-          {t(`theme.${p.id}`)}
-        </button>
-      ))}
+      {THEMES.map((p, i) => {
+        const th = presetTheme(p.id), heading = { text: "", font: "heading", size: 96 } as const;
+        const faces = `${faceName(th.fonts.heading)} · ${faceName(th.fonts.body)}`;
+        return (
+          <button key={p.id} role="option" aria-selected={p.id === current} tabIndex={p.id === current || (!current && i === 0) ? 0 : -1}
+            aria-label={`${t(`theme.${p.id}`)}, ${faces}`} title={`${t(`theme.${p.id}`)} · ${faces}`}
+            onClick={() => p.id !== current && commit([{ op: "setTheme", preset: p.id }])}>
+            <span className="theme-preview" aria-hidden="true" style={{ background: p.colors.bg, color: p.colors.text }}>
+              <span className="theme-heading" style={{ fontFamily: runCss(heading, th), fontWeight: runType(heading, th).weight }}>가Aa</span>
+              <span className="theme-body" style={{ fontFamily: cssFamily(th.fonts.body), color: p.colors.muted }}>{t("themeBodySample")}</span>
+              <i style={{ background: p.colors.accent1 }} />
+            </span>
+            <span className="theme-name" aria-hidden="true">{t(`theme.${p.id}`)}</span>
+          </button>
+        );
+      })}
     </div>
+  );
+}
+
+// The deck's style recipe (core/recipes.ts), recorded for the agent with the theme: shown and changed here too.
+function RecipePicker({ recipe }: { recipe: Deck["recipe"] }) {
+  return (
+    <>
+      <Select label={t("recipe")} value={recipe ?? ""} placeholder={t("recipeNone")} wide
+        options={named(RECIPE_IDS, (r) => t(`recipe.${r}` as Key))}
+        onChange={(r) => r !== recipe && commit([{ op: "setTheme", recipe: r }])} />
+      {recipe && <p className="inspector-hint recipe-use">{t(`recipe.${recipe}.use` as Key)}</p>}
+    </>
   );
 }
 
@@ -93,6 +116,7 @@ function DesignPanel() {
       />
       <SectionHead title={t("deckTheme")} />
       <ThemePicker theme={deck.theme} />
+      <RecipePicker recipe={deck.recipe} />
     </Fragment>
   );
 }

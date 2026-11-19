@@ -36,7 +36,11 @@ async function captureApplication(holder: HTMLElement, chrome: boolean) {
     const copy = copies[i];
     if (node instanceof HTMLInputElement && copy instanceof HTMLInputElement) { copy.value = node.value; copy.checked = node.checked; }
     if (node instanceof HTMLTextAreaElement && copy instanceof HTMLTextAreaElement) copy.value = node.value;
-    if (node instanceof HTMLSelectElement && copy instanceof HTMLSelectElement) copy.value = node.value;
+    if (node instanceof HTMLSelectElement && copy instanceof HTMLSelectElement) {
+      copy.value = node.value;
+      // html-to-image marks the chosen option only among the select's direct children, so one in an optgroup is lost.
+      for (const o of copy.querySelectorAll("option")) o.toggleAttribute("selected", o.value === node.value);
+    }
     // SVG foreignObject otherwise paints dormant overlay scrollbars that the webview hides.
     copy.style.scrollbarWidth = "none";
     if (!node.scrollTop && !node.scrollLeft) return;

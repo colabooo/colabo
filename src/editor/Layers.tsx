@@ -1,6 +1,6 @@
 import { dragWithPointer } from "./gestures";
 import { virtualRef, type VirtualGesture } from "../ai/pointer";
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { Element } from "../core/model";
 import { chainOf } from "../core/tree";
 import { dropIndex, layerRows, rangeIds, type Row } from "./layertree";
@@ -169,6 +169,17 @@ export function Layers() {
   }
 
   const tabStop = rows.some((r) => r.el.id === focused) ? focused : rows.find((r) => selection.includes(r.el.id))?.el.id ?? rows[0]?.el.id;
+  // Delete on a focused row removes it and focus would fall to the page: keep it in the tree, on the row now in its
+  // place (else the last one).
+  const at = useRef(-1);
+  at.current = rows.findIndex((r) => r.el.id === focused);
+  const lastAt = useRef(-1);
+  useLayoutEffect(() => {
+    if (document.activeElement === document.body && lastAt.current >= 0 && rows.length && !rows.some((r) => r.el.id === focused)) {
+      list.current?.querySelectorAll<HTMLElement>("[data-layer-id]")[Math.min(lastAt.current, rows.length - 1)]?.focus();
+    }
+    lastAt.current = at.current;
+  });
 
   return (
     <ul className="layers" ref={list} role="tree" aria-label={t("layers")} aria-multiselectable="true">

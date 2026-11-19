@@ -27,6 +27,8 @@ const paths = {
   component: "m10 2 3 3-3 3-3-3ZM5 7l3 3-3 3-3-3ZM15 7l3 3-3 3-3-3ZM10 12l3 3-3 3-3-3Z",
   rename: "M4 16h3l9-9-3-3-9 9ZM11 6l3 3",
   trash: "M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11",
+  search: "M14 9a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12.6 12.6 16 16",
+  folder: "M3 5h5l2 2h7v9H3Z",
 } as const;
 export type IconName = keyof typeof paths;
 // Solid parts drawn over the outline (opacity: the circle's right half).

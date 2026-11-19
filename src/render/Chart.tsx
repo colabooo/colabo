@@ -23,7 +23,7 @@ type Tone = { muted: string; text: string; bg: string };
 
 function Cartesian({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone }) {
   const L = cartesianLayout(el), { ticks, horiz, left, top, right, base, band, mid, pos } = L;
-  const lit = chartPaint(el, theme), paint = lit.map((p) => ({ line: resolveColor(theme, p.line), fill: (i: number) => resolveColor(theme, p.fill(i)), dot: p.dot }));
+  const lit = chartPaint(el, theme), paint = lit.map((p) => ({ line: resolveColor(theme, p.line), fill: (i: number) => resolveColor(theme, p.fill(i)), dot: p.dot, width: p.width }));
   const k = el.series.length, n = el.categories.length;
   const label = (x: number, y: number, v: number, anchor: "middle" | "start" | "end" = "middle") => (
     <text x={x} y={y} textAnchor={anchor} dominantBaseline="central" fill={tone.text}>{chartValue(el, v)}</text>
@@ -53,7 +53,7 @@ function Cartesian({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone 
           }))
         : el.series.map((ser, j) => (
             <g key={j}>
-              <polyline data-line="" points={ser.values.map((v, i) => `${mid(i)},${pos(v)}`).join(" ")} fill="none" stroke={paint[j].line} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+              <polyline data-line="" points={ser.values.map((v, i) => `${mid(i)},${pos(v)}`).join(" ")} fill="none" stroke={paint[j].line} strokeWidth={paint[j].width} strokeLinejoin="round" strokeLinecap="round" />
               {ser.values.map((v, i) => paint[j].dot(i) && <circle key={i} data-point="" cx={mid(i)} cy={pos(v)} r={DOT} fill={paint[j].fill(i)} />)}
               {n === 1 && !paint[j].dot(0) && <circle data-point="" cx={mid(0)} cy={pos(ser.values[0])} r={3} fill={paint[j].line} />}
               {/* Clear of a highlight dot, as PowerPoint places a "t"/"b" label clear of the marker. */}

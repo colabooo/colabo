@@ -120,6 +120,13 @@ const centred = (h: number, min = 176) => Math.max(min, snap(400 - h / 2), Math.
 const columns = (n: number, gap: number) => ({ xs: range(n).map((i) => 80 + i * ((1120 - (n - 1) * gap) / n + gap)), w: (1120 - (n - 1) * gap) / n });
 /** The largest size in `ladder` at which every text fits `lines` lines in `width`, else the smallest. */
 const sizeFor = (texts: string[], ladder: number[], width: number, lines = 1) => ladder.find((s) => texts.every((t) => fits(t, s, width, lines))) ?? ladder.at(-1)!;
+/** For text set larger when short (the standard size last in `ladder`): the largest size in `ladder` at which every text fits `lines` lines and none takes more lines
+ * than its siblings (a larger size that wraps one item alone loses to a smaller one that keeps the row even); when no
+ * size evens them out, the largest that fits; undefined when none fits. */
+const evenSize = (texts: string[], ladder: number[], width: number, lines: number) => {
+  const ok = ladder.filter((s) => texts.every((t) => fits(t, s, width, lines)));
+  return ok.find((s) => new Set(texts.map((t) => textLines(t, s, width * 0.94))).size === 1) ?? ok[0];
+};
 /** Lines the longest of `texts` takes. */
 const most = (texts: string[], size: number, width: number) => Math.max(1, ...texts.map((t) => textLines(t, size, width * 0.94)));
 const koLh = (texts: string[], latin: number) => (texts.some((t) => HANGUL.test(t)) ? KO_LINE[String(latin)] ?? latin : latin);
@@ -175,7 +182,7 @@ function processLayout(f: Fill): Element[] {
     const one = [48, 40].find((s) => names.every((t) => fits(t, s, w, 1)));
     const title = one ?? sizeFor(names, [32, 28, 24], w, 2);
     // Descriptions stay at least 8px under the titles.
-    const bodySize = [28, 24].filter((s) => s <= title - 8).find((s) => descs.every((t) => fits(t, s, w, 2))) ?? 22;
+    const bodySize = evenSize(descs, [28, 24, 22].filter((s) => s <= title - 8 || s === 22), w, 2) ?? 22;
     const tl = Math.min(3, most(names, title, w)), bl = Math.min(4, most(descs, bodySize, w));
     const num = title === 48 ? 80 : title === 40 ? 64 : 56, numH = Math.round(num * 1.3), titleH = Math.ceil(tl * title * koLh(names, 1.2)) + 4, bodyH = Math.ceil(bl * bodySize * koLh(descs, 1.4)) + 4;
     const top = centred(numH + 16 + 24 + titleH + 12 + bodyH, 192);
@@ -196,7 +203,7 @@ function timelineLayout(f: Fill): Element[] {
   const years = range(n).map((i) => f[`year-${i + 1}`] ?? String(2025 + i)), events = range(n).map((i) => f[`event-${i + 1}`] ?? "What happens that year");
   let L = { year: 60, yearY: 332, yearH: 80, axis: 428, ev: 22, evY: 460, evH: 160 };
   if (filled(f)) {
-    const year = sizeFor(years, [80, 72, 60, 48, 40, 32], w), ev = [28, 26].find((s) => events.every((t) => fits(t, s, w, 2))) ?? 22, el = Math.min(5, most(events, ev, w));
+    const year = sizeFor(years, [80, 72, 60, 48, 40, 32], w), ev = evenSize(events, [28, 26, 22], w, 2) ?? 22, el = Math.min(5, most(events, ev, w));
     const yearH = Math.round(year * 1.33), evH = Math.ceil(el * ev * koLh(events, 1.4)) + 4, top = centred(yearH + 20 + 32 + evH, 192);
     L = { year, yearY: top, yearH, axis: top + yearH + 20, ev, evY: top + yearH + 52, evH };
   }

@@ -12,7 +12,7 @@ import { Toolbar } from "./Toolbar";
 import { TopBar } from "./TopBar";
 import { Text } from "./design/Text";
 import type { Element } from "../core/model";
-import { commit, getState, markSaved, select, setDeck, setMode, setTool } from "./store";
+import { commit, getState, markSaved, select, setDeck, setMode, setTool, undo } from "./store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: ReturnType<typeof createRoot>, host: HTMLDivElement;
@@ -132,7 +132,10 @@ it("picks the font from the theme font, the bundled ones and a custom one the te
   const el = (font?: string): Element => ({ id: "t", name: "t", type: "text", x: 0, y: 0, w: 1, h: 1, paragraphs: [{ runs: [{ text: "x", ...(font && { font }) }] }] });
   const field = () => host.querySelector<HTMLSelectElement>('select[aria-label="Font"]')!;
   mount(createElement(Text, { els: [el()], theme: deck.theme }));
-  expect(field().selectedOptions[0].textContent).toBe("Theme font (Noto Sans)");
+  expect(field().selectedOptions[0].textContent).toBe("Theme body (Noto Sans)");
+  // the theme's roles under one heading (mono falls back to the body), the fonts Colabo ships under another
+  expect([...field().querySelectorAll("optgroup")].map((g) => [g.label, [...g.querySelectorAll("option")].length])).toEqual([["Theme", 3], ["Fonts", 8]]);
+  expect(field().querySelector<HTMLOptionElement>('option[value="mono"]')!.textContent).toBe("Theme mono (Noto Sans)");
   // Viewport captures serialise the DOM as XML, where control characters are not allowed.
   expect([...field().options].every((o) => !/[\u0000-\u001f]/.test(o.value))).toBe(true);
   expect([...field().options].map((o) => o.textContent)).toContain("Black Han Sans");
@@ -159,25 +162,79 @@ it("offers the weights of the run's font, and shows line height and letter spaci
   expect(input("Letter spacing (%)").value).toBe("0");
 });
 
+it("offers the weights every selected font has, and moves a weight a new font lacks to its nearest face", () => {
+  const deck = newDeck();
+  const el = (id: string, run: object): Element => ({ id, name: id, type: "text", x: 0, y: 0, w: 1, h: 1, paragraphs: [{ runs: [{ text: "x", ...run }] }] });
+  act(() => setDeck({ ...deck, slides: [{ ...deck.slides[0], elements: [el("a", { font: "Inter", weight: 300 }), el("b", { font: "JetBrains Mono" })] }] }, null));
+  const els = () => getState().deck.slides[0].elements;
+  const weight = () => host.querySelector<HTMLSelectElement>('select[aria-label="Font weight"]')!;
+  mount(createElement(Text, { els: els(), theme: deck.theme }));
+  expect([...weight().options].filter((o) => !o.hidden).map((o) => o.value)).toEqual(["400", "500", "700"]); // Inter ∩ JetBrains Mono
+  mount(createElement(Text, { els: [els()[0]], theme: deck.theme }));
+  const font = host.querySelector<HTMLSelectElement>('select[aria-label="Font"]')!;
+  act(() => { font.value = "Paperlogy"; font.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect((els()[0] as import("../core/model").TextEl).paragraphs[0].runs[0]).toEqual({ text: "x", font: "Paperlogy" }); // 300 → 400
+  expect(getState().history.past).toHaveLength(1);
+});
+
 it("picks a built-in deck theme from the Inspector when nothing is selected, one undo step per choice", () => {
   mount(createElement(Inspector));
   const group = host.querySelector<HTMLElement>('[role="listbox"][aria-label="Deck theme"]')!;
   const options = () => [...group.querySelectorAll<HTMLButtonElement>('[role="option"]')];
-  expect(options().map((o) => o.textContent)).toEqual(THEMES.map((p) => t(`theme.${p.id}`)));
+  expect(options().map((o) => o.getAttribute("aria-label")!.split(",")[0])).toEqual(THEMES.map((p) => t(`theme.${p.id}`)));
+  expect(options()[9].getAttribute("aria-label")).toBe("Cobalt poster, Black Han Sans · Pretendard"); // its faces, named
   expect(options().filter((o) => o.getAttribute("aria-selected") === "true")).toEqual([]); // newDeck's plain palette
   act(() => options()[1].click());
   expect(matchPreset(getState().deck.theme)).toBe(THEMES[1].id);
   expect(getState().history.past).toHaveLength(1);
-  expect(options().filter((o) => o.getAttribute("aria-selected") === "true").map((o) => o.textContent)).toEqual([`✓${t(`theme.${THEMES[1].id}`)}`]);
+  expect(options().filter((o) => o.getAttribute("aria-selected") === "true").map((o) => o.getAttribute("aria-label")!.split(",")[0])).toEqual([t(`theme.${THEMES[1].id}`)]);
   act(() => options()[1].click()); // the current one again: nothing to undo
   expect(getState().history.past).toHaveLength(1);
   // Keys stay in the list (App must not act on them), except Tab; arrows move focus without applying.
   const seen = vi.fn(); window.addEventListener("keydown", seen);
-  options()[1].focus(); key(options()[1], "ArrowDown");
+  options()[1].focus(); key(options()[1], "ArrowDown"); // two to a row
+  expect(document.activeElement).toBe(options()[3]);
+  key(options()[3], "ArrowLeft");
   expect(document.activeElement).toBe(options()[2]);
   key(options()[2], "Delete");
   expect(seen).not.toHaveBeenCalled();
   key(options()[2], "Tab"); expect(seen).toHaveBeenCalledOnce();
   window.removeEventListener("keydown", seen);
   expect(matchPreset(getState().deck.theme)).toBe(THEMES[1].id);
+});
+
+it("shows the deck's recipe beside its theme and changes it as one undo step", () => {
+  mount(createElement(Inspector));
+  const recipe = () => host.querySelector<HTMLSelectElement>('select[aria-label="Recipe"]') ?? [...host.querySelectorAll<HTMLSelectElement>("select")].find((s) => s.closest("label")?.textContent?.startsWith("Recipe"))!;
+  expect(recipe().value).toBe("");
+  expect(recipe().selectedOptions[0].textContent).toBe("None");
+  act(() => { recipe().value = "pitch"; recipe().dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(getState().deck.recipe).toBe("pitch");
+  expect(getState().history.past).toHaveLength(1);
+  expect(host.querySelector(".recipe-use")!.textContent).toBe(t("recipe.pitch.use"));
+  act(() => undo());
+  expect(getState().deck.recipe).toBeUndefined();
+});
+
+it("adds a slide number to the selected texts, shows it pressed when they hold one, and takes it out again", () => {
+  const deck = newDeck();
+  const el = (id: string, text: string): Element => ({ id, name: id, type: "text", x: 0, y: 0, w: 1, h: 1, paragraphs: [{ align: "right", runs: [{ text, size: 14, color: "muted" }] }] });
+  act(() => setDeck({ ...deck, slides: [{ ...deck.slides[0], elements: [el("a", ""), el("b", "p. ")] }] }, null));
+  const els = () => getState().deck.slides[0].elements as import("../core/model").TextEl[];
+  const button = () => host.querySelector<HTMLButtonElement>('button[aria-label="Slide number"]')!;
+  mount(createElement(Text, { els: els(), theme: deck.theme }));
+  expect(button().getAttribute("aria-pressed")).toBe("false");
+  act(() => button().click());
+  expect(els().map((e) => e.paragraphs[0].runs)).toEqual([
+    [{ text: "1", size: 14, color: "muted", field: "slideNumber" }],
+    [{ text: "p. ", size: 14, color: "muted" }, { text: "1", size: 14, color: "muted", field: "slideNumber" }],
+  ]);
+  expect(getState().history.past).toHaveLength(1);
+  mount(createElement(Text, { els: els(), theme: deck.theme }));
+  expect(button().getAttribute("aria-pressed")).toBe("true");
+  mount(createElement(Text, { els: [els()[1], { ...el("c", "x"), id: "c" }], theme: deck.theme }));
+  expect(button().getAttribute("aria-pressed")).toBe("mixed");
+  mount(createElement(Text, { els: els(), theme: deck.theme }));
+  act(() => button().click());
+  expect(els().map((e) => e.paragraphs[0].runs)).toEqual([[{ text: "", size: 14, color: "muted" }], [{ text: "p. ", size: 14, color: "muted" }]]);
 });

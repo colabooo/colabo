@@ -26,6 +26,21 @@ fn checked(id: &str) -> Result<&str, String> {
     if ok { Ok(id) } else { Err(format!("invalid component id '{id}'")) }
 }
 
+/// The cause of a file error as a stable word the webview words for people (src/editor/library.ts):
+/// `<cause>: <id>: <OS text>`. The agent reads the same line.
+fn cause(e: &io::Error) -> &'static str {
+    match e.kind() {
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => "denied",
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => "full",
+        io::ErrorKind::FileTooLarge => "too_large",
+        io::ErrorKind::NotFound => "missing",
+        _ => "io",
+    }
+}
+fn failed(id: &str, e: &io::Error) -> String {
+    format!("{}: {id}: {e}", cause(e))
+}
+
 impl ComponentStore {
     pub fn open(app_data: PathBuf) -> io::Result<Self> {
         let root = app_data.join("components");
@@ -53,7 +68,7 @@ impl ComponentStore {
 
     fn read(&self, id: &str) -> Result<Vec<u8>, String> {
         let path = self.path(id)?;
-        crate::files::read_capped(&path, MAX).map_err(|e| format!("{id}: {e}"))
+        crate::files::read_capped(&path, MAX).map_err(|e| failed(id, &e))
     }
 
     /// Without `replace` an existing file is kept: a new component never overwrites one (say, a file the
@@ -61,10 +76,10 @@ impl ComponentStore {
     fn write(&self, id: &str, data: &[u8], replace: bool) -> Result<(), String> {
         let path = self.path(id)?;
         if data.len() as u64 > MAX {
-            return Err(format!("{id}: component is too large (limit {} MB)", MAX >> 20));
+            return Err(format!("too_large: {id}: component is too large (limit {} MB)", MAX >> 20));
         }
         if !replace && path.exists() {
-            return Err(format!("{id}: a component file with this id already exists"));
+            return Err(format!("exists: {id}: a component file with this id already exists"));
         }
         // A fresh name opened with create_new never truncates a file or follows a planted link.
         let tmp = self.root.join(format!(".{id}.{}.tmp", uuid::Uuid::new_v4().simple()));
@@ -77,21 +92,48 @@ impl ComponentStore {
         })();
         result.map_err(|e| {
             let _ = fs::remove_file(&tmp);
-            format!("{id}: {e}")
+            failed(id, &e)
         })
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {
         match fs::remove_file(self.path(id)?) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(format!("{id}: {e}")),
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(failed(id, &e)),
             _ => Ok(()),
         }
     }
 }
 
+/// Shows a component file in the system file manager (Finder selects it), so the user can look at, move or remove a file
+/// the library could not read. Only files in the folder, by checked id.
+fn reveal(path: &std::path::Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(target_os = "macos")]
+    command.arg("-R").arg(path);
+    #[cfg(windows)]
+    let mut command = std::process::Command::new("explorer");
+    #[cfg(windows)]
+    command.arg(format!("/select,{}", path.display()));
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let mut command = std::process::Command::new("xdg-open");
+    #[cfg(not(any(target_os = "macos", windows)))]
+    command.arg(path.parent().unwrap_or(path));
+    command.spawn().map(drop).map_err(|e| format!("{}: {e}", cause(&e)))
+}
+
+#[tauri::command]
+pub fn component_reveal(id: String, store: tauri::State<'_, ComponentStore>) -> Result<(), String> {
+    let path = store.path(&id)?;
+    if !path.exists() {
+        return Err(format!("missing: {id}: no such component file"));
+    }
+    reveal(&path)
+}
+
 #[tauri::command]
 pub fn component_list(store: tauri::State<'_, ComponentStore>) -> Result<Vec<String>, String> {
-    store.list().map_err(|e| e.to_string())
+    store.list().map_err(|e| format!("{}: components folder: {e}", cause(&e)))
 }
 
 #[tauri::command]
@@ -142,14 +184,14 @@ mod tests {
         assert_eq!(s.list().unwrap(), Vec::<String>::new());
         s.write("my-card-2", b"two", false).unwrap();
         s.write("my-card", b"one", false).unwrap();
-        assert!(s.write("my-card", b"new", false).unwrap_err().contains("already exists"));
+        assert!(s.write("my-card", b"new", false).unwrap_err().starts_with("exists: my-card: "));
         s.write("my-card", b"replaced", true).unwrap();
         assert_eq!(s.list().unwrap(), ["my-card", "my-card-2"]);
         assert_eq!(s.read("my-card").unwrap(), b"replaced");
         s.delete("my-card").unwrap();
         s.delete("my-card").unwrap();
         assert_eq!(s.list().unwrap(), ["my-card-2"]);
-        assert!(s.read("my-card").unwrap_err().starts_with("my-card: "));
+        assert!(s.read("my-card").unwrap_err().starts_with("missing: my-card: "));
         // Only the component files are there: no temporaries left behind.
         let names: Vec<_> = fs::read_dir(&s.root).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names, [std::ffi::OsString::from("my-card-2.component")]);
@@ -174,6 +216,19 @@ mod tests {
             fs::write(t.0.root.join(name), b"x").unwrap();
         }
         assert_eq!(t.0.list().unwrap(), ["my-ok"]);
-        assert!(t.0.write("my-big", &vec![0; MAX as usize + 1], true).unwrap_err().contains("too large"));
+        assert!(t.0.write("my-big", &vec![0; MAX as usize + 1], true).unwrap_err().starts_with("too_large: my-big: "));
+        let big = fs::File::create(t.0.root.join("my-huge.component")).unwrap();
+        big.set_len(MAX + 1).unwrap();
+        assert!(t.0.read("my-huge").unwrap_err().starts_with("too_large: my-huge: "));
+    }
+
+    #[test]
+    fn errors_name_their_cause_first() {
+        assert_eq!(cause(&io::Error::from(io::ErrorKind::PermissionDenied)), "denied");
+        assert_eq!(cause(&io::Error::from(io::ErrorKind::ReadOnlyFilesystem)), "denied");
+        assert_eq!(cause(&io::Error::from(io::ErrorKind::StorageFull)), "full");
+        assert_eq!(cause(&io::Error::from(io::ErrorKind::NotFound)), "missing");
+        assert_eq!(cause(&io::Error::other("x")), "io");
+        assert_eq!(failed("my-a", &io::Error::from(io::ErrorKind::StorageFull)), "full: my-a: no storage space");
     }
 }

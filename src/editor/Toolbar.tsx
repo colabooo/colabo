@@ -3,7 +3,8 @@ import { t, type Key } from "../i18n";
 import { newTable } from "../core/table";
 import { insertChart } from "./design/Chart";
 import { ComponentsMenu } from "./ComponentsMenu";
-import { commit, getState, select, setTableCell } from "./store";
+import { commit, focusCanvas, getState, select, setTableCell } from "./store";
+import { virtualActionRunning } from "../ai/pointer";
 import { chooseImages, imageError } from "./images";
 import { setMode, setTool, useStore, type Tool } from "./store";
 
@@ -30,9 +31,9 @@ export function Toolbar() {
       <button title={t("insertTable")} aria-label={t("insertTable")} disabled={grid} onClick={() => {
         const {id:_id,name:_name,...table}=newTable(3,3,720,240);
         const r=commit([{op:"add",slide:getState().slide,element:{...table,x:280,y:240}}]);
-        if(r.ok) {select(r.created);setTableCell(null);setTool("V");}
+        if(r.ok) {select(r.created);setTableCell(null);setTool("V");if(!virtualActionRunning()) focusCanvas();}
       }}><Icon name="table" /></button>
-      <button title={t("insertChart")} aria-label={t("insertChart")} disabled={grid} onClick={insertChart}><Icon name="chart" /></button>
+      <button title={t("insertChart")} aria-label={t("insertChart")} disabled={grid} onClick={() => { insertChart(); if (!virtualActionRunning()) focusCanvas(); }}><Icon name="chart" /></button>
       <ComponentsMenu disabled={grid} />
       <span className="toolbar-sep" />
       <button className={grid ? "" : "active"} title={t("singleView")} aria-label={t("singleView")} aria-pressed={!grid} onClick={() => setMode("single")}><Icon name="single" /></button>

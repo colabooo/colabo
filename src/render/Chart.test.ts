@@ -89,6 +89,7 @@ describe("chart render", () => {
     const strokes = (h: string) => [...h.matchAll(/<polyline data-line=""[^>]*stroke="([^"]+)"/g)].map((m) => m[1]);
     const three = [...two, { name: "Last year", values: [1, 1, 2] }];
     expect(strokes(html(chart({ kind: "line", series: three, highlight: ["Actual"] })))).toEqual(["#8c8c8d", "#2563eb", "#bababb"]);
+    expect([...html(chart({ kind: "line", series: three, highlight: ["Actual"] })).matchAll(/<polyline data-line=""[^>]*stroke-width="(\d+)"/g)].map((m) => m[1])).toEqual(["2", "4", "2"]);
     const bars = [...html(chart({ series: two, highlight: ["Plan"] })).matchAll(/<rect data-bar=""[^>]*fill="([^"]+)"/g)].map((m) => m[1]);
     expect(bars).toEqual(["#2563eb", "#2563eb", "#2563eb", "#8c8c8d", "#8c8c8d", "#8c8c8d"]);
   });

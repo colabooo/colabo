@@ -8,7 +8,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { Canvas } from "./Canvas";
 import { App } from "./App";
 import { readDeckFile, writeDeckFile } from "./fileio";
-import { commit, getState, select, setAi, setDeck, setEditing } from "./store";
+import { commit, getState, select, setAi, setDeck, setEditing, setScope } from "./store";
+const setScopeNull = () => setScope(null);
 import { newDeck } from "../core/model";
 import { flushRecovery } from "./recovery-lifecycle";
 import { Editable } from "./Editable";
@@ -448,3 +449,42 @@ it("Ctrl/Cmd+Shift+L locks the selection if any of it is unlocked, else unlocks 
   expect(getState().history.past).toHaveLength(5);
 });
 
+
+it("Enter enters a component at its first text slot, Tab moves through the slots, Esc goes back to the whole", async () => {
+  const r = commit([{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "진단", "step-2": "시범", "step-3": "확대" } }]);
+  expect(r.ok).toBe(true);
+  const g = getState().deck.slides[0].elements[0] as import("../core/model").GroupEl;
+  act(() => select([g.id]));
+  const press = (key: string, shiftKey = false) => act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true })); });
+  const name = () => g.children.find((c) => c.id === getState().selection[0])?.name;
+  await press("Enter");
+  expect(getState().scope).toBe(g.id);
+  expect(name()).toBe("num-1"); // reading order: the numbers row first
+  await press("Tab"); expect(name()).toBe("num-2");
+  await press("Tab", true); expect(name()).toBe("num-1");
+  await press("Tab", true); expect(name()).toBe("step-3-body"); // wraps
+  await press("Enter"); expect(getState().editing).toBe(getState().selection[0]);
+  act(() => setEditing(null));
+  await press("Escape");
+  expect(getState().selection).toEqual([g.id]);
+  expect(getState().scope).toBeNull();
+  // A group without text: Enter selects its children, as before
+  commit([{ op: "add", slide: 0, element: { type: "group", name: "shapes", children: [{ type: "shape", x: 0, y: 0, w: 10, h: 10 }, { type: "shape", x: 20, y: 0, w: 10, h: 10 }] } }]);
+  const plain = getState().deck.slides[0].elements[1] as import("../core/model").GroupEl;
+  act(() => select([plain.id]));
+  await press("Enter");
+  expect(getState().selection).toEqual(plain.children.map((c) => c.id));
+  // Tab outside a group is left to the browser
+  act(() => { setScopeNull(); select([plain.id]); });
+  const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+  await act(async () => { document.body.dispatchEvent(tab); });
+  expect(tab.defaultPrevented).toBe(false);
+});
+
+it("reads a bento's slots hero first: tops a few px apart share a row, left to right", async () => {
+  commit([{ op: "insertComponent", slide: 0, component: "bento" }]);
+  const g = getState().deck.slides[0].elements.at(-1) as import("../core/model").GroupEl;
+  act(() => select([g.id]));
+  await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+  expect(g.children.find((c) => c.id === getState().selection[0])?.name).toBe("hero-title");
+});

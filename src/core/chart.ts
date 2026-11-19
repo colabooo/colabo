@@ -89,7 +89,9 @@ export const legendShown = (c: ChartEl) => c.legend ?? (c.kind === "pie" || (c.s
  * app and the PPTX. A category highlight keeps those categories' bars in the series colours and recedes the rest (each
  * series its own receded tone), and recedes lines, dotting the highlighted points. A series highlight keeps those series
  * in colour (accent1 first unless they set one) and recedes the others, each in its own tone. */
-export type SeriesPaint = { line: Color; key: Color; fill: (i: number) => Color; dot: (i: number) => boolean };
+export type SeriesPaint = { line: Color; key: Color; fill: (i: number) => Color; dot: (i: number) => boolean; width: number };
+/** Line widths (px): a highlighted series stands out with twice the weight of the lines it is set against. */
+export const LINE_W = 2, LIT_LINE_W = 4;
 export function chartPaint(c: ChartEl, theme: Theme): SeriesPaint[] {
   const mode = highlightMode(c), k = c.series.length, colors = chartColors(c, theme);
   if (mode === "series") {
@@ -99,7 +101,7 @@ export function chartPaint(c: ChartEl, theme: Theme): SeriesPaint[] {
     let a = 0, o = 0;
     return c.series.map((s, j) => {
       const col: Color = lit[j] ? s.color ?? auto[a++] ?? colors[j] : off[o++];
-      return { line: col, key: col, fill: () => col, dot: () => false };
+      return { line: col, key: col, fill: () => col, dot: () => false, width: lit[j] ? LIT_LINE_W : LINE_W };
     });
   }
   const steps = recededSteps(theme, k);
@@ -108,10 +110,10 @@ export function chartPaint(c: ChartEl, theme: Theme): SeriesPaint[] {
   const a = rgb(resolveColor(theme, "accent1")), b = rgb(resolveColor(theme, "bg"));
   if (mode === "category" && c.kind === "bar" && k > 1 && a && b) colors.forEach((_, j) => { colors[j] = c.series[j].color ?? (j ? mix(a, b, Math.min(0.7, (0.6 * j) / (k - 1))) : "accent1"); });
   return c.series.map((_, j) => {
-    if (mode !== "category") return { line: colors[j], key: colors[j], fill: () => colors[j], dot: () => false };
+    if (mode !== "category") return { line: colors[j], key: colors[j], fill: () => colors[j], dot: () => false, width: LINE_W };
     const lit = (i: number) => highlighted(c, i);
     const line = c.kind === "line" ? steps[j] : colors[j];
-    return { line, key: line, fill: (i) => (lit(i) ? colors[j] : steps[j]), dot: lit };
+    return { line, key: line, fill: (i) => (lit(i) ? colors[j] : steps[j]), dot: lit, width: LINE_W };
   });
 }
 
@@ -128,6 +130,11 @@ const CAT_H = 28, LABEL_H = 24, END_GAP = 10;
 /** Estimated advance of `s` at `size` px: Hangul and CJK about 1 em, other characters 0.6 em. */
 // ponytail: an estimate, not a measurement; measure with canvas if labels clip.
 export const chartTextW = (s: string, size = CHART_FONT) => [...s].reduce((w, ch) => w + (ch.codePointAt(0)! > 0x2e80 ? size : size * 0.6), 0);
+/** Estimated width of a line's end label at chart size, closer to how Pretendard sets it than chartTextW (Hangul 0.94 em,
+ * digits 0.62, spaces and stops 0.28–0.3), still a little wide so the name is never cut off. */
+// ponytail: an estimate kept to end labels (the axes keep chartTextW so existing charts do not move); measure if it clips.
+export const endLabelW = (s: string, size = CHART_FONT) =>
+  [...s].reduce((w, ch) => w + size * (ch.codePointAt(0)! > 0x2e80 ? 0.94 : ch === " " ? 0.28 : /[.,:;'’]/.test(ch) ? 0.3 : /[A-Z]/.test(ch) ? 0.68 : /\d/.test(ch) ? 0.62 : 0.6), 0);
 
 /** End label of a line: its series, the text (name, then the last value when value labels show there), its
  * centre y after nudging labels apart, and how far that is from the last point (PPTX dLbl offset). */
@@ -150,8 +157,11 @@ export function cartesianLayout(c: ChartEl): CartesianLayout {
   const valueW = c.labels && horiz ? Math.max(...c.series.flatMap((s) => s.values).map((v) => chartTextW(chartValue(c, v)))) + 8 : 0;
   const n = c.categories.length, last = n - 1;
   const endText = directLabels(c) ? c.series.map((s, j) => (labelAt(c, j, last) ? `${s.name} ${chartValue(c, s.values[last])}` : s.name)) : [];
-  const endW = endText.length ? Math.min(0.4 * c.w, Math.max(...endText.map((t) => chartTextW(t)))) + END_GAP : 0;
-  const right = Math.max(left, c.w - CHART_PAD - valueW - endW);
+  const endW = endText.length ? Math.min(0.4 * c.w, Math.max(...endText.map((t) => endLabelW(t)))) + END_GAP : 0;
+  // End labels start END_GAP past the last point, which sits half a band in from the plot's right edge: only what the
+  // names need beyond that half band is kept clear (right = A − (endW − band/2), band = (right − left)/n).
+  const room = c.w - CHART_PAD - valueW, n2 = 2 * c.categories.length;
+  const right = Math.max(left, endW > (room - left) / n2 ? ((room - endW - left / n2) * n2) / (n2 - 1) : room);
   const base = Math.max(top, bottom - CAT_H); // clamp: tiny boxes give an empty plot, never negative sizes
   const span = horiz ? right - left : base - top;
   const pos = (v: number) => { const d = ((v - scale.min) / (scale.max - scale.min)) * span; return horiz ? left + d : base - d; };

@@ -89,7 +89,7 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
       ? c.series.map((_, j) => ser(j, fill(paint[j].key), { before: [v("c:invertIfNegative", 0),
           ...c.categories.flatMap((_, i) => (paint[j].fill(i) === paint[j].key ? [] : [el("c:dPt", {}, [v("c:idx", i), v("c:invertIfNegative", 0), v("c:bubble3D", 0), fill(paint[j].fill(i))])])),
           ...labels(j, "outEnd")] }))
-      : c.series.map((_, j) => ser(j, el("c:spPr", {}, [el("a:ln", { w: lnW(2), cap: "rnd" }, [solidFill(color(theme, paint[j].line, opacity)), el("a:round")])]), {
+      : c.series.map((_, j) => ser(j, el("c:spPr", {}, [el("a:ln", { w: lnW(paint[j].width), cap: "rnd" }, [solidFill(color(theme, paint[j].line, opacity)), el("a:round")])]), {
           before: [marker(paint[j].line, n === 1 && !paint[j].dot(0)),
             ...c.categories.flatMap((_, i) => (paint[j].dot(i) ? [el("c:dPt", {}, [v("c:idx", i), el("c:marker", {}, [v("c:symbol", "circle"), v("c:size", HIGHLIGHT_MARKER), el("c:spPr", {}, [solidFill(color(theme, paint[j].fill(i), opacity)), el("a:ln", {}, [el("a:noFill")])])]), v("c:bubble3D", 0)])] : [])),
             ...labels(j, "t")], after: [v("c:smooth", 0)],

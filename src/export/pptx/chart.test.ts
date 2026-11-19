@@ -94,6 +94,10 @@ describe("chart layout and highlight in the part", () => {
     expect(xml).not.toContain("<c:dPt>");
     expect(xml.match(/<c:delete val="1"\/>/g)).toHaveLength(3); // Plan's three labels
   });
+  it("draws a highlighted line at 3pt against 1.5pt receded ones, as the app does", () => {
+    const xml = chartXml(chart({ kind: "line", series: two, highlight: ["Actual"] }), theme, 1);
+    expect([...xml.matchAll(/<c:ser>.*?<a:ln w="(\d+)" cap="rnd">/g)].map((m) => m[1])).toEqual(["19050", "38100"]);
+  });
   it("puts a lower line's value labels under its points", () => {
     const xml = chartXml(chart({ kind: "line", series: two, labels: true, legend: true }), theme, 1);
     expect(xml.match(/<c:dLblPos val="b"\/>/g)).toHaveLength(3);

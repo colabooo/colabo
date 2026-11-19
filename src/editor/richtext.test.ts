@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { newDeck, type Paragraph } from "../core/model";
-import { fromDom } from "./richtext";
+import { fromDom, insertSlideNumber } from "./richtext";
 import { toDom } from "../render/paragraphDom";
 
 const theme = newDeck().theme;
@@ -168,4 +168,18 @@ describe("toDom paragraph size", () => {
     const ps: Paragraph[] = [{ runs: [{ text: "a", size: 10 }, { text: "b", size: 14 }] }, { runs: [{ text: "c" }] }];
     expect(roundTrip(ps)).toEqual(ps);
   });
+});
+
+it("puts a slide-number field at the caret of the text being typed in, in the style there", () => {
+  const root = document.body.appendChild(document.createElement("div"));
+  root.contentEditable = "true";
+  root.append(toDom([{ runs: [{ text: "p. ", size: 14, color: "muted" }] }], theme));
+  root.focus();
+  const text = root.querySelector("span")!.firstChild!;
+  getSelection()!.collapse(text, 3);
+  expect(insertSlideNumber(4)).toBe(true);
+  expect(fromDom(root)).toEqual([{ runs: [{ text: "p. ", size: 14, color: "muted" }, { text: "4", size: 14, color: "muted", field: "slideNumber" }] }]);
+  root.blur();
+  expect(insertSlideNumber(4)).toBe(false); // no caret in a text: nothing to do here
+  root.remove();
 });

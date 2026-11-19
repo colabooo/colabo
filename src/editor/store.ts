@@ -178,6 +178,8 @@ export const setSlide = (slide: number) =>
   set({ slide, selection: [], scope: null, editing: null, tableCell: null, preview: null, previewing: false, ...(state.interaction?.kind === "scrub" && { interaction: null }) });
 export const setImagesBusy = (imagesBusy: boolean) => set({ imagesBusy });
 export const setPreview = (preview: State["preview"]) => set({ preview });
+/** Keyboard focus to the canvas (after an insert), so Enter, arrows and Delete act on what was just placed. */
+export const focusCanvas = () => document.querySelector<HTMLElement>(".canvas")?.focus({ preventScroll: true });
 export const select = (selection: string[]) => {
   const leaving = state.tableCell && (selection.length!==1 || selection[0]!==state.tableCell.id);
   set({selection,...(leaving && {tableCell:null,editing:state.editing===state.tableCell?.id?null:state.editing})});

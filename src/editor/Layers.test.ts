@@ -303,6 +303,12 @@ describe("layer lock", () => {
     expect(getState().selection).toEqual([]);
   });
 
+  it("keeps the keyboard in the tree when Delete removes the focused row", () => {
+    act(() => row("d").focus());
+    act(() => { commit([{ op: "delete", target: "d" }]); });
+    expect(document.activeElement).toBe(row("g"));
+  });
+
   it("puts the tab-stop row's lock in the tab order and keeps the others out", () => {
     click("a");
     expect(lock("a").tabIndex).toBe(0);

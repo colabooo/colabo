@@ -81,6 +81,7 @@ fn main() {
             components::component_read,
             components::component_write,
             components::component_delete,
+            components::component_reveal,
             lifecycle::finish_close,
             bridge::ai_ready,
             bridge::ai_not_ready,

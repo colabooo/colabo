@@ -290,7 +290,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   def("cover", "Cover", "title set large and low, subtitle, hairline, meta lines", [
     text("label", 80, 30, 1120, 24, "Event or series name", label()),
     text("title", 80, 184, 1080, 320, "A title that says\nwhat this is about", display(112), { verticalAlign: "bottom" }),
-    text("subtitle", 80, 532, 960, 44, "One line on who it is for and why now", lead(28, { weight: 500, color: "muted" })),
+    text("subtitle", 80, 532, 960, 84, "One line on who it is for and why now", lead(28, { weight: 500, color: "muted" })), // room for a second line
     line("rule", 80, 624, 1120, 0, "text", 1),
     text("meta-left", 80, 644, 560, 24, "Presenter, team", label(16, { color: "text" })),
     text("meta-right", 640, 644, 560, 24, "Month 2027", label(16, { color: "text", align: "right" })),
@@ -432,8 +432,9 @@ export const BUILTIN_COMPONENTS: Component[] = [
     line("y-axis", 640, 168, 0, 472, "muted", 1),
     text("x-label", 880, 412, 240, 24, "Axis label →", label(16, { align: "right" })),
     text("y-label", 656, 168, 200, 24, "↑ Axis label", label(16)),
-    ...([[160, 184, "left"], [880, 184, "right"], [160, 604, "left"], [880, 604, "right"]] as const).map(([x, y, align], i) =>
-      text(`q${i + 1}`, x, y, 240, 32, ["Quadrant one", "Quadrant two", "Quadrant three", "Quadrant four"][i], body(20, { align, color: "muted" }))),
+    // Room for two lines: the top two grow upward (bottom-aligned, clear of the "us" label), the bottom two downward.
+    ...([[160, 152, "left"], [880, 152, "right"], [160, 604, "left"], [880, 604, "right"]] as const).map(([x, y, align], i) =>
+      text(`q${i + 1}`, x, y, 240, 64, ["Quadrant one", "Quadrant two", "Quadrant three", "Quadrant four"][i], body(20, { align, color: "muted" }), i < 2 ? { verticalAlign: "bottom" } : {})),
     dot("us", 840, 248, 28, "accent1"),
     text("us-label", 888, 240, 180, 44, "Us", lead(28, { weight: 700 }), { verticalAlign: "middle" }),
     ...([[320, 300], [440, 520], [760, 520]] as const).slice(0, count(f, /^item-(\d+)/, 0, 3)).flatMap(([x, y], i) => [
@@ -471,7 +472,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     text("mark", 56, 240, 112, 264, "“", display(200, { color: "accent1", tracking: 0, lh: 0.8 })),
     text("quote-text", 176, 296, 1024, 176, "The exact words, as the person said them, kept short enough to read aloud", title(48, { lh: 1.2 })),
     line("rule", 176, 520, 40, 0, "text", 2),
-    text("attribution", 232, 504, 968, 32, "Name, role", body(24, { color: "muted", lh: 1.2 })),
+    text("attribution", 232, 504, 968, 64, "Name, role", body(24, { color: "muted", lh: 1.2 })),
   ], { fit: { "quote-text": [48, 40, 36, 32] } }),
   // Two or three rows a side, the block centred under the title.
   adaptive("comparison", "Two columns", "two options side by side, the second on a panel; two or three rows each", (f) => {
@@ -593,8 +594,8 @@ export function withText(ps: Paragraph[], value: string | Paragraph[], opts: { u
   return HANGUL.test(text) && !opts.unit ? lines.map(koreanType) : lines;
 }
 
-/** Sizes a squeezed slot also steps through: to 70% of its size, not below 12px. */
-const squeezeSizes = (size: number) => [0.9, 0.8, 0.7].map((k) => Math.round(size * k)).filter((s) => s >= 12);
+/** Sizes a squeezed slot also steps through: to 70% of its size, not below 14px. */
+const squeezeSizes = (size: number) => [0.9, 0.8, 0.7].map((k) => Math.round(size * k)).filter((s) => s >= 14);
 /** `el` (a filled slot) with its type stepped down through `ladder` (largest first, the slot's own size first) to the
  * largest size at which its text fits its box, by estimate; every run scales alike (a unit stays half the number).
  * Squeezed (`squeeze` steps, from measuring it in real layout), the ladder also holds 90/80/70% of the slot's size and

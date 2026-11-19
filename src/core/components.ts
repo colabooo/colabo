@@ -253,7 +253,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     text("source", 80, 600, 1120, 28, "Source: name, date", caption(18)),
   ]),
   def("quote", "Quote", "a short quotation large under an accent quotation mark", [
-    text("mark", 72, 240, 96, 264, "“", display(200, { color: "accent1", tracking: 0, lh: 1 })),
+    text("mark", 72, 240, 96, 264, "“", display(200, { color: "accent1", tracking: 0, lh: 0.8 })),
     text("quote-text", 176, 296, 1024, 176, "The exact words, as the person said them, kept short enough to read aloud", title(48, { lh: 1.2 })),
     line("rule", 176, 520, 40, 0, "text", 2),
     text("attribution", 232, 504, 968, 32, "Name, role", body(24, { color: "muted", lh: 1.2 })),
@@ -304,7 +304,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   // ---- page furniture: the same small text in the same place on every content slide ----
   def("page-furniture", "Page furniture", "section name, deck name, slide number", [
     text("section-label", 80, 30, 520, 24, "Section name", label(14)),
-    text("deck-name", 680, 30, 520, 24, "Deck name", label(14, { align: "right" })),
+    text("deck-name", 700, 30, 500, 24, "Deck name", label(14, { align: "right" })),
     text("page-number", 1120, 666, 80, 24, "", label(14, { align: "right", field: "slideNumber" })),
   ], { kind: "furniture" }),
   def("agenda-tracker", "Section tracker", "the deck's sections across the top, the current one in the text colour", [

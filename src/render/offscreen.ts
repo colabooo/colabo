@@ -44,19 +44,23 @@ export function withTimeout<T>(p: Promise<T>, ms: number, message: string): Prom
 }
 
 /** Loads every font face the text under `root` asks for. Faces load only once text is laid out in them, so
- * `document.fonts.ready` alone can resolve before a face the new DOM needs has even started loading. */
+ * `document.fonts.ready` alone can resolve before a face the new DOM needs has even started loading. The text goes
+ * with each request: without it only the faces for a space load, and a later family in the stack (the Hangul face
+ * of a Latin heading) would stay unloaded and its glyphs blank (font-display: block). */
 export async function loadFonts(root: HTMLElement): Promise<void> {
   const fonts = document.fonts as FontFaceSet | undefined;
   if (!fonts?.load) return;
-  const want = new Set<string>();
+  const want = new Map<string, Set<string>>();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const el = n.parentElement;
     if (!el || !n.textContent?.trim()) continue;
-    const s = getComputedStyle(el);
-    want.add(`${s.fontStyle} ${s.fontWeight} 16px ${s.fontFamily}`);
+    const s = getComputedStyle(el), key = `${s.fontStyle} ${s.fontWeight} 16px ${s.fontFamily}`;
+    const chars = want.get(key) ?? new Set<string>();
+    for (const c of n.textContent) chars.add(c);
+    want.set(key, chars);
   }
-  await Promise.all([...want].map((f) => fonts.load(f).catch(() => [])));
+  await Promise.all([...want].map(([f, chars]) => fonts.load(f, [...chars].join("")).catch(() => [])));
 }
 
 // Renders the slide at 1280×720 off screen, laid out and with fonts loaded, then hands fn the SlideView root.

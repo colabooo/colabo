@@ -14,6 +14,7 @@ import { normalize, walk } from "../../core/tree";
 import { assetUrl, getAsset, putAsset } from "../../core/assets";
 import { WIDE_PNG, TALL_PNG } from "../../core/fixtures/images";
 import { writePdf } from "../pdf";
+import { applyOps } from "../../core/ops";
 
 declare const process: { env: Record<string, string | undefined> };
 // pptx-check.mjs passes its output folder; run directly, the test writes where it expects by default.
@@ -80,6 +81,29 @@ function typeDeck(): Deck {
     ],
   }];
   return DeckSchema.parse(deck);
+}
+
+// Design system v2: built-in layouts in two themes (heading fonts with their own Hangul weight, mono labels, units at
+// half size, image layouts with empty slots, a highlighted chart), as an agent builds them.
+function designDeck(preset: "noir" | "paper"): Deck {
+  const ops: unknown[] = [{ op: "setTheme", preset }];
+  const add = (component: string, text: Record<string, unknown>, title?: string) => {
+    const i = ops.filter((o) => (o as { op: string }).op === "addSlide").length + 1;
+    ops.push({ op: "addSlide" });
+    if (title) ops.push({ op: "add", slide: i, element: { type: "text", name: "title", x: 80, y: 64, w: 1120, h: 80, paragraphs: [{ lineHeight: 1.3, runs: [{ text: title, size: 56, font: "heading", tracking: -10 }] }] } });
+    ops.push({ op: "insertComponent", slide: i, component, text });
+    if (title) ops.push({ op: "insertComponent", slide: i, component: "page-furniture", text: { "section-label": "Section", "deck-name": "Golden" } });
+  };
+  add("cover", { label: "2026 Conference", title: "Design system\n두 번째 판", subtitle: "Themes, layouts and type roles", "meta-left": "Colabo", "meta-right": "2026. 11" });
+  add("statement", { claim: [{ runs: [{ text: "규칙은 한 장이 아니라 ", color: "muted" }, { text: "덱 전체를 봅니다" }] }], support: "Two-tone statement" });
+  add("metric-grid", { "metric-1": "38%", "metric-2": "1.2억", "metric-3": "4.6×" }, "Numbers with half-size units");
+  add("chart-focus", { takeaway: "D is the one that matters" }, "A chart with one category highlighted");
+  add("split-image", { title: "An empty image slot exports as its placeholder" });
+  add("bento", {}, "Bento tiles, one in the accent");
+  const r = applyOps(newDeck(), ops);
+  if (!r.ok) throw new Error(`design deck op ${r.index}: ${r.message}`);
+  r.deck.slides.shift();
+  return DeckSchema.parse(r.deck);
 }
 
 function shapeDeck(): Deck {
@@ -347,7 +371,7 @@ function expected(deck: Deck) {
 describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", () => {
   it("writes golden decks", async () => {
     mkdirSync(OUT, { recursive: true });
-    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()], ["media", await mediaDeck()]] as const) {
+    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()], ["media", await mediaDeck()], ["design-noir", designDeck("noir")], ["design-paper", designDeck("paper")]] as const) {
       writeFileSync(`${OUT}/${name}.pptx`, exportPptx(deck));
       writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ ...deck, expect: expected(deck) }, null, 2));
       deck.slides.forEach((slide, i) => {

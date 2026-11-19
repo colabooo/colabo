@@ -55,7 +55,7 @@ function ThemePicker({ theme }: { theme: Theme }) {
         const faces = `${faceName(th.fonts.heading)} · ${faceName(th.fonts.body)}`;
         return (
           <button key={p.id} role="option" aria-selected={p.id === current} tabIndex={p.id === current || (!current && i === 0) ? 0 : -1}
-            aria-label={`${t(`theme.${p.id}`)}, ${faces}`} title={faces}
+            aria-label={`${t(`theme.${p.id}`)}, ${faces}`} title={`${t(`theme.${p.id}`)} · ${faces}`}
             onClick={() => p.id !== current && commit([{ op: "setTheme", preset: p.id }])}>
             <span className="theme-preview" aria-hidden="true" style={{ background: p.colors.bg, color: p.colors.text }}>
               <span className="theme-heading" style={{ fontFamily: runCss(heading, th), fontWeight: runType(heading, th).weight }}>가Aa</span>

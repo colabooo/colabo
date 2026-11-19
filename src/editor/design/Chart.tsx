@@ -74,10 +74,11 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
   );
 }
 
-/** One highlighted category (several, set by the agent, show as mixed); option values are category indices. */
+/** One highlighted category or series (several, set by the agent, show as mixed); option values are "c<i>" / "s<j>". */
 function Highlight({ c, set }: { c: ChartEl; set: (p: Record<string, unknown> | null) => boolean }) {
-  const lit = c.categories.flatMap((cat, i) => (c.highlight?.includes(cat) ? [i] : []));
-  const options = { none: t("highlightNone"), ...Object.fromEntries(c.categories.map((cat, i) => [String(i), cat])) };
-  return <Select label={t("highlight")} name={t("chartHighlight")} value={!lit.length ? "none" : lit.length === 1 ? String(lit[0]) : ""} options={options} placeholder={t("mixed")}
-    onChange={(v) => set({ highlight: v === "none" ? null : [c.categories[Number(v)]] })} />;
+  const cats = c.categories.map((cat, i) => [`c${i}`, cat] as const), series = c.series.length > 1 ? c.series.map((s, j) => [`s${j}`, s.name] as const) : [];
+  const lit = [...cats, ...series].filter(([, name]) => c.highlight?.includes(name)).map(([k]) => k);
+  const options = { none: t("highlightNone"), ...Object.fromEntries(cats), ...Object.fromEntries(series) };
+  return <Select label={t("highlight")} name={t("chartHighlight")} value={!c.highlight?.length ? "none" : lit.length === 1 && c.highlight.length === 1 ? lit[0] : ""} options={options} placeholder={t("mixed")}
+    onChange={(v) => set({ highlight: v === "none" ? null : [v[0] === "s" ? c.series[Number(v.slice(1))].name : c.categories[Number(v.slice(1))]] })} />;
 }

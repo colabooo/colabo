@@ -60,18 +60,49 @@ describe("chart render", () => {
     const fills = (h: string) => [...h.matchAll(/<rect data-bar=""[^>]*fill="([^"]+)"/g)].map((m) => m[1]);
     expect(fills(html(chart({ highlight: ["Category 3"] })))).toEqual(["#8c8c8d", "#8c8c8d", "#2563eb"]);
     const two = html(chart({ highlight: ["Category 1"], series: [{ name: "a", values: [1, 2, 3] }, { name: "b", values: [3, 2, 1], color: "text" }] }));
-    expect(fills(two)).toEqual(["#2563eb", "#8c8c8d", "#8c8c8d", "#18181b", "#8c8c8d", "#8c8c8d"]);
+    // each series recedes in its own tone, so the series stay apart outside the highlight
+    expect(fills(two)).toEqual(["#2563eb", "#8c8c8d", "#8c8c8d", "#18181b", "#bababb", "#bababb"]);
     expect(two).toMatch(/data-legend=""><rect[^>]*fill="#2563eb"/);
   });
   it("highlights line points: the line recedes and each highlighted point gets a dot in the series colour", () => {
     const h = html(chart({ kind: "line", highlight: ["Category 2"] }));
     expect(h).toMatch(/<polyline data-line=""[^>]*stroke="#8c8c8d"/);
     expect(h.match(/<circle data-point=""[^>]*r="4.667"[^>]*fill="#2563eb"/g)).toHaveLength(1);
-    expect(html(chart({ kind: "line", highlight: ["Category 2"], legend: true }))).toMatch(/data-legend=""><rect[^>]*fill="#8c8c8d"/);
+    expect(html(chart({ kind: "line", highlight: ["Category 2"], legend: true }))).toMatch(/data-legend=""><line[^>]*stroke="#8c8c8d"/);
     const labelY = (h: string, v: string) => Number(new RegExp(`<text x="[\\d.]+" y="([\\d.]+)"[^>]*>${v}</text>`).exec(h)![1]);
     const series = [{ name: "a", values: [1.5, 2.5, 3.5] }];
     const plain = html(chart({ kind: "line", labels: true, series })), lit = html(chart({ kind: "line", labels: true, series, highlight: ["Category 2"] }));
     expect(labelY(plain, "2.5") - labelY(lit, "2.5")).toBeCloseTo(4.667, 3); // lifted clear of the dot
     expect(labelY(lit, "1.5")).toBe(labelY(plain, "1.5"));
+  });
+  const two = [{ name: "Plan", values: [1, 2, 3] }, { name: "Actual", values: [2, 3, 5] }];
+  it("names the lines of a several-series line chart at their ends instead of a legend; a legend on request", () => {
+    const h = html(chart({ kind: "line", series: two }));
+    expect(h).not.toContain("data-legend");
+    expect([...h.matchAll(/<text data-end-label=""[^>]*>([^<]+)<\/text>/g)].map((m) => m[1])).toEqual(["Plan", "Actual"]);
+    const on = html(chart({ kind: "line", series: two, legend: true }));
+    expect(on).toContain("data-legend");
+    expect(on).not.toContain("data-end-label");
+    expect(html(chart({ kind: "line" }))).not.toContain("data-end-label"); // one line: the title names it
+  });
+  it("highlights a series: it keeps its colour, the others recede in tones of their own", () => {
+    const strokes = (h: string) => [...h.matchAll(/<polyline data-line=""[^>]*stroke="([^"]+)"/g)].map((m) => m[1]);
+    const three = [...two, { name: "Last year", values: [1, 1, 2] }];
+    expect(strokes(html(chart({ kind: "line", series: three, highlight: ["Actual"] })))).toEqual(["#8c8c8d", "#2563eb", "#bababb"]);
+    const bars = [...html(chart({ series: two, highlight: ["Plan"] })).matchAll(/<rect data-bar=""[^>]*fill="([^"]+)"/g)].map((m) => m[1]);
+    expect(bars).toEqual(["#2563eb", "#2563eb", "#2563eb", "#8c8c8d", "#8c8c8d", "#8c8c8d"]);
+  });
+  it("with several series, labels only what is highlighted; a lower line's labels go under its points", () => {
+    const vals = (h: string) => [...h.matchAll(/<text x="[\d.]+" y="[\d.]+"[^>]*fill="#18181b">([^<]+)<\/text>/g)].map((m) => m[1]);
+    expect(vals(html(chart({ series: two, labels: true, highlight: ["Actual"] })))).toEqual(["2", "3", "5"]);
+    expect(vals(html(chart({ series: two, labels: true, highlight: ["Category 2"] })))).toEqual(["2", "3"]);
+    // the last value joins the end label
+    const line = html(chart({ kind: "line", series: two, labels: true }));
+    expect(line).toContain(">Actual 5</text>");
+    const labels = [...line.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*fill="#18181b">([^<]+)<\/text>/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), t: m[3] }));
+    const points = line.match(/points="([^"]+)"/g)!.map((p) => p.slice(8, -1).split(" ").map((xy) => xy.split(",").map(Number)));
+    const at = (j: number, i: number) => labels.find((l) => l.x === points[j][i][0] && l.t === String(two[j].values[i]))!;
+    expect(at(0, 0).y).toBeGreaterThan(points[0][0][1]); // Plan, the lower line: under its point
+    expect(at(1, 0).y).toBeLessThan(points[1][0][1]); // Actual: above
   });
 });

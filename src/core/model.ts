@@ -122,6 +122,23 @@ export const TableElSchema = z.strictObject({
   }));
 });
 export type TableEl = z.infer<typeof TableElSchema> & { paragraphs?: undefined };
+type HighlightOf = { highlight?: string[]; categories: string[]; series: { name: string }[] };
+/** What `highlight` names: categories (all of them are), else series (all of them are), else null (none or invalid). */
+export function highlightMode(c: HighlightOf): "category" | "series" | null {
+  const h = c.highlight ?? [];
+  if (!h.length) return null;
+  if (h.every((n) => c.categories.includes(n))) return "category";
+  if (h.every((n) => c.series.some((s) => s.name === n))) return "series";
+  return null;
+}
+/** Why `highlight` is invalid, or "" (checked by the chart schema). */
+export function highlightIssue(c: HighlightOf): string {
+  if (!c.highlight?.length || highlightMode(c)) return "";
+  const lists = `categories: ${c.categories.join(", ")}; series: ${c.series.map((s) => s.name).join(", ")}`;
+  const bad = c.highlight.find((n) => !c.categories.includes(n) && !c.series.some((s) => s.name === n));
+  return bad !== undefined ? `highlight '${bad}' is not a category or a series; ${lists}` : `highlight names categories or series, not both; ${lists}`;
+}
+
 export const ChartSeriesSchema = z.strictObject({ name: z.string(), values: z.array(z.number()), color: Color.optional() });
 export type ChartKind = "bar" | "line" | "pie";
 export const ChartElSchema = z.strictObject({
@@ -133,7 +150,7 @@ export const ChartElSchema = z.strictObject({
   series: z.array(ChartSeriesSchema).min(1, "a chart needs at least one series"),
   legend: z.boolean().optional(),
   labels: z.boolean().optional(),
-  /** Categories drawn in their series colour while the rest go muted (bar, line). */
+  /** Category names, or series names, kept in colour while the rest recede (bar, line); see core/chart chartPaint. */
   highlight: z.array(z.string()).optional(),
 }).superRefine((c, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
@@ -146,7 +163,7 @@ export const ChartElSchema = z.strictObject({
   if (c.horizontal && c.kind !== "bar") issue("horizontal applies only to bar charts");
   if (c.donut && c.kind !== "pie") issue("donut applies only to pie charts");
   if (c.highlight?.length && c.kind === "pie") issue("highlight applies only to bar and line charts (pie colours every slice)");
-  for (const h of c.highlight ?? []) if (!c.categories.includes(h)) issue(`highlight '${h}' is not a category; categories: ${c.categories.join(", ")}`);
+  else if (highlightIssue(c)) issue(highlightIssue(c));
   if (c.kind === "pie") {
     if (c.series.length !== 1) issue(`a pie chart takes exactly one series (got ${c.series.length})`);
     else if (c.series[0].values.some((v) => v < 0) || !(c.series[0].values.reduce((a, b) => a + b, 0) > 0)) issue("pie values must be ≥ 0 and add up to more than 0");

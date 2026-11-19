@@ -1,6 +1,6 @@
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { newChart } from "../../core/chart";
+import { cartesianLayout, newChart } from "../../core/chart";
 import { newDeck, type ChartEl, type Deck } from "../../core/model";
 import { chartWorkbook } from "./xlsx";
 import { chartXml } from "./chart";
@@ -60,6 +60,43 @@ describe("chart part", () => {
     const xml = chartXml(chart({ kind: "line", highlight: ["Category 3"] }), theme, 1);
     expect(xml).toContain('<c:spPr><a:ln w="19050" cap="rnd"><a:solidFill><a:srgbClr val="8C8C8D"/></a:solidFill><a:round/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>'
       + '<c:dPt><c:idx val="2"/><c:marker><c:symbol val="circle"/><c:size val="7"/><c:spPr><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker><c:bubble3D val="0"/></c:dPt><c:cat>');
+  });
+});
+
+describe("chart layout and highlight in the part", () => {
+  const two = [{ name: "Plan", values: [1, 2, 3] }, { name: "Actual", values: [2, 3, 5] }];
+  const manual = (xml: string) => /<c:plotArea><c:layout><c:manualLayout>(.*?)<\/c:manualLayout><\/c:layout>/.exec(xml)?.[1];
+  it("places the plot area by hand from the app's geometry (inner, edge fractions of the chart)", () => {
+    const c = chart();
+    const L = cartesianLayout(c);
+    const f = (n: number, of: number) => Math.round((n / of) * 1e6) / 1e6;
+    expect(manual(chartXml(c, theme, 1))).toBe(`<c:layoutTarget val="inner"/><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="${f(L.left, c.w)}"/><c:y val="${f(L.top, c.h)}"/>`
+      + `<c:w val="${f(L.right - L.left, c.w)}"/><c:h val="${f(L.base - L.top, c.h)}"/>`);
+    expect(manual(chartXml(chart({ kind: "pie" }), theme, 1))).toContain('<c:layoutTarget val="inner"/>');
+    // legend row pinned at the foot, after legendPos and before overlay (CT_Legend order)
+    expect(chartXml(chart({ kind: "pie" }), theme, 1)).toMatch(/<c:legend><c:legendPos val="b"\/><c:layout><c:manualLayout><c:xMode val="edge"\/><c:yMode val="edge"\/>.*<\/c:layout><c:overlay val="0"\/>/);
+    // 12 pt text, gap width explicit
+    expect(chartXml(c, theme, 1)).toContain('<a:defRPr sz="1200">');
+    expect(chartXml(c, theme, 1)).toContain('<c:gapWidth val="67"/>');
+  });
+  it("names several lines at their ends with a last-point series-name label, nudged by a manual offset; no legend", () => {
+    const xml = chartXml(chart({ kind: "line", series: [{ name: "Plan", values: [1, 2, 3] }, { name: "Actual", values: [2, 3, 3] }] }), theme, 1);
+    expect(xml).not.toContain("<c:legend>");
+    const ends = [...xml.matchAll(/<c:dLbl><c:idx val="2"\/><c:layout><c:manualLayout><c:x val="0"\/><c:y val="([-\d.]+)"\/><\/c:manualLayout><\/c:layout>.*?<c:dLblPos val="r"\/><c:showLegendKey val="0"\/><c:showVal val="0"\/><c:showCatName val="0"\/><c:showSerName val="1"\/>/g)];
+    expect(ends).toHaveLength(2);
+    // both end at 3: one label is pushed apart from the other
+    expect(ends.map((m) => Number(m[1])).filter((y) => y !== 0)).toHaveLength(1);
+  });
+  it("highlights a series: its own colour, the others in receded tones; labels only on it", () => {
+    const xml = chartXml(chart({ series: two, highlight: ["Actual"], labels: true }), theme, 1);
+    const fills = [...xml.matchAll(/<c:ser>.*?<c:spPr><a:solidFill>(.*?)<\/a:solidFill>/g)].map((m) => m[1]);
+    expect(fills).toEqual(['<a:srgbClr val="8C8C8D"/>', '<a:schemeClr val="accent1"/>']);
+    expect(xml).not.toContain("<c:dPt>");
+    expect(xml.match(/<c:delete val="1"\/>/g)).toHaveLength(3); // Plan's three labels
+  });
+  it("puts a lower line's value labels under its points", () => {
+    const xml = chartXml(chart({ kind: "line", series: two, labels: true, legend: true }), theme, 1);
+    expect(xml.match(/<c:dLblPos val="b"\/>/g)).toHaveLength(3);
   });
 });
 

@@ -1,6 +1,7 @@
 import { updated } from "./tree";
-import { ChartElSchema, resolveColor, type ChartEl, type ChartKind, type Color, type Theme } from "./model";
+import { ChartElSchema, highlightMode, resolveColor, type ChartEl, type ChartKind, type Color, type Theme } from "./model";
 
+export { highlightIssue, highlightMode } from "./model";
 export type Scale = { min: number; max: number; step: number };
 const fix = (v: number) => Number(v.toPrecision(12));
 
@@ -18,8 +19,9 @@ export function niceScale(values: number[]): Scale {
 export const scaleTicks = (s: Scale) => Array.from({ length: Math.round((s.max - s.min) / s.step) + 1 }, (_, i) => fix(s.min + i * s.step));
 export const fmtValue = (v: number) => String(fix(v));
 
-/** Appearance shared by the app render and the PPTX chart part. Text is fixed-size like PowerPoint chart text. */
-export const CHART_FONT = 14;
+/** Appearance shared by the app render and the PPTX chart part. Text is fixed-size like PowerPoint chart text:
+ * 16px = 12pt, PowerPoint's own chart text size, the smallest that reads on a projected slide. */
+export const CHART_FONT = 16;
 /** Fraction of each category band the bars fill (side by side); the rest is the gap. */
 export const BAR_FILL = 0.6;
 /** Doughnut hole radius as a fraction of the outer radius. */
@@ -43,15 +45,21 @@ function fallback(theme: Theme, k: number): Color {
 }
 
 const luma = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-/** How far from the background toward the text the categories outside a highlight sit: on a dark background muted
- * (about two thirds of the way) is bright enough to compete with the highlight, so they drop to a third. */
-const RECEDE = { dark: 1 / 3, light: 0.5 };
-/** Colour (#hex) of the bars, lines and legend keys outside a highlight, the same in the app and the PPTX. */
-export function receded(theme: Theme): string {
+/** How far from the background toward the text the data outside a highlight sits: on a dark background muted
+ * (about two thirds of the way) is bright enough to compete with the highlight, so it drops to a third. Several
+ * receded series step from there toward the background on light themes and toward the text on dark ones, staying
+ * below muted, so they stay apart from each other and behind the highlight. */
+const RECEDE = { dark: [1 / 3, 0.5], light: [0.5, 0.3] };
+/** `k` receded tones (#hex), the first the one a single series takes; the same in the app and the PPTX. */
+export function recededSteps(theme: Theme, k: number): string[] {
   const b = rgb(resolveColor(theme, "bg")), x = rgb(resolveColor(theme, "text"));
-  if (!b || !x) return resolveColor(theme, "muted");
-  return mix(b, x, luma(b) < luma(x) ? RECEDE.dark : RECEDE.light);
+  if (!b || !x) return Array(k).fill(resolveColor(theme, "muted"));
+  const [from, to] = RECEDE[luma(b) < luma(x) ? "dark" : "light"];
+  return Array.from({ length: k }, (_, j) => mix(b, x, k < 2 ? from : from + ((to - from) * j) / (k - 1)));
 }
+/** Colour (#hex) of the bars, lines and legend keys outside a highlight, the same in the app and the PPTX. */
+export const receded = (theme: Theme): string => recededSteps(theme, 1)[0];
+
 /** Series colours (bar, line) or slice colours (pie): set colours first, then the theme's accents, then shades of muted. */
 export function chartColors(c: ChartEl, theme: Theme): Color[] {
   const auto = AUTO.filter((t) => Object.hasOwn(theme.colors, t));
@@ -59,12 +67,126 @@ export function chartColors(c: ChartEl, theme: Theme): Color[] {
   return Array.from({ length: n }, (_, i) => (c.kind === "pie" ? undefined : c.series[i].color) ?? auto[i] ?? fallback(theme, i - auto.length));
 }
 
-/** With a highlight, whether category `i` keeps its series colour (else it is drawn muted). */
-export const highlighted = (c: ChartEl, i: number) => !c.highlight?.length || c.highlight.includes(c.categories[i]);
+/** With a category highlight, whether category `i` keeps its series colour (else it recedes). */
+export const highlighted = (c: ChartEl, i: number) => highlightMode(c) !== "category" || c.highlight!.includes(c.categories[i]);
 /** Marker size (pt, PPTX c:size) of a highlighted line point; the app draws the same diameter. */
 export const HIGHLIGHT_MARKER = 7;
 
-export const legendShown = (c: ChartEl) => c.legend ?? (c.kind === "pie" || c.series.length > 1);
+/** Line charts with several series name each line at its end instead of a legend (unless the legend is turned on). */
+export const directLabels = (c: ChartEl) => c.kind === "line" && c.series.length > 1 && c.legend !== true;
+export const legendShown = (c: ChartEl) => c.legend ?? (c.kind === "pie" || (c.series.length > 1 && !directLabels(c)));
+
+/** How each series is drawn: `line` (line stroke and legend key of a line), `key` (legend key), `fill(i)` (bar i),
+ * `dot(i)` (a marker on line point i), `label(i)` (whether value label i shows, with `labels` on). The same in the
+ * app and the PPTX. A category highlight keeps those categories' bars in the series colours and recedes the rest (each
+ * series its own receded tone), and recedes lines, dotting the highlighted points. A series highlight keeps those series
+ * in colour (accent1 first unless they set one) and recedes the others, each in its own tone. */
+export type SeriesPaint = { line: Color; key: Color; fill: (i: number) => Color; dot: (i: number) => boolean };
+export function chartPaint(c: ChartEl, theme: Theme): SeriesPaint[] {
+  const mode = highlightMode(c), k = c.series.length, colors = chartColors(c, theme);
+  if (mode === "series") {
+    const lit = c.series.map((s) => c.highlight!.includes(s.name));
+    const auto = AUTO.filter((t) => Object.hasOwn(theme.colors, t));
+    const off = recededSteps(theme, lit.filter((l) => !l).length);
+    let a = 0, o = 0;
+    return c.series.map((s, j) => {
+      const col: Color = lit[j] ? s.color ?? auto[a++] ?? colors[j] : off[o++];
+      return { line: col, key: col, fill: () => col, dot: () => false };
+    });
+  }
+  const steps = recededSteps(theme, k);
+  return c.series.map((_, j) => {
+    if (mode !== "category") return { line: colors[j], key: colors[j], fill: () => colors[j], dot: () => false };
+    const lit = (i: number) => highlighted(c, i);
+    const line = c.kind === "line" ? steps[j] : colors[j];
+    return { line, key: line, fill: (i) => (lit(i) ? colors[j] : steps[j]), dot: lit };
+  });
+}
+
+/** Colour of a line's end label: its line's colour, except receded lines (the highlight is elsewhere), which take muted. */
+export function endLabelColor(c: ChartEl, paint: SeriesPaint[], j: number): Color {
+  const mode = highlightMode(c);
+  return mode === "category" || (mode === "series" && !c.highlight!.includes(c.series[j].name)) ? "muted" : paint[j].line;
+}
+
+// ---- geometry, shared by the app render and the PPTX plot-area layout (c:manualLayout) ----
+export const CHART_PAD = 8;
+export const LEGEND_H = 32;
+const CAT_H = 28, LABEL_H = 24, END_GAP = 10;
+/** Estimated advance of `s` at `size` px: Hangul and CJK about 1 em, other characters 0.6 em. */
+// ponytail: an estimate, not a measurement; measure with canvas if labels clip.
+export const chartTextW = (s: string, size = CHART_FONT) => [...s].reduce((w, ch) => w + (ch.codePointAt(0)! > 0x2e80 ? size : size * 0.6), 0);
+
+/** End label of a line: its series, the text (name, then the last value when value labels show there), its
+ * centre y after nudging labels apart, and how far that is from the last point (PPTX dLbl offset). */
+export type EndLabel = { series: number; text: string; y: number; dy: number };
+export type CartesianLayout = {
+  scale: Scale; ticks: number[]; horiz: boolean;
+  /** The plot area (inner, without axis labels), in px from the chart's top left. */
+  left: number; top: number; right: number; base: number;
+  band: number; mid: (i: number) => number; pos: (v: number) => number;
+  ends: EndLabel[]; endX: number;
+};
+
+export function cartesianLayout(c: ChartEl): CartesianLayout {
+  const scale = niceScale(c.series.flatMap((x) => x.values));
+  const ticks = scaleTicks(scale);
+  const horiz = c.kind === "bar" && !!c.horizontal;
+  const bottom = c.h - CHART_PAD - (legendShown(c) ? LEGEND_H : 0);
+  const top = CHART_PAD + (c.labels && !horiz ? LABEL_H : 0);
+  const left = CHART_PAD + Math.max(...(horiz ? c.categories : ticks.map(fmtValue)).map((s) => chartTextW(s))) + CHART_PAD;
+  const valueW = c.labels && horiz ? Math.max(...c.series.flatMap((s) => s.values).map((v) => chartTextW(fmtValue(v)))) + 8 : 0;
+  const n = c.categories.length, last = n - 1;
+  const endText = directLabels(c) ? c.series.map((s, j) => (labelAt(c, j, last) ? `${s.name} ${fmtValue(s.values[last])}` : s.name)) : [];
+  const endW = endText.length ? Math.min(0.4 * c.w, Math.max(...endText.map((t) => chartTextW(t)))) + END_GAP : 0;
+  const right = Math.max(left, c.w - CHART_PAD - valueW - endW);
+  const base = Math.max(top, bottom - CAT_H); // clamp: tiny boxes give an empty plot, never negative sizes
+  const span = horiz ? right - left : base - top;
+  const pos = (v: number) => { const d = ((v - scale.min) / (scale.max - scale.min)) * span; return horiz ? left + d : base - d; };
+  const band = (horiz ? base - top : right - left) / n;
+  const mid = (i: number) => (horiz ? top : left) + band * (i + 0.5);
+  // End labels nudged apart (at least one line between centres), kept inside the plot's height.
+  const gap = CHART_FONT * 1.25;
+  const order = endText.map((_, j) => j).sort((a, b) => pos(c.series[a].values[last]) - pos(c.series[b].values[last]));
+  const ys: number[] = [];
+  for (const j of order) ys[j] = Math.max(pos(c.series[j].values[last]), ...order.slice(0, order.indexOf(j)).map((p) => ys[p] + gap));
+  const over = order.length ? ys[order.at(-1)!] - Math.max(base, top + gap * (order.length - 1)) : 0;
+  if (over > 0) for (const j of order) ys[j] -= over;
+  const ends = endText.map((text, j) => ({ series: j, text, y: ys[j], dy: ys[j] - pos(c.series[j].values[last]) }));
+  return { scale, ticks, horiz, left, top, right, base, band, mid, pos, ends, endX: mid(last) + END_GAP };
+}
+
+/** Whether value label (series j, category i) is wanted: with several series, only on what is highlighted. */
+function labelAt(c: ChartEl, j: number, i: number): boolean {
+  if (!c.labels || c.kind === "pie") return !!c.labels;
+  const many = c.series.length > 1, mode = highlightMode(c);
+  if (mode === "series") return c.highlight!.includes(c.series[j].name);
+  if (mode === "category") return !many || highlighted(c, i);
+  return true;
+}
+/** Whether value label (series j, category i) shows: wanted, and not on the last point of a line that carries an end
+ * label (the value joins that label). */
+export const valueLabelShown = (c: ChartEl, j: number, i: number) => labelAt(c, j, i) && !(directLabels(c) && i === c.categories.length - 1);
+/** A line's value label goes below its point when another series is higher at that category (two lines' labels
+ * would otherwise collide); the top series' label stays above. */
+export const labelBelow = (c: ChartEl, j: number, i: number) => c.kind === "line" && c.series.some((s, k) => k !== j && (s.values[i] > c.series[j].values[i] || (s.values[i] === c.series[j].values[i] && k < j)));
+
+/** The pie's circle: centre and radius, in px from the chart's top left. */
+export function pieLayout(c: ChartEl) {
+  const bottom = c.h - CHART_PAD - (legendShown(c) ? LEGEND_H : 0);
+  const cx = c.w / 2, cy = (CHART_PAD + bottom) / 2;
+  return { cx, cy, r: Math.max(0, Math.min(c.w - 2 * CHART_PAD, bottom - CHART_PAD) / 2) };
+}
+
+/** Legend entries (key + gap + name) laid out centred on one row at the foot: each entry's x and the row's width. */
+export function legendLayout(c: ChartEl): { xs: number[]; width: number; y: number } {
+  const names = c.kind === "pie" ? c.categories : c.series.map((s) => s.name);
+  const widths = names.map((n) => 16 + chartTextW(n));
+  const width = widths.reduce((a, b) => a + b, 0) + 16 * (names.length - 1);
+  let x = (c.w - width) / 2;
+  const xs = widths.map((w) => { const at = x; x += w + 16; return at; });
+  return { xs, width, y: c.h - CHART_PAD - LEGEND_H / 2 };
+}
 
 export function pieSlices(values: number[]): { start: number; end: number }[] {
   const total = values.reduce((a, b) => a + b, 0);
@@ -86,15 +208,17 @@ export function withKind(c: ChartEl, kind: ChartKind): Props | null {
   const first = c.series[0];
   return valid(c, { kind, horizontal: null, donut: null, ...(kind === "pie" && { ...(c.highlight && { highlight: null }), series: [{ ...first, values: first.values.map((v) => Math.max(0, v)) }] }) });
 }
-/** The highlight after the categories change, as an update prop: unchanged (omitted), or the names still present (null if none). */
-const keepHighlight = (c: ChartEl, categories: string[], renamed?: [string, string]) => {
+/** The highlight after the categories or series change, as an update prop: unchanged (omitted), or the names still
+ * present (null if none). `names` are the new names of what the highlight names (categories or series). */
+const keepHighlight = (c: ChartEl, names: string[], renamed?: [string, string]) => {
   if (!c.highlight?.length) return {};
-  const next = [...new Set(c.highlight.map((h) => (renamed && h === renamed[0] && !categories.includes(h) ? renamed[1] : h)).filter((h) => categories.includes(h)))];
+  const next = [...new Set(c.highlight.map((h) => (renamed && h === renamed[0] && !names.includes(h) ? renamed[1] : h)).filter((h) => names.includes(h)))];
   return JSON.stringify(next) === JSON.stringify(c.highlight) ? {} : { highlight: next.length ? next : null };
 };
+const bySeries = (c: ChartEl) => highlightMode(c) === "series";
 export const renameCategory = (c: ChartEl, i: number, name: string) => {
   const categories = c.categories.map((x, k) => (k === i ? name : x));
-  return valid(c, { categories, ...keepHighlight(c, categories, [c.categories[i], name]) });
+  return valid(c, { categories, ...(!bySeries(c) && keepHighlight(c, categories, [c.categories[i], name])) });
 };
 export const setValue = (c: ChartEl, j: number, i: number, v: number) =>
   valid(c, mapSeries(c, (s, k) => (k === j ? { ...s, values: s.values.map((x, n) => (n === i ? v : x)) } : s)));
@@ -102,10 +226,16 @@ export const addCategory = (c: ChartEl) =>
   valid(c, { categories: [...c.categories, `Category ${c.categories.length + 1}`], ...mapSeries(c, (s) => ({ ...s, values: [...s.values, 0] })) });
 export const removeCategory = (c: ChartEl, i: number) => {
   const categories = c.categories.filter((_, k) => k !== i);
-  return valid(c, { categories, ...keepHighlight(c, categories), ...mapSeries(c, (s) => ({ ...s, values: s.values.filter((_, k) => k !== i) })) });
+  return valid(c, { categories, ...(!bySeries(c) && keepHighlight(c, categories)), ...mapSeries(c, (s) => ({ ...s, values: s.values.filter((_, k) => k !== i) })) });
 };
-export const renameSeries = (c: ChartEl, j: number, name: string) => valid(c, mapSeries(c, (s, k) => (k === j ? { ...s, name } : s)));
+export const renameSeries = (c: ChartEl, j: number, name: string) => {
+  const { series } = mapSeries(c, (s, k) => (k === j ? { ...s, name } : s));
+  return valid(c, { series, ...(bySeries(c) && keepHighlight(c, series.map((s) => s.name), [c.series[j].name, name])) });
+};
 export const setSeriesColor = (c: ChartEl, j: number, color: Color | undefined) =>
   valid(c, mapSeries(c, (s, k) => { if (k !== j) return s; const { color: _old, ...rest } = s; return color ? { ...rest, color } : rest; }));
 export const addSeries = (c: ChartEl) => valid(c, { series: [...c.series, { name: `Series ${c.series.length + 1}`, values: c.categories.map(() => 0) }] });
-export const removeSeries = (c: ChartEl, j: number) => valid(c, { series: c.series.filter((_, k) => k !== j) });
+export const removeSeries = (c: ChartEl, j: number) => {
+  const series = c.series.filter((_, k) => k !== j);
+  return valid(c, { series, ...(bySeries(c) && keepHighlight(c, series.map((s) => s.name))) });
+};

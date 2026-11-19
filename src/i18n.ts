@@ -220,7 +220,7 @@ export const en = {
   legend: "Legend",
   values: "Values",
   highlight: "Highlight",
-  chartHighlight: "Highlighted category",
+  chartHighlight: "Highlighted category or series",
   highlightNone: "None",
   seriesName: "Series {n} name",
   seriesColour: "Series {n} colour",

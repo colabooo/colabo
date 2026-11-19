@@ -158,7 +158,7 @@ describe("SlideView line height", () => {
     for (const [s, m, px] of [[24, 1.4, 33], [22.5, 1.8, 40], [80, 1.15, 92], [120, 1.05, 126], [200, 1.15, 229], [33.6, 1.25, 41], [62.4, 1.25, 77], [18, 1.2, 21]])
       expect(linePx(m, s)).toBe(px);
     const html = render({ id: "e1", name: "t", type: "text", x: 0, y: 0, w: 300, h: 32, paragraphs: [{ lineHeight: 1.4, runs: [{ text: "이수민 대표", size: 24 }, { text: "x", size: 12 }] }] });
-    expect(html).toContain("line-height:33px"); // the strut, whole px
-    expect(html).toContain("line-height:1.4;"); // each run keeps the factor
+    expect(html).toContain("line-height:33px"); // the strut and the 24px run, whole px
+    expect(html).toContain("line-height:16px;"); // the 12px run: 1.4 × 12 = 16.8, drawn 16
   });
 });

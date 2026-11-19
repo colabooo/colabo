@@ -1,6 +1,6 @@
 import type { Paragraph, Theme } from "../core/model";
 import { runPaint, strutFamily } from "./SlideView";
-import { LINE_HEIGHT, lineBox, paragraphSize } from "../core/textLayout";
+import { LINE_HEIGHT, lineBox, linePx, paragraphSize } from "../core/textLayout";
 import { isFontToken, runCss, runType } from "../fonts/registry";
 
 /** Editor DOM for paragraphs: a div per paragraph, a span per run. Spans keep the raw colour/size/font in data-*.
@@ -29,7 +29,7 @@ export function toDom(ps: Paragraph[], theme: Theme, defaultSize?: number): Docu
     const runs = p.runs.filter((r) => r.text);
     for (const r of runs.length ? runs : [p.runs[0] ?? { text: "" }]) {
       const span = document.createElement("span");
-      if (defaultSize !== undefined) span.style.lineHeight = String(p.lineHeight ?? LINE_HEIGHT);
+      if (defaultSize !== undefined) span.style.lineHeight = `${linePx(p.lineHeight ?? LINE_HEIGHT, r.size ?? defaultSize)}px`;
       if (r.color) {
         span.dataset.color = typeof r.color === "string" ? r.color : JSON.stringify(r.color);
         Object.assign(span.style, runPaint(r, theme));

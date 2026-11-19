@@ -3,7 +3,7 @@ import { SLIDE_H, SLIDE_W, cssGradient, cssPaint, gradientOf, paintColor, resolv
 import { anchors, cellFill, cellKey, cellParagraphs, cellStyle, hRule, styledTable, vRule } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
-import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, SHAPE_INSET, lineBox, paragraphSize } from "../core/textLayout";
+import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, SHAPE_INSET, lineBox, linePx, paragraphSize } from "../core/textLayout";
 import { cssFamily, isFontToken, runCss, runType } from "../fonts/registry";
 import { Chart } from "./Chart";
 
@@ -53,10 +53,11 @@ export const strutFamily = (p: Paragraph, theme: Theme, defaultSize: number) => 
 
 export function Paragraphs({ ps, theme, defaultSize = RUN_SIZE }: { ps: Paragraph[]; theme: Theme; defaultSize?: number }) {
   return ps.map((p, i) => (
-    // The strut in whole px (lineBox); each run keeps the factor, so a smaller run's line stays inside the strut.
+    // The strut and every run in whole px (lineBox, linePx): a run at the strut's size with a fractional line would
+    // stretch the line in Chromium past what WebKit draws.
     <p key={i} style={{ margin: 0, textAlign: p.align, fontSize: paragraphSize(p, defaultSize), lineHeight: `${lineBox(p, defaultSize)}px`, fontFamily: strutFamily(p, theme, defaultSize) }}>
       {p.runs.map((r, j) => (
-        <span key={j} style={{ lineHeight: p.lineHeight ?? LINE_HEIGHT, ...runStyle(r, theme, defaultSize) }}>
+        <span key={j} style={{ lineHeight: `${linePx(p.lineHeight ?? LINE_HEIGHT, r.size ?? defaultSize)}px`, ...runStyle(r, theme, defaultSize) }}>
           {r.text}
         </span>
       ))}

@@ -72,6 +72,7 @@ function slideOf(op: Op): number {
     case "updateSlide":
     case "deleteSlide":
     case "duplicateSlide":
+    case "stepRun":
     case "moveSlide":
     case "setAnimations":
     case "setTransition":

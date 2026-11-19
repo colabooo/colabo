@@ -1,37 +1,14 @@
 {
   "open": [
-    "V3-2",
     "V3-3",
     "V3-4"
   ],
   "layouts": {
-    "statement-center": "V3-2",
-    "hero-stat": "V3-2",
-    "feature-name": "V3-2",
-    "agenda-progress": "V3-2",
-    "screen-zoom": "V3-2",
-    "focus-list": "V3-2",
-    "bar-compare": "V3-2",
-    "recap-grid": "V3-2",
-    "closing-line": "V3-2",
-    "spec-callout": "V3-2",
-    "availability": "V3-2",
-    "kpi-verdict": "V3-2",
-    "exhibit": "V3-2",
     "product-stage": "V3-3",
     "quote-on-image": "V3-3",
-    "pricing": "V3-4",
-    "deck-mark": "V3-2"
+    "pricing": "V3-4"
   },
   "lint": {
-    "focal-size": "V3-2",
-    "composition-run": "V3-2",
-    "step-run": "V3-2",
-    "kpi-line": "V3-2",
-    "unit-missing": "V3-2",
-    "chart-axis": "V3-2",
-    "accent-hues": "V3-2",
-    "closing-empty": "V3-2",
     "gradient-use": "V3-3",
     "text-on-image": "V3-3",
     "photo-treatment": "V3-3"

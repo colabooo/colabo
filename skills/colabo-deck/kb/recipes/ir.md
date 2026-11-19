@@ -1,6 +1,6 @@
 # IR
 
-Status: new. Data: [`recipes.json`](../../../colabo-design/kb/numbers.md) `ir`. Scale: `read`.
+Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `ir`. Type scale: `read`.
 
 ## Use when
 - Earnings releases, investor updates, investor days.
@@ -30,6 +30,7 @@ Status: new. Data: [`recipes.json`](../../../colabo-design/kb/numbers.md) `ir`. 
 | close | `closing` | IR contact. 감사합니다 is allowed here (`closing.thanksOnly.ir`) |
 
 ## Themes
+- `night`, `daylight` and `ledger` ship with gradients (phase V3-3); until then `setTheme` refuses them, so take the next theme listed.
 - **Choice.** `ledger` (current period `accent1`, prior period `accent2`, declines `accent3`), `report`, `harbor`.
 - **Segment hues.** Up to `color.accentHues.max.ir` hues, one per segment, kept for the whole deck.
 

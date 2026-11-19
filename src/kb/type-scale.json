@@ -27,7 +27,7 @@
         "title":     { "latin": { "size": [48, 56],   "weight": 600, "lineHeight": 1.05, "tracking": -10 }, "hangul": { "size": [44, 52],   "weight": 700, "lineHeight": 1.3,  "tracking": -10 } },
         "lead":      { "latin": { "size": [36, 48],   "weight": 500, "lineHeight": 1.15, "tracking": 0 },   "hangul": { "size": [32, 44],   "weight": 500, "lineHeight": 1.4, "tracking": 0 } },
         "body":      { "latin": { "size": [28, 32],   "weight": 400, "lineHeight": 1.3,  "tracking": 0 },   "hangul": { "size": [28, 30],   "weight": 400, "lineHeight": 1.5,  "tracking": 0 } },
-        "label":     { "latin": { "size": [14, 16],   "weight": 500, "lineHeight": 1.2,  "tracking": 60, "font": "mono", "caps": true }, "hangul": { "size": [14, 16], "weight": 500, "lineHeight": 1.2, "tracking": 0 } },
+        "label":     { "latin": { "size": [14, 16],   "weight": 500, "lineHeight": 1.2,  "tracking": 60, "font": "mono", "caps": true }, "hangul": { "size": [14, 16], "weight": 500, "lineHeight": 1.4, "tracking": 0 } },
         "caption":   { "latin": { "size": [16, 18],   "weight": 400, "lineHeight": 1.35, "tracking": 0 },   "hangul": { "size": [16, 18],   "weight": 400, "lineHeight": 1.45, "tracking": 0 } },
         "data":      { "latin": { "size": [20, 24],   "weight": 500, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [20, 24],   "weight": 500, "lineHeight": 1.3,  "tracking": 0 } }
       }
@@ -42,7 +42,7 @@
         "title":     { "latin": { "size": [44, 56],   "weight": 700, "lineHeight": 1.05, "tracking": -10 }, "hangul": { "size": [44, 56],   "weight": 700, "lineHeight": 1.3,  "tracking": -10 } },
         "lead":      { "latin": { "size": [28, 32],   "weight": 600, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [28, 32],   "weight": 600, "lineHeight": 1.4,  "tracking": 0 } },
         "body":      { "latin": { "size": [22, 24],   "weight": 400, "lineHeight": 1.4,  "tracking": 0 },   "hangul": { "size": [22, 24],   "weight": 400, "lineHeight": 1.55, "tracking": 0 } },
-        "label":     { "latin": { "size": [14, 16],   "weight": 500, "lineHeight": 1.2,  "tracking": 60, "font": "mono", "caps": true }, "hangul": { "size": [14, 16], "weight": 500, "lineHeight": 1.2, "tracking": 0 } },
+        "label":     { "latin": { "size": [14, 16],   "weight": 500, "lineHeight": 1.2,  "tracking": 60, "font": "mono", "caps": true }, "hangul": { "size": [14, 16], "weight": 500, "lineHeight": 1.4, "tracking": 0 } },
         "caption":   { "latin": { "size": [16, 18],   "weight": 400, "lineHeight": 1.35, "tracking": 0 },   "hangul": { "size": [16, 18],   "weight": 400, "lineHeight": 1.45, "tracking": 0 } },
         "data":      { "latin": { "size": [16, 18],   "weight": 400, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [16, 18],   "weight": 400, "lineHeight": 1.3,  "tracking": 0 } }
       }
@@ -57,7 +57,7 @@
         "title":     { "latin": { "size": [32, 40],   "weight": 700, "lineHeight": 1.15, "tracking": -10 }, "hangul": { "size": [32, 40],   "weight": 700, "lineHeight": 1.3,  "tracking": -10 } },
         "lead":      { "latin": { "size": [24, 28],   "weight": 700, "lineHeight": 1.25, "tracking": 0 },   "hangul": { "size": [24, 28],   "weight": 700, "lineHeight": 1.4,  "tracking": 0 } },
         "body":      { "latin": { "size": [18, 20],   "weight": 400, "lineHeight": 1.45, "tracking": 0 },   "hangul": { "size": [18, 20],   "weight": 400, "lineHeight": 1.6,  "tracking": 0 } },
-        "label":     { "latin": { "size": [14, 16],   "weight": 600, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [14, 16],   "weight": 600, "lineHeight": 1.2,  "tracking": 0 } },
+        "label":     { "latin": { "size": [14, 16],   "weight": 600, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [14, 16],   "weight": 600, "lineHeight": 1.4,  "tracking": 0 } },
         "caption":   { "latin": { "size": [14, 14],   "weight": 400, "lineHeight": 1.35, "tracking": 0 },   "hangul": { "size": [14, 14],   "weight": 400, "lineHeight": 1.45, "tracking": 0 } },
         "data":      { "latin": { "size": [14, 16],   "weight": 400, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [14, 16],   "weight": 400, "lineHeight": 1.3,  "tracking": 0 } }
       }

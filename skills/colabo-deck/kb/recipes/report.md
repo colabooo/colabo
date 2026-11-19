@@ -1,6 +1,6 @@
 # Report
 
-Status: changed (ledger theme, kpi-verdict, exhibit, no transitions). Data: [`recipes.json`](../../../colabo-design/kb/numbers.md) `report`. Scale: `read`.
+Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `report`. Type scale: `read`.
 
 ## Use when
 - Korean business reports (보고서형), management meetings, public-sector briefings.
@@ -31,6 +31,7 @@ Status: changed (ledger theme, kpi-verdict, exhibit, no transitions). Data: [`re
 | close | `closing` | Owner, item, date |
 
 ## Themes
+- `night`, `daylight` and `ledger` ship with gradients (phase V3-3); until then `setTheme` refuses them, so take the next theme listed.
 - **Choice.** `report`, `ledger`, `forest`, `harbor`.
 
 ## Open and close

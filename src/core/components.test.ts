@@ -8,7 +8,7 @@ import {
   BUILTIN_COMPONENTS, componentId, componentName, decodeComponent, dropUserComponent, encodeComponent, getComponent,
   koreanType, listComponents, putUserComponent, slotsOf, snapshot, splitUnit, textLines, userComponents, withText, type Component,
 } from "./components";
-import { newDeck, type Deck, type Element, type GroupEl, type Paragraph, type TextEl } from "./model";
+import { newDeck, type Deck, type Element, type GroupEl, type Paragraph, type ShapeEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { THEMES, presetTheme } from "./themes";
 import { walk } from "./tree";
@@ -74,7 +74,8 @@ describe("built-in components", () => {
         const own: string[] = [];
         mapColorsOf(el, own);
         colors.push(...new Set(own)); // one element is one use, however many runs
-        if (el.type === "shape") expect(el.radius ?? 0).toBeLessThanOrEqual(8);
+        // A screen's stage panel may round to radius.max.stage.
+        if (el.type === "shape") expect(el.radius ?? 0).toBeLessThanOrEqual(el.name === "stage" ? 24 : 8);
       }
       for (const col of colors) expect(["bg", "surface", "text", "muted", "accent1"], `${c.id} ${col}`).toContain(col);
       expect(colors.filter((x) => x === "accent1").length, c.id).toBeLessThanOrEqual(1);
@@ -116,15 +117,15 @@ describe("insertComponent", () => {
   });
 
   it("moves to x, y and scales by w keeping the aspect, type included (unset sizes from the default)", () => {
-    const c = getComponent("big-number")!;
-    const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "big-number", x: 100, y: 50, w: c.w / 2, name: "kpi" }]).deck);
+    const c = getComponent("quote")!;
+    const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", x: 100, y: 50, w: c.w / 2, name: "kpi" }]).deck);
     expect(g).toMatchObject({ name: "kpi", x: 100, y: 50 });
     expect(g.w).toBeCloseTo(c.w / 2);
     expect(g.h).toBeCloseTo(c.h / 2);
-    expect((named(g, "number") as TextEl).paragraphs[0].runs[0].size).toBe(100);
+    expect((named(g, "quote-text") as TextEl).paragraphs[0].runs[0].size).toBe(24);
     expect((named(g, "rule") as { stroke: { width: number } }).stroke.width).toBe(2); // strokes stay
-    const same = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "big-number" }]).deck);
-    expect((named(same, "number") as TextEl).paragraphs[0].runs[0].size).toBe(200);
+    const same = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote" }]).deck);
+    expect((named(same, "quote-text") as TextEl).paragraphs[0].runs[0].size).toBe(48);
     putUserComponent({ id: "my-t", name: "T", x: 0, y: 0, w: 200, h: 100, elements: [
       { id: "a", name: "a", type: "text", x: 0, y: 0, w: 200, h: 50, paragraphs: [{ runs: [{ text: "x" }] }] },
       { id: "b", name: "b", type: "table", x: 0, y: 50, w: 200, h: 50, columns: [200], rows: [50], cells: [[{ paragraphs: [{ runs: [{ text: "y", size: 30 }] }] }]] },
@@ -251,7 +252,7 @@ describe("component files", () => {
   it("are listed for the agent with slots, sizes and unreadable files", () => {
     putUserComponent(card());
     const text = listComponents([{ id: "my-broken", error: "not a component file: x" }]);
-    expect(text).toContain('built-in big-number "Big number" at 80,176 1120×452; text slots: number, caption, source; in show decks: number, caption, source — one key figure');
+    expect(text).toMatch(/built-in hero-stat "Hero number" at 80,\d+ 1120×\d+; text slots: number, caption, footnote; limits [^—]*— one number at stage size/);
     expect(text).toContain('mine my-card "Card" at 10,20 100×40; text slots: t');
     expect(text).toContain("unreadable: my-broken.component (not a component file: x); left in place");
   });
@@ -426,11 +427,12 @@ describe("type scales (src/kb/type-scale.json): a recipe's show or read design",
   });
 
   it("a shown deck's big number is a hero number, the caption a sixth of it or less", () => {
+    // big-number is hero-stat now; its "source" goes to the footnote
     const g = insert(keynote(), "big-number", { number: "71%", caption: "레이아웃이 연달아 반복된 덱", source: "출처: 베타 덱 310개" });
     const n = run(named(g, "number")).size!, c = run(named(g, "caption")).size!;
     expect(n).toBeGreaterThanOrEqual(200);
     expect(n / c).toBeGreaterThanOrEqual(6);
-    expect(named(g, "source").y).toBe(664);
+    expect(named(g, "footnote").y).toBe(664);
   });
 
   it("decks without a recipe (talk) insert exactly what they did", () => {
@@ -438,5 +440,52 @@ describe("type scales (src/kb/type-scale.json): a recipe's show or read design",
     expect(plain.children.map((c) => c.name)).toEqual(["label", "title", "subtitle", "rule", "meta-left", "meta-right"]);
     expect(slotsOf(getComponent("cover")!)).toEqual(["label", "title", "subtitle", "meta-left", "meta-right"]);
     expect(slotsOf(getComponent("cover")!, "show")).toEqual(["title", "subtitle", "label"]);
+  });
+});
+
+describe("spec v3 layouts", () => {
+  const deckOf = (recipe?: Deck["recipe"]) => ({ ...ok(newDeck(), [{ op: "setTheme", preset: recipe === "ir" ? "report" : "noir" }]).deck, ...(recipe && { recipe }) });
+  const insert = (component: string, text: Record<string, string>, recipe?: Deck["recipe"]) => group(ok(deckOf(recipe), [{ op: "insertComponent", slide: 0, component, text }]).deck);
+  const size = (g: GroupEl, name: string) => (named(g, name) as TextEl).paragraphs[0].runs[0].size!;
+  it("hero-stat: one number at stage size in shown decks, smaller in read ones; big-number is its old name", () => {
+    expect(size(insert("hero-stat", { number: "1300만건", caption: "하루 처리량" }, "keynote"), "number")).toBeGreaterThanOrEqual(160);
+    expect(size(insert("hero-stat", { number: "38%", caption: "Share of repeats" }, "ir"), "number")).toBeLessThanOrEqual(96);
+    expect(insert("big-number", { number: "38%" }).name).toBe("hero-stat");
+  });
+  it("focus-list lights the focus item and dims the rest; agenda-progress mutes what is done and fades what is next", () => {
+    const f = insert("focus-list", { "item-1": "하나", "item-2": "둘", "item-3": "셋", focus: "2" }, "keynote");
+    expect(["item-1", "item-2", "item-3"].map((n) => named(f, n).opacity)).toEqual([0.3, undefined, 0.3]);
+    const a = insert("agenda-progress", { "item-1": "문제", "item-2": "규칙", "item-3": "결과", current: "2" }, "keynote");
+    expect(["item-1", "item-2", "item-3"].map((n) => [(named(a, n) as TextEl).paragraphs[0].runs[0].color, named(a, n).opacity])).toEqual([["muted", undefined], [undefined, undefined], ["muted", 0.35]]);
+    expect((named(a, "item-2") as TextEl).paragraphs[0].align).toBe("center");
+    expect((named(insert("agenda-progress", { "item-1": "문제", "item-2": "규칙" }, "report"), "item-1") as TextEl).paragraphs[0].align).toBeUndefined();
+  });
+  it("bar-compare draws bars to scale with no axis, the focus row in the text colour", () => {
+    const g = insert("bar-compare", { title: "지속 성능", "name-1": "새 모델", "value-1": "40% 더", "bar-1": "100", "name-2": "이전 모델", "value-2": "", "bar-2": "60" }, "keynote");
+    expect(named(g, "fill-2").w / named(g, "fill-1").w).toBeCloseTo(0.6, 2);
+    expect([(named(g, "fill-1") as ShapeEl).fill, (named(g, "fill-2") as ShapeEl).fill]).toEqual(["text", "muted"]);
+  });
+  it("kpi-verdict and exhibit carry a verdict or action title, a unit line and a chart in the recipe's style", () => {
+    const k = insert("kpi-verdict", { "metric-label": "매출", verdict: "전년 대비 18% 증가", unit: "단위: 십억 원" }, "ir");
+    expect(named(k, "chart")).toMatchObject({ axis: "none", labels: "ends" });
+    expect(lintDeck({ ...deckOf("ir"), slides: [{ ...deckOf("ir").slides[0], elements: [k] }] }).filter((w) => ["kpi-line", "unit-missing"].includes(w.rule))).toEqual([]);
+    const e = insert("exhibit", { title: "함께 검토한 팀은 절반의 시간에 덱을 끝냈습니다", "chart-title": "덱 완성까지 걸린 시간", unit: "시간, 중앙값" }, "report");
+    expect(named(e, "unit").x).toBeGreaterThan(named(e, "chart-title").x + 100);
+    expect(textOf(named(e, "exhibit-label"))).toBe("그림 1");
+  });
+  it("statement-center and closing-line centre a short line; the screen zoom frames a part", () => {
+    expect((named(insert("statement-center", { claim: "규칙은 덱을 봅니다" }, "keynote"), "claim") as TextEl).paragraphs[0].align).toBe("center");
+    expect((named(insert("closing-line", { line: "오늘부터 베타", url: "colabo.example" }, "keynote"), "line") as TextEl).paragraphs[0].align).toBe("center");
+    const z = insert("screen-zoom", { label: "lint 경고" }, "keynote");
+    expect(named(z, "stage")).toMatchObject({ geometry: "roundRect", radius: 24 });
+    expect(named(z, "zoom")).toMatchObject({ crop: { l: 0.3, t: 0.3, r: 0.3, b: 0.3 } });
+  });
+  it("over previous copies the slide before underneath, dimmed", () => {
+    const d = ok(deckOf("keynote"), [{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "하나", "step-2": "둘" } }, { op: "addSlide" },
+      { op: "insertComponent", slide: 1, component: "hero-stat", text: { number: "4배" }, over: "previous" }]).deck;
+    const [behind, hero] = d.slides[1].elements as GroupEl[];
+    expect(behind).toMatchObject({ name: "previous", opacity: 0.2 });
+    expect(hero.name).toBe("hero-stat");
+    expect(lintDeck(d, { slides: [d.slides[1].id] }).filter((w) => w.rule === "text-overlap")).toEqual([]);
   });
 });

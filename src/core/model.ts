@@ -119,8 +119,12 @@ export const TableElSchema = z.strictObject({
   columnAlign: z.array(Align).optional(),
   /** Space left and right of the text in each cell, px (default 8; top and bottom stay 8). */
   padding: z.number().min(0).max(64).optional(),
+  /** One column framed (the current period in an IR table): a rule down both sides, closed above the header row and
+   * under the last row (default 2px text); optionally a fill under its cells that set none. */
+  emphasisColumn: z.strictObject({ index: z.number().int().min(0), rule: StrokeSchema.optional(), fill: Color.optional() }).optional(),
 }).superRefine((t, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+  if (t.emphasisColumn && t.emphasisColumn.index >= t.columns.length) issue(`emphasisColumn index ${t.emphasisColumn.index} is past the last column (${t.columns.length - 1})`);
   if (t.rotation) ctx.addIssue({ code: "custom", path: ["rotation"], message: NO_FRAME_ROTATION });
   if (t.cells.length !== t.rows.length || t.cells.some((r) => r.length !== t.columns.length)) { issue("cells must match rows × columns"); return; }
   if (t.columnAlign && t.columnAlign.length !== t.columns.length) issue(`columnAlign has ${t.columnAlign.length} entries for ${t.columns.length} columns`);
@@ -168,7 +172,13 @@ export const ChartElSchema = z.strictObject({
   categories: z.array(z.string()).min(1, "a chart needs at least one category"),
   series: z.array(ChartSeriesSchema).min(1, "a chart needs at least one series"),
   legend: z.boolean().optional(),
-  labels: z.boolean().optional(),
+  /** Value labels: true on every point; "ends" on the first, last and highlighted; "focus" on the highlighted only
+   * (the last point without a highlight). */
+  labels: z.union([z.boolean(), z.enum(["ends", "focus"])]).optional(),
+  /** Chart text size in px (category, value and axis labels, legend; default 16). Shown decks set it larger. */
+  fontSize: z.number().min(10).max(48).optional(),
+  /** The value axis: "full" (gridlines and tick labels, the default), "minimal" (gridlines only), "none" (a baseline). */
+  axis: z.enum(["full", "minimal", "none"]).optional(),
   /** Category names, or series names, kept in colour while the rest recede (bar, line); see core/chart chartPaint. */
   highlight: z.array(z.string()).optional(),
 }).superRefine((c, ctx) => {
@@ -264,6 +274,8 @@ export const SlideSchema = z.strictObject({
   notes: z.string(),
   animations: z.array(AnimationSchema).default([]),
   transition: TransitionSchema.default({ effect: "none", duration: 0 }),
+  /** A step of a step run (op stepRun): the id of the run's first slide. Agent and lint metadata, not exported. */
+  stepOf: z.string().optional(),
 }).superRefine((s, ctx) => {
   for (const [i, a] of s.animations.entries())
     if (!s.elements.some((e) => e.id === a.target))

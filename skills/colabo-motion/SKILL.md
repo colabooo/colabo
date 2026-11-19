@@ -22,6 +22,7 @@ The recipe sets the defaults (`kb/numbers.md`, each recipe's Motion line):
 - **Shown decks** (keynote, launch): cut between slides (`none`), `fade` 300–400 ms only into a section opener. Only the entering focal element moves: `fade` over `motion.entrance.duration` (a hero number may `zoom`, 300–400 ms), its supporting line `withPrevious` with `motion.followDelay`.
 - **Read decks** (report, ir, review): no transitions and no builds at all.
 - Builds come in two kinds only: **add** (a line or a step appears) and **focus** (one item lit, the rest dimmed to `emphasis.dimOpacity`). Never fly, spin or bounce.
+- A focus build is a step run: `{"op":"stepRun","slide":…,"steps":[{"focus":["item-1"]},{"focus":["item-2"]}]}` makes a slide per step (the same in the app, PDF and PPTX); `"dim":0` hides the rest instead (an add build); `"transition":"morph"` moves between steps in shown decks (an agenda block re-centring). Keep a run to `deck.stepRun.max` steps.
 
 ## Defaults that look professional
 - Entrance: `fade` 300–500 ms, or `float` 400 ms for a list. Exit: `fade` 250 ms.

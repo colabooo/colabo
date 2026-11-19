@@ -17,16 +17,16 @@ const W = 164, H = 92; // thumbnail box, 16:9
 
 /** Built-ins grouped by the content's shape, in the order of the layout-picking guide (skills/colabo-design, Layout). */
 export const GROUPS: [Key, string[]][] = [
-  ["componentGroup.numbers", ["big-number", "metric-grid-2", "metric-grid", "metric-grid-4"]],
-  ["componentGroup.statements", ["statement", "callout"]],
-  ["componentGroup.images", ["split-image", "image-full", "image-grid", "team", "screenshot"]],
-  ["componentGroup.lists", ["bento", "label-list"]],
+  ["componentGroup.numbers", ["hero-stat", "metric-grid-2", "metric-grid", "metric-grid-4", "bar-compare", "kpi-verdict"]],
+  ["componentGroup.statements", ["statement", "statement-center", "feature-name", "callout", "closing-line"]],
+  ["componentGroup.images", ["split-image", "image-full", "image-grid", "team", "screenshot", "screen-zoom", "spec-callout", "availability"]],
+  ["componentGroup.lists", ["bento", "label-list", "focus-list", "recap-grid"]],
   ["componentGroup.comparisons", ["comparison", "feature-matrix", "before-after", "matrix-2x2"]],
   ["componentGroup.sequence", ["process", "timeline-years"]],
-  ["componentGroup.data", ["chart-focus", "table-clean", "spec-list"]],
+  ["componentGroup.data", ["chart-focus", "exhibit", "table-clean", "spec-list"]],
   ["componentGroup.quotes", ["quote", "quote-portrait"]],
-  ["componentGroup.structure", ["cover", "cover-image", "section", "section-panel", "agenda", "report-page", "closing"]],
-  ["componentGroup.furniture", ["page-furniture", "agenda-tracker"]],
+  ["componentGroup.structure", ["cover", "cover-image", "section", "section-panel", "agenda", "agenda-progress", "report-page", "closing"]],
+  ["componentGroup.furniture", ["page-furniture", "agenda-tracker", "deck-mark"]],
 ];
 
 // Thumbnails: the component as inserted on an empty slide of the deck's theme, computed once per component and theme

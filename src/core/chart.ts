@@ -31,6 +31,8 @@ export const chartValue = (c: Pick<ChartEl, "series">, v: number) => (groupThous
 /** Appearance shared by the app render and the PPTX chart part. Text is fixed-size like PowerPoint chart text:
  * 16px = 12pt, PowerPoint's own chart text size, the smallest that reads on a projected slide. */
 export const CHART_FONT = 16;
+/** A chart's text size (px). */
+export const chartFont = (c: Pick<ChartEl, "fontSize">) => c.fontSize ?? CHART_FONT;
 /** Fraction of each category band the bars fill (side by side); the rest is the gap. */
 export const BAR_FILL = 0.6;
 /** Doughnut hole radius as a fraction of the outer radius. */
@@ -132,6 +134,8 @@ export function endLabelColor(c: ChartEl, paint: SeriesPaint[], j: number): Colo
 export const CHART_PAD = 8;
 export const LEGEND_H = 32;
 const CAT_H = 28, LABEL_H = 24, END_GAP = 10;
+/** Room for category and value labels, in proportion to the chart's text size. */
+const catH = (c: Pick<ChartEl, "fontSize">) => (CAT_H * chartFont(c)) / CHART_FONT, labelH = (c: Pick<ChartEl, "fontSize">) => (LABEL_H * chartFont(c)) / CHART_FONT;
 /** Estimated advance of `s` at `size` px: Hangul and CJK about 1 em, other characters 0.6 em. */
 // ponytail: an estimate, not a measurement; measure with canvas if labels clip.
 export const chartTextW = (s: string, size = CHART_FONT) => [...s].reduce((w, ch) => w + (ch.codePointAt(0)! > 0x2e80 ? size : size * 0.6), 0);
@@ -153,29 +157,36 @@ export type CartesianLayout = {
   ends: EndLabel[]; endX: number;
 };
 
+/** The value axis drawn: gridlines with tick labels (full), gridlines only (minimal), a baseline only (none). */
+export const axisOf = (c: Pick<ChartEl, "axis">) => c.axis ?? "full";
+/** The baseline's strength (muted) where a chart has no axis. */
+export const BASELINE_OPACITY = 0.5;
 /** `theme`: the deck's, for its body family's advances (end labels); without it the generic estimate. */
 export function cartesianLayout(c: ChartEl, theme?: Theme): CartesianLayout {
   const scale = niceScale(c.series.flatMap((x) => x.values));
   const ticks = scaleTicks(scale);
   const horiz = c.kind === "bar" && !!c.horizontal;
   const bottom = c.h - CHART_PAD - (legendShown(c) ? LEGEND_H : 0);
-  const top = CHART_PAD + (c.labels && !horiz ? LABEL_H : 0);
-  const left = CHART_PAD + Math.max(...(horiz ? c.categories : ticks.map((t) => chartValue(c, t))).map((s) => chartTextW(s))) + CHART_PAD;
-  const valueW = c.labels && horiz ? Math.max(...c.series.flatMap((s) => s.values).map((v) => chartTextW(chartValue(c, v)))) + 8 : 0;
+  const F = chartFont(c), tw = (t: string) => chartTextW(t, F);
+  const top = CHART_PAD + (c.labels && !horiz ? labelH(c) : 0);
+  // Without tick labels the plot takes their room (a horizontal bar keeps its category names on the left).
+  const ticked = axisOf(c) === "full";
+  const left = CHART_PAD + (horiz || ticked ? Math.max(...(horiz ? c.categories : ticks.map((t) => chartValue(c, t))).map((s) => tw(s))) + CHART_PAD : 0);
+  const valueW = c.labels && horiz ? Math.max(...c.series.flatMap((s) => s.values).map((v) => tw(chartValue(c, v)))) + 8 : 0;
   const n = c.categories.length, last = n - 1;
   const endText = directLabels(c) ? c.series.map((s, j) => (labelAt(c, j, last) ? `${s.name} ${chartValue(c, s.values[last])}` : s.name)) : [];
-  const endW = endText.length ? Math.min(0.4 * c.w, Math.max(...endText.map((t) => endLabelW(t, CHART_FONT, theme && familyAdvances(theme.fonts.body))))) + END_GAP : 0;
+  const endW = endText.length ? Math.min(0.4 * c.w, Math.max(...endText.map((t) => endLabelW(t, F, theme && familyAdvances(theme.fonts.body))))) + END_GAP : 0;
   // End labels start END_GAP past the last point, which sits half a band in from the plot's right edge: only what the
   // names need beyond that half band is kept clear (right = A − (endW − band/2), band = (right − left)/n).
   const room = c.w - CHART_PAD - valueW, n2 = 2 * c.categories.length;
   const right = Math.max(left, endW > (room - left) / n2 ? ((room - endW - left / n2) * n2) / (n2 - 1) : room);
-  const base = Math.max(top, bottom - CAT_H); // clamp: tiny boxes give an empty plot, never negative sizes
+  const base = Math.max(top, bottom - (horiz && !ticked ? 0 : catH(c))); // clamp: tiny boxes give an empty plot, never negative sizes
   const span = horiz ? right - left : base - top;
   const pos = (v: number) => { const d = ((v - scale.min) / (scale.max - scale.min)) * span; return horiz ? left + d : base - d; };
   const band = (horiz ? base - top : right - left) / n;
   const mid = (i: number) => (horiz ? top : left) + band * (i + 0.5);
   // End labels nudged apart (at least one line between centres), kept inside the plot's height.
-  const gap = CHART_FONT * 1.25;
+  const gap = F * 1.25;
   const order = endText.map((_, j) => j).sort((a, b) => pos(c.series[a].values[last]) - pos(c.series[b].values[last]));
   const ys: number[] = [];
   for (const j of order) ys[j] = Math.max(pos(c.series[j].values[last]), ...order.slice(0, order.indexOf(j)).map((p) => ys[p] + gap));
@@ -188,11 +199,17 @@ export function cartesianLayout(c: ChartEl, theme?: Theme): CartesianLayout {
 /** Whether value label (series j, category i) is wanted: with several series, only on what is highlighted. */
 function labelAt(c: ChartEl, j: number, i: number): boolean {
   if (!c.labels || c.kind === "pie") return !!c.labels;
-  const many = c.series.length > 1, mode = highlightMode(c);
-  if (mode === "series") return c.highlight!.includes(c.series[j].name);
-  if (mode === "category") return !many || highlighted(c, i);
+  const many = c.series.length > 1, mode = highlightMode(c), last = c.categories.length - 1;
+  const lit = mode === "series" ? c.highlight!.includes(c.series[j].name) : mode === "category" ? highlighted(c, i) : false;
+  // ends: first, last and what is highlighted (a highlighted series at its ends); focus: the highlight only.
+  if (c.labels === "ends") return mode === "series" ? lit && (i === 0 || i === last) : i === 0 || i === last || lit;
+  if (c.labels === "focus") return mode === "series" ? lit && i === last : mode === "category" ? lit : i === last;
+  if (mode === "series") return lit;
+  if (mode === "category") return !many || lit;
   return true;
 }
+/** Whether value labels are on some points only (PPTX: off for the series, on for those points). */
+export const sparseLabels = (c: ChartEl) => c.labels === "ends" || c.labels === "focus";
 /** Whether value label (series j, category i) shows: wanted, and not on the last point of a line that carries an end
  * label (the value joins that label). */
 export const valueLabelShown = (c: ChartEl, j: number, i: number) => labelAt(c, j, i) && !(directLabels(c) && i === c.categories.length - 1);
@@ -210,7 +227,7 @@ export function pieLayout(c: ChartEl) {
 /** Legend entries (key + gap + name) laid out centred on one row at the foot: each entry's x and the row's width. */
 export function legendLayout(c: ChartEl): { xs: number[]; width: number; y: number } {
   const names = c.kind === "pie" ? c.categories : c.series.map((s) => s.name);
-  const widths = names.map((n) => 16 + chartTextW(n));
+  const widths = names.map((n) => 16 + chartTextW(n, chartFont(c)));
   const width = widths.reduce((a, b) => a + b, 0) + 16 * (names.length - 1);
   let x = (c.w - width) / 2;
   const xs = widths.map((w) => { const at = x; x += w + 16; return at; });
@@ -276,16 +293,16 @@ export type LabelPlace = { side: "t" | "b" | "l" | "r"; dy: number };
  * clear the dot or, without one, the stroke's half width; a label beside the point sits in the corner the line leaves
  * free, its box's near corner that far plus 3px off the point both ways. The box is the estimated text width × font size. */
 export function labelBox(c: ChartEl, L: CartesianLayout, j: number, i: number, place: LabelPlace, dot: boolean) {
-  const v = c.series[j].values[i], px = L.mid(i), py = L.pos(v), w = chartTextW(chartValue(c, v)), h = CHART_FONT;
+  const v = c.series[j].values[i], px = L.mid(i), py = L.pos(v), w = chartTextW(chartValue(c, v), chartFont(c)), h = chartFont(c);
   const clear = Math.max(dot ? DOT_R : 0, lineWidth(c, j) / 2), { side, dy } = place;
-  const y = side === "t" ? py - LABEL_H / 2 - clear : side === "b" ? py + LABEL_H / 2 + clear : py + dy;
+  const y = side === "t" ? py - labelH(c) / 2 - clear : side === "b" ? py + labelH(c) / 2 + clear : py + dy;
   const x = side === "l" ? px - clear - 3 : side === "r" ? px + clear + 3 : px;
   const x0 = side === "l" ? x - w : side === "r" ? x : x - w / 2;
   return { x, y, anchor: side === "l" ? "end" as const : side === "r" ? "start" as const : "middle" as const, box: { x0, x1: x0 + w, y0: y - h / 2, y1: y + h / 2 } };
 }
 /** The two corner places of each side, above first: dy so the box clears the point by its dot or half stroke plus 3px. */
 const beside = (c: ChartEl, j: number, dot: boolean, side: "l" | "r", up: boolean): LabelPlace => {
-  const off = CHART_FONT / 2 + Math.max(dot ? DOT_R : 0, lineWidth(c, j) / 2) + 3;
+  const off = chartFont(c) / 2 + Math.max(dot ? DOT_R : 0, lineWidth(c, j) / 2) + 3;
   return { side, dy: up ? -off : off };
 };
 type Box = { x0: number; x1: number; y0: number; y1: number };
@@ -333,7 +350,7 @@ function othersClear(c: ChartEl, j: number, box: Box, L: CartesianLayout): boole
 export function lineLabels(c: ChartEl, L: CartesianLayout, dot: (j: number, i: number) => boolean): (LabelPlace | null)[][] {
   const out: (LabelPlace | null)[][] = c.series.map((s) => s.values.map(() => null));
   if (c.kind !== "line") return out;
-  const placed: Box[] = L.ends.map((e) => ({ x0: L.endX, x1: L.endX + chartTextW(e.text), y0: e.y - CHART_FONT / 2, y1: e.y + CHART_FONT / 2 }));
+  const F = chartFont(c), placed: Box[] = L.ends.map((e) => ({ x0: L.endX, x1: L.endX + chartTextW(e.text, F), y0: e.y - F / 2, y1: e.y + F / 2 }));
   const shown = c.series.flatMap((s, j) => s.values.flatMap((_, i) => (valueLabelShown(c, j, i) ? [[j, i] as const] : [])));
   const lit = (j: number) => c.series.length === 1 || (highlightMode(c) === "series" && c.highlight!.includes(c.series[j].name));
   const keep = shown.filter(([j]) => lit(j)).at(-1);

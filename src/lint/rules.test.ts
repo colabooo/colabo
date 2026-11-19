@@ -492,3 +492,66 @@ describe("lint by recipe (src/kb/rules.json)", () => {
     expect(only(withRecipe("keynote", slide), "missing-source")[0]?.message).toMatch(/^\(info\)/);
   });
 });
+
+describe("spec v3 lint rules", () => {
+  const withRecipe = (recipe: Deck["recipe"], ...slides: Element[][]) => ({ ...deck(...slides), recipe });
+  const only = (d: Deck, rule: string) => lintDeck(d).filter((w) => w.rule === rule);
+  const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
+  const titled = (t = "A title for the page") => [text("title", 80, 64, 1120, 80, [p(t, { size: 56 })]), text("body", 80, 200, 1120, 300, [p(words(8), { size: 28 })])];
+  const chart = (over: Record<string, unknown> = {}): Element => ({ id: "c", name: "chart", type: "chart", kind: "bar", x: 80, y: 220, w: 760, h: 400, categories: ["2Q26", "3Q26"], series: [{ name: "Revenue", values: [1, 2] }], ...over } as Element);
+
+  it("focal-size: a text-only slide of a shown deck needs one large focal text", () => {
+    const small = [text("t", 80, 200, 1120, 80, [p("A claim", { size: 48 })])];
+    expect(only(withRecipe("keynote", small), "focal-size")[0]?.message).toMatch(/largest text is 48px; a keynote slide .* 64px or more/);
+    expect(only(withRecipe("report", small), "focal-size")).toEqual([]);
+    expect(only(deck(small), "focal-size")).toEqual([]);
+  });
+
+  it("composition-run: more than deck.compositionRun.max title-and-body slides in a row warns once; read decks are exempt", () => {
+    const slides = [titled(), titled(), titled(), titled()];
+    expect(only(withRecipe("keynote", ...slides), "composition-run")).toHaveLength(1);
+    expect(only(withRecipe("keynote", ...slides.slice(0, 3)), "composition-run")).toEqual([]);
+    expect(only(withRecipe("report", ...slides), "composition-run")).toEqual([]);
+  });
+
+  it("step-run and layout-repeat: a run is one slide; past deck.stepRun.max it warns", () => {
+    const base = applyOk({ ...newDeck(), recipe: "keynote" }, [{ op: "insertComponent", slide: 0, component: "focus-list", text: { "item-1": "하나", "item-2": "둘", "item-3": "셋" } }]);
+    const run = applyOk(base, [{ op: "stepRun", slide: 0, steps: [1, 2, 3].map((n) => ({ focus: [`item-${n}`] })) }]);
+    expect(only(run, "layout-repeat")).toEqual([]);
+    const long = applyOk(base, [{ op: "stepRun", slide: 0, steps: Array.from({ length: 7 }, (_, n) => ({ focus: [`item-${(n % 3) + 1}`] })) }]);
+    expect(only(long, "step-run")[0]?.message).toMatch(/is 7 slides; keep it to 6/);
+  });
+
+  it("kpi-line: read decks state the conclusion of every chart page", () => {
+    const label = [text("title", 80, 64, 1120, 60, [p("매출", { size: 40 })]), chart(), text("source", 80, 664, 800, 24, [p("출처: 회사 자료, 단위: 억 원", { size: 14 })])];
+    expect(only(withRecipe("ir", label), "kpi-line")).toHaveLength(1);
+    expect(only(withRecipe("ir", [...label, text("verdict", 80, 120, 1120, 60, [p("전년 대비 18% 증가", { size: 32 })])]), "kpi-line")).toEqual([]);
+    expect(only(withRecipe("ir", [text("title", 80, 64, 1120, 60, [p("매출이 전년보다 18% 늘어 분기 최고를 기록했습니다", { size: 36 })]), chart()]), "kpi-line")).toEqual([]);
+    expect(only(withRecipe("keynote", label), "kpi-line")).toEqual([]);
+  });
+
+  it("unit-missing: read decks put a unit on every chart slide", () => {
+    const bare = [text("title", 80, 64, 1120, 60, [p("Revenue grew in the third quarter", { size: 40 })]), chart()];
+    expect(only(withRecipe("ir", bare), "unit-missing")).toHaveLength(1);
+    expect(only(withRecipe("ir", [...bare, text("unit", 80, 196, 400, 20, [p("$ in billions", { size: 14 })])]), "unit-missing")).toEqual([]);
+    expect(only(withRecipe("keynote", bare), "unit-missing")).toEqual([]);
+  });
+
+  it("chart-axis (info) when a chart's axis is not the recipe's", () => {
+    expect(only(withRecipe("keynote", [chart()]), "chart-axis")[0]?.message).toMatch(/^\(info\) "chart" draws a full axis; a keynote deck's charts use "none"/);
+    expect(only(withRecipe("keynote", [chart({ axis: "none" })]), "chart-axis")).toEqual([]);
+  });
+
+  it("accent-hues counts the deck's non-neutral hues against the recipe", () => {
+    const tinted = [shape("a", 80, 200, 100, 100, "#c2321b"), shape("b", 300, 200, 100, 100, "#1d6b45"), text("t", 80, 64, 600, 80, [p("Two hues", { size: 64 })])];
+    expect(only(withRecipe("keynote", tinted), "accent-hues")[0]?.message).toMatch(/uses 2 accent hues .* keeps to 1/);
+    expect(only(withRecipe("ir", tinted), "accent-hues")).toEqual([]);
+  });
+
+  it("closing-empty: a last slide of thanks or Q&A only", () => {
+    const thanks = [text("t", 80, 300, 1120, 100, [p("감사합니다", { size: 88 })])];
+    expect(only(deck([text("c", 80, 200, 1120, 200, [p("Cover", { size: 96 })])], thanks), "closing-empty")).toHaveLength(1);
+    expect(only(withRecipe("ir", [text("c", 80, 200, 1120, 200, [p("Cover", { size: 96 })])], thanks), "closing-empty")).toEqual([]);
+    expect(only(deck([text("c", 80, 200, 1120, 200, [p("Cover", { size: 96 })])], [text("t", 80, 300, 1120, 100, [p("Q&A", { size: 88 })])]), "closing-empty")).toHaveLength(1);
+  });
+});

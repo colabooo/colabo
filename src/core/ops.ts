@@ -31,11 +31,13 @@ import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
 import { NAME_RULE, SQUEEZE_MAX, family, componentId, componentIds, componentName, designOf, fitSlot, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, withText, type Component } from "./components";
-import { roleLadder, scaleOf } from "../kb";
+import { face as kbFace, mode as kbMode, num as kbNum, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
 
 const SlideRef = z.union([z.string(), z.number().int()]);
+/** Elements a step run never dims: the slide's title and page furniture. */
+const KEEP_LIT = /^(title|section-label|deck-name|page-number|mark)(-\d+)?$/;
 export type SlideRef = z.infer<typeof SlideRef>;
 
 const A = AnimationSchema.shape;
@@ -73,6 +75,8 @@ export const OpSchema = z.discriminatedUnion("op", [
     index: z.number().int().optional(),
     // slot family ("step-#") → steps its text is taken down by (components Squeeze); the app's measuring pass sets it
     fit: z.record(z.string(), z.number().int().min(0).max(SQUEEZE_MAX)).optional(),
+    // "previous": the slide before is copied underneath, dimmed, so the component (a number) reads as its result
+    over: z.enum(["previous"]).optional(),
   }),
   // Saves an element to the user's component library; the deck does not change (the bridge writes the file).
   z.strictObject({ op: z.literal("saveComponent"), target: z.string(), slide: SlideRef.optional(), name: z.string() }),
@@ -85,6 +89,14 @@ export const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("addSlide"), index: z.number().int().optional(), background: Color.optional() }),
   z.strictObject({ op: z.literal("deleteSlide"), slide: SlideRef }),
   z.strictObject({ op: z.literal("duplicateSlide"), slide: SlideRef, index: z.number().int().optional() }),
+  // A focus build as slides: the slide takes the first step, a copy after it each further step; in each, what is not
+  // named (titles and furniture aside) is dimmed to `dim` (0 hides it: an add build).
+  z.strictObject({
+    op: z.literal("stepRun"), slide: SlideRef,
+    steps: z.array(z.strictObject({ focus: z.array(z.string()).min(1) })).min(1).max(12),
+    dim: z.number().min(0).max(1).optional(),
+    transition: z.enum(["none", "morph"]).optional(),
+  }),
   z.strictObject({
     op: z.literal("updateSlide"),
     slide: SlideRef,
@@ -238,6 +250,7 @@ function checkElementColors(deck: Deck, el: Partial<Element>, keys: string[]) {
   if (keys.includes("fill") && el.type === "shape") checkColor(deck, el.fill);
   if (keys.includes("stroke") && (el.type === "shape" || el.type === "table" || el.type === "image")) checkColor(deck, el.stroke?.color);
   if (keys.includes("shadow") && el.type === "shape") checkColor(deck, el.shadow?.color);
+  if (keys.includes("emphasisColumn") && el.type === "table") { checkColor(deck, el.emphasisColumn?.rule?.color); checkColor(deck, el.emphasisColumn?.fill); }
   if (keys.includes("cells") && el.type === "table") for (const row of el.cells ?? []) for (const cell of row) {
     checkColor(deck, cell.fill); for (const p of cell.paragraphs) for (const r of p.runs) checkColor(deck, r.color);
   }
@@ -285,6 +298,15 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): El
   if (type === "group" && !Array.isArray(g.children)) fail(`${label}: children must be an array of elements`);
   const children = type === "group" && { children: (g.children as unknown[]).map((c) => build(deck, c, names, false)) };
   if (type === "table") Object.assign(g, tableSize(defaults as import("./model").TableEl, g));
+  // A new chart in a deck with a recipe takes the recipe's axis and value labels (rules.json chart.axis, chart.valueLabels).
+  if (type === "chart" && deck.recipe) {
+    if (g.axis === undefined) g.axis = kbMode("chart.axis", deck.recipe);
+    if (g.labels === undefined) { const l = kbMode("chart.valueLabels", deck.recipe); g.labels = l === "all" ? true : l; }
+    if (g.axis === "full") delete g.axis;
+    // Chart text at the scale's data size (shown decks read it from the back of the room).
+    const sc = scaleOf(deck.recipe);
+    if (g.fontSize === undefined && sc !== "talk") g.fontSize = kbFace("data", sc, false).size[1];
+  }
   // A new table takes the ruled look unless it says how its lines go (a copy of a grid table carries its stroke).
   if (type === "table" && g.rules === undefined && g.stroke === undefined) {
     const t = { ...defaults, ...g } as import("./model").TableEl;
@@ -356,7 +378,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       for (const [slot, value] of fills) {
         if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`);
         // A number slot (metric-N, number) sets a unit after its digits at half size: "38%", "1.2억".
-        const unit = /^(metric-\d+|number)$/.test(slot);
+        const unit = /^(metric-\d+|number)$/.test(slot) && design.roles?.[slot] !== "label"; // a small kicker keeps its unit whole
         fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], value, { unit }) }
           // A table slot takes tab-separated rows, staying above the foot band (y 624).
           // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504).
@@ -391,6 +413,15 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       checkIndex(index, slide.elements.length);
       slide.elements.splice(index, 0, el);
       created.push(el.id);
+      if (op.over === "previous") {
+        const si = deck.slides.indexOf(slide);
+        if (si === 0) fail("insertComponent: over previous needs a slide before this one");
+        // The previous slide's elements, dimmed into one locked-free group at the back, fresh ids, names kept unique.
+        const taken = namesOn(slide), copies = structuredClone(deck.slides[si - 1].elements);
+        for (const { el: c } of walk(copies)) { c.id = newId("e"); if (taken.has(c.name)) c.name = uniqueName({ elements: [...taken].map((name) => ({ name })) }, c.name); taken.add(c.name); delete c.locked; }
+        const behind = normalize([{ id: newId("e"), name: uniqueName({ elements: [...taken].map((name) => ({ name })) }, "previous"), type: "group", x: 0, y: 0, w: 0, h: 0, children: copies, opacity: kbNum("emphasis.dimOpacity", "min") }])[0];
+        slide.elements.unshift(behind);
+      }
       break;
     }
     case "saveComponent": {
@@ -511,11 +542,36 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         a.target = ids.get(a.target)!;
       }
       copy.id = newId("s");
+      delete copy.stepOf; // a copy starts its own run
       const index = op.index ?? si + 1;
       checkIndex(index, deck.slides.length);
       deck.slides.splice(index, 0, copy);
       d.owned.add(copy);
       created.push(copy.id);
+      break;
+    }
+    case "stepRun": {
+      const si = slideIndex(deck, op.slide), first = deck.slides[si];
+      const dim = op.dim ?? kbNum("emphasis.dimOpacity", "default"), all = new Set(walk(first.elements).map((n) => n.el.name));
+      for (const step of op.steps) for (const name of step.focus) if (!all.has(name)) fail(`stepRun: no element '${name}' on slide ${si} [${first.id}]; names: ${[...all].join(", ")}`);
+      const focus = (els: Element[], lit: Set<string>): Element[] => els.map((el) => {
+        if (lit.has(el.name) || KEEP_LIT.test(el.name)) { const { opacity: _o, ...e } = el; return e as Element; }
+        if (el.type === "group" && walk(el.children).some((n) => lit.has(n.el.name))) { const { opacity: _o, ...g } = el; return { ...g, children: focus(el.children, lit) } as Element; }
+        return { ...el, opacity: dim };
+      });
+      op.steps.forEach((step, k) => {
+        let slide: Slide;
+        if (k === 0) slide = own(d, si);
+        else {
+          slide = structuredClone(first);
+          for (const { el } of walk(slide.elements)) el.id = newId("e");
+          Object.assign(slide, { id: newId("s"), stepOf: first.id, animations: [], transition: op.transition === "morph" ? { effect: "morph", duration: 600 } : { effect: "none", duration: 0 } });
+          deck.slides.splice(si + k, 0, slide);
+          d.owned.add(slide);
+          created.push(slide.id);
+        }
+        slide.elements = focus(slide.elements, new Set(step.focus));
+      });
       break;
     }
     case "deleteSlide": {

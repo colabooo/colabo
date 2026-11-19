@@ -1,6 +1,6 @@
 # Pitch
 
-Status: changed. Data: [`recipes.json`](../../../colabo-design/kb/numbers.md) `pitch`. Scale: `talk`.
+Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `pitch`. Type scale: `talk`.
 
 ## Use when
 - Raising money or selling: presented live, then usually sent as a file.

@@ -66,6 +66,19 @@ describe("design knowledge base", () => {
       expect(flag ? !LAYOUTS.has(id) && id in OPEN.layouts : LAYOUTS.has(id) || id in OPEN.layouts, `layouts.md: ${id}${flag ?? ""}`).toBe(true);
   });
 
+  it("slot limits in layouts.md are the components' limits", () => {
+    const md = read("skills/colabo-design/kb/layouts.md");
+    for (const c of BUILTIN_COMPONENTS.filter((c) => c.limits)) {
+      const row = md.split("\n").find((l) => l.startsWith("| ") && l.split(" | ")[1]?.startsWith(`\`${c.id}\``));
+      expect(row, `layouts.md has no row for ${c.id}`).toBeDefined();
+      const cited = Object.fromEntries(row!.split(" | ")[2].split(" · ").flatMap((piece) => {
+        const m = /^(?:optional )?`([a-z0-9.-]+)` ([^·]*)/.exec(piece.trim()), n = m && /(\d+) \/ (\d+)(?:[^,(]*, (\d+))?/.exec(m[2]);
+        return m && n ? [[m[1], n.slice(1).filter(Boolean).map(Number)]] : [];
+      }));
+      expect(cited, c.id).toEqual(c.limits);
+    }
+  });
+
   it("every lint rule rules.json names exists, unless its phase is open", () => {
     for (const [key, r] of Object.entries(RULES)) for (const e of r.enforcedBy.filter((x) => x.startsWith("lint:"))) {
       const id = e.slice(5);

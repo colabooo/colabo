@@ -1,6 +1,6 @@
 # Launch
 
-Status: new. Data: [`recipes.json`](../../../colabo-design/kb/numbers.md) `launch`. Scale: `show`.
+Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `launch`. Type scale: `show`.
 
 ## Use when
 - Announcing a product, a feature or a release: what it is, what it does, how good it is, when people can have it.
@@ -34,6 +34,7 @@ Status: new. Data: [`recipes.json`](../../../colabo-design/kb/numbers.md) `launc
 | recap | `recap-grid`, `bento` (rework: every tile has a visual) | The everything-announced summary (§3.1 K3) |
 
 ## Themes
+- `night`, `daylight` and `ledger` ship with gradients (phase V3-3); until then `setTheme` refuses them, so take the next theme listed.
 - **Software.** `daylight`.
 - **Hardware or premium tiers.** `night` or `noir`.
 - **Consumer and food brands.** `tomato`.

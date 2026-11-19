@@ -67,7 +67,7 @@ export function paceLine(deck: Deck, [lo, hi]: [number, number]): string {
 export function outline(deck: Deck, only: (s: Slide) => boolean = () => true): string {
   return deck.slides
     .flatMap((s, i) => !only(s) ? [] : [
-      `Slide ${i + 1} [${s.id}] bg=${s.background}`,
+      `Slide ${i + 1} [${s.id}] bg=${s.background}${s.stepOf ? ` step of [${s.stepOf}]` : ""}`,
       ...(s.transition.effect === "none"
         ? []
         : [`  transition: ${s.transition.effect} ${s.transition.duration}ms${s.transition.from ? ` from ${s.transition.from}` : ""}`]),

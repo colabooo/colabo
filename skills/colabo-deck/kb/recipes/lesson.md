@@ -1,6 +1,6 @@
 # Lesson
 
-Status: existing (agenda-progress, focus-list added). Data: [`recipes.json`](../../../colabo-design/kb/numbers.md) `lesson`. Scale: `talk`.
+Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `lesson`. Type scale: `talk`.
 
 ## Use when
 - Teaching, workshops, onboarding sessions.
@@ -26,6 +26,7 @@ Status: existing (agenda-progress, focus-list added). Data: [`recipes.json`](../
 | recap | `label-list` | Three or four takeaways in the learners' words |
 
 ## Themes
+- `night`, `daylight` and `ledger` ship with gradients (phase V3-3); until then `setTheme` refuses them, so take the next theme listed.
 - **Choice.** `moss`, `marigold`, `cobalt`, `daylight`.
 
 ## Open and close

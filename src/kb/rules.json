@@ -75,7 +75,7 @@
       "enforcedBy": [
         "skill"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §5.3 R7 (11–17 words), R8 (18 words)",
       "confidence": "measured",
       "note": "Action titles on exhibit / report slides: a full sentence that states the conclusion. Lint label-title keeps its own short-label test (it cannot tell a Latin verb), and skips shown decks."
@@ -95,7 +95,7 @@
       "enforcedBy": [
         "skill"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §5.2 R1–R3 (1–8 words), §4.2 H1–H2 (2–5 어절)",
       "confidence": "measured",
       "note": "A label title is fine only with a verdict / head-message line under it (kpi-verdict, report-page)."
@@ -115,7 +115,7 @@
       "enforcedBy": [
         "lint:focal-size"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §3.1 (feature names ≈100px = 14% of height), §4.2 H2 (statement ink 55–73px), §5.5 item 2 (IR titles 22–43px)",
       "confidence": "estimated",
       "note": "The largest text on a slide that has no chart, table or image. Covers, sections, statements and numbers."
@@ -220,7 +220,7 @@
         "fitter",
         "skill"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §3.1 (Apple text slides centred, 1–4 words), §4.3 item 3 (Korean statements centred, 3–9 어절)",
       "confidence": "estimated",
       "note": "In keynote and launch, a statement this short is centred (statement-center / feature-name). Supersedes colabo-design 'Centre only a short title on a section or cover slide' for those recipes."
@@ -265,7 +265,7 @@
       "enforcedBy": [
         "lint:accent-hues"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §5.5 item 6 (US IR 1 accent, Korean IR 4–6 segment hues), §4.3 item 5",
       "confidence": "measured",
       "note": "Distinct non-neutral hues across the deck (theme accents plus any hex). IR may give each business segment its own hue."
@@ -294,22 +294,23 @@
       "status": "changed",
       "source": "WCAG 2.2 AA",
       "confidence": "convention",
-      "note": "large = ≥ 24px, or ≥ 19px at weight ≥ 700. New: text over an image or gradient is checked against every gradient stop and against the scrim's effective colour."
+      "note": "large = ≥ 24px, or ≥ 19px at weight ≥ 700. Text over an image or gradient (lint text-on-image) ships in V3-3."
     },
     "emphasis.dimOpacity": {
-      "value": [
-        0.2,
-        0.35
-      ],
+      "value": {
+        "min": 0.2,
+        "default": 0.3,
+        "max": 0.35
+      },
       "unit": "opacity",
       "enforcedBy": [
         "fitter",
         "skill"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §4.2 H1 (≈30%), H2 (≈20%), §3.1 K1 (focus line in a grey list)",
       "confidence": "measured",
-      "note": "What the rest drops to when one item is in focus (focus-list, step builds, number over a dimmed diagram). Default 0.3."
+      "note": "What the rest drops to when one item is in focus (focus-list, agenda-progress, stepRun, a number over a dimmed diagram); stepRun's default dim."
     },
     "deck.backgroundStates.max": {
       "value": 3,
@@ -328,7 +329,7 @@
       "enforcedBy": [
         "lint:layout-repeat"
       ],
-      "status": "changed",
+      "status": "existing",
       "source": "first study §3.5; study §4.2 H2 (step builds repeat one slide 3–6 times)",
       "confidence": "convention",
       "note": "No layout twice in a row — except a step run (deck.stepRun.max), which counts as one slide. Report and IR pages are exempt as today."
@@ -339,7 +340,7 @@
       "enforcedBy": [
         "lint:step-run"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §4.2 H2 (3–6 copies per diagram), §3.1 K2 (chip diagram 4–5)",
       "confidence": "measured",
       "note": "Consecutive slides with the same element names and boxes that differ only in opacity, colour or one added element."
@@ -356,7 +357,7 @@
       "enforcedBy": [
         "lint:composition-run"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "spec v3 §2.1 (keynote-noir: 7 of 10 slides share title-top-left + body); study §7.1",
       "confidence": "estimated",
       "note": "Consecutive slides whose biggest text sits top-left at title size over a body block. Recipes not listed are exempt (report, ir, review pages are meant to repeat)."
@@ -425,7 +426,7 @@
       "enforcedBy": [
         "recipes"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §3.1 (median on screen: K1 24s, K2 21s), §3.3 K6 19s, §4.2 H1 (≈27s incl. builds); others: convention",
       "confidence": "estimated",
       "note": "Used to plan length: slides ≈ talk minutes × 60 / seconds. The outline shows the estimate when the user gives a duration."
@@ -446,10 +447,10 @@
         "fitter",
         "lint:chart-axis"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §3.1 K2, §3.9 K11 (no axes), §5.5 item 3 (IR: baseline + labels, consulting: hairline grid)",
       "confidence": "measured",
-      "note": "none = baseline and value labels only; minimal = hairline horizontal grid, no y-axis line; full = today's look. Needs the chart `axis` field (spec v3 §4.1)."
+      "note": "none = baseline and value labels only; minimal = hairline horizontal grid, no y-axis line; full = today's look.1)."
     },
     "chart.valueLabels": {
       "value": {
@@ -466,7 +467,7 @@
       "enforcedBy": [
         "fitter"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §5.2 R2 (first and last bar only), R3 (YoY on the latest bar), §3.1 K2 (values at bar ends)",
       "confidence": "measured",
       "note": "focus = only highlighted categories/series; ends = first, last and highlighted; all = every point. Needs chart `labels` modes (spec v3 §4.1)."
@@ -486,7 +487,7 @@
       "enforcedBy": [
         "lint:chart-series"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §3.1 K2 (3 rows), §5.2 R1 (2 bars), R2 (5), R4 (6 quarters)",
       "confidence": "estimated",
       "note": "More categories than this → a table or two slides."
@@ -528,7 +529,7 @@
       "enforcedBy": [
         "lint:unit-missing"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §5.5 item 4 (units on every IR / consulting exhibit)",
       "confidence": "measured",
       "note": "A chart slide needs a unit line ('단위: 억 원', '$ in billions', '% of respondents') or units in the category / value labels."
@@ -563,7 +564,7 @@
       "enforcedBy": [
         "skill"
       ],
-      "status": "changed",
+      "status": "existing",
       "source": "first study §3.8; study §3.2 K4 (stage card ≈6% of its height)",
       "confidence": "convention",
       "note": "stage = the large rounded surface panel behind a screen on screen-zoom (new). Shapes and images unchanged."
@@ -577,7 +578,8 @@
       "status": "proposed",
       "source": "study §7.2 item 6 (one surface or one word per slide)",
       "confidence": "measured",
-      "note": "One gradient element per slide: a background, a scrim, a glow or a gradient text run. A scrim over a photo does not count against the photo."
+      "note": "One gradient element per slide: a background, a scrim, a glow or a gradient text run. A scrim over a photo does not count against the photo.",
+      "phase": "V3-3"
     },
     "gradient.stops.max": {
       "value": 3,
@@ -587,7 +589,8 @@
       ],
       "status": "proposed",
       "source": "study §3.1 (the most saturated gradient seen had 3 hues)",
-      "confidence": "measured"
+      "confidence": "measured",
+      "phase": "V3-3"
     },
     "gradient.allowedLayouts": {
       "value": {
@@ -609,7 +612,8 @@
       "status": "proposed",
       "source": "study §7.2 item 6 (never on data marks, cards or buttons)",
       "confidence": "measured",
-      "note": "Gradients elsewhere (charts, tables, bento tiles, report pages) warn. Purple-band stops warn everywhere (lint:ai-palette)."
+      "note": "Gradients elsewhere (charts, tables, bento tiles, report pages) warn. Purple-band stops warn everywhere (lint:ai-palette).",
+      "phase": "V3-3"
     },
     "glow.perSlide.max": {
       "value": 1,
@@ -619,7 +623,8 @@
       ],
       "status": "proposed",
       "source": "study §3.9 K11 (one glow behind one mark), §3.1 K2",
-      "confidence": "measured"
+      "confidence": "measured",
+      "phase": "V3-3"
     },
     "motion.entrance.duration": {
       "value": [
@@ -644,7 +649,7 @@
       "enforcedBy": [
         "skill"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §3.1 motion (caption ≈200ms after the number)",
       "confidence": "measured",
       "note": "A supporting line after its focal element, withPrevious + delay."
@@ -674,7 +679,7 @@
       "enforcedBy": [
         "lint:kpi-line"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §5.5 item 1 (IR verdict line, consulting action title), first study §3.9 (헤드메시지)",
       "confidence": "measured",
       "note": "Every chart / table slide states its conclusion in an action title or in a headline / verdict slot. Extends today's report headline check."
@@ -687,7 +692,7 @@
       "enforcedBy": [
         "lint:closing-empty"
       ],
-      "status": "proposed",
+      "status": "existing",
       "source": "study §7.2 item 9 (no thank-you or Q&A slides, except Korean IR)",
       "confidence": "measured",
       "note": "Recipes listed with true may end on 감사합니다 + contact. Elsewhere a last slide whose only text is thanks / Q&A / 질문 warns."

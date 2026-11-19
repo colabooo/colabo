@@ -54,6 +54,7 @@ export function Table({els,theme}:{els:Element[];theme:Theme}) {
     <div className="chart-flags">
       <Check label={t("tableHeader")} on={!!table.header} toggle={()=>updateEach([table],()=>({header:table.header?null:true}))}/>
       <Check label={t("tableTotal")} on={!!table.total} toggle={()=>updateEach([table],()=>({total:table.total?null:true}))}/>
+      {c&&<Check label={t("frameColumn")} on={table.emphasisColumn?.index===c.col} toggle={()=>updateEach([table],()=>({emphasisColumn:table.emphasisColumn?.index===c.col?null:{index:c.col}}))}/>}
     </div>
     <Select label={t("tableLines")} name={t("tableLines")} value={linesOf(table)} options={{grid:t("lines.grid"),rows:t("lines.rows"),frame:t("lines.frame"),none:t("lines.none")}} onChange={(v)=>updateEach([table],(e)=>e.type==="table"?withLines(e,v):null)}/>
     {c&&<Select label={t("columnAlign")} name={t("columnAlign")} value={c0===c1||picked.every((a)=>(table.columnAlign?.[a.col]??"left")===(table.columnAlign?.[c0]??"left"))?table.columnAlign?.[c0]??"left":""} placeholder={t("mixed")}

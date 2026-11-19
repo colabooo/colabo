@@ -34,8 +34,15 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
         {c.kind === "bar" && <Check label={t("horizontal")} on={!!c.horizontal} toggle={() => set({ horizontal: c.horizontal ? null : true })} />}
         {c.kind === "pie" && <Check label={t("donut")} on={!!c.donut} toggle={() => set({ donut: c.donut ? null : true })} />}
         <Check label={t("legend")} on={legendShown(c)} toggle={() => set({ legend: !legendShown(c) })} />
-        <Check label={t("values")} on={!!c.labels} toggle={() => set({ labels: c.labels ? null : true })} />
       </div>
+      {c.kind !== "pie" ? (
+        <div className="grid2">
+          <Select label={t("values")} value={c.labels === true ? "all" : c.labels || "off"} options={named(["off", "all", "ends", "focus"] as const, (k) => t(`values.${k}`))}
+            onChange={(k) => set({ labels: k === "off" ? null : k === "all" ? true : k })} />
+          <Select label={t("axis")} value={c.axis ?? "full"} options={named(["full", "minimal", "none"] as const, (k) => t(`axis.${k}`))}
+            onChange={(k) => set({ axis: k === "full" ? null : k })} />
+        </div>
+      ) : <div className="chart-flags"><Check label={t("values")} on={!!c.labels} toggle={() => set({ labels: c.labels ? null : true })} /></div>}
       {c.kind !== "pie" && <Highlight c={c} set={set} />}
       <table className="chart-data">
         <thead>

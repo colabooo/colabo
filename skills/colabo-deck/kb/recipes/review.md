@@ -1,6 +1,6 @@
 # Review
 
-Status: new. Data: [`recipes.json`](../../../colabo-design/kb/numbers.md) `review`. Scale: `read`.
+Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `review`. Type scale: `read`.
 
 ## Use when
 - Internal weekly or monthly business reviews, project status reports, post-mortems.
@@ -29,6 +29,7 @@ Status: new. Data: [`recipes.json`](../../../colabo-design/kb/numbers.md) `revie
 | risks | `label-list`, `table-clean` | Risk, owner, next step |
 
 ## Themes
+- `night`, `daylight` and `ledger` ship with gradients (phase V3-3); until then `setTheme` refuses them, so take the next theme listed.
 - **Choice.** `ledger`, `report`, `forest`, `graphite`.
 
 ## Open and close

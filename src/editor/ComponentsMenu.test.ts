@@ -61,7 +61,7 @@ it("opens on the search field and moves through the grid by row and column, keep
   const all = tiles();
   key(search(), "ArrowDown"); expect(document.activeElement).toBe(all[0]);
   key(all[0], "ArrowRight"); expect(document.activeElement).toBe(all[1]);
-  key(all[1], "ArrowDown"); expect(document.activeElement).toBe(all[3]); // big-number | metric-grid-2 / metric-grid | metric-grid-4
+  key(all[1], "ArrowDown"); expect(document.activeElement).toBe(all[3]); // hero-stat | metric-grid-2 / metric-grid | metric-grid-4
   key(all[3], "ArrowLeft"); expect(document.activeElement).toBe(all[2]);
   key(all[2], "ArrowUp"); expect(document.activeElement).toBe(all[0]);
   key(all[0], "ArrowUp"); expect(document.activeElement).toBe(search());
@@ -108,8 +108,8 @@ it("searches Korean and English names and group names; Enter inserts the first m
   expect(tiles().map((b) => b.title)).toEqual([t("component.bento")]);
   type(search(), "Steps and"); // the group's English name
   expect(tiles().map((b) => b.title)).toEqual([t("component.process"), t("component.timeline-years")]);
-  type(search(), "BIG number");
-  expect(tiles().map((b) => b.title)).toEqual([t("component.big-number")]);
+  type(search(), "HERO number");
+  expect(tiles().map((b) => b.title)).toEqual([t("component.hero-stat")]);
   type(search(), "없는 이름");
   expect(host.querySelector(".component-empty")!.textContent).toBe(t("componentsNoMatch", { q: "없는 이름" }));
   key(search(), "Escape");

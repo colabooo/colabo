@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { DeckSchema, newDeck, resolveColor, type Deck, type ShapeEl } from "./model";
 import { applyOps, findElement } from "./ops";
 import { THEME_IDS, presetTheme } from "./themes";
+import { walk } from "./tree";
 
 function ok(deck: Deck, ops: unknown[]) {
   const r = applyOps(deck, ops);
@@ -809,5 +810,36 @@ describe("style keys outside paragraphs", () => {
   it("other typos keep the did-you-mean hint", () => {
     const r = applyOps(base(), [{ op: "update", target: "s", props: { fil: "accent1" } }]);
     expect(r).toMatchObject({ ok: false, message: "element 's' has no prop 'fil' (did you mean 'fill'?)" });
+  });
+});
+
+describe("stepRun (spec v3 M4)", () => {
+  const base = () => ok(newDeck(), [
+    { op: "add", slide: 0, element: { type: "text", name: "title", x: 80, y: 64, w: 1120, h: 80, paragraphs: [{ runs: [{ text: "Four steps" }] }] } },
+    { op: "add", slide: 0, element: { type: "group", name: "steps", children: [1, 2, 3].map((n) => ({ type: "text", name: `step-${n}`, x: 80 + 360 * (n - 1), y: 300, w: 320, h: 80, paragraphs: [{ runs: [{ text: `Step ${n}` }] }] })) } },
+    { op: "add", slide: 0, element: { type: "text", name: "page-number", x: 1120, y: 666, w: 80, h: 24, paragraphs: [{ runs: [{ text: "", field: "slideNumber" }] }] } },
+  ]).deck;
+  it("makes the slide the first step and a copy per further step, dimming what is not in focus", () => {
+    const d = base(), first = d.slides[0].id;
+    const r = ok(d, [{ op: "stepRun", slide: 0, steps: [{ focus: ["step-1"] }, { focus: ["step-2"] }, { focus: ["step-3"] }] }]);
+    expect(r.deck.slides).toHaveLength(3);
+    expect(r.created).toEqual(r.deck.slides.slice(1).map((s) => s.id));
+    expect(r.deck.slides.map((s) => s.stepOf)).toEqual([undefined, first, first]);
+    const op = (si: number, name: string) => walk(r.deck.slides[si].elements).find((n) => n.el.name === name)!.el.opacity;
+    expect([op(0, "step-1"), op(0, "step-2"), op(0, "step-3")]).toEqual([undefined, 0.3, 0.3]);
+    expect([op(2, "step-1"), op(2, "step-3"), op(2, "title"), op(2, "page-number")]).toEqual([0.3, undefined, undefined, undefined]);
+    // ids are fresh, names and boxes the same
+    expect(new Set(r.deck.slides.flatMap((s) => walk(s.elements).map((n) => n.el.id))).size).toBe(18);
+  });
+  it("takes dim and a morph between steps; unknown names fail with the list", () => {
+    const r = ok(base(), [{ op: "stepRun", slide: 0, steps: [{ focus: ["steps"] }, { focus: ["step-2"] }], dim: 0, transition: "morph" }]);
+    expect(r.deck.slides[1].transition).toEqual({ effect: "morph", duration: 600 });
+    expect(walk(r.deck.slides[1].elements).find((n) => n.el.name === "step-1")!.el.opacity).toBe(0);
+    const f = applyOps(base(), [{ op: "stepRun", slide: 0, steps: [{ focus: ["step-9"] }] }]);
+    expect(!f.ok && f.message).toMatch(/no element 'step-9' on slide 0 .*names: title, steps, step-1/);
+  });
+  it("a duplicate of a step starts its own run", () => {
+    const r = ok(base(), [{ op: "stepRun", slide: 0, steps: [{ focus: ["step-1"] }, { focus: ["step-2"] }] }, { op: "duplicateSlide", slide: 1 }]);
+    expect(r.deck.slides[2].stepOf).toBeUndefined();
   });
 });

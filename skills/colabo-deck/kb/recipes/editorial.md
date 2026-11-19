@@ -1,6 +1,6 @@
 # Editorial
 
-Status: changed (furniture, quote-on-image). Data: [`recipes.json`](../../../colabo-design/kb/numbers.md) `editorial`. Scale: `talk`.
+Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `editorial`. Type scale: `talk`.
 
 ## Use when
 - Talks in the humanities, culture, annual reports, essays told with pictures.

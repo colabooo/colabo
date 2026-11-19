@@ -1,7 +1,7 @@
-import { HexColor, resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
-import { chartColors } from "../core/chart";
+import { HexColor, resolveColor, SLIDE_H, SLIDE_W, type ChartEl, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
+import { axisOf, chartColors } from "../core/chart";
 import { paragraphsToText } from "../core/text";
-import { anchors, cellBox, cellKey, cellParagraphs } from "../core/table";
+import { anchors, cellBox, cellFill, cellKey, cellParagraphs } from "../core/table";
 import { leaves } from "../core/tree";
 import { CELL_RUN_SIZE, RUN_SIZE } from "../core/textLayout";
 import { FONTS, bundled, runType } from "../fonts/registry";
@@ -10,11 +10,12 @@ import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 import { getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
-import { BUILTIN_COMPONENTS } from "../core/components";
+import { BUILTIN_COMPONENTS, LAYOUT_IDS } from "../core/components";
 import { recipeOf } from "../core/recipes";
-import { KB_RECIPES, koBand, num, pair, scaleOf } from "../kb";
+import { KB_RECIPES, covers, flag, koBand, mode, num, pair, rule as kbRule, scaleOf } from "../kb";
 
-export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch"] as const;
+export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch",
+  "focal-size", "composition-run", "step-run", "kpi-line", "unit-missing", "chart-axis", "accent-hues", "closing-empty"] as const;
 export type RuleId = (typeof RULE_IDS)[number];
 export type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
@@ -133,23 +134,60 @@ const fullSlide = (el: Element) => el.w * el.h >= 0.9 * SLIDE_W * SLIDE_H;
 // counts toward neither small-text nor text-density.
 const furnitureBand = (e: Element) => e.y + e.h <= 64 || e.y >= 620;
 
+/** Per-recipe slide checks of spec v3: focal size, the verdict line, the unit line, the chart's axis. */
+function slideRules(deck: Deck, slide: Slide, els: Element[], push: (rule: RuleId, message: string | undefined, element?: string) => void) {
+  const recipe = deck.recipe;
+  if (!recipe) return;
+  const content = els.filter((e) => !furnitureBand(e)), t = texts(content);
+  const charts = els.filter((e): e is ChartEl => e.type === "chart"), rich = isRich(els);
+  if (!rich && t.length && covers("type.focal.min", recipe)) {
+    const focal = Math.max(...t.map(maxSize)), min = num("type.focal.min", recipe);
+    if (focal < min) push("focal-size", `the largest text is ${fmt(focal)}px; a ${recipe} slide without a chart, table or image needs one focal text of ${min}px or more (a number, a name, one claim)`);
+  }
+  const evidence = charts.length || els.some((e) => e.type === "table");
+  if (evidence && covers("verdict.required", recipe) && flag("verdict.required", recipe)) {
+    const verdict = leaves(slide).some((e) => /^(headline|verdict|takeaway)$/.test(e.name) && hasText(e));
+    const title = t.length ? t.reduce((a, b) => (maxSize(b) > maxSize(a) || (maxSize(b) === maxSize(a) && b.y < a.y) ? b : a)) : undefined;
+    const tt = title ? paragraphsToText(paras(title)).trim() : "", hangul = HANGUL.test(tt);
+    const [lo] = kbRule("words.actionTitle", hangul ? "hangul" : "latin") as [number, number];
+    const action = !!title && wordCount(tt) >= lo && (/\d/.test(tt) || (hangul ? /(다|요|함|임|음|됨)[.!?]?$/.test(tt) : true));
+    if (!verdict && !action) push("kpi-line", `a ${recipe} page with a chart or table states its conclusion: an action title (a sentence of ${lo} words or more with the figure) or a verdict / headline line under a label title`);
+  }
+  if (charts.length && covers("chart.unitLine", recipe) && flag("chart.unitLine", recipe)) {
+    const words = [...t.map((e) => paragraphsToText(paras(e))), ...charts.flatMap((c) => [...c.categories, ...c.series.map((x) => x.name)])].join(" ");
+    if (!leaves(slide).some((e) => e.name === "unit" && hasText(e)) && !UNIT.test(words))
+      push("unit-missing", `a chart with no unit on the slide; write it under the title or at the chart's top left ("단위: 억 원", "$ in billions", "% of respondents")`, charts[0].id);
+  }
+  for (const c of charts) if (c.kind !== "pie" && covers("chart.axis", recipe)) {
+    const want = mode("chart.axis", recipe);
+    if (axisOf(c) !== want) push("chart-axis", `(info) ${q(c)} draws a ${axisOf(c)} axis; ${an(recipe)} deck's charts use "${want}" (update axis)`, c.id);
+  }
+}
+/** Words that name a unit (rules.json chart.unitLine). */
+const UNIT = /단위|[%％$€£¥₩]|(^|\s)in (billions|millions|thousands|\$|%)|억|만|원|천|조|명|건|개|곳|배|시간|분|초|billion|million|thousand|percent|hours?|minutes?|days?|users|\bpp\b|%p/i;
+
+// Layouts that centre a block on the slide on purpose (vertical-balance does not apply).
+const CENTRED = new Set(["hero-stat", "statement-center", "feature-name", "closing-line", "availability", "focus-list", "recap-grid", "agenda-progress"]);
+const texts = (els: Element[]) => els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));
 // Text slots that hold one statement or name (rules.json words.statement.max).
 const STATEMENT_SLOTS = new Set(["claim", "line", "name"]);
 // Slide composition: where the content sits, whether type has a middle level, how big the main text is.
 // The title is the text with the largest type (topmost on a tie). Boxes, not laid-out text, mark where content ends.
 // ponytail: a tall text box with short text counts as reaching its box bottom; measure text height if that misleads.
-function composition(els: Element[], recipe: string | undefined): [RuleId, string, string?][] {
+function composition(els: Element[], recipe: string | undefined, centred = false): [RuleId, string, string?][] {
   const texts = els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));
   if (!texts.length) return [];
   const title = texts.reduce((a, b) => (maxSize(b) > maxSize(a) || (maxSize(b) === maxSize(a) && b.y < a.y) ? b : a));
-  const rich = els.some((e) => e.type === "image" || e.type === "chart" || e.type === "table");
+  // A bar comparison's bars are its chart.
+  const rich = els.some((e) => e.type === "image" || e.type === "chart" || e.type === "table" || /^fill-\d+$/.test(e.name));
   const out: [RuleId, string, string?][] = [];
 
   const words = texts.reduce((n, e) => n + wordCount(paragraphsToText(paras(e))), 0);
   const sparse = !rich && words <= 20; // a cover or section slide: little text, the title is the focal element
   const cover = sparse && texts.length <= 3; // and may sit high on purpose
   const content = els.filter((e) => e !== title && !fullSlide(e));
-  if (!cover && content.length && !els.some((e) => e.type === "image" && fullSlide(e))) {
+  // A block centred on purpose (a statement, a name, a list in focus) leaves the bottom empty by design.
+  if (!cover && !centred && content.length && !els.some((e) => e.type === "image" && fullSlide(e))) {
     const bottom = Math.max(...content.map((e) => e.y + e.h));
     if (bottom < (num("layout.balance.min") / 100) * SLIDE_H)
       out.push(["vertical-balance", `content ends at y=${fmt(bottom)} (${Math.round((bottom / SLIDE_H) * 100)}% of the height), leaving the bottom ${fmt(SLIDE_H - bottom)}px empty; centre the content in the space under the title, anchor it to the bottom, or give the slide one larger focal element`]);
@@ -162,7 +200,8 @@ function composition(els: Element[], recipe: string | undefined): [RuleId, strin
       out.push(["weak-hierarchy", `${q(title)} is ${fmt(maxSize(title))}px and every other text is 24px or smaller (${texts.length} text elements, no image, chart or table); add one focal element: a key number or phrase at 36–96px, an image or a chart`, title.id]);
   } else {
     // The focal text should clearly out-size the next one: by the recipe's ratio (shown decks far more than read ones).
-    const next = Math.max(0, ...others.filter((e) => !furnitureBand(e)).map(maxSize)), ratio = num("type.focalRatio.min", recipe);
+    // Peers at the focal size (a row of numbers, a grid of names) share the focus.
+    const top = maxSize(title), next = Math.max(0, ...others.filter((e) => !furnitureBand(e)).map(maxSize).filter((s) => s < top)), ratio = num("type.focalRatio.min", recipe);
     if (!rich && next > 0 && maxSize(title) / next < ratio)
       out.push(["weak-hierarchy", `${q(title)} is ${fmt(maxSize(title))}px and the next text ${fmt(next)}px (${fmt(maxSize(title) / next)}×); ${an(recipe)} slide needs its focal text ${ratio}× the next: enlarge it, shrink the rest, or move the rest to notes`, title.id]);
   }
@@ -182,10 +221,11 @@ function composition(els: Element[], recipe: string | undefined): [RuleId, strin
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 // The built-in layout a top-level group was inserted as (its name is the id, "-2" when taken), page furniture aside.
-const LAYOUTS = new Set(BUILTIN_COMPONENTS.filter((c) => c.kind !== "furniture").map((c) => c.id));
+const LAYOUTS = new Set([...LAYOUT_IDS].filter((id) => BUILTIN_COMPONENTS.find((c) => c.id === id)?.kind !== "furniture"));
 const layoutOf = (s: Slide) => s.elements.flatMap((e) => (e.type === "group" ? [LAYOUTS.has(e.name) ? e.name : e.name.replace(/-\d+$/, "")] : [])).find((n) => LAYOUTS.has(n));
 // Opening, turning and image slides: what breaks a run of content slides (deck-rhythm).
-const BREAKS = new Set(["cover", "cover-image", "statement", "section", "section-panel", "split-image", "image-full", "quote-portrait", "screenshot", "closing", "big-number"]);
+const BREAKS = new Set(["cover", "cover-image", "statement", "section", "section-panel", "split-image", "image-full", "quote-portrait", "screenshot", "closing", "big-number",
+  "hero-stat", "statement-center", "feature-name", "agenda-progress", "closing-line", "availability", "spec-callout", "screen-zoom", "recap-grid"]);
 const FURNITURE = new Set(["section-label", "page-number", "deck-name"]);
 // What fills the slide behind everything: a full-slide shape's fill, else the slide background.
 const backState = (s: Slide) => {
@@ -197,12 +237,21 @@ const isRich = (els: Element[]) => els.some((e) => e.type === "image" || e.type 
 /** A cover, section or statement slide: little text and no chart, table or image. */
 const sparseSlide = (s: Slide) => { const els = leaves(s); return !isRich(els) && words(els) <= 20; };
 
+/** Leaves shown at the dimmed strength or fainter (rules.json emphasis.dimOpacity max), their groups' opacity included. */
+function dimmedLeaves(slide: Slide): Set<string> {
+  const out = new Set<string>(), max = num("emphasis.dimOpacity", "max");
+  const go = (els: Element[], k: number) => { for (const e of els) { const o = k * (e.opacity ?? 1); if (e.type === "group") go(e.children, o); else if (o <= max + 1e-9) out.add(e.id); } };
+  go(slide.elements, 1);
+  return out;
+}
+
 // Whole-deck rhythm and furniture, on the slides being linted; each slide is compared with its neighbours.
 function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: string | undefined, element?: string) => void, whole: boolean) {
   const i = deck.slides.indexOf(slide);
   const here = layoutOf(slide), before = i > 0 ? layoutOf(deck.slides[i - 1]) : undefined;
-  // Report pages are the report recipe's running page, repeated on purpose.
-  if (here && here === before && here !== "report-page") push("layout-repeat", `slide ${i} and this slide both use the "${here}" layout; vary it (another layout for this content, or a statement, number or image slide between)`);
+  // Report pages are the report recipe's running page, repeated on purpose; the steps of a step run are one slide.
+  const stepped = i > 0 && runOf(slide) === runOf(deck.slides[i - 1]);
+  if (here && here === before && here !== "report-page" && !stepped) push("layout-repeat", `slide ${i} and this slide both use the "${here}" layout; vary it (another layout for this content, or a statement, number or image slide between)`);
   // Furniture: where most slides put it.
   for (const el of leaves(slide).filter((e) => FURNITURE.has(e.name))) {
     const spots = deck.slides.flatMap((s) => leaves(s).filter((e) => e.name === el.name).map((e) => `${Math.round(e.x)},${Math.round(e.y)}`));
@@ -211,7 +260,36 @@ function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: strin
     if (best[1] >= 2 && Math.max(Math.abs(el.x - x), Math.abs(el.y - y)) > 4)
       push("furniture-drift", `${q(el)} is at ${fmt(el.x)},${fmt(el.y)} but at ${x},${y} on ${best[1]} other slides; put page furniture in the same place on every slide`, el.id);
   }
+  // A step run: its copies keep the first slide's element names and boxes (only opacity, colour or one element change).
+  if (slide.stepOf) {
+    const run = deck.slides.filter((s) => runOf(s) === slide.stepOf), most = num("deck.stepRun.max");
+    if (run.length > most && run.at(-1) === slide) push("step-run", `the step run from [${slide.stepOf}] is ${run.length} slides; keep it to ${most} (split the diagram, or show the rest at once)`);
+    const first = deck.slides.find((s) => s.id === slide.stepOf);
+    const shape = (s: Slide) => leaves(s).filter((e) => !FURNITURE.has(e.name)).map((e) => `${e.name}@${Math.round(e.x)},${Math.round(e.y)},${Math.round(e.w)},${Math.round(e.h)}`).sort();
+    if (first) {
+      const a = new Set(shape(first)), b = shape(slide), changed = b.filter((k) => !a.has(k)).length + [...a].filter((k) => !b.includes(k)).length;
+      if (changed > 2) push("step-run", `this step of the run from [${slide.stepOf}] moves or renames ${changed} elements; steps keep the first slide's elements in place (dim, colour or add one)`);
+    }
+  }
+  // Shown decks: the same composition (a title-size heading top left over a body block) slide after slide.
+  if (covers("deck.compositionRun.max", deck.recipe)) {
+    const most = num("deck.compositionRun.max", deck.recipe);
+    let n = 0;
+    for (let k = i; k >= 0 && titledBody(deck.slides[k]); k--) if (k === i || runOf(deck.slides[k]) !== runOf(deck.slides[k + 1])) n++;
+    const next = deck.slides[i + 1];
+    if (n > most && !(next && titledBody(next) && runOf(next) !== runOf(slide)))
+      push("composition-run", `${n} slides in a row open with a title top left over a body block; a ${deck.recipe} deck changes composition every ${most} at most (a centred statement, a hero number, a full image, a screen)`);
+  }
+  if (i === deck.slides.length - 1 && i > 0 && !(deck.recipe && covers("closing.thanksOnly", deck.recipe) && flag("closing.thanksOnly", deck.recipe))) {
+    const said = leaves(slide).filter(hasText).map((e) => paragraphsToText(paras(e)).trim());
+    if (said.length && said.every((t) => THANKS.test(t)))
+      push("closing-empty", `the last slide only says "${said.join(" / ")}"; end on what to remember and what happens next (closing-line: the line, where to go, a URL; closing: the decision, owner and date)`);
+  }
   if (!whole || i !== 0) return;
+  if (deck.recipe && covers("color.accentHues.max", deck.recipe)) {
+    const hues = deckHues(deck), most = num("color.accentHues.max", deck.recipe);
+    if (hues.length > most) push("accent-hues", `the deck uses ${hues.length} accent hues (${hues.join(", ")}); a ${deck.recipe} deck keeps to ${most}: one accent, meaning one thing`);
+  }
   const states = new Set(deck.slides.map(backState)), most = num("deck.backgroundStates.max"), every = pair("deck.sectionEvery")[1];
   if (states.size > most)
     push("deck-rhythm", `${states.size} slide backgrounds (${[...states].join(", ")}); keep to ${most}: the page background, one for sections and at most one more`);
@@ -219,6 +297,7 @@ function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: strin
     push("deck-rhythm", `all ${deck.slides.length} slides share one background; give sections a different one (a section-panel, or the slide background set to surface, text or accent1)`);
   let run = 0;
   for (const [k, s] of deck.slides.entries()) {
+    if (s.stepOf) continue; // a step run is one slide
     const brk = BREAKS.has(layoutOf(s) ?? "") || sparseSlide(s) || leaves(s).some((e) => e.type === "image" && e.w * e.h >= 0.3 * SLIDE_W * SLIDE_H);
     run = brk ? 0 : run + 1;
     if (run === every) push("deck-rhythm", `slides ${k - every + 2}–${k + 1} are ${every} content slides in a row with no section, statement or image slide; break them up`);
@@ -227,7 +306,7 @@ function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: strin
 
 // Page numbers and section labels where the recipe wants them (recipes.json <id>.furniture): none on shown decks, on
 // every content slide of read and pitch decks. Openers, sections and closings are not content slides.
-const OPENERS = new Set(["cover", "cover-image", "section", "section-panel", "closing", "statement", "image-full", "quote-portrait"]);
+const OPENERS = new Set(["cover", "cover-image", "section", "section-panel", "closing", "statement", "image-full", "quote-portrait", "statement-center", "feature-name", "agenda-progress", "closing-line"]);
 function furnitureMismatch(deck: Deck, slide: Slide): string | undefined {
   const f = KB_RECIPES.find((r) => r.id === deck.recipe)?.furniture;
   if (!f) return;
@@ -237,6 +316,32 @@ function furnitureMismatch(deck: Deck, slide: Slide): string | undefined {
     return `${an(deck.recipe)} deck shows no ${number ? "page number" : "section label"}${f.deckMark ? " (one small deck-mark at most)" : ""}; delete it`;
   const i = deck.slides.indexOf(slide), content = i > 0 && i < deck.slides.length - 1 && !OPENERS.has(layoutOf(slide) ?? "") && !sparseSlide(slide);
   if (f.pageNumber && content && !number) return `${an(deck.recipe)} deck numbers every content page; insert page-furniture (or a page-number run with field slideNumber) at the same place as on the other pages`;
+}
+
+/** The step run a slide belongs to: its first slide's id. */
+const runOf = (s: Slide) => s.stepOf ?? s.id;
+/** A title-top-left-over-body composition: the largest text sits at x < 160, y < 140 at 36–64px, and text or a chart
+ * sits under it below y 180 (spec v3 §4.5, measured without the component's name). */
+function titledBody(s: Slide): boolean {
+  const els = leaves(s).filter((e) => !furnitureBand(e));
+  const texts = els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));
+  if (!texts.length) return false;
+  const top = texts.reduce((a, b) => (maxSize(b) > maxSize(a) ? b : a)), size = maxSize(top);
+  return top.x < 160 && top.y < 140 && size >= 36 && size <= 64 && els.some((e) => e !== top && e.y > 180 && (e.type === "chart" || ((e.type === "text" || e.type === "shape") && hasText(e))));
+}
+const THANKS = /^(감사합니다|고맙습니다|감사드립니다|thank you|thanks|q\s*&\s*a|questions\??|질문|질의응답|질문 있으신가요\??)[.!]?$/i;
+/** The non-neutral hues a deck paints with (theme tokens resolved, 30° bins), for accent-hues. */
+function deckHues(deck: Deck): string[] {
+  const used = new Set<string>();
+  const add = (c: string | undefined) => { const h = c && hexOf(deck.theme, c); if (h) used.add(h.slice(0, 7).toLowerCase()); };
+  for (const s of deck.slides) for (const e of leaves(s)) {
+    for (const p of paras(e)) for (const r of p.runs) if (r.text.trim()) add(r.color);
+    if (e.type === "shape") { add(e.fill); add(e.stroke?.color); }
+    if (e.type === "chart") for (const c of chartColors(e, deck.theme)) add(c);
+    if (e.type === "table") for (const row of e.cells) for (const c of row) add(c.fill);
+  }
+  const bins = new Set([...used].map((h) => hue(h)).filter((c) => c.s >= 25 && c.l > 12 && c.l < 92).map((c) => Math.round(c.h / 30) % 12));
+  return [...bins].map((b) => `${b * 30}°`);
 }
 
 // Horizontal rules: flat lines, and a table's top, header and bottom rules (ruled) or its top edge (grid).
@@ -265,6 +370,7 @@ function doubleRules(els: Element[]): [string, string][] {
 
 // One element's type checks: display line height, last-line orphans are measured (ko-orphan) in measure.ts.
 function displayLeading(el: Element, recipe: string | undefined): string | undefined {
+  if (el.type === "table") return; // cells are lines of their own
   for (const p of paras(el)) {
     const t = paragraphsToText([p]), size = Math.max(0, ...p.runs.filter((r) => r.text.trim()).map((r) => r.size ?? RUN_SIZE)), lh = p.lineHeight ?? 1.2;
     if (!t.trim()) continue;
@@ -279,8 +385,9 @@ function displayLeading(el: Element, recipe: string | undefined): string | undef
     if (ps.length >= 2 && size >= 36 && lh < floor) return `${q(el)} is a multi-line Korean title at line height ${lh}; Hangul needs 1.2–1.3`;
     return;
   }
-  // Several lines: given as paragraphs, or wrapping (about one em a Hangul syllable).
-  const wraps = ps.length >= 2 || ps.some((p) => paragraphsToText([p]).length * size * 0.9 > el.w);
+  // Several lines: given as paragraphs, or wrapping (about one em a Hangul syllable, half an em anything else).
+  const est = (t: string) => [...t].reduce((w, ch) => w + (HANGUL.test(ch) ? 0.95 : 0.55), 0) * size;
+  const wraps = ps.length >= 2 || ps.some((p) => est(paragraphsToText([p])) > el.w);
   const band = koBand(size), floor = num("ko.lineHeight.min", band);
   if (ps.length && wraps && lh < floor) return `${q(el)} is multi-line Korean at ${fmt(size)}px with line height ${lh}; Hangul ${band} text needs at least ${floor}`;
 }
@@ -297,7 +404,10 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     const orphaned = new Set(opts.orphans?.(slide.id) ?? []);
     // Rules look at leaves (group children too, against everything incl. siblings); a group's own box is not linted.
     // Animations run on top-level elements, so a child is shown when its top-level ancestor is.
-    const els = leaves(slide);
+    // Context dimmed behind the focus (a step run, a number over the previous diagram) is not content: it may sit under
+    // other text, read faint and add no words.
+    const dimmed = dimmedLeaves(slide);
+    const els = leaves(slide).filter((e) => !dimmed.has(e.id));
     const top = new Map(slide.elements.flatMap((t) => leaves({ elements: [t] }).map((l) => [l.id, t.id] as const)));
     const shown = together(slide);
     const seen = (a: string, b: string) => shown(top.get(a) ?? a, top.get(b) ?? b);
@@ -310,7 +420,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         for (const {row,col,cell} of anchors(el)) {
           const name=`${el.name} cell ${row+1},${col+1}`;
           const box=cellBox(el,row,col);
-          const proxy: Element={id:el.id,name,type:"shape",geometry:"rect",x:el.x+box.x,y:el.y+box.y,w:box.w,h:box.h,fill:cell.fill,opacity:el.opacity,paragraphs:cellParagraphs(el,row,col).map((p)=>({...p,runs:p.runs.map((r)=>({...r,size:r.size??CELL_RUN_SIZE}))}))};
+          const proxy: Element={id:el.id,name,type:"shape",geometry:"rect",x:el.x+box.x,y:el.y+box.y,w:box.w,h:box.h,fill:cellFill(el,cell,col),opacity:el.opacity,paragraphs:cellParagraphs(el,row,col).map((p)=>({...p,runs:p.runs.map((r)=>({...r,size:r.size??CELL_RUN_SIZE}))}))};
           if (hasText(proxy)) push("contrast",contrast(theme,slide,[...below,proxy],below.length),el.id);
           if (overflowed.has(cellKey(el.id,row,col))) push("text-overflow",`"${name}" text overflows its cell; shorten it, lower the font size or enlarge the cell`,el.id);
         }
@@ -391,12 +501,14 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         const t = paragraphsToText(paras(title)).trim(), w = t.split(/\s+/).length;
         const verb = HANGUL.test(t) ? /(다|요|함|임|음|됨|까|죠|자|라)[.!?]?$/.test(t) : false;
         // A report page's title is its topic; its head message ("headline") carries the conclusion.
-        const headline = leaves(slide).some((e) => e.name === "headline");
+        const headline = leaves(slide).some((e) => (e.name === "headline" || e.name === "verdict") && hasText(e));
         if (scaleOf(deck.recipe) !== "show" && !headline && maxSize(title) >= 36 && maxSize(title) < 72 && !/\d/.test(t) && !verb && w <= (HANGUL.test(t) ? 2 : 3))
           push("label-title", `(info) title ${q(title)} "${t}" is a label; write the slide's conclusion as a sentence ("매출이 두 배가 됐습니다", "Churn fell 18%")`, title.id);
       }
     }
-    for (const [rule, message, element] of composition(els, deck.recipe)) push(rule, message, element);
+    slideRules(deck, slide, els, push);
+    const centred = CENTRED.has(layoutOf(slide) ?? "") || texts(els).every((e) => paras(e).every((p) => p.align === "center"));
+    for (const [rule, message, element] of composition(els, deck.recipe, centred)) push(rule, message, element);
     push("furniture-mismatch", furnitureMismatch(deck, slide));
     for (const [element, message] of doubleRules(els)) push("double-rule", message, element);
   }

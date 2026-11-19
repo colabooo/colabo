@@ -207,14 +207,15 @@ function processLayout(f: Fill, theme?: Theme): Element[] {
 }
 
 // Years or dates on an axis, two to five; the first span marked. Filled, events take 28 or 26px up to two lines (else 22)
-// and the block is centred under the title; a long date ("2026년 1분기") steps down so it stays on one line.
+// and the block is centred under the title; a long date ("2026년 1분기") steps down so it stays on one line, keeping
+// at least a gap's width clear of the next date (large digits close to the column edge read as one run).
 function timelineLayout(f: Fill, theme?: Theme): Element[] {
   const num = faceOf(theme, number()), copy = faceOf(theme, body());
   const n = count(f, /^(?:year|event)-(\d+)/, 2, 5), gap = 20, w = (1120 - gap * (n - 1)) / n, xs = range(n).map((i) => 80 + i * (w + gap));
   const years = range(n).map((i) => f[`year-${i + 1}`] ?? String(2025 + i)), events = range(n).map((i) => f[`event-${i + 1}`] ?? "What happens that year");
   let L = { year: 60, yearY: 332, yearH: 80, axis: 428, ev: 22, evY: 460, evH: 160 };
   if (filled(f)) {
-    const year = sizeFor(years, [80, 72, 60, 48, 40, 32], w, 1, num), ev = evenSize(events, [28, 26, 22], w, 2, copy) ?? 22, el = Math.min(5, most(events, ev, w, copy));
+    const year = sizeFor(years, [80, 72, 60, 48, 40, 32], w - gap, 1, num), ev = evenSize(events, [28, 26, 22], w, 2, copy) ?? 22, el = Math.min(5, most(events, ev, w, copy));
     const yearH = Math.round(year * 1.33), evH = Math.ceil(el * ev * koLh(events, 1.4)) + 4, top = centred(yearH + 20 + 32 + evH, 192);
     L = { year, yearY: top, yearH, axis: top + yearH + 20, ev, evY: top + yearH + 52, evH };
   }

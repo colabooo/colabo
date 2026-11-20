@@ -322,3 +322,27 @@ describe("r4 C7: bar-compare bars are not pills, the lit bar is in its value's a
     expect(lintDeck(d).filter((w) => w.rule === "vertical-balance" || w.rule === "accent-uses")).toEqual([]);
   });
 });
+
+describe("r4 B10/C6: a filled table row has air past the text on both sides", () => {
+  const table = "지역\t매장 수\t매출(억 원)\n서울\t21\t78.6\n경기 북부\t7\t17.1\n합계\t47\t148.2";
+  const tableOf = (d: Deck) => els(d).find((e) => e.type === "table") as Extract<Element, { type: "table" }>;
+  const filled = () => ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "table-clean", text: { table } },
+    { op: "updateCell", target: "table", row: 2, col: 0, props: { fill: "surface" } }, { op: "updateCell", target: "table", row: 2, col: 1, props: { fill: "surface" } }, { op: "updateCell", target: "table", row: 2, col: 2, props: { fill: "surface" } }]).deck;
+  it("wings as wide as the table's padding run past both edges; the outer text keeps no side padding (it stays on the edges)", async () => {
+    const { rowWings, cellStyle } = await import("./table");
+    const t = tableOf(filled()), y = t.rows[0] + t.rows[1];
+    expect(rowWings(t)).toEqual([{ x: -12, y, w: 12, h: t.rows[2], fill: "surface" }, { x: t.w, y, w: 12, h: t.rows[2], fill: "surface" }]);
+    expect([cellStyle(t, 2, 0).pad.l, cellStyle(t, 2, 2).pad.r]).toEqual([0, 0]);
+    expect(rowWings({ ...t, cells: t.cells.map((r) => r.map(({ fill: _f, ...c }) => c)) })).toEqual([]);
+  });
+  it("the app draws them and the PPTX writes them as rectangles behind the table", async () => {
+    const { createElement } = await import("react"), { renderToStaticMarkup } = await import("react-dom/server");
+    const { SlideView } = await import("../render/SlideView"), { slideXml } = await import("../export/pptx/slide");
+    const d = filled(), t = tableOf(d);
+    const html = renderToStaticMarkup(createElement(SlideView, { slide: d.slides[0], theme: d.theme }));
+    expect(html).toMatch(/left:-12px;top:\d+px;width:12px/);
+    const x = slideXml(d.slides[0], d.theme);
+    expect(x).toContain(`<a:off x="${Math.round((t.x - 12) * 9525)}"`);
+    expect(x.indexOf("row fill 1")).toBeLessThan(x.indexOf("<a:tbl>"));
+  });
+});

@@ -86,7 +86,14 @@ export function lastWordAlone(p: HTMLElement): boolean {
   const top = (i: number) => {
     let k = i;
     for (const n of nodes) {
-      if (k < n.data.length) { const r = document.createRange(); r.setStart(n, k); r.setEnd(n, k + 1); return r.getBoundingClientRect().top; }
+      if (k < n.data.length) {
+        const r = document.createRange(); r.setStart(n, k); r.setEnd(n, k + 1);
+        // WebKit gives a character that starts a line a second, empty rect at the end of the line before (the wrap
+        // point), and its bounding rect spans both: the character's own line is its rect with width (r1b: "오늘
+        // 말씀드릴\n네 가지" read as an orphan in the app, not in Chrome).
+        const own = [...r.getClientRects()].filter((x) => x.width > 0);
+        return (own.at(-1) ?? r.getBoundingClientRect()).top;
+      }
       k -= n.data.length;
     }
     return NaN;

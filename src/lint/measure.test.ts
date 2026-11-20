@@ -39,4 +39,22 @@ describe("lastWordAlone (ko-orphan)", () => {
     const c = "제목\n오늘 말씀드릴 가지";
     expect(lastWordAlone(laid(c, on(c, [3, 11])))).toBe(true);
   });
+  it("reads a character's own line, not WebKit's empty rect at the end of the line before (r1b)", () => {
+    // WebKit: a character that starts a line has two client rects, an empty one where the line before ends and its own;
+    // the bounding rect spans both, so it reads as being on the line before. "오늘 말씀드릴\n네 가지" then looked like
+    // "네" up a line from "지": an orphan in the app, none in Chrome.
+    const a = "오늘 말씀드릴\n네 가지", line = on(a, [8]), starts = new Set([0, 8]);
+    const p = document.createElement("p");
+    p.append(document.createTextNode(a));
+    const rect = (top: number, width: number) => ({ top, left: 0, width, height: 30, right: width, bottom: top + 30, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const own = (r: Range) => rect(10 + 32 * line[r.startOffset], 10);
+    const all = (r: Range) => (starts.has(r.startOffset) && r.startOffset > 0 ? [rect(10 + 32 * (line[r.startOffset] - 1), 0), own(r)] : [own(r)]);
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(function (this: Range) { return all(this) as unknown as DOMRectList; });
+    vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(function (this: Range) { const rs = all(this); return rect(Math.min(...rs.map((x) => x.top)), 10); });
+    expect(lastWordAlone(p)).toBe(false);
+    // The same text really wrapped after "네" ("네" / "가지" on lines 2 and 3) is still an orphan.
+    const b = on(a, [8, 10]);
+    vi.restoreAllMocks();
+    expect(lastWordAlone(laid(a, b))).toBe(true);
+  });
 });

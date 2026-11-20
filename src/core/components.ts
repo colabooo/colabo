@@ -602,7 +602,9 @@ const focusList: Build = (f, theme, sq, scale = "talk") => {
   const minBody = roleLadder("body", scale, hg).at(-1)!;
   const capped = figure ? options.find((o) => o.size <= fs0 / RATIO[scale] && o.size >= minBody && items.every((t) => fits(t, o.size, room, 1, faceOf(theme, o.st)))) ?? pick : pick;
   const { st, size } = capped, rowH = rowOf(capped), figSize = fs0 >= size * RATIO[scale] ? fs0 : Math.min(fs0, Math.max(minBody, Math.floor(size / RATIO[scale]))), pitch = rowH + gap, block = n * pitch - gap, top = Math.max(64, Math.min(656 - block, snap(360 - block / 2)));
-  // Without a figure the list sits optically centred: its longest item centred on the slide, the items left-aligned.
+  // Without a figure the list starts at the deck's margin (x 80) as every other slide's text does (r3 A11: optically
+  // centred at x 216 it left the deck's left edge) when from there it reaches across the slide (rules.json
+  // layout.reach.min); a narrower list sits optically centred (its longest item centred, the items left-aligned).
   const fc = faceOf(theme, st), inkW = Math.max(...items.map((t) => numberWidth(t, size, fc)));
   // A figure, as large as fits its 280px column, and the list beside it are centred as a pair.
   const hs = roleStyle("hero", scale, hangulIn(f.figure)), hfc = faceOf(theme, hs);
@@ -614,7 +616,8 @@ const focusList: Build = (f, theme, sq, scale = "talk") => {
   // the measuring pass squeeze the items far down.
   const roomFor = Math.min(Math.ceil(inkW / 0.94) + 8, 1120 - (figure ? figW + 48 : 0));
   if (figure && figX + figW + 48 + roomFor > 1200) figX = Math.max(80, 1200 - roomFor - 48 - figW);
-  const x = figure ? Math.min(figX + figW + 48, 1200 - roomFor) : filled(f) ? Math.max(80, Math.min(snap(640 - inkW / 2), 1200 - roomFor)) : 160, w = 1200 - x;
+  const wide = 80 + inkW >= (kbNum("layout.reach.min") / 100) * 1280;
+  const x = figure ? Math.min(figX + figW + 48, 1200 - roomFor) : filled(f) ? (wide ? 80 : Math.max(80, Math.min(snap(640 - inkW / 2), 1200 - roomFor))) : 160, w = 1200 - x;
   return [
     ...(figure ? [text("figure", figX, top + Math.max(0, Math.round((block - fs * 1.2) / 2)), Math.min(280, figW), Math.ceil(fs * 1.2), "70%", { ...hs, color: "muted", size: fs, lh: 1 })] : []),
     // Short items (the longest under 480px) centred on the slide: a few words left-aligned in the middle look stranded.

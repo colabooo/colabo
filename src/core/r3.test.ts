@@ -105,3 +105,14 @@ describe("r3 A3: insertComponent y and h, and moving a component later", () => {
     expect(r.notes?.[0]).toMatch(/fills the slide/);
   });
 });
+
+describe("r3 A6: focus-list without a figure starts at the margin when it reaches across", () => {
+  it("tester A's four lines (keynote): x 80, not 216; a short list stays optically centred", () => {
+    const items = { "item-1": "아래로만 비추는 갓 씌운 등", "item-2": "따뜻한 색, 3000K 이하", "item-3": "필요한 만큼만 밝게", "item-4": "필요한 시간에만 켜기", focus: "1" };
+    const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "focus-list", text: items }]);
+    for (const i of [1, 2, 3, 4]) expect(named(d, `item-${i}`)!.x).toBe(80);
+    // "주문 연동" … at the statement size end near x 600 from the margin, short of 55% of 1280 (704): centred on the slide.
+    const short = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "focus-list", text: { "item-1": "주문 데이터 연동", "item-2": "자동 배차·경로", "item-3": "기사 앱 전송", "item-4": "실시간 관제" } }]);
+    expect(named(short, "item-1")!.x).toBeGreaterThan(80);
+  });
+});

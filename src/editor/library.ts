@@ -9,8 +9,8 @@ import { NoticeError, t, type Key } from "../i18n";
 
 /** Why a library file action failed. The Rust side starts its errors with the OS cause (components.rs `cause`); the
  * rest are what decoding found. */
-export type Cause = "denied" | "full" | "too_large" | "exists" | "missing" | "io" | "corrupt" | "mismatch" | "newer";
-export function causeOf(e: unknown): Cause {
+type Cause = "denied" | "full" | "too_large" | "exists" | "missing" | "io" | "corrupt" | "mismatch" | "newer";
+function causeOf(e: unknown): Cause {
   const m = message(e);
   const os = /^(denied|full|too_large|exists|missing|io): /.exec(m)?.[1] as Cause | undefined;
   if (os) return os;

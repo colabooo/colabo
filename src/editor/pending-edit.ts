@@ -3,7 +3,7 @@ import type { Paragraph } from "../core/model";
 // Text typed into an open editor is committed only when the edit ends. Crash recovery reads it from here
 // so a crash mid-edit loses at most the recovery delay, without changing commit or undo semantics.
 // `id` is the editor's id: the element id, or `<table id>:<row>:<col>` for a table cell.
-export type PendingEdit = { id: string; paragraphs: Paragraph[] };
+type PendingEdit = { id: string; paragraphs: Paragraph[] };
 type Provider = () => PendingEdit | null;
 
 let provider: Provider | null = null;

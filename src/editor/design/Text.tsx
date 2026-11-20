@@ -15,7 +15,7 @@ import { FONTS, bundled, isFontToken, matchWeight, runType, weightsOf } from "..
 /** A font's name for people: a bundled one in the UI language ("프리텐다드"), any other as it is written. */
 export const faceName = (font: string) => { const f = bundled(font); return f ? t(`font.${f.id}` as Key) : font; };
 
-export type Flag = "bold" | "italic" | "underline";
+type Flag = "bold" | "italic" | "underline";
 const ALIGN = ["left", "center", "right"] as const;
 const VALIGN = ["top", "middle", "bottom"] as const;
 
@@ -41,14 +41,14 @@ const isOn = (r: Run, k: Flag) => (k === "bold" ? runWeight(r) >= 700 : !!r[k]);
 
 const hasNumber = (el: Element, c: At) => paras(el, c).some((p) => p.runs.some((r) => r.field === "slideNumber"));
 /** Whether the selected texts hold a slide-number field: all, some ("mixed") or none. */
-export function slideNumberState(els: readonly Element[], c: At = null): boolean | "mixed" {
+function slideNumberState(els: readonly Element[], c: At = null): boolean | "mixed" {
   const on = els.map((el) => hasNumber(el, c));
   return on.every(Boolean) ? on.length > 0 : on.some(Boolean) ? "mixed" : false;
 }
 /** The slide-number button on selected texts: when all hold one, takes the fields out (the text around stays); else
  * adds one at the end of each text's last paragraph, in its last run's style (an empty text becomes the number).
  * The number itself is filled in by core. One commit. */
-export function toggleSlideNumber(els: readonly Element[], c: At = null) {
+function toggleSlideNumber(els: readonly Element[], c: At = null) {
   const off = slideNumberState(els, c) === true;
   return updateEach(els, (el) => mapParas(el, c, (ps) => {
     if (off) return ps.map((p) => {

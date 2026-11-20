@@ -11,8 +11,8 @@ const turn = (p: Pt, deg: number): Pt => {
   const c = Math.cos(rad(deg)), s = Math.sin(rad(deg));
   return { x: p.x * c - p.y * s, y: p.x * s + p.y * c };
 };
-export const centre = (b: Box): Pt => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
-export const normalize = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180;
+const centre = (b: Box): Pt => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+const normalize = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180;
 const snap = (deg: number, step: number) => Math.round(deg / step) * step;
 // Handle direction: -1 west/north, 1 east/south, 0 along the middle.
 export const handleDir = (h: Handle) => ({ x: h.includes("w") ? -1 : h.includes("e") ? 1 : 0, y: h.includes("n") ? -1 : h.includes("s") ? 1 : 0 });

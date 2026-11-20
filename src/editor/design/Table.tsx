@@ -83,12 +83,12 @@ export function Check({ label, on, toggle }: { label: string; on: boolean; toggl
 
 type Lines = "grid" | "rows" | "frame" | "none";
 /** Which line preset a table shows: the plain grid, rules between rows, only the header and foot rules, or none. */
-export function linesOf(t: TableEl): Lines {
+function linesOf(t: TableEl): Lines {
   if (!t.rules) return "grid";
   return t.rules.rows ? "rows" : t.rules.header || t.rules.bottom ? "frame" : "none";
 }
 /** Props switching `t` to a line preset; the ruled ones are the new-table look (core/table cleanTable). */
-export function withLines(t: TableEl, v: Lines): Record<string, unknown> {
+function withLines(t: TableEl, v: Lines): Record<string, unknown> {
   if (v === "grid") return { rules: null, stroke: t.stroke ?? { color: "muted", width: 1 } };
   const strong = { color: "text", width: 2 }, thin = { color: "text", width: 1 };
   const frame = { header: strong, bottom: thin, ...(t.total && { total: thin }) };

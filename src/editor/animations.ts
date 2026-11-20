@@ -2,7 +2,7 @@ import { EFFECTS_BY_KIND, type Animation, type Effect, type From, type Slide, ty
 
 /** A row as the setAnimations op takes it; passing the stored id back keeps it. */
 export type AnimInput = Omit<Animation, "id"> & { id?: string };
-export type TransitionInput = { effect: Transition["effect"]; duration?: number; from?: From };
+type TransitionInput = { effect: Transition["effect"]; duration?: number; from?: From };
 
 export const toInputs = (slide: Slide): AnimInput[] => slide.animations.map((a) => ({ ...a }));
 

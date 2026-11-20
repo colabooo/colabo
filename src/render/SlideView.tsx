@@ -51,7 +51,7 @@ export const strutFamily = (p: Paragraph, theme: Theme, defaultSize: number) => 
   return r?.font ? runCss(r, theme) : undefined;
 };
 
-export function Paragraphs({ ps, theme, defaultSize = RUN_SIZE }: { ps: Paragraph[]; theme: Theme; defaultSize?: number }) {
+function Paragraphs({ ps, theme, defaultSize = RUN_SIZE }: { ps: Paragraph[]; theme: Theme; defaultSize?: number }) {
   const markers = listMarkers(ps);
   return ps.map((p, i) => (
     // The strut and every run in whole px (lineBox, linePx): a run at the strut's size with a fractional line would
@@ -221,7 +221,7 @@ function ElementView({ el, theme, edit, hidden, origin = { x: 0, y: 0 } }: ViewP
     inset: 0,
     display: "flex",
     flexDirection: "column",
-    justifyContent: el.type === "text" || el.type === "shape" ? justify[textVAlign(el)] : "center",
+    justifyContent: justify[textVAlign(el)],
     textAlign: isText ? undefined : "center",
     ...(el.type === "shape" && el.geometry !== "line" && { padding: `${SHAPE_INSET.y}px ${SHAPE_INSET.x}px`, boxSizing: "border-box" }),
     whiteSpace: "pre-wrap",

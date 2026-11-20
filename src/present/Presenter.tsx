@@ -19,7 +19,7 @@ export function startPresenting() {
   setPresenting(true);
   fullscreen(true);
 }
-export function stopPresenting() {
+function stopPresenting() {
   fullscreen(false);
   setPresenting(false);
 }

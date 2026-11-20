@@ -33,11 +33,11 @@ pub struct Bridge {
 }
 
 /// What an agent is told when the page's web process ends under its call.
-pub const WEB_PROCESS_GONE: &str = "app_reloaded: Colabo's page stopped while this call ran (its web process ended, for example out of memory) and is reloading with the unsaved work restored; this call's result is lost. Call outline to see the deck, then retry";
+const WEB_PROCESS_GONE: &str = "app_reloaded: Colabo's page stopped while this call ran (its web process ended, for example out of memory) and is reloading with the unsaved work restored; this call's result is lost. Call outline to see the deck, then retry";
 
 /// What a reloading page picks up (`ai_resume`).
 #[derive(Debug, PartialEq)]
-pub enum Resume {
+enum Resume {
     Carried(Vec<u8>),
     Crashed,
     Nothing,

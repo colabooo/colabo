@@ -31,7 +31,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { NAME_RULE, SQUEEZE_MAX, family, componentId, componentIds, componentName, designOf, fitSlot, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, withText, type Component } from "./components";
+import { BUILTIN_COMPONENTS, NAME_RULE, SQUEEZE_MAX, family, componentId, componentIds, componentName, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, withText, type Component } from "./components";
 import { face as kbFace, mode as kbMode, num as kbNum, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
@@ -129,6 +129,7 @@ export type Op = z.infer<typeof OpSchema>;
 export type ApplyResult = { ok: true; deck: Deck; created: string[]; saved?: Component[] } | { ok: false; index: number; message: string; ran?: number };
 
 class OpError extends Error {}
+const BUILTIN_IDS = new Set(BUILTIN_COMPONENTS.map((c) => c.id));
 const fail = (message: string): never => {
   throw new OpError(message);
 };
@@ -389,7 +390,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       for (const [slot, value] of fills) {
         if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`);
         // A number slot (metric-N, number) sets a unit after its digits at half size: "38%", "1.2억".
-        const unit = /^(metric-\d+|number)$/.test(slot) && design.roles?.[slot] !== "label"; // a small kicker keeps its unit whole
+        const unit = (/^(metric-\d+|number|figure)$/.test(slot) || (c.id === "bar-compare" && /^value-\d+$/.test(slot)) || (c.id === "before-after" && /^(before|after)$/.test(slot) && typeof value === "string" && isFigure(value))) && design.roles?.[slot] !== "label"; // a small kicker keeps its unit whole
         fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], value, { unit }) }
           // A table slot takes tab-separated rows, staying above the foot band (y 624).
           // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504).
@@ -403,6 +404,11 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         const ladder = role && !sized && !design.build ? roleLadder(role, ts, /[가-힯]/.test(given[slot] ?? "")) : design.fit?.[slot];
         if ((ladder || squeeze) && given[slot]?.trim())
           fillIn(slot, (el) => fitSlot(el, ladder ?? [], deck.theme, squeeze, !!deck.recipe));
+      }
+      // A built-in with text is finished as a whole: unfilled slots go, a photo goes behind, rows even out, the block centres.
+      if (BUILTIN_IDS.has(c.id)) {
+        const done = finishInsert(c, children, given, Object.keys(op.images ?? {}), ts, deck.theme, deck.recipe);
+        children = typeof done === "string" ? fail(done) : done;
       }
       const imageSlots = imageSlotsOf(c, ts);
       for (const [slot, assetId] of Object.entries(op.images ?? {})) {

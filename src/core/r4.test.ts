@@ -464,3 +464,19 @@ describe("r4 A4/A12: busy means edges as large as a letter's strokes, not points
     expect(m).not.toMatch(/crop the photo there/);
   });
 });
+
+describe("r4 B13: a hand-added text takes the recipe's style for its role", () => {
+  it("bullets in a report deck: the body role's size, line height 1.6, bullets; a source at caption size, muted", () => {
+    const d = ok(deckFor("ledger", "report"), [{ op: "add", slide: 0, element: { type: "text", name: "notes", role: "bullets", x: 80, y: 488, w: 1120, h: 140, paragraphs: [{ runs: [{ text: "성장 요인: 매장 순증 5곳" }] }, { runs: [{ text: "과제: 원재료비율 상승", bold: true }] }] } },
+      { op: "add", slide: 0, element: { type: "text", name: "credit", role: "source", x: 80, y: 664, w: 960, h: 28, paragraphs: [{ runs: [{ text: "자료: 회사 내부 집계" }] }] } }]).deck;
+    const b = named(d, "notes")!, s = named(d, "credit")!;
+    expect(b.paragraphs.map((p) => [p.list, p.lineHeight, p.runs[0].size])).toEqual([["bullet", 1.6, 20], ["bullet", 1.6, 20]]);
+    expect(b.paragraphs[1].runs[0].bold).toBe(true);
+    expect([s.paragraphs[0].lineHeight, s.paragraphs[0].runs[0].size, s.paragraphs[0].runs[0].color]).toEqual([1.45, 14, "muted"]);
+    expect("role" in b).toBe(false);
+  });
+  it("an unknown role, or a role on a shape, fails and lists the roles", () => {
+    const r = applyOps(deckFor("ledger", "report"), [{ op: "add", slide: 0, element: { type: "text", role: "hero" } }]);
+    expect(r.ok ? "" : r.message).toMatch(/role is one of title, lead, body/);
+  });
+});

@@ -34,7 +34,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, type Component } from "./components";
+import { BUILTIN_COMPONENTS, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, roleStyle, type Component } from "./components";
 import { num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
@@ -399,6 +399,18 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): El
     for (const k of ["axis", "labels", "fontSize"] as const) if (g[k] === undefined && d[k] !== undefined) g[k] = d[k];
     if (g.axis === "full") delete g.axis;
   }
+  // A text given a `role` (r3 B13: hand-added body text took no recipe style) is set in that role of the deck's scale:
+  // the role's top size, line height (the Korean one for Hangul), weight and colour, on every run and paragraph that
+  // does not set its own; the role is not stored.
+  if (g.role !== undefined) {
+    const g0role = g.role, role = typeof g.role === "string" ? TEXT_ROLES[g.role] : undefined;
+    if (type !== "text" || !role) fail(`${label}: role is one of ${Object.keys(TEXT_ROLES).join(", ")} (a text's)`);
+    delete g.role;
+    const ps = (Array.isArray(g.paragraphs) ? g.paragraphs : (defaults as { paragraphs: unknown[] }).paragraphs) as Paragraph[];
+    const hangul = ps.some((p) => p.runs?.some((r) => /[가-힯]/.test(r.text ?? "")));
+    const st = roleStyle(role!.role, scaleOf(deck.recipe), hangul, role!.more), { lh, align: _a, ...run } = st as typeof st & { lh?: number; align?: string };
+    g.paragraphs = ps.map((p) => ({ ...p, ...(p.lineHeight === undefined && lh !== undefined && { lineHeight: role!.lh ?? lh }), ...(g0role === "bullets" && p.list === undefined && { list: "bullet" }), runs: (p.runs ?? []).map((r) => ({ ...run, ...r })) }));
+  }
   // A new table takes the ruled look unless it says how its lines go (a copy of a grid table carries its stroke).
   if (type === "table" && g.rules === undefined && g.stroke === undefined) {
     const t = { ...defaults, ...g } as import("./model").TableEl;
@@ -457,6 +469,13 @@ function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined 
   });
   return `insertComponent "${componentIdOf(g.name)}": ${parts.join("; ")}`;
 }
+/** Roles a hand-added text may take (add {"type":"text","role":…}): the type roles of the deck's scale, and the parts a
+ * page is built of. */
+const TEXT_ROLES: Record<string, { role: import("./components").Role; more?: Record<string, unknown>; lh?: number }> = {
+  title: { role: "title" }, lead: { role: "lead" }, body: { role: "body" }, caption: { role: "caption", more: { color: "muted" } }, label: { role: "label", more: { color: "muted" } },
+  statement: { role: "statement" }, "chart-title": { role: "lead", more: { weight: 700 } }, note: { role: "body", more: { color: "muted" } },
+  source: { role: "caption", more: { color: "muted" }, lh: 1.45 }, bullets: { role: "body", lh: 1.6 },
+};
 /** The built-in a top-level group was inserted as, from its name ("metric-grid-2": itself, "process-2": process). */
 const componentIdOf = (name: string) => [name, name.replace(/-\d+$/, "")].find((n) => BUILTIN_IDS.has(n));
 /** A report page's bullets (its body) and a figures block (a body layout, or a chart) on one page share the body area

@@ -409,8 +409,12 @@ function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "t
     // under its head message (r2 B17): the lead role's smallest at weight 600.
     const read = scale === "read", one = read ? undefined : roleLadder("title", scale, hg).find((s) => names.every((t) => fits(t, s, w, 1, head(tl))));
     const st = one ? { ...tl, size: one } : { ...ld, ...(read && { weight: 600 }), size: read ? roleLadder("lead", scale, hg).at(-1)! : sizeFor(names, roleLadder("lead", scale, hg), w, 2, head(ld)) };
+    // Descriptions read from across a room on a stage or a TV (r3 C9: 24px lines under 64px names on a meeting-room TV):
+    // in shown and talk decks at the supporting line's floor (rules.json type.support.min: the lead role's sizes) when
+    // they fit three lines there, else down the body role; in the body face. A read deck keeps the body role.
     const hb = hangulIn(...descs), bs = roleStyle("body", scale, hb, { color: "muted" }), copy = faceOf(theme, bs, wideOf(sq, "step-#-body"));
-    const body0 = evenSize(descs, roleLadder("body", scale, hb), w, 3, copy) ?? roleLadder("body", scale, hb).at(-1)!;
+    const bodyLadder = scale === "read" ? roleLadder("body", scale, hb) : [...new Set([...roleLadder("lead", scale, hb), ...roleLadder("body", scale, hb)])];
+    const body0 = evenSize(descs, bodyLadder, w, 3, copy) ?? bodyLadder.at(-1)!;
     const plan = ({ a: nz, b: z }: { a: number; b: number }) => {
       const ns = { ...st, size: nz }, tlines = Math.min(3, most(names, nz, w, head(ns)));
       const num = Math.round(nz * 1.5 / 8) * 8, numH = Math.round(num * 1.2), titleH = Math.ceil(tlines * nz * koLh(names, st.lh ?? 1.2)) + 4;
@@ -1134,13 +1138,16 @@ const chartFocus: Build = (f, theme, sq, scale = "talk", recipe) => {
 /** The photo half: the picture bleeds to the right edge (furniture inserted later keeps off it), or `variant: inset`
  * sits inside the margins (y 72–648, x 680–1200); title (title role) and text (body role) left, centred as a block. */
 const splitImage: Build = (f, theme, sq, scale = "talk") => {
-  const inset = /^inset$/i.test(f.variant?.trim() ?? ""), w = inset ? 552 : 496;
+  const inset = /^inset$/i.test(f.variant?.trim() ?? ""), w = inset ? 552 : 496, show = scale === "show";
+  // A shown deck sets the title at stage size, the statement role (r3 A16: the title role left a 48px title in a 640px
+  // column, most of it empty); `size` caps it, as on the deck's other statements. The block is centred on the photo's
+  // middle by its ink (finishInsert), not its boxes.
   return [
     inset ? image("image", 680, 72, 520, 576, { radius: 8 }) : image("image", 640, 0, 640, 720),
     ...centredBlock(f, [
-      { name: "label", placeholder: "Context", role: "label", lines: 1, style: { color: "muted" }, gap: 16 },
-      { name: "title", placeholder: "A short title for what the picture shows", role: "title", lines: 4 },
-      { name: "body", placeholder: "Two or three sentences that say what to notice in the picture and why it matters", role: "body", lines: 5, style: {}, gap: 24 },
+      { name: "label", placeholder: "Context", role: "label", lines: 1, style: { color: "muted" }, gap: show ? 24 : 16 },
+      { name: "title", placeholder: "A short title for what the picture shows", role: show ? "statement" : "title", lines: show ? 3 : 4 },
+      { name: "body", placeholder: "Two or three sentences that say what to notice in the picture and why it matters", role: "body", lines: 5, style: {}, gap: show ? 32 : 24, ...(show && { under: RATIO.show }) },
     ], scale, theme, sq, { x: 80, w, align: "left", mid: 360 }),
   ];
 };
@@ -1365,7 +1372,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     { kind: "slide", required: ["claim"], slots: ["accent", "size"], roles: { label: "label", claim: "statement", support: "lead" }, variants: { show: { build: showStatement, slots: ["label", "support", "accent", "size"], roles: { label: "label", claim: "statement", support: "lead" } },
       read: { build: statementBuild, slots: ["accent", "size"], roles: { label: "label", claim: "statement", support: "body" } } }, foot: true }),
   adaptive("split-image", "Image half", "image fills the right half (bleed), or variant inset: inside the margins so page furniture stays readable; title and short text left", splitImage,
-    { kind: "slide", required: ["title"], slots: ["variant"], centre: "slide" }),
+    { kind: "slide", required: ["title"], slots: ["variant", "size"], centre: "slide" }),
   adaptive("section", "Section", "section opener on the slide background; big number in the accent; up to three next items (those left out go)", (f) => [
     text("number", 80, 96, 400, 136, "01", number(128, { color: "accent1" })),
     text("title", 80, 304, 1080, 200, "Section title", display(96), { verticalAlign: "bottom" }),

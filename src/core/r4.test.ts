@@ -369,3 +369,30 @@ describe("r4 C3: every body layout takes the slide's title, in the recipe's one 
     expect(BUILTIN_COMPONENTS.filter((c) => !c.kind && !slotsOf(c, "talk").includes("title")).map((c) => c.id)).toEqual([]);
   });
 });
+
+describe("r4 A16: split-image in a shown deck sets its title at stage size", () => {
+  const text = { label: "바다거북 새끼", title: "바다 대신\n가로등 쪽으로" };
+  it("the statement role (64px or more in a keynote), centred on the photo by its ink; size caps it", () => {
+    const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "split-image", text, images: { image: tall } }]).deck;
+    const t = named(d, "title")!, l = named(d, "label")!;
+    expect(runs(t)[0].size!).toBeGreaterThanOrEqual(64);
+    const top = l.y, bottom = t.y + t.h;
+    expect(Math.abs((top + bottom) / 2 - 360)).toBeLessThanOrEqual(24);
+    const capped = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "split-image", text: { ...text, size: "56" }, images: { image: tall } }]).deck;
+    expect(runs(named(capped, "title"))[0].size).toBe(56);
+  });
+  it("a talk deck keeps the title role", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "split-image", text: { title: "아파트 단지 안 동선까지 계산합니다" }, images: { image: tall } }]).deck;
+    expect(runs(named(d, "title"))[0].size!).toBeLessThanOrEqual(56);
+  });
+});
+
+describe("r4 C9: process on a meeting-room TV", () => {
+  it("step descriptions at the supporting line's floor (28px in a pitch deck), the row filling the room under the title", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "process", text: { title: "주문부터 배송 완료까지\n루트온이 하는 일", "step-1": "주문 수신", "step-1-body": "기존 WMS와 API 연동", "step-2": "자동 배차", "step-2-body": "3분 안에 차량·경로 생성", "step-3": "기사 앱", "step-3-body": "차량별 배송 순서 전달", "step-4": "실시간 관제", "step-4-body": "위치 확인, 지연 알림", focus: "2" } }]).deck;
+    expect(runs(named(d, "step-1-body"))[0].size!).toBeGreaterThanOrEqual(28);
+    expect(lintDeck(d).filter((w) => /^(vertical-balance|small-text|text-overlap|off-canvas)$/.test(w.rule))).toEqual([]);
+    const b = named(d, "step-1-body")!;
+    expect(b.y + b.h).toBeGreaterThanOrEqual(560);
+  });
+});

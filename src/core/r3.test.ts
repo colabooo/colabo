@@ -146,3 +146,31 @@ describe("r3 B11: a content title over a row of parallel items is a legitimate s
     expect(hierarchy(d)).toEqual([]);
   });
 });
+
+describe("r3 B11: row layouts take their own title and fill the stage below it", () => {
+  it("keynote process with a title: title 52px at y 64, numerals grown to 120px, the row reaching y 560", () => {
+    // Title: show Hangul title role 44–52, one line → 52 × 1.3 = 67.6 → 68 + 4 = 72 tall. Names 48 on one line in 352px;
+    // their numerals would be round(48 × 1.5 / 8) × 8 = 72 (86 tall): block 86 + 16 + 24 + 67 = 193, short of 0.6 of the
+    // room under the title (624 − (64 + 72 − 4 + 32) = 460 → 276). The numerals step up to the show display role's Latin
+    // largest, 120 (144 tall): 144 + 40 + 67 = 251, still short, so they stop there; the row sits low, its bottom at 560+.
+    const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "process", text: { title: "우리 동네에서", "step-1": "바깥 등 살피기", "step-2": "안 쓰는 불 끄기", "step-3": "눈부신 등 알리기" } }]);
+    const t = named(d, "title")!;
+    expect([t.y, t.h, run(t).size]).toEqual([64, 72, 52]);
+    expect(run(named(d, "num-1")).size).toBe(120);
+    const step = named(d, "step-1")!;
+    expect(step.y + step.h).toBeGreaterThanOrEqual(560);
+    expect(named(d, "num-1")!.y).toBeGreaterThanOrEqual(64 + 72 + 32);
+  });
+  for (const c of ["metric-grid", "timeline-years", "focus-list"]) it(`${c} draws the title it is given at y 64 and its block under it`, () => {
+    const text: Record<string, Record<string, string>> = {
+      "metric-grid": { "metric-1": "87%", "label-1": "정시 배송률", "metric-2": "142km", "label-2": "주행", "metric-3": "1.1억 원", "label-3": "유류비" },
+      "timeline-years": { "year-1": "1–2주", "event-1": "연동", "year-2": "3–6주", "event-2": "파일럿", "year-3": "7–8주", "event-3": "평가" },
+      "focus-list": { "item-1": "아래로만 비추는 갓 씌운 등", "item-2": "따뜻한 색, 3000K 이하", "item-3": "필요한 만큼만 밝게" },
+    };
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: c, text: { title: "개선의 출발점은 정시율·주행거리·유류비", ...text[c] } }]);
+    const t = named(d, "title")!;
+    expect(t.y).toBe(64);
+    const rest = els(d).filter((e) => e.type !== "group" && e.name !== "title" && e.name !== "source");
+    expect(Math.min(...rest.map((e) => e.y))).toBeGreaterThanOrEqual(t.y + t.h);
+  });
+});

@@ -264,6 +264,8 @@ function steps(a0: number, b0: number, as: number[], bs: number[]): { a: number;
 /** A row of steps or dates whose boxes end well short of their text's room reads as a band floating high; short ones
  * sit lower, ending at 78% of the height. */
 const LOW_ROW = 560;
+/** The single-row layouts that sit low (LOW_ROW) in shown and talk decks. */
+const ROW_LOW = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2"]);
 /** n columns across the 1120px content width with `gap` between: their x and width. */
 const columns = (n: number, gap: number) => ({ xs: range(n).map((i) => 80 + i * ((1120 - (n - 1) * gap) / n + gap)), w: (1120 - (n - 1) * gap) / n });
 /** The largest size in `ladder` at which every text fits `lines` lines in `width`, else the smallest. */
@@ -1758,7 +1760,9 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   // Given a box (insertComponent h), the block was laid out for its height: it goes there, centred when it is shorter.
   // A table hangs from the top of its box, as from a page's head.
   if (box) out = placeBlock(out, box.top ?? (c.kind === "slide" ? 72 : Math.max(176, titleEnd)), c.id === "table-clean" ? 0 : box.h);
-  else if (c.centre) out = centreBlock(out, c.centre, c.heads ?? [], theme, titleEnd, reachOf(recipe));
+  // A single row of steps, dates or numbers in a shown or talk deck sits low, reaching 78% of the height (LOW_ROW): under
+  // a title, a short row centred high left the lower third empty (r3 B11, A26–28, C5, C8, C14, C19).
+  else if (c.centre) out = centreBlock(out, c.centre, c.heads ?? [], theme, titleEnd, ROW_LOW.has(c.id) && scale !== "read" ? LOW_ROW : reachOf(recipe));
   // A title set low on a photo takes its label along: over the words, not alone in the far corner of the photo (r2).
   const [title, label] = ["title", "label"].map((n) => out.find((e): e is TextEl => e.type === "text" && e.name === n));
   if (photo && c.id === "cover" && scale !== "show" && title && label) {

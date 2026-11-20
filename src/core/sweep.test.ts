@@ -328,7 +328,9 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
       const b = union(boxes), mid = b.y + b.h / 2, want = (top + bottom) / 2;
       // A short block may sit lower, as a low-centred row reaching 70% of the height (y 504, lint vertical-balance); in a
       // read deck 77% (rules.json layout.balance.min: 0.77 × 720 = 554.4, so a block reaches y 555).
-      const reach = scale === "read" ? 555 : 504, low = c.kind ? want : Math.max(want, reach - b.h / 2);
+      // r3 B11: a single row of steps, dates or numbers in a shown or talk deck sits lower still, reaching 78% (y 560).
+      const lowRow = ["process", "timeline-years", "metric-grid", "metric-grid-2"].includes(c.id) && scale !== "read";
+      const reach = scale === "read" ? 555 : lowRow ? 560 : 504, low = c.kind ? want : Math.max(want, reach - b.h / 2);
       if (mid < want - BAND * (bottom - top) || mid > low + BAND * (bottom - top)) out.push(`block centre y ${Math.round(mid)} vs ${Math.round(want)} (±${Math.round(BAND * (bottom - top))})`);
       if (b.x + b.w < 0.4 * 1280) out.push(`block ends at x ${Math.round(b.x + b.w)}: the right 60% is empty`);
     }

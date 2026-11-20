@@ -97,6 +97,8 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   if (components) await loadLibrary().catch((e) => (library = `\n\nComponent library unavailable: ${e instanceof Error ? e.message : e}`));
   if (getState().deck !== s.deck) return err("op[0]: interrupted: the user changed the deck while the component library was read; read the outline and retry");
   const prev = s.deck;
+  // An agent's move or resize of a group keeps its page furniture in the bands (r3 C8) unless the op says otherwise.
+  ops = ops.map((op: any) => (op && typeof op === "object" && op.op === "update" && op.bands === undefined ? { ...op, bands: "stay" } : op));
   let { steps } = prepareBatch(prev, ops);
   const busy = busyError(steps) ?? lockError(steps);
   if (busy) return err(`op[${busy.index}]: ${busy.message}`);
@@ -134,7 +136,8 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   const deleted = ids.filter((id) => !deck.slides.some((s) => s.id === id));
   const n = deck.slides.length;
   const summary = `Deck: ${n} slide${n === 1 ? "" : "s"}${shown.size < n ? "; unchanged slides omitted — call outline to see all" : ""}${deleted.length ? `; deleted: ${deleted.join(", ")}` : ""}`;
-  const fitted = fitNotes.length ? `\n\nText fit:\n${fitNotes.map((n) => `- ${n}`).join("\n")}` : "";
+  const noted = steps.flatMap((st, i) => (st.notes ?? []).map((n) => `op[${i}] ${n}`));
+  const fitted = (fitNotes.length ? `\n\nText fit:\n${fitNotes.map((n) => `- ${n}`).join("\n")}` : "") + (noted.length ? `\n\nNotes:\n${noted.map((n) => `- ${n}`).join("\n")}` : "");
   let text = `Applied ${ops.length} ops (${label}). Created: ${created}${saves}${library}${fitted}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
   try {
     // A theme change can affect every slide (colours, fonts), so lint them all.

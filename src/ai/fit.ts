@@ -1,4 +1,5 @@
-import type { Deck, Slide, Theme } from "../core/model";
+import type { Deck, Element, Slide, Theme } from "../core/model";
+import { LINE_HEIGHT, RUN_SIZE } from "../core/textLayout";
 import { applyOps } from "../core/ops";
 import { family, getComponent, isUserComponentId, SQUEEZE_MAX, type Squeeze } from "../core/components";
 import { paragraphsToText } from "../core/text";
@@ -16,7 +17,7 @@ const MAX_TRIES = 16, EVEN_TRIES = 2;
 const fittable = (op: any) => op?.op === "insertComponent" && typeof op.component === "string" && !isUserComponentId(op.component) && !!getComponent(op.component)
   && !!op.text && typeof op.text === "object" && Object.values(op.text).some((v) => (typeof v === "string" ? v.trim() : Array.isArray(v) && v.length));
 
-type Trial = { op: any; over: string[]; overSlots: string[]; uneven: string[] };
+type Trial = { op: any; over: string[]; overSlots: string[]; uneven: string[]; short: Map<string, number> };
 
 async function trial(deck: Deck, op: any, sq: Squeeze, measure: Measure): Promise<Trial | null> {
   const fit = Object.fromEntries(Object.entries(sq).filter(([, n]) => n > 0));
@@ -32,6 +33,8 @@ async function trial(deck: Deck, op: any, sq: Squeeze, measure: Measure): Promis
   const m = await measure(slide, r.deck.theme, parts.map((el) => el.id));
   if (!m) return null;
   const overSlots = parts.filter((el) => m.overflow.has(el.id)).map((el) => el.name);
+  // A slot that overflows on one line is the box's fault, not the text's: the height one line of its type needs.
+  const short = new Map(parts.flatMap((el) => { const need = m.overflow.has(el.id) && m.lines.get(el.id) === 1 ? lineTaller(el) : undefined; return need ? [[el.name, need] as const] : []; }));
   const rows = new Map<string, Set<number>>();
   for (const el of parts) {
     const f = family(el.name), n = m.lines.get(el.id);
@@ -39,7 +42,15 @@ async function trial(deck: Deck, op: any, sq: Squeeze, measure: Measure): Promis
   }
   // A row that wraps unevenly, or display text ending in one Korean word alone, is worth a step if it mends it.
   const orphaned = parts.filter((el) => m.orphans?.has(el.id)).map((el) => family(el.name));
-  return { op: o, over: [...new Set(overSlots.map(family))], overSlots, uneven: [...new Set([...[...rows].filter(([, ns]) => ns.size > 1).map(([f]) => f), ...orphaned])] };
+  return { op: o, over: [...new Set(overSlots.map(family))], overSlots, short, uneven: [...new Set([...[...rows].filter(([, ns]) => ns.size > 1).map(([f]) => f), ...orphaned])] };
+}
+
+/** The height one line of `el`'s type needs when its box is shorter than that (by more than the measure's 1px slack):
+ * a single line overflowing such a box is the box's fault, and no shorter text mends it. */
+export function lineTaller(el: Element): number | undefined {
+  if ((el.type !== "text" && el.type !== "shape") || el.paragraphs?.length !== 1) return undefined;
+  const p = el.paragraphs[0], need = Math.ceil(Math.max(...p.runs.map((r) => r.size ?? RUN_SIZE)) * (p.lineHeight ?? LINE_HEIGHT));
+  return need > el.h + 1 ? need : undefined;
 }
 
 /** `op` (an insertComponent of a built-in with text) with the `fit` that makes its text fit in real layout: each family
@@ -70,7 +81,10 @@ export async function fitInsert(deck: Deck, op: any, measure: Measure = measureF
     cur = next;
   }
   if (fallback && (cur.over.length || cur.uneven.length)) cur = fallback;
-  return { op: cur.op, notes: cur.overSlots.map((s) => `slot "${s}" still overflows its box at the smallest size; shorten its text`) };
+  const done = cur;
+  return { op: cur.op, notes: cur.overSlots.map((s) => done.short.has(s)
+    ? `slot "${s}" overflows its box on one line: the box is shorter than one line of its type (${done.short.get(s)}px), so shortening the text will not help; give it that height ({"op":"update","target":"${s}","props":{"h":${done.short.get(s)}}}), or give the layout fewer or shorter items so it has room`
+    : `slot "${s}" still overflows its box at the smallest size; shorten its text`) };
 }
 
 /** A prepared batch with each built-in insert's text fitted by measuring it (fitInsert), on a private op copy, each op

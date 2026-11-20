@@ -73,3 +73,15 @@ it("steps display text whose last line is one Korean word down when that mends i
   };
   expect((await fitInsert(newDeck(), claim, m)).op.fit).toEqual({ claim: 1 });
 });
+
+// r3 A1: an 18px line at line height 1.45 (26.1px) in a 24px box overflowed whatever its text; the note then said to
+// shorten it. A single line too tall for its box is the box's: the note names the height one line needs (ceil 26.1 = 27).
+it("tells a box too short for one line from text too long", async () => {
+  const { lineTaller } = await import("./fit");
+  const line = (h: number, lineHeight = 1.45) => ({ id: "e", name: "source", type: "text", x: 80, y: 664, w: 960, h, paragraphs: [{ lineHeight, runs: [{ text: "자료: 루트온 가격 정책", size: 18 }] }] }) as TextEl;
+  expect(lineTaller(line(24))).toBe(27);
+  expect(lineTaller(line(28))).toBeUndefined();
+  expect(lineTaller(line(25))).toBe(27); // 26.1 > 25 + 1: the measure calls it overflowing
+  expect(lineTaller(line(26))).toBeUndefined(); // within the measure's 1px slack
+  expect(lineTaller({ ...line(24), paragraphs: [...line(24).paragraphs, ...line(24).paragraphs] })).toBeUndefined(); // two lines: the text's
+});

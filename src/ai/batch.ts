@@ -15,7 +15,7 @@ export type Hit = { chain: Mark[]; below: Mark[] };
 export type Touch = { op: unknown; targets: Hit[]; target: Hit | null; parent: Hit | null; slide?: string; removed: Mark[] };
 
 /** An op of a prepared batch: what it touches in the deck the ops before it leave, and its applyOps error. */
-export type Step = Touch & { error?: string };
+export type Step = Touch & { error?: string; notes?: string[] };
 
 const mark = (el: Element): Mark => ({ id: el.id, name: el.name, locked: !!el.locked });
 
@@ -50,7 +50,7 @@ export function prepareBatch(deck: Deck, ops: unknown[]): { steps: Step[]; deck:
     const r = applyOps(deck, [op]);
     if (!r.ok) return { ...touch, error: r.message };
     deck = r.deck;
-    return touch;
+    return r.notes ? { ...touch, notes: r.notes } : touch;
   });
   return { steps, deck };
 }

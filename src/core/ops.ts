@@ -32,7 +32,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, FILLABLE, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, splitUnit, withText, type Component } from "./components";
+import { BUILTIN_COMPONENTS, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, splitUnit, withText, type Component } from "./components";
 import { num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
@@ -150,7 +150,9 @@ export const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("group"), targets: z.array(z.string()).min(1), slide: SlideRef.optional(), name: z.string().min(1).optional() }),
   z.strictObject({ op: z.literal("ungroup"), target: z.string(), slide: SlideRef.optional() }),
   // exact: props.paragraphs replace the element's as they are (the editor's commits); else what they leave unset is kept.
-  z.strictObject({ op: z.literal("update"), target: z.string(), slide: SlideRef.optional(), props: z.record(z.string(), z.unknown()), exact: z.literal(true).optional() }),
+  // bands "stay": a group moved or resized keeps its head- and foot-band furniture (a source, the slide number) where it
+  // is (the agent's default, set by the bridge; the editor's drag moves the whole group).
+  z.strictObject({ op: z.literal("update"), target: z.string(), slide: SlideRef.optional(), props: z.record(z.string(), z.unknown()), exact: z.literal(true).optional(), bands: z.enum(["stay", "move"]).optional() }),
   z.strictObject({ op: z.literal("updateCell"), target: z.string(), slide: SlideRef.optional(), row: z.number().int().nonnegative(), col: z.number().int().nonnegative(), props: CellSchema.pick({ paragraphs: true, fill: true, verticalAlign: true }).partial() }),
   z.strictObject({ op: z.literal("delete"), target: z.string(), slide: SlideRef.optional() }),
   z.strictObject({ op: z.literal("reorder"), target: z.string(), slide: SlideRef.optional(), index: z.number().int() }),
@@ -193,7 +195,7 @@ export type Op = z.infer<typeof OpSchema>;
 
 /** `saved`: components the batch's saveComponent ops made, for the caller to write to the library. */
 /** `ran` (player only): how many ops ran before the stop; absent when none did. */
-export type ApplyResult = { ok: true; deck: Deck; created: string[]; saved?: Component[] } | { ok: false; index: number; message: string; ran?: number };
+export type ApplyResult = { ok: true; deck: Deck; created: string[]; saved?: Component[]; notes?: string[] } | { ok: false; index: number; message: string; ran?: number };
 
 class OpError extends Error {}
 const BUILTIN_IDS = new Set(BUILTIN_COMPONENTS.map((c) => c.id));
@@ -397,7 +399,7 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): El
 
 /** The deck being built by one applyOps call: its shell and slide list are already copies; a slide is
  * deep-copied the first time an op writes to it (`own`), so untouched slides stay shared with the input. */
-type Draft = { deck: Deck; owned: Set<Slide> };
+type Draft = { deck: Deck; owned: Set<Slide>; notes: string[] };
 
 function own(d: Draft, si: number): Slide {
   let s = d.deck.slides[si];
@@ -463,8 +465,13 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         const fill = (el: Element): Element => (el.name === slot && f(el)) || (el.type === "group" ? { ...el, children: el.children.map(fill) } : el);
         children = children.map(fill);
       };
+      // A live field slot (page-number) is always the field, whatever text it is given (r3: "#" drew a literal "#");
+      // "none" leaves it off.
+      const fieldSlots = new Set(walk(children).flatMap(({ el }) => (el.type === "text" && el.paragraphs.some((p) => p.runs.some((r) => r.field)) ? [el.name] : [])));
+      const off = new Set(fills.filter(([slot, v]) => fieldSlots.has(slot) && typeof v === "string" && /^\s*none\s*$/i.test(v)).map(([slot]) => slot));
       for (const [slot, value] of fills) {
         if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`);
+        if (fieldSlots.has(slot)) continue;
         // A number slot (metric-N, number) sets a unit after its digits at half size: "38%", "1.2억".
         const unit = (/^(metric-\d+|price-\d+|number|figure)$/.test(slot) || (c.id === "bar-compare" && /^value-\d+$/.test(slot)) || (c.id === "before-after" && /^(before|after)$/.test(slot) && typeof value === "string" && isFigure(value))) && design.roles?.[slot] !== "label"; // a small kicker keeps its unit whole
         fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], unit && typeof value !== "string" ? unitRuns(value, el.paragraphs?.[0]?.runs[0]?.size) : value, { unit }) }
@@ -491,6 +498,8 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         children = typeof done === "string" ? fail(done) : done;
         if (c.kind === "furniture") children = clearOfImages(children, slide.elements);
       }
+      const dropOff = (els: Element[]): Element[] => els.flatMap((e): Element[] => (off.has(e.name) ? [] : e.type === "group" ? [{ ...e, children: dropOff(e.children) }] : [e]));
+      if (off.size) children = dropOff(children);
       const imageSlots = imageSlotsOf(c, ts);
       for (const [slot, assetId] of Object.entries(op.images ?? {})) {
         if (!imageSlots.includes(slot)) fail(`insertComponent: component '${c.id}' has no image slot '${slot}'; image slots: ${imageSlots.join(", ") || "none"}`);
@@ -503,11 +512,31 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       const names = namesOn(slide);
       // A built-in's group is named by its id, one of yours by the name you gave it.
       const name = op.name ?? uniqueName({ elements: [...names].map((name) => ({ name })) }, c.id.startsWith("my-") ? c.name : c.id);
-      const built = normalize([build(deck, { type: "group", name, children }, names, true)])[0];
-      const w = op.w ?? built.w, k = built.w ? w / built.w : 1;
+      const built = normalize([build(deck, { type: "group", name, children }, names, true)])[0] as GroupEl;
+      // x, y and w place the body; furniture in the head and foot bands (a source, the slide number) stays in its band (r3).
+      const bands = new Map(built.children.filter(inBand).map((e) => [e.id, e]));
+      const bodyBox = bands.size && bands.size < built.children.length ? normalize([{ ...built, children: built.children.filter((e) => !bands.has(e.id)) }])[0] : built;
+      // A layout that fills the slide (a full-bleed photo or panel) stays where it is: x, y and w do not apply to it.
+      const bleed = built.children.some((e) => e.w >= 1200 && e.h >= 600);
+      if (bleed && (op.x ?? bodyBox.x) !== bodyBox.x || bleed && (op.y ?? bodyBox.y) !== bodyBox.y || bleed && op.w !== undefined && op.w !== bodyBox.w)
+        d.notes.push(`insertComponent "${c.id}": it fills the slide (a full-bleed ${built.children.find((e) => e.w >= 1200 && e.h >= 600)!.type === "image" ? "photo" : "panel"}), so x, y and w do not apply; it stays at its place`);
+      const at: { x?: number; y?: number; w?: number } = bleed ? {} : op;
+      const w = at.w ?? bodyBox.w, k = bodyBox.w ? w / bodyBox.w : 1;
       // A component at another width is the same design at another size, type included (resizing a group keeps it).
       // A block laid out in a box is in place already (its top at y).
-      const el = scaleType(scale(built, built, { x: op.x ?? built.x, y: box ? built.y : op.y ?? built.y, w: built.w * k, h: built.h * k }), k);
+      const to = { x: at.x ?? bodyBox.x, y: box ? bodyBox.y : at.y ?? bodyBox.y, w: bodyBox.w * k, h: bodyBox.h * k };
+      const placed = scaleType(scale(built, bodyBox, to), k) as GroupEl;
+      const el = bands.size < built.children.length ? normalize([{ ...placed, children: placed.children.map((e) => bands.get(e.id) ?? e) }])[0] : placed;
+      // A box the block cannot fill (its type already as large as the deck's scale and the widest item allow) is said, with
+      // what fills it: the block stays centred in it (r3 C7: y 200, h 420 read as ignored).
+      if (box && el.type === "group") {
+        const parts = walk(el.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e) && !(e.w >= 1200 && e.h >= 600));
+        const top = Math.min(...parts.map((e) => e.y)), bottom = Math.max(...parts.map((e) => e.y + e.h)), y0 = box.top ?? top, h = box.h * k;
+        if (parts.length && bottom - top < FILL_SHARE * h)
+          d.notes.push(`insertComponent "${c.id}": the block is ${Math.round(bottom - top)}px of the ${Math.round(h)}px box (y ${Math.round(y0)}–${Math.round(y0 + h)}), centred in it: its type is already as large as the deck's scale and its widest item allow. A smaller h sets it tighter; to fill the room give each item a second line (a label's context, a step's description) or use fewer, larger items`);
+        if (parts.length && bottom > y0 + h + 1)
+          d.notes.push(`insertComponent "${c.id}": the block needs ${Math.round(bottom - top)}px and runs past the ${Math.round(h)}px box to y ${Math.round(bottom)}; give it a larger h or shorten its text`);
+      }
       const index = op.index ?? slide.elements.length;
       checkIndex(index, slide.elements.length);
       slide.elements.splice(index, 0, el);
@@ -570,7 +599,15 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       const known = Object.keys(schemaFor(el.type, `element '${op.target}'`).shape);
       // Deleting a key that can't exist would otherwise pass silently.
       for (const [k, v] of Object.entries(props)) if (v === null && !known.includes(k)) fail(unknownKey(`element '${op.target}'`, k, known));
-      elements[ei] = scaleType(updated(el, props, (e) => validateElement(e, `element '${op.target}'`)), k);
+      let next = scaleType(updated(el, props, (e) => validateElement(e, `element '${op.target}'`)), k);
+      if (next.type === "group" && el.type === "group" && op.bands === "stay" && ["x", "y", "w", "h"].some((p) => p in props)) {
+        const kept = new Map(el.children.filter(inBand).map((e) => [e.id, e]));
+        if (kept.size && kept.size < el.children.length) {
+          next = { ...next, children: next.children.map((e) => kept.get(e.id) ?? e) };
+          d.notes.push(`update "${el.name}": ${[...kept.values()].map((e) => `"${e.name}"`).join(", ")} stayed in ${kept.size > 1 ? "their bands" : "its band"} (page furniture); "bands":"move" on the op moves ${kept.size > 1 ? "them" : "it"} with the group`);
+        }
+      }
+      elements[ei] = next;
       checkElementColors(deck, elements[ei], Object.keys(props));
       break;
     }
@@ -786,7 +823,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
 export function applyOps(deck: Deck, ops: unknown[]): ApplyResult {
   if (!Array.isArray(ops)) return { ok: false, index: -1, message: "ops must be an array" };
   // Copy-on-write: unchanged slides keep their identity (history snapshots share them, thumbnails skip them).
-  const draft: Draft = { deck: { ...deck, slides: [...deck.slides] }, owned: new Set() };
+  const draft: Draft = { deck: { ...deck, slides: [...deck.slides] }, owned: new Set(), notes: [] };
   const created: string[] = [];
   const saved: Component[] = [];
   for (const [index, raw] of ops.entries()) {
@@ -801,5 +838,5 @@ export function applyOps(deck: Deck, ops: unknown[]): ApplyResult {
     }
   }
   numberSlides(draft);
-  return { ok: true, deck: draft.deck, created, ...(saved.length && { saved }) };
+  return { ok: true, deck: draft.deck, created, ...(saved.length && { saved }), ...(draft.notes.length && { notes: draft.notes }) };
 }

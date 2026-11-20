@@ -464,7 +464,7 @@ describe("type scales (src/kb/type-scale.json): a recipe's show or read design",
     const n = run(named(g, "number")).size!, c = run(named(g, "caption")).size!;
     expect(n).toBeGreaterThanOrEqual(200);
     expect(n / c).toBeGreaterThanOrEqual(6);
-    expect(named(g, "footnote").y).toBe(666); // the foot line, the slide number's y
+    expect(named(g, "footnote").y).toBe(664); // the foot line, the slide number's y
   });
 
   it("decks without a recipe (talk) insert the talk design, drawing only the slots given", () => {

@@ -14,6 +14,7 @@ import { presetTheme, type ThemeId } from "./themes";
 import { walk } from "./tree";
 import { lintDeck } from "../lint/rules";
 import { runAdvances, textAdvance } from "../fonts/registry";
+import { lineTaller } from "../ai/fit";
 
 const HANGUL = /[가-힯]/;
 type Len = "short" | "typical" | "long" | "latin";
@@ -264,6 +265,11 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
   for (const [f, sizes] of fams) if (new Set(sizes).size > 1) out.push(`family ${f} sizes ${[...new Set(sizes)].join("/")}`);
   // No text past its box (by the estimate: its lines at their size and line height; 4px of slack).
   for (const t of ts) { const k = ink(t, deck); if (k.h > t.h + 4 && !/^(page-number)$/.test(t.name)) out.push(`${t.name} overflows its box (${Math.round(k.h)} > ${t.h})`); }
+  // r3 A1: one line of a slot's own type taller than its box overflows in the app's measure (1px slack) whatever the
+  // text — the fit pass then says "shorten its text" and lint text-overflow fires. The estimate above allowed 4px and
+  // let every 24px foot line with an 18px Hangul source (26.1px) through. A one-line height is exact, not estimated.
+  const boxShort = new Set<string>();
+  for (const e of all) { const need = lineTaller(e); if (need) { boxShort.add(e.id); out.push(`${e.name}: its box (${e.h}px) is shorter than one line of its type (${need}px)`); } }
   // 4. Inside the slide, no text over text.
   for (const e of all) if (e.type !== "group" && !e.rotation && (e.x < -1 || e.y < -1 || e.x + e.w > 1281 || e.y + e.h > 721)) out.push(`${e.name} outside the slide`);
   for (let i = 0; i < ts.length; i++) for (let j = i + 1; j < ts.length; j++) if (overlap(ink(ts[i], deck), ink(ts[j], deck))) out.push(`${ts[i].name} overlaps ${ts[j].name}`);
@@ -277,7 +283,7 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
   // Left out as the content's, not the layout's: text-density (the word budget is the agent's to keep) and kpi-line (an
   // action title is the agent's sentence). A body layout's hierarchy and focal size depend on the slide title the agent
   // sets over it; they count for whole-slide layouts.
-  for (const w of lintDeck(deck)) {
+  for (const w of lintDeck(deck, { overflow: () => [...boxShort] })) {
     if (/^(image-slot|image-upscale|accent-hues|text-density|kpi-line)$/.test(w.rule) || (!inBeat && FIT.test(w.rule))) continue;
     if (!c.kind && w.rule === "focal-size") continue;
     // A section tracker's labels sit in the head band: lint's reading-size count takes them as reading text (reported).
@@ -337,8 +343,8 @@ const EXPECTED: [RegExp, string][] = [
   [/^bento \((keynote|launch)\/(typical|long|latin)\/all\): lint off-canvas/, "as above: five described tiles at the show minimum"],
   [/^bento \(\w+\/long\/all\): (tile-\d(-\w+)? outside the slide|block centre|lint off-canvas)/, "a 1 × 1 tile holds about two lines of nine syllables; the long fill gives each tile ~30"],
   [/^pricing \(\w+\/long\/(all|core)\): tier-\d (overflows|overlaps)/, "a tier name holds 10 syllables (limits: tier-1..3); the long fill gives 17, which wraps past its box"],
-  [/^(metric-grid-4|quote) \(\w+\/long\/all\): lint text-overlap: "source" overlaps text "(label-\d|attribution)" by \d+×[1-4]px/, "under a two-line slide title the room is ~440px: a 2 × 2 of three-line labels, or a long quote with its attribution, reaches 1–4px into the source line (layouts are built for the room under a one-line title)"],
-  [/^label-list \((keynote|launch)\/(typical|long|latin)\/all\): item-\d-body overflows/, "four points with descriptions (~20 words) at the show minimum exceed the 448px list room"],
+  [/^(metric-grid-4|quote) \(\w+\/long\/all\): lint text-overlap: "source" overlaps text "(label-\d|attribution)" by \d+×[1-6]px/, "under a two-line slide title the room is ~440px: a 2 × 2 of three-line labels, or a long quote with its attribution, reaches 1–6px into the source line (its box from y 664) (layouts are built for the room under a one-line title)"],
+  [/^label-list \((keynote|launch)\/(typical|long|latin)\/all\): (item-\d-body overflows|item-\d-body: its box \(\d+px\) is shorter than one line|lint text-overflow: "item-\d-body")/, "four points with descriptions (~20 words) at the show minimum exceed the 448px list room: the rows close up and each description's box ends under its line (the text is too long for the layout)"],
   [/^bento \((keynote|launch)\/long\/all\): tile-2-title (overflows|overlaps tile-2-body)/, "a 1 × 1 tile's title holds 12 syllables (limits: tile-n-title); the long fill's 17 wrap three lines at the show lead role's smallest (36px, type.support.min)"],
   [/^bar-compare \((keynote|launch)\/long\/all\): (sub-\d overflows|title overlaps sub-1|sub-\d overlaps sub-\d)/, "a sub-name holds 12 syllables (limits: sub-1..4); the long fill's 17 wrap at the reading floor (28px, type.kicker.min) where 18px captions once fitted"],
   [/^bento \((keynote|launch)\/\w+\/all\): lint weak-hierarchy/, "a bento under a slide title has four levels (slide title, hero title, tile titles, bodies): in a shown deck they cannot each step 2.5× apart; keynote and launch name bento for the recap, where it is the slide (put no title over it) or recap-grid serves"],
@@ -428,9 +434,9 @@ describe("built-in sweep: composition with report-page and the foot band", () =>
     record(bad.map((b) => ({ component: "page-head", violation: b })));
     expect(bad).toEqual([]);
   });
-  it("every source or footnote sits in the foot band (y 656–700) clear of the page number", () => {
+  it("every source or footnote sits in the foot band (y 656–700) clear of the page number, on the page number's baseline", () => {
     const bad: string[] = [];
-    for (const c of BUILTIN_COMPONENTS) for (const recipe of ["pitch", "report"]) {
+    for (const c of BUILTIN_COMPONENTS) for (const recipe of KB_RECIPES.map((r) => r.id)) {
       const theme = KB_RECIPES.find((r) => r.id === recipe)!.themes[0];
       const { r } = insert(c, recipe, theme, "typical", "all");
       if (!r.ok) continue;
@@ -442,8 +448,52 @@ describe("built-in sweep: composition with report-page and the foot band", () =>
         if (s.y < 656 || s.y + s.h > 700) bad.push(`${c.id}/${recipe}: ${s.name} at y ${s.y}–${s.y + s.h}`);
         if (overlap(ink(s, f.deck), pn, 0)) bad.push(`${c.id}/${recipe}: ${s.name} runs into the page number`);
       }
+      // r3 A1: one baseline. A one-line text's baseline sits at its top + (line height − ascent − descent) / 2 + ascent:
+      // the same top, size, line height and face put every foot line on it (r2: the 14px mono number sat 6px above an
+      // 18px source at the same top).
+      const foot = all.filter((t) => /^(source|footnote|contact|page-number)$/.test(t.name));
+      const key = (t: TextEl) => { const r = t.paragraphs[0].runs[0]; return `top ${t.y} size ${r.size} lh ${t.paragraphs[0].lineHeight} font ${r.font ?? "body"}`; };
+      if (new Set(foot.map(key)).size > 1) bad.push(`${c.id}/${recipe}: foot lines on different baselines: ${foot.map((t) => `${t.name} ${key(t)}`).join("; ")}`);
     }
     record(bad.map((b) => ({ component: "foot", violation: b })));
+    expect(bad).toEqual([]);
+  });
+});
+
+// r3 A3: insertComponent y and h are honoured for every built-in, in every recipe (C7: a metric-grid's y 200, h 420 came
+// back at its default place and height, and a later move took its source off the slide). With y alone the body's top is
+// at y; with h the block lies inside y..y+h and fills FILL_MIN of it, or sits centred in it (±8) and the result says it
+// falls short (or that it runs past, when its text needs more). Either way head- and foot-band furniture stays in its band.
+describe("built-in sweep: insertComponent y and h", () => {
+  const inBandBox = (e: Element) => e.y >= 620 ? e.y >= 656 && e.y + e.h <= 720 : e.y + e.h <= 64;
+  const band = (e: Element) => /^(source|footnote|contact|page-number|section-label|deck-name|credit)$/.test(e.name) && e.type === "text" && (e.y >= 620 || e.y + e.h <= 64);
+  for (const { id: recipe, theme } of RECIPES) it(recipe, () => {
+    const bad: string[] = [];
+    for (const c of LAYOUTS) for (const len of ["short", "typical"] as Len[]) {
+      const { text } = insert(c, recipe, theme as ThemeId, len, "all");
+      const d0 = applyOps(newDeck(), [{ op: "setTheme", preset: theme, recipe }]);
+      if (!d0.ok) throw new Error(d0.message);
+      const boxes: { y: number; h?: number }[] = FILLABLE.has(c.id) ? [{ y: 200, h: 420 }, { y: 300, h: 300 }, { y: 176, h: 448 }] : c.kind === "furniture" ? [] : [{ y: 240 }];
+      for (const b of boxes) {
+        const r = applyOps(d0.deck, [{ op: "insertComponent", slide: 0, component: c.id, ...b, text }]);
+        if (!r.ok) { bad.push(`${c.id}/${len} ${JSON.stringify(b)}: ${r.message}`); continue; }
+        const all = walk(r.deck.slides[0].elements).map((x) => x.el).filter((e) => e.type !== "group");
+        const parts = all.filter((e) => !band(e) && !(e.w >= 1200 && e.h >= 600)), bands = all.filter(band);
+        for (const e of bands) if (!inBandBox(e)) bad.push(`${c.id}/${len} ${JSON.stringify(b)}: ${e.name} left its band (y ${e.y})`);
+        if (!parts.length) continue;
+        const top = Math.min(...parts.map((e) => e.y)), bottom = Math.max(...parts.map((e) => e.y + e.h)), notes = r.notes ?? [];
+        // A layout that fills the slide (a full-bleed photo or panel) stays in place, and the result says so.
+        if (b.h === undefined) { if (Math.abs(top - b.y) > 0.5 && !notes.some((n) => n.includes("fills the slide"))) bad.push(`${c.id}/${len} y ${b.y}: body top at ${top}`); continue; }
+        const over = bottom > b.y + b.h + 1 || top < b.y - 1;
+        if (over && !notes.some((n) => n.includes("runs past"))) bad.push(`${c.id}/${len} ${JSON.stringify(b)}: block ${top}–${bottom} outside the box, unsaid`);
+        if (!over && bottom - top < FILL_MIN * b.h) {
+          const mid = (top + bottom) / 2, want = b.y + b.h / 2;
+          if (Math.abs(mid - want) > 8) bad.push(`${c.id}/${len} ${JSON.stringify(b)}: short block ${top}–${bottom} not centred in the box`);
+          if (!notes.some((n) => n.includes("of the") && n.includes("box"))) bad.push(`${c.id}/${len} ${JSON.stringify(b)}: short block ${top}–${bottom} (${Math.round((bottom - top) / b.h * 100)}%), unsaid`);
+        }
+      }
+    }
+    record(bad.map((b) => ({ component: "y-h", violation: `${recipe}: ${b}` })));
     expect(bad).toEqual([]);
   });
 });

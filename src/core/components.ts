@@ -241,6 +241,8 @@ const centred = (h: number, min = 176, reach = 504) => Math.max(min, snap(400 - 
  * it (r1b). Boxes run past the ink by the line height (a 128px number's box is 144px, its figures about 92px), so half
  * the room in ink is about 0.6 of it in boxes. */
 const ROOM = 448, FILL = 0.6;
+/** The share of a box (insertComponent h) a row layout's block fills before the insert says it falls short (FILL). */
+export const FILL_SHARE = FILL;
 /** Shown and talk decks: of `plans` (the standard sizes first, then each one step larger along the scale), the first
  * whose block `h` fills FILL of the room, else the largest. One step adds well under the 0.4 of the room between FILL
  * and the room's end, so the block never reaches the foot band. */
@@ -281,8 +283,16 @@ const koLh = (texts: string[], latin: number) => (texts.some((t) => HANGUL.test(
 // the widest one allows, the block centred under the title; four with longer labels as 2 × 2. A label's first line names
 // the number (text colour), the lines after it are its context (muted); `focus` lights one number (0: none).
 const EXAMPLES = ["38%", "1.2억", "4.6×", "12곳"];
-/** A source line in the foot band (colabo-design: y 664–692, left; the slide number keeps the right). */
-const footSource = (scale: ScaleId, value = "") => text("source", 80, 666, 960, 24, "Source: name, date", roleStyle("caption", scale, hangulIn(value), { color: "muted" }));
+/** The foot line (colabo-design: y 664–692): every foot text (a source, a footnote, a contact, the slide number) in one
+ * box at the scale's caption size and one line height, so one line fits its box at every scale (18px × 1.45 = 26.1px
+ * in 28px; r3: 24px boxes overflowed with any Hangul source) and every foot line on a slide shares one baseline. */
+export const FOOT_LINE = { y: 664, h: 28, lh: 1.45 } as const;
+const footLine = (name: string, x: number, w: number, placeholder: string, scale: ScaleId, value = "", more: Style = {}) =>
+  text(name, x, FOOT_LINE.y, w, FOOT_LINE.h, placeholder, { ...roleStyle("caption", scale, hangulIn(value), { color: "muted" }), lh: FOOT_LINE.lh, ...more });
+/** A source line in the foot band, flush left (the slide number keeps the right). */
+const footSource = (scale: ScaleId, value = "") => footLine("source", 80, 960, "Source: name, date", scale, value);
+/** The live slide number, right on the foot line in the source's size and face (one baseline with it). */
+const pageNumber = (scale: ScaleId) => footLine("page-number", 1120, 80, "", scale, "", { align: "right", field: "slideNumber" });
 function metricGrid(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", room?: number): Element[] {
   // A read deck's numbers stay in its scale (r2 B10: 160px figures on a report page): the hero role's largest at most.
   const heroMax = scale === "read" ? face("hero", scale, false).size[1] : Infinity, inScale = (zs: number[]) => zs.filter((z) => z <= heroMax);
@@ -513,8 +523,8 @@ const heroStat = (f: Fill, theme: Theme | undefined, sq: Squeeze | undefined, sc
     { name: "number", placeholder: "15%", role: "hero", lines: 1, style: { color: "accent1" } },
     { name: "caption", placeholder: "What the number measures, in one line", role: "lead", lines: 2, gap: 40, under: 6 },
   ], scale, theme, sq, { mid: 330 }),
-  // On the foot line (y 666, the slide number's), centred and clear of the number's box (x 1120–1200).
-  ...(f[foot]?.trim() || !filled(f) ? [text(foot, 160, 666, 960, 24, "Source: name, date", roleStyle("caption", scale, HANGUL.test(f[foot] ?? ""), { color: "muted", align: "center" }))] : []),
+  // On the foot line, flush left as every other source in the deck (r3: a centred one jumped between slides).
+  ...(f[foot]?.trim() || !filled(f) ? [footLine(foot, 80, 960, "Source: name, date", scale, f[foot])] : []),
 ];
 
 /** A shown deck's chart: the takeaway as the title, the chart full width with no axis and its value on the highlight. */
@@ -760,7 +770,7 @@ const quarterChart = (x: number, y: number, w: number, h: number, extra: object)
 const readFurniture = (scale: ScaleId): Element[] => scale !== "read" ? [] : [
   text("section-label", 80, 30, 760, 24, "1. Section", label(14, { color: "text", weight: 700 })),
   text("deck-name", 860, 30, 340, 24, "Deck name", label(14, { align: "right" })),
-  text("page-number", 1120, 666, 80, 24, "", label(14, { align: "right", field: "slideNumber" })),
+  pageNumber(scale),
 ];
 /** A read page's head, shared by report-page and kpi-verdict (r1 B13: two heads 2px apart in one deck): the topic in
  * the title role (y 60, a line, two when it must) and the head message in the lead role at weight 700 (y 132 or under a
@@ -1057,9 +1067,6 @@ const closingPage: Build = (f, theme, sq, scale = "talk", recipe, room) => {
   const msg = valueOf(f, "message", "The one sentence the audience should leave with");
   // The message in the statement role on two lines, else the title role on three, else smaller (not in a shown deck).
   const opts = [...roleLadder("statement", scale, hangulIn(msg)).map((z) => ({ st: roleStyle("statement", scale, hangulIn(msg)), z, l: 2 })), ...[...roleLadder("title", scale, hangulIn(msg)), ...(scale === "show" ? [] : [40, 36, 32])].map((z) => ({ st: roleStyle("title", scale, hangulIn(msg)), z, l: 4 }))];
-  const mo = opts.find((o) => most([msg], o.z, 1080, faceOf(theme, o.st, wideOf(sq, "message"))) <= o.l) ?? opts.at(-1)!;
-  const m = { st: mo.st, size: mo.z };
-  const mh = Math.ceil(Math.min(mo.l, most([msg], m.size, 1080, faceOf(theme, m.st))) * m.size * koLh([msg], m.st.lh ?? 1.2)) + 4;
   const steps = range(n).map((i) => f[`step-${i + 1}`] ?? ["What they do next", "The decision we need", "When we meet again"][i]);
   const whens = range(n).map((i) => f[`when-${i + 1}`] ?? "");
   const bs = roleStyle("body", scale, hangulIn(...steps)), ls = roleStyle("lead", scale, hangulIn(...steps));
@@ -1067,7 +1074,15 @@ const closingPage: Build = (f, theme, sq, scale = "talk", recipe, room) => {
   // A row as tall as its tallest part: the step, its who or its when (each up to two lines).
   const whos = range(n).map((i) => f[`who-${i + 1}`] ?? "");
   const rowAt = (z: number, st: Style) => Math.max(...([[steps, 640], [whens, 240], [whos, 208]] as [string[], number][]).map(([ts, w]) => Math.ceil(Math.min(2, most(ts.map((t) => t || "x"), z, w, faceOf(theme, st))) * z * koLh(ts, st.lh ?? 1.2)))) + 24;
-  const fitsRows = (z: number, st: Style) => mh + 48 + n * rowAt(z, st) <= 560;
+  // Everything inside the room: a box given (insertComponent h, r3: the closing ran 45px past y 620), else y 72–632.
+  const avail = room && filled(f) ? room : 560;
+  const mhOf = (o: { st: Style; z: number; l: number }) => Math.ceil(Math.min(o.l, most([msg], o.z, 1080, faceOf(theme, o.st))) * o.z * koLh([msg], o.st.lh ?? 1.2)) + 4;
+  const least = n * rowAt(roleLadder("body", scale, hangulIn(...steps)).at(-1)!, bs);
+  const fitting = opts.filter((o) => most([msg], o.z, 1080, faceOf(theme, o.st, wideOf(sq, "message"))) <= o.l);
+  const mo = fitting.find((o) => mhOf(o) + 48 + least <= avail) ?? fitting.at(-1) ?? opts.at(-1)!;
+  const m = { st: mo.st, size: mo.z };
+  const mh = mhOf(mo);
+  const fitsRows = (z: number, st: Style) => mh + 48 + n * rowAt(z, st) <= avail;
   const stepSize = filled(f) ? (roleLadder("lead", scale, hangulIn(...steps)).find((z) => steps.every((t) => fits(t, z, 640, 1, faceOf(theme, ls))) && fitsRows(z, ls))
     ?? [...roleLadder("body", scale, hangulIn(...steps)), ...(recipe ? [] : [20, 18, 16])].find((z) => fitsRows(z, bs)) ?? 16) : 28;
   const sst = stepSize >= ls.size! - 8 && stepSize >= roleLadder("lead", scale, true).at(-1)! ? ls : bs;
@@ -1086,7 +1101,7 @@ const closingPage: Build = (f, theme, sq, scale = "talk", recipe, room) => {
       text(`when-${i + 1}`, 1200 - whenW, ruleY + 8 + i * rowH, whenW, rowH - 16, "Date", { ...wst, size: whenSize }, { verticalAlign: "middle" }),
       line(`rule-${i + 1}`, 80, ruleY + (i + 1) * rowH, 1120, 0, "muted", 1),
     ]),
-    ...(f.contact?.trim() || !filled(f) ? [text("contact", 80, 664, 960, 24, "name@company.com", roleStyle("caption", scale, hangulIn(f.contact), { color: "muted" }))] : []),
+    ...(f.contact?.trim() || !filled(f) ? [footLine("contact", 80, 960, "name@company.com", scale, f.contact)] : []),
   ];
 };
 /** A Korean report page: the page head (section label, topic title, head message in the text colour), a rule and the
@@ -1473,10 +1488,10 @@ export const BUILTIN_COMPONENTS: Component[] = [
   adaptive("pricing", "Pricing", "two or three tiers side by side: tier-N its name, price-N the figure (unit at half size), includes-N what it includes (a line each); recommended: the tier framed (its number), its price in the accent", pricing,
     { required: ["tier-1", "price-1"], slots: ["recommended"], foot: true, centre: "body", limits: { "tier-1..3": [10, 20], "includes-n": [20, 40] } }),
   // ---- page furniture: the same small text in the same place on every content slide ----
-  def("page-furniture", "Page furniture", "section name, deck name, slide number", [
+  adaptive("page-furniture", "Page furniture", "section name, deck name, slide number (always the live number; \"page-number\": \"none\" leaves it off)", (_f, _theme, _sq, scale = "talk") => [
     text("section-label", 80, 30, 520, 24, "Section name", label(14)),
     text("deck-name", 700, 30, 500, 24, "Deck name", label(14, { align: "right" })),
-    text("page-number", 1120, 666, 80, 24, "", label(14, { align: "right", field: "slideNumber" })),
+    pageNumber(scale),
   ], { kind: "furniture" }),
   def("deck-mark", "Deck mark", "one small mark (the event or deck name) in the same corner of every slide of a shown deck", [
     text("mark", 80, 30, 400, 24, "Deck name", label(14)),
@@ -1626,6 +1641,10 @@ export function inkOf(el: TextEl, theme?: Theme) {
   return { x: al === "center" ? el.x + (el.w - w) / 2 : al === "right" ? el.x + el.w - w : el.x, y: va === "middle" ? el.y + (el.h - h) / 2 : va === "bottom" ? el.y + el.h - h : el.y, w, h };
 }
 const FOOT = /^(source|footnote|contact|page-number|section-label|deck-name|credit|scrim|image|panel|stage|band|bloom)$/;
+/** Page furniture a built-in draws in the head or foot band (a source, a footnote, the slide number, the section label):
+ * it stays in its band when the body is placed, moved or resized (r3 C8: a moved metric-grid took its source off the
+ * slide). */
+export const inBand = (e: Element) => /^(source|footnote|contact|page-number|section-label|deck-name|credit)$/.test(e.name) && e.type === "text" && (e.y >= 620 || e.y + e.h <= 64);
 /** The children moved so their content block (everything but `heads`, the foot band and full-bleed panels and photos)
  * is centred in the content area below the heads, on the 8px grid. */
 function centreBlock(children: Element[], area: "slide" | "body", heads: string[], theme?: Theme, below = 0, reachY = 504): Element[] {
@@ -1678,7 +1697,7 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   let out = drop(children);
   const names = new Set(walk(out).map((n) => n.el.name));
   if (c.ties) out = out.filter((e) => !c.ties![e.name] || c.ties![e.name].some((t) => names.has(t)));
-  if (c.foot && given.source?.trim() && !names.has("source")) out.push(text("source", 80, 666, 960, 24, given.source, roleStyle("caption", scale, HANGUL.test(given.source), { color: "muted" })));
+  if (c.foot && given.source?.trim() && !names.has("source")) out.push(footLine("source", 80, 960, given.source, scale, given.source));
   const photo = c.imageSlots?.includes("image") && images.image !== undefined && !out.some((e) => e.type === "image" && e.name === "image");
   if (photo)
     // On a photo muted text loses its contrast: every text there takes the text colour.
@@ -1696,7 +1715,7 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   if (c.id === "report-page") out = out.map((e) => (e.name === "body" && e.type === "text" && e.paragraphs.length > 1
     ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, list: "bullet" as const, runs: p.runs.map((r, i) => (i ? r : { ...r, text: r.text.replace(/^\s*[·•\-–*]\s*/, "") })) })) } : e));
   out = out.map((e) => (e.type === "table" && e.name === "table" ? tableOptions(e, given) : e));
-  out = evenFamilies(out);
+  out = evenFamilies(out).map(holdLine);
   // A body layout starts under the slide's title as it is set (a two-line title ends lower than the usual y 176).
   const titleEnd = c.centre === "body" ? Math.max(0, ...slide.filter((e): e is TextEl => e.type === "text" && e.y >= 40 && e.y < 176).map((e) => { const k = inkOf(e, theme); return Math.ceil(k.y + k.h) + 32; })) : 0;
   // Given a box (insertComponent h), the block was laid out for its height: it goes there, centred when it is shorter.
@@ -1769,6 +1788,19 @@ function unmono(e: Element): Element {
   if (e.type === "group") return { ...e, children: e.children.map(unmono) };
   if (e.type !== "text" || !e.paragraphs.some((p) => p.runs.some((r) => r.font === "mono" && HANGUL.test(r.text)))) return e;
   return { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, runs: p.runs.map(({ font, tracking, ...r }) => (font === "mono" && HANGUL.test(r.text) ? { ...r, weight: Math.max(600, r.weight ?? 0) } : { ...r, ...(font && { font }), ...(tracking && { tracking }) })) })) };
+}
+/** A one-paragraph text whose box is shorter than one line of its own type (a build that sized the box by the Latin line
+ * height before the Hangul one was set, r3) grown to that line, about the same middle (top or bottom kept as it aligns):
+ * the app's measure calls such a box overflowing whatever the text, and no shorter text mends it. */
+function holdLine(e: Element): Element {
+  if (e.type === "group") return { ...e, children: e.children.map(holdLine) };
+  if (e.type !== "text" || e.paragraphs.length !== 1) return e;
+  const p = e.paragraphs[0], need = Math.ceil(Math.max(...p.runs.map((r) => r.size ?? RUN_SIZE)) * (p.lineHeight ?? 1.2));
+  // A box a layout closed up because the text does not fit its room (a quarter of a line short or more) stays: that
+  // text is too long, and the measure says so.
+  if (need <= e.h + 1 || need - e.h > need / 4) return e;
+  const va = e.verticalAlign ?? "top", grow = need - e.h;
+  return { ...e, h: need, y: va === "top" ? e.y : va === "bottom" ? e.y - grow : e.y - Math.round(grow / 2) };
 }
 /** Every member of a numbered family ("value-2", "step-3-body") set at the smallest size any member took, so a row
  * reads as one: the fitter steps slots one by one, and a sibling it stepped less would stand out (r1 A10, B8, B12). */

@@ -1,0 +1,107 @@
+// Round r3 (tester A: a 15-minute science talk, keynote / night; tester C: a 30-minute B2B proposal, pitch / cobalt).
+// Expected values are worked out by hand in the comments from type-scale.json (caption: show and talk 16–18px, read 14,
+// Hangul line height 1.45) and the foot line of colabo-design (y 664–692).
+import { describe, expect, it } from "vitest";
+import { newDeck, type Deck, type Element, type TextEl } from "./model";
+import { applyOps } from "./ops";
+import { walk } from "./tree";
+
+const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r.deck; };
+const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]);
+const els = (d: Deck, slide = 0) => walk(d.slides[slide].elements).map((n) => n.el);
+const named = (d: Deck, name: string, slide = 0) => els(d, slide).find((e) => e.name === name) as TextEl | undefined;
+const run = (e: Element | undefined) => (e as TextEl).paragraphs[0].runs[0];
+
+describe("r3 A1: every foot line fits its box and shares one baseline", () => {
+  // 18px × 1.45 = 26.1px: in a 24px box the app's measure (1px slack) overflowed with any Hangul source. A 28px box
+  // from y 664 holds it (to 692, the foot line of colabo-design); the slide number sits in the same box, size and face.
+  for (const [preset, recipe, size] of [["night", "keynote", 18], ["cobalt", "pitch", 18], ["ledger", "report", 14]] as const) {
+    it(`${recipe}: source, footnote and page number at y 664, 28px tall, ${size}px at line height 1.45`, () => {
+      const d = ok(deckFor(preset, recipe), [
+        { op: "insertComponent", slide: 0, component: "bar-compare", text: { title: "8년이면 두 배", "name-1": "지금", "value-1": "1", "name-2": "8년 뒤", "value-2": "2", source: "자료: 2011~2022년 시민 관측 5만여 건 분석" } },
+        { op: "insertComponent", slide: 0, component: "page-furniture", text: { "section-label": "해마다 더 밝게" } },
+        { op: "addSlide" },
+        { op: "insertComponent", slide: 1, component: "hero-stat", text: { number: "83%", caption: "빛공해가 있는 하늘 아래 사는 세계 인구", footnote: "자료: 세계 빛공해 지도(2016)" } },
+      ]);
+      for (const [name, slide] of [["source", 0], ["page-number", 0], ["footnote", 1]] as const) {
+        const e = named(d, name, slide)!;
+        expect([e.y, e.h, run(e).size, e.paragraphs[0].lineHeight], name).toEqual([664, 28, size, 1.45]);
+        expect(Math.ceil(size * 1.45)).toBeLessThanOrEqual(e.h + 1);
+      }
+    });
+  }
+  it("hero-stat's footnote is flush left at x 80 as every other source (A7), not centred", () => {
+    const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "hero-stat", text: { number: "30%", caption: "그냥 버려지는 야외 조명", footnote: "미국 야외 조명 기준 추정치" } }]);
+    const f = named(d, "footnote")!;
+    expect([f.x, f.w, f.paragraphs[0].align ?? "left"]).toEqual([80, 960, "left"]);
+  });
+});
+
+describe("r3 A2: the page number is always the live slide number", () => {
+  const field = (e: TextEl | undefined) => e?.paragraphs.flatMap((p) => p.runs).filter((r) => r.field === "slideNumber").length;
+  for (const c of ["page-furniture", "report-page", "kpi-verdict", "exhibit"]) {
+    const base: Record<string, Record<string, string>> = {
+      "page-furniture": { "section-label": "현황" },
+      "report-page": { title: "4분기 계획", headline: "예약 4.2만 개가 목표" },
+      "kpi-verdict": { verdict: "매출 +12.7%", chart: "분기\t매출\n1Q\t10\n2Q\t12" },
+      exhibit: { title: "함께 검토한 팀이 절반 시간에 끝냈다", chart: "구분\t시간\n혼자\t9.5\n함께\t4.6" },
+    };
+    it(`${c}: "#" or "5" in page-number still draws the field; left out it is drawn; "none" leaves it off`, () => {
+      for (const given of ["#", "5", undefined]) {
+        const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: c, text: { ...base[c], ...(given !== undefined && { "page-number": given }) } }]);
+        const pn = named(d, "page-number");
+        expect(field(pn), `${c} ${given}`).toBe(1);
+        // The field's text is the slide's number (ops renumber fields after every op), never the given "#".
+        expect(pn!.paragraphs.flatMap((p) => p.runs).map((r) => r.text).join(""), `${c} ${given}`).toBe("1");
+      }
+      const off = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: c, text: { ...base[c], "page-number": "none" } }]);
+      expect(named(off, "page-number")).toBeUndefined();
+    });
+  }
+});
+
+describe("r3 A3: insertComponent y and h, and moving a component later", () => {
+  const C5 = { "metric-1": "87%", "label-1": "정시 배송률", "metric-2": "142km", "label-2": "차량당 하루 평균 주행", "metric-3": "1.1억 원", "label-3": "월 유류비 (약)", focus: "3", source: "자료: 한결리빙 물류팀 제공" };
+  const title = { op: "add", slide: 0, element: { type: "text", name: "title", x: 80, y: 64, w: 1120, h: 70, paragraphs: [{ lineHeight: 1.3, runs: [{ text: "개선의 출발점은 정시율·주행거리·유류비", size: 48, font: "heading" }] }] } };
+  it("tester C's call (pitch, y 200, h 420): the block sits centred in the box and the result says how much it fills", () => {
+    const r = applyOps(deckFor("cobalt", "pitch"), [title, { op: "insertComponent", slide: 0, component: "metric-grid", y: 200, h: 420, text: C5 }]);
+    if (!r.ok) throw new Error(r.message);
+    const parts = els(r.deck).filter((e) => e.type !== "group" && e.name !== "source" && e.name !== "title");
+    const top = Math.min(...parts.map((e) => e.y)), bottom = Math.max(...parts.map((e) => e.y + e.h));
+    // Inside 200–620 and centred: its middle within 8px of 410.
+    expect(top).toBeGreaterThanOrEqual(200);
+    expect(bottom).toBeLessThanOrEqual(620);
+    expect(Math.abs((top + bottom) / 2 - 410)).toBeLessThanOrEqual(8);
+    expect(r.notes?.join("\n")).toMatch(/metric-grid.*px of the 420px box \(y 200–620\), centred in it/);
+    expect(named(r.deck, "source")!.y).toBe(664);
+  });
+  it("y alone moves the body; the source stays on the foot line", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [title, { op: "insertComponent", slide: 0, component: "metric-grid", y: 300, text: C5 }]);
+    expect(named(d, "rule-1")!.y).toBe(300);
+    expect(named(d, "source")!.y).toBe(664);
+  });
+  it("update {y} with bands stay (the agent's default) leaves the source in its band and says so; bands move takes it along", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [title, { op: "insertComponent", slide: 0, component: "metric-grid", text: C5 }]);
+    const g = d.slides[0].elements.at(-1)!;
+    const stay = applyOps(d, [{ op: "update", target: g.id, props: { y: g.y + 48 }, bands: "stay" }]);
+    if (!stay.ok) throw new Error(stay.message);
+    expect(named(stay.deck, "source")!.y).toBe(664);
+    expect(named(stay.deck, "rule-1")!.y).toBe(g.y + 48);
+    expect(stay.notes?.[0]).toMatch(/"source" stayed in its band/);
+    const move = ok(d, [{ op: "update", target: g.id, props: { y: g.y + 48 }, bands: "move" }]);
+    expect(named(move, "source")!.y).toBe(664 + 48);
+    // The editor's drag sends no bands: the whole group moves, as before.
+    expect(named(ok(d, [{ op: "update", target: g.id, props: { y: g.y + 48 } }]), "source")!.y).toBe(664 + 48);
+  });
+  it("closing in a box keeps inside it (it ran 45px past y 620 in pitch)", () => {
+    const r = applyOps(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "closing", y: 200, h: 420, text: { message: "김포센터 6주 무료 파일럿, 시작을 승인해 주십시오", "who-1": "승인", "step-1": "파일럿 시작", "when-1": "오늘", "who-2": "연동", "step-2": "WMS API 연동", "when-2": "1–2주차" } }]);
+    if (!r.ok) throw new Error(r.message);
+    expect(Math.max(...els(r.deck).filter((e) => e.type !== "group").map((e) => e.y + e.h))).toBeLessThanOrEqual(620);
+  });
+  it("a full-bleed layout ignores y and says so", () => {
+    const r = applyOps(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "section-panel", y: 240, text: { title: "지금의 배차" } }]);
+    if (!r.ok) throw new Error(r.message);
+    expect(named(r.deck, "panel")!.y).toBe(0);
+    expect(r.notes?.[0]).toMatch(/fills the slide/);
+  });
+});

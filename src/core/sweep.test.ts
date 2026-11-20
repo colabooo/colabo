@@ -524,3 +524,6 @@ describe("r1: number slots (12) and tables (13)", () => {
   });
 });
 const getComponentLimit = (id: string, slot: string) => BUILTIN_COMPONENTS.find((c) => c.id === id)?.limits?.[slot];
+
+// For the real-app render of the sweep (scratch tooling builds its decks from the same content).
+export { contentFor, COUNT, HEAD_ALL, type Len };

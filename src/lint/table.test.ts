@@ -4,7 +4,7 @@ import { newDeck } from "../core/model";
 import { newTable } from "../core/table";
 import { lintDeck } from "./rules";
 import { fontWarning } from "../export/fonts";
-import { cellTextHeight, measureOverflow } from "./measure";
+import { cellTextHeight, measureText } from "./measure";
 
 it("lints cell overflow, contrast against cell fill and cell fonts", () => {
  const d=newDeck();d.theme.fonts.body="Arial"; const t=newTable(1,2,200,80);
@@ -29,7 +29,7 @@ it("measures each cell against its padded spanned box", async () => {
  Object.defineProperty(document,"fonts",{configurable:true,value:{ready:Promise.resolve()}});
  const d=newDeck();const t=newTable(1,2,200,80);t.cells[0][0].paragraphs=[{runs:[{text:"too long"}]}];d.slides[0].elements=[t];
  const rect=vi.spyOn(HTMLElement.prototype,"getBoundingClientRect").mockImplementation(function(this:HTMLElement){return {height:this.dataset.textFor?100:80,width:100,x:0,y:0,left:0,right:100,top:0,bottom:100,toJSON:()=>{}};});
- expect(await measureOverflow(d.slides[0],d.theme)).toEqual([`${t.id}:0:0`]);
+ expect((await measureText(d.slides[0],d.theme)).overflow).toEqual([`${t.id}:0:0`]);
  rect.mockRestore();
 });
 it("measures shape text against the box minus the shape text inset; text boxes and line labels use the whole box", async () => {
@@ -42,6 +42,6 @@ it("measures shape text against the box minus the shape text inset; text boxes a
  ];
  // 95px of text: more than 100 − 2 × 4.8 inside the rect, less than the 100px boxes.
  const rect=vi.spyOn(HTMLElement.prototype,"getBoundingClientRect").mockImplementation(function(this:HTMLElement){return {height:this.dataset.textFor?95:0,width:0,x:0,y:0,left:0,right:0,top:0,bottom:0,toJSON:()=>{}};});
- expect(await measureOverflow(d.slides[0],d.theme)).toEqual(["r"]);
+ expect((await measureText(d.slides[0],d.theme)).overflow).toEqual(["r"]);
  rect.mockRestore();
 });

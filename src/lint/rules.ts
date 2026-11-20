@@ -11,14 +11,13 @@ import { contrastRatio, hue, luminance } from "./color";
 import { cellColours, getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { BUILTIN_COMPONENTS, LAYOUT_IDS, busyShare, calmAdvice, chartLook, designOf, family, inBand, inkOf } from "../core/components";
-import { recipeOf } from "../core/recipes";
-import { KB_RECIPES, RULES, covers, flag, koBand, mode, num, pair, readingFloor, readingOfRole, rule as kbRule, scaleOf, type Reading, type ScaleId } from "../kb";
+import { KB_RECIPES, RULES, covers, flag, koBand, num, pair, readingFloor, readingOfRole, rule as kbRule, scaleOf, type Reading, type ScaleId } from "../kb";
 
 export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch",
   "focal-size", "composition-run", "step-run", "kpi-line", "unit-missing", "chart-axis", "accent-hues", "closing-empty",
   "gradient-use", "text-on-image", "photo-treatment", "placeholder-text", "sibling-size", "accent-uses", "transition-types", "role-size", "chart-scale"] as const;
-export type RuleId = (typeof RULE_IDS)[number];
-export type Warning = { slide: string; element?: string; rule: RuleId; message: string };
+type RuleId = (typeof RULE_IDS)[number];
+type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
 const paras = (el: Element): Paragraph[] => el.type === "table" ? el.cells.flatMap((row) => row.flatMap((c) => c.paragraphs)) : el.paragraphs ?? [];
 const hasText = (el: Element) => paragraphsToText(paras(el)).trim() !== "";

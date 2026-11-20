@@ -28,7 +28,6 @@ export function cellTextHeight(ps: Paragraph[], width: number, theme: Theme): nu
 // The text holder is a flex item with min-height:auto, so it never shrinks below its content.
 // Its bounding rect height is that content height (fractional, unlike offsetHeight); rotation is
 // dropped first because it changes the rect but not the layout.
-export const measureOverflow = (slide: Slide, theme: Theme) => measureText(slide, theme).then((r) => r.overflow);
 
 const upright = (slide: Slide): Slide => {
   const level = (el: Element): Element => (el.type === "group" ? { ...el, children: el.children.map(level) } : { ...el, rotation: 0 });
@@ -85,7 +84,7 @@ export function lastWordAlone(p: HTMLElement): boolean {
 }
 /** Most characters (spaces aside) a short paragraph's last line may hold and still be an orphan: one short 어절 or
  * figure ("+18%", "늘었음"; r2 B10 also "33%대 목표"). */
-export const TAIL_MAX = 6;
+const TAIL_MAX = 6;
 /** Whether a short paragraph (notes, bullets, labels, captions: two or three laid-out lines after the author's last
  * "\n") wrapped at a space and left TAIL_MAX characters or fewer alone on its last line, under a line at least 1.5
  * times as long (r2 B10: "+18%" alone under a bullet in a 320px note column). Hangul text only. */

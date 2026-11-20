@@ -789,13 +789,14 @@ it.each([
 });
 
 describe("style keys outside paragraphs", () => {
-  const HINT = 'text and its style live in paragraphs[].runs[] — e.g. {"paragraphs":[{"runs":[{"text":"…","size":48,"color":"accent1"}]}]}';
+  const HINT = 'text and its style live in paragraphs[].runs[] — e.g. {"paragraphs":[{"runs":[{"text":"…","size":48,"color":"accent1"}]}]}; to change only the words or only the style of an element, update props {"text":"…"} or {"style":{"color":"accent1"}}';
   const base = () => ok(newDeck(), [
     { op: "add", slide: 0, element: { type: "text", name: "t" } },
     { op: "add", slide: 0, element: { type: "shape", name: "s" } },
   ]).deck;
 
-  it.each(["size", "color", "bold", "font", "align", "text", "fontSize"])("update %s on text and shape points at runs", (key) => {
+  // text is an update prop of its own (new words in the element's style), so it is not among them.
+  it.each(["size", "color", "bold", "font", "align", "fontSize"])("update %s on text and shape points at runs", (key) => {
     for (const target of ["t", "s"]) {
       const r = applyOps(base(), [{ op: "update", target, props: { [key]: 1 } }]);
       expect(r).toMatchObject({ ok: false, message: `element '${target}' has no prop '${key}'; ${HINT}` });

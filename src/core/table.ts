@@ -162,14 +162,15 @@ const TOTAL = /^(합계|총계|소계|계|total|subtotal|sum)(?=[\s:(]|$)/iu;
 const cellText = (c: Cell) => c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n").trim();
 
 /** A new table's look (the default when it is added without `rules` or `stroke`): a header row over a 2px text-colour
- * rule, 1px rules between rows and at the foot, no vertical lines, 12px between columns, figure columns right
- * aligned, and a last row that starts with "합계"/"Total" set as a total over its own rule. */
+ * rule, 1px rules between rows and at the foot, no vertical lines, 12px between columns, columns whose body
+ * cells are mostly figures right aligned, and a last row that starts with "합계"/"Total" set as a total over its own rule. */
 export function cleanTable(t: Pick<TableEl, "cells" | "rows">): Partial<TableEl> {
   const body = t.cells.slice(1), n = t.cells[0]?.length ?? 0;
   const total = t.rows.length > 2 && TOTAL.test(cellText(t.cells.at(-1)![0]));
   const figures = Array.from({ length: n }, (_, c) => {
+    // Mostly figures is a figure column: one note among them ("신규 지역") keeps it right-aligned (more than half).
     const texts = body.map((r) => cellText(r[c])).filter(Boolean);
-    return texts.length > 0 && texts.every(isFigure);
+    return texts.length > 0 && texts.filter(isFigure).length * 2 > texts.length;
   });
   const rules: TableRules = { header: { color: "text", width: 2 }, rows: { color: "surface", width: 1 }, bottom: { color: "text", width: 1 }, ...(total && { total: { color: "text", width: 1 } }) };
   return { header: true, ...(total && { total: true }), rules, padding: 12, ...(figures.some(Boolean) && { columnAlign: figures.map((f) => (f ? "right" : "left")) }) };

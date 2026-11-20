@@ -515,7 +515,11 @@ describe("handleTool", () => {
     });
 
     it("No issues.", async () => {
-      expect(await handleTool("lint", {})).toEqual({ ok: true, text: "No issues." });
+      // One line, and it says lint is not the render check.
+      const r = await handleTool("lint", {}) as { ok: true; text: string };
+      expect(r.ok).toBe(true);
+      expect(r.text).toMatch(/^No issues\. Lint reads the deck's data, not the picture: render every slide and look/);
+      expect(r.text).not.toContain("\n");
     });
 
     it("reports measured overflow, by slide, even while paused", async () => {

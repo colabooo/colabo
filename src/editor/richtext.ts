@@ -4,7 +4,7 @@ import { toDom } from "../render/paragraphDom";
 type Style = Omit<Run, "text">;
 type Align = Paragraph["align"];
 /** Paragraph-level style carried down to the text in a block. */
-type Block = { align?: Align; lineHeight?: number };
+type Block = { align?: Align; lineHeight?: number; list?: Paragraph["list"] };
 
 const BLOCKS = new Set(["DIV", "P", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE"]);
 const ALIGNS = ["left", "center", "right"];
@@ -79,7 +79,7 @@ const same = (a: Style, b: Style) =>
 export function fromDom(root: HTMLElement): Paragraph[] {
   const out: Paragraph[] = [];
   let cur: Paragraph | null = null;
-  const open = ({ align, lineHeight }: Block) => (cur ??= (out.push({ ...(align && { align }), ...(lineHeight !== undefined && { lineHeight }), runs: [] }), out[out.length - 1]));
+  const open = ({ align, lineHeight, list }: Block) => (cur ??= (out.push({ ...(align && { align }), ...(lineHeight !== undefined && { lineHeight }), ...(list && { list }), runs: [] }), out[out.length - 1]));
   const add = (text: string, style: Style, align: Block) => {
     const p = open(align);
     const last = p.runs[p.runs.length - 1];
@@ -114,6 +114,8 @@ export function fromDom(root: HTMLElement): Paragraph[] {
       if (ALIGNS.includes(a)) align = { ...align, align: a as Align };
       const lh = Number(node.dataset.lineHeight);
       if (node.dataset.lineHeight !== undefined && lh >= 0.8 && lh <= 2.5) align = { ...align, lineHeight: lh };
+      const list = node.dataset.list;
+      if (list === "bullet" || list === "dash" || list === "number") align = { ...align, list };
     }
     node.childNodes.forEach((c) => walk(c, align));
     if (!block) return;

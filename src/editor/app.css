@@ -443,6 +443,8 @@ label.swatch input { position: absolute; inset: 0; opacity: 0; cursor: pointer; 
 .flags .flag-number { flex: 0 0 calc((100% - 4px) / 3); font-variant-numeric: tabular-nums; }
 /* A slide-number field while its text is being typed in: shaded as one piece, as a word processor shows a field. */
 .stage [contenteditable="true"] [data-field] { background: var(--select-soft); border-radius: 2px; }
+/* A list item's marker (paragraphDom toDom): in the hanging indent, outside the editable text. */
+[contenteditable="true"] [data-list]::before { content: attr(data-marker); position: absolute; left: 0; }
 .inspector-panel > .field > span { max-width: 64px; }
 .tabs { display: flex; gap: 2px; margin: -4px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
 .tabs button { border-color: transparent; color: var(--text-dim); padding: 0 8px; font-size: 11px; font-weight: 500; }

@@ -25,3 +25,12 @@ export const paragraphSize = (p: Paragraph, defaultSize: number) => Math.max(...
 export const linePx = (factor: number, size: number) => Math.floor((Math.floor(size * 64) / 64) * factor);
 /** Height of one line of `p`, in px. */
 export const lineBox = (p: Paragraph, defaultSize: number) => linePx(p.lineHeight ?? LINE_HEIGHT, paragraphSize(p, defaultSize));
+
+/** A list paragraph's hanging indent in px: 1.5 × its size, whole px (PPTX marL, and indent its negative). */
+export const listIndent = (p: Paragraph, defaultSize: number) => Math.round(1.5 * paragraphSize(p, defaultSize));
+/** Each paragraph's list marker: "•", "–", or "1.", "2." counting the number paragraphs in a row (another paragraph
+ * starts the count again, as PowerPoint's arabicPeriod does); undefined outside a list. */
+export function listMarkers(ps: Paragraph[]): (string | undefined)[] {
+  let n = 0;
+  return ps.map((p) => (p.list === "number" ? `${++n}.` : ((n = 0), p.list === "bullet" ? "•" : p.list === "dash" ? "–" : undefined)));
+}

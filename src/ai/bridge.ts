@@ -32,6 +32,10 @@ import type { ToolName } from "./tools";
 export type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
 
 const ok = (text: string): ToolResult => ({ ok: true, text });
+/** What a clean lint does not promise (one line). */
+export const NO_ISSUES = "No issues. Lint reads the deck's data, not the picture: render every slide and look for what it cannot see (a missing or cropped image, crowding, an awkward break, a weak slide).";
+/** Where the deck is saved and whether it has changes since. */
+const fileLine = (s: { filePath: string | null; dirty: boolean }) => `File: ${s.filePath ?? "not saved yet (deck_save with a path)"}${s.filePath ? (s.dirty ? "; unsaved changes" : "; saved") : ""}`;
 const err = (error: string): ToolResult => ({ ok: false, error });
 
 // deck_new / deck_open throw the current deck away; refuse unless that is safe.
@@ -118,7 +122,8 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
     return err(`op[${r.index}]: ${r.message}${saves}`);
   }
   const { deck } = getState();
-  const created = r.created.length ? r.created.join(", ") : "none";
+  // New slides with their 0-based index (ops address slides by index, and a step run's copies shift the ones after it).
+  const created = r.created.length ? r.created.map((id) => { const i = deck.slides.findIndex((s) => s.id === id); return i < 0 ? id : `${id} (slide index ${i})`; }).join(", ") : "none";
   // Only touched slides are listed: a full outline of a big deck is tens of KB per apply.
   const ids = prev.slides.map((s) => s.id);
   const changed = deck.slides.filter((s) => before.get(s.id) !== JSON.stringify(s));
@@ -273,7 +278,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       const s = getState();
       remember(s.deck.slides);
       const style = styleLine(s.deck, matchPreset(s.deck.theme));
-      return ok([viewLine(s.deck, s), ...callStatus(), ...(style ? [style] : []), outline(s.deck)].join("\n"));
+      return ok([viewLine(s.deck, s), ...callStatus(), ...(style ? [style] : []), outline(s.deck), fileLine(s)].join("\n"));
     }
     case "slide_get": {
       const s = findSlide(args.slide);
@@ -288,7 +293,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       if (!slides[0]) return err(`slide not found: ${args.slide}`);
       try {
         const lines = await lintLines(deck, slides as Slide[]);
-        return ok(lines.length ? lines.join("\n") : "No issues.");
+        return ok(lines.length ? lines.join("\n") : NO_ISSUES);
       } catch (e) {
         return err(`lint_failed: ${e instanceof Error ? e.message : e}`);
       }

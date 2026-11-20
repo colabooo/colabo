@@ -8,7 +8,7 @@ import { nextFrame, pageHidden, withOffscreen, withOffscreenSlide, withTimeout }
 import { SlideView } from "./SlideView";
 import { collectText, type TextLine } from "./textLayer";
 
-export type CaptureOpts = {
+type CaptureOpts = {
   hidden?: Set<string>; // element ids to leave out (a click state); omit to show everything
   pixelRatio?: number; // canvas = 1280×720 × pixelRatio
   format?: "png" | "jpeg";
@@ -303,9 +303,9 @@ async function withHidden<T>(els: Element[], fn: () => Promise<T>): Promise<T> {
   try { return await fn(); } finally { els.forEach((e, i) => ((e as HTMLElement).style.visibility = was[i])); }
 }
 
-export const HIDDEN_CAPTURE =
+const HIDDEN_CAPTURE =
   "window_hidden: the slide's images could not be drawn while the Colabo window is covered, minimized or the screen is locked; ask the user to bring the Colabo window to the front, then retry";
-export const INCOMPLETE_CAPTURE =
+const INCOMPLETE_CAPTURE =
   "render_incomplete: the picture could not be drawn completely (an image or the background did not paint in time); nothing was returned rather than a wrong picture; retry, and if it persists save and restart Colabo";
 
 // A second attempt draws from a new URL: WebKit's memory cache hands out one shared SVG image per identical data URL,

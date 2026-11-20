@@ -34,12 +34,6 @@ export function cellBox(t: TableEl, row: number, col: number) {
   if (!a) throw new Error("cell outside table");
   return {x:sum(t.columns.slice(0,a.col)),y:sum(t.rows.slice(0,a.row)),w:sum(t.columns.slice(a.col,a.col+(a.cell.colSpan??1))),h:sum(t.rows.slice(a.row,a.row+(a.cell.rowSpan??1)))};
 }
-export function cellAt(t: TableEl, x: number, y: number): {row:number;col:number} | null {
-  if (x<0 || y<0 || x>=t.w || y>=t.h) return null;
-  const index = (ns:number[],v:number) => ns.findIndex((_,i) => sum(ns.slice(0,i+1))>v);
-  const a = anchorAt(t,index(t.rows,y),index(t.columns,x));
-  return a && {row:a.row,col:a.col};
-}
 function spans(cell: Cell, rows: number, cols: number): Cell {
   const {rowSpan: _r, colSpan: _c, ...rest} = cell;
   return {...rest,...(rows>1 && {rowSpan:rows}),...(cols>1 && {colSpan:cols})};

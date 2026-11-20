@@ -5,7 +5,7 @@ export type TextLine = Box & { str: string; angle?: number };
 export type Measure = { range(node: Text, start: number, end: number): Box[]; box(el: Element): Box };
 
 const fromRect = (r: DOMRect): Box => ({ x: r.left, y: r.top, w: r.width, h: r.height });
-export const domMeasure: Measure = {
+const domMeasure: Measure = {
   range(node, start, end) {
     const r = document.createRange();
     r.setStart(node, start);

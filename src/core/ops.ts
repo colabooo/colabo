@@ -1,10 +1,8 @@
 import { z } from "zod";
 import {
   AnimationSchema,
-  Color,
   Paint,
   DEFAULT_FROM,
-  Font,
   RECIPE_IDS,
   ThemeFontsSchema,
   GroupElSchema,
@@ -61,7 +59,7 @@ const StylePatch = RunSchema.omit({ text: true, field: true }).extend({
 /** New words in an element's own style: line i (or given paragraph i) takes paragraph i's alignment, line height and
  * list, and its first run's style (the last paragraph's past the end); a given run keeps what it sets itself. A number
  * slot sets a unit after its digits at half size again. Korean line height is applied only when the text turns Korean. */
-export function keepStyle(ps: Paragraph[], value: string | Paragraph[], unit = false): Paragraph[] {
+function keepStyle(ps: Paragraph[], value: string | Paragraph[], unit = false): Paragraph[] {
   const lines: Paragraph[] = typeof value === "string" ? value.split("\n").map((t) => ({ runs: [{ text: t }] })) : value;
   const was = ps.some((p) => p.runs.some((r) => /[가-힯]/.test(r.text)));
   return lines.flatMap((given, i) => {
@@ -86,7 +84,7 @@ const RUN_STYLE = ["bold", "weight", "italic", "underline", "color", "size", "fo
  * element's paragraph i, its first past the end; run j from that paragraph's run j, its first (non-field) run past the
  * end. A run that sets bold or weight takes neither (weight wins over bold). A key set to null is dropped, not taken.
  * Anything not an array of objects is returned as given (the schema reports it). */
-export function inheritParagraphs(own: Paragraph[], given: unknown): unknown {
+function inheritParagraphs(own: Paragraph[], given: unknown): unknown {
   if (!own.length || !Array.isArray(given) || !given.every((p) => p && typeof p === "object" && Array.isArray(p.runs))) return given;
   const fill = (base: object, keys: readonly string[], g: Record<string, unknown>) => {
     const out: Record<string, unknown> = { ...g }, b = base as Record<string, unknown>;

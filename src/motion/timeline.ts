@@ -1,8 +1,8 @@
 import type { Animation, Slide } from "../core/model";
 import { playDuration } from "./effects";
 
-export type Item = { anim: Animation; start: number }; // ms from the step's start
-export type Step = { items: Item[]; length: number };
+type Item = { anim: Animation; start: number }; // ms from the step's start
+type Step = { items: Item[]; length: number };
 
 /** steps[0] plays on slide entry (everything before the first onClick); each onClick opens a new step. */
 export function buildSteps(anims: Animation[]): Step[] {

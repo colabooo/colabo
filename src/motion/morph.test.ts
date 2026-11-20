@@ -92,7 +92,7 @@ describe("textMorph", () => {
     const a = { x: 80, y: 120, w: 1120, h: 240 }, b = { x: 80, y: 64, w: 1120, h: 80 };
     const m = textMorph(text("p", a, 96), text("n", b, 56, "Results"));
     expect(m.crossfade).toBe(true);
-    for (const [frames, own] of [[m.from, a], [m.to, b]] as const)
+    for (const frames of [m.from, m.to])
       for (const k of [0, 1]) {
         const [sx, sy] = scaleOf(edge(frames, k));
         expect(sx).toBeCloseTo(sy, 6); // never stretched

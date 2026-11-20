@@ -38,7 +38,7 @@ export const NS = {
 };
 
 /** Deck theme token → theme slot (context.md colour mapping). */
-export const SCHEME_SLOT: Record<string, string> = {
+const SCHEME_SLOT: Record<string, string> = {
   bg: "lt1",
   text: "dk1",
   surface: "lt2",

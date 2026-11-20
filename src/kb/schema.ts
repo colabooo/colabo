@@ -6,7 +6,7 @@ const Pair = z.tuple([z.number(), z.number()]);
 const Leaf = z.union([z.number(), z.boolean(), z.string(), Pair]);
 const Phase = z.string().regex(/^V\d+-\d+$/).describe("The spec v3 phase that ships it; while that phase is open (open-phase.json) code may lack it");
 
-export const RuleSchema = z.strictObject({
+const RuleSchema = z.strictObject({
   value: z.union([z.number(), z.boolean(), Pair, z.record(z.string(), Leaf)])
     .describe("A number, a flag, a [min, max] pair, or an object keyed by recipe or band. \"none\" is a deck without a recipe."),
   unit: z.enum(["px", "words", "count", "ratio", "opacity", "percent-of-height", "percent-of-width", "percent-of-area", "contrast", "em/1000", "line-height", "ms", "seconds", "flag", "mode", "luminance"]),

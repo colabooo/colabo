@@ -13,7 +13,7 @@ export type Asset = { bytes: Uint8Array; mime: ImageMime; width: number; height:
   /** Each cell's edge texture (cellTexture): how strongly structure larger than a point (branches, window frames,
    * birds) crosses it, stars and grain aside. */
   texture?: number[] };
-export const GRID = 8;
+const GRID = 8;
 /** The colours text over cell `k` of `a` (row by row) is checked against: the mean, and the spread's two ends. */
 export const cellColours = (a: Asset, k: number): string[] => [a.grid![k], ...(a.spread?.[k] ?? [])];
 const hex = (v: number) => Math.round(v).toString(16).padStart(2, "0");

@@ -7,8 +7,8 @@ import type { KbRecipe } from "../kb/schema";
 // Deck style recipes: src/kb/recipes.json read as the app ships it. The agent records one with setTheme {recipe}; it
 // is agent-facing metadata (outline, lint, the components' type scale), never exported. Layouts and themes of a later
 // phase (id* in the file, or not yet built) are left out until they exist.
-export type RecipeId = (typeof RECIPE_IDS)[number];
-export type Recipe = Omit<KbRecipe, "id" | "themes"> & { id: RecipeId; themes: ThemeId[]; scale: ScaleId; words: number; target: number; pace: [number, number]; aim: number };
+type RecipeId = (typeof RECIPE_IDS)[number];
+type Recipe = Omit<KbRecipe, "id" | "themes"> & { id: RecipeId; themes: ThemeId[]; scale: ScaleId; words: number; target: number; pace: [number, number]; aim: number };
 
 const built = new Set(BUILTIN_COMPONENTS.map((c) => c.id));
 export const RECIPES: Recipe[] = KB_RECIPES.filter((r) => (RECIPE_IDS as readonly string[]).includes(r.id)).map((r) => ({

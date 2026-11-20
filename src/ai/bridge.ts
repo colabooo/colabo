@@ -31,11 +31,11 @@ import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
 import { remember, rememberApplied, staleError } from "./seen";
 import type { ToolName } from "./tools";
 
-export type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
+type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
 
 const ok = (text: string): ToolResult => ({ ok: true, text });
 /** What a clean lint does not promise (one line). */
-export const NO_ISSUES = "No issues. Lint reads the deck's data, not the picture: render every slide and look for what it cannot see (a missing or cropped image, crowding, an awkward break, a weak slide).";
+const NO_ISSUES = "No issues. Lint reads the deck's data, not the picture: render every slide and look for what it cannot see (a missing or cropped image, crowding, an awkward break, a weak slide).";
 /** Where the deck is saved and whether it has changes since. */
 const fileLine = (s: { filePath: string | null; dirty: boolean }) => `File: ${s.filePath ?? "not saved yet (deck_save with a path)"}${s.filePath ? (s.dirty ? "; unsaved changes" : "; saved") : ""}`;
 const err = (error: string): ToolResult => ({ ok: false, error });

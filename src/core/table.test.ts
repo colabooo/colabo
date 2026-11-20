@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TableElSchema, newDeck } from "./model";
 import { applyOps } from "./ops";
 import { listComponents } from "./components";
-import { cellAt, cellParagraphs, cellStyle, cleanTable, deleteCol, fillTable, deleteRow, hRule, insertCol, insertRow, isFigure, keepGrid, merge, newTable, styledTable, unmerge, vRule } from "./table";
+import { cellParagraphs, cellStyle, cleanTable, deleteCol, fillTable, deleteRow, hRule, insertCol, insertRow, isFigure, keepGrid, merge, newTable, styledTable, unmerge, vRule } from "./table";
 import { outline } from "./outline";
 
 const text = (s: string) => [{ runs: [{ text: s }] }];
@@ -26,8 +26,6 @@ describe("tables", () => {
     const m = merge(t,0,0,1,1);
     expect(m.cells[0][0]).toMatchObject({rowSpan:2,colSpan:2,paragraphs:[...text("a"),...text("b")]});
     expect(m.cells[1][0].paragraphs).toEqual([]);
-    expect(cellAt(m,150,80)).toEqual({row:0,col:0});
-    expect(cellAt(m,-1,0)).toBe(null);
     expect(unmerge(m,1,1).cells[0][0]).toEqual({paragraphs:[...text("a"),...text("b")]});
     expect(() => merge(m,0,0,0,1)).toThrow();
   });

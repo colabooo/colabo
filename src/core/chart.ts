@@ -2,8 +2,7 @@ import { updated } from "./tree";
 import { familyAdvances, textAdvance, type Advances } from "../fonts/registry";
 import { ChartElSchema, highlightMode, resolveColor, type ChartEl, type ChartKind, type Color, type Theme } from "./model";
 
-export { highlightIssue, highlightMode } from "./model";
-export type Scale = { min: number; max: number; step: number };
+type Scale = { min: number; max: number; step: number };
 const fix = (v: number) => Number(v.toPrecision(12));
 
 /** About 5 intervals of 1·2·5 × 10ⁿ over lo…hi. */
@@ -110,7 +109,7 @@ export const receded = (theme: Theme): string => recededSteps(theme, 1)[0];
 
 /** A series colour as drawn: "receded" is the grey a highlight gives the other bars (receded), on every theme; `muted`
  * stays the theme's muted text colour, a darker grey (r2 B9: two greys side by side). */
-export const seriesColor = (theme: Theme, color: Color | undefined): Color | undefined => (color === "receded" ? receded(theme) : color);
+const seriesColor = (theme: Theme, color: Color | undefined): Color | undefined => (color === "receded" ? receded(theme) : color);
 /** Series colours (bar, line) or slice colours (pie): set colours first, then the theme's accents, then shades of muted. */
 export function chartColors(c: ChartEl, theme: Theme): Color[] {
   const auto = AUTO.filter((t) => Object.hasOwn(theme.colors, t));
@@ -119,7 +118,7 @@ export function chartColors(c: ChartEl, theme: Theme): Color[] {
 }
 
 /** With a category highlight, whether category `i` keeps its series colour (else it recedes). */
-export const highlighted = (c: ChartEl, i: number) => highlightMode(c) !== "category" || c.highlight!.includes(c.categories[i]);
+const highlighted = (c: ChartEl, i: number) => highlightMode(c) !== "category" || c.highlight!.includes(c.categories[i]);
 /** Marker size (pt, PPTX c:size) of a highlighted line point; the app draws the same diameter. */
 export const HIGHLIGHT_MARKER = 7;
 /** Its radius in px. */
@@ -134,11 +133,11 @@ export const legendShown = (c: ChartEl) => c.legend ?? (c.kind === "pie" || (c.s
  * app and the PPTX. A category highlight keeps those categories' bars in the series colours and recedes the rest (each
  * series its own receded tone), and recedes lines, dotting the highlighted points. A series highlight keeps those series
  * in colour (accent1 first unless they set one) and recedes the others, each in its own tone. */
-export type SeriesPaint = { line: Color; key: Color; fill: (i: number) => Color; dot: (i: number) => boolean; width: number };
+type SeriesPaint = { line: Color; key: Color; fill: (i: number) => Color; dot: (i: number) => boolean; width: number };
 /** Line widths (px): a highlighted series stands out with twice the weight of the lines it is set against. */
-export const LINE_W = 2, LIT_LINE_W = 4;
+const LINE_W = 2, LIT_LINE_W = 4;
 /** Stroke width (px) of line `j`. */
-export const lineWidth = (c: ChartEl, j: number) => (highlightMode(c) === "series" && c.highlight!.includes(c.series[j].name) ? LIT_LINE_W : LINE_W);
+const lineWidth = (c: ChartEl, j: number) => (highlightMode(c) === "series" && c.highlight!.includes(c.series[j].name) ? LIT_LINE_W : LINE_W);
 export function chartPaint(c: ChartEl, theme: Theme): SeriesPaint[] {
   const mode = highlightMode(c), k = c.series.length, colors = chartColors(c, theme);
   if (mode === "series") {
@@ -188,8 +187,8 @@ export const endLabelW = (s: string, size = CHART_FONT, a?: Advances) => a ? tex
 
 /** End label of a line: its series, the text (name, then the last value when value labels show there), its
  * centre y after nudging labels apart, and how far that is from the last point (PPTX dLbl offset). */
-export type EndLabel = { series: number; text: string; y: number; dy: number };
-export type CartesianLayout = {
+type EndLabel = { series: number; text: string; y: number; dy: number };
+type CartesianLayout = {
   scale: Scale; ticks: number[]; horiz: boolean;
   /** The plot area (inner, without axis labels), in px from the chart's top left. */
   left: number; top: number; right: number; base: number;
@@ -330,7 +329,7 @@ export const removeSeries = (c: ChartEl, j: number) => {
 
 // ---- where a line's value label sits, shared by the app (Chart.tsx) and the PPTX (c:dLblPos, c:manualLayout y) ----
 /** Above (t) or below (b) the point, centred; or left (l) / right (r) of it, `dy` px off the point's height. */
-export type LabelPlace = { side: "t" | "b" | "l" | "r"; dy: number };
+type LabelPlace = { side: "t" | "b" | "l" | "r"; dy: number };
 /** Label `place` of point (j, i): its anchor (x, y, text-anchor) and the box its text takes, in chart px. Above and below
  * clear the dot or, without one, the stroke's half width; a label beside the point sits in the corner the line leaves
  * free, its box's near corner that far plus 3px off the point both ways. The box is the estimated text width × font size. */

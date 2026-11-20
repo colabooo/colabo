@@ -9,9 +9,9 @@ import type { Run, Theme } from "../core/model";
  * Windows lists installed fonts), with `bold` when it is that family's bold style (written as b="1").
  * `file`: an installable static TTF/OTF, also used for the web unless `web` names another file or the family is
  * variable on the web. A face without either is named in PPTX only (the variable web font draws it). */
-export type Face = { weight: number; italic?: true; pptx: string; bold?: true; file?: string; web?: string };
+type Face = { weight: number; italic?: true; pptx: string; bold?: true; file?: string; web?: string };
 
-export type FontFamily = {
+type FontFamily = {
   id: string; // t(`font.${id}`), public/fonts/<id>/
   family: string; // the CSS family name and the run / theme `font` value
   /** Hangul syllables it covers (of 11,172); 0: Hangul falls back to Pretendard, in the app and in PPTX (a:ea). */
@@ -31,7 +31,7 @@ export type FontFamily = {
   vmetrics?: [number, number, number];
 };
 
-export const FALLBACK = "Pretendard"; // draws Hangul for families without it
+const FALLBACK = "Pretendard"; // draws Hangul for families without it
 
 export const FONTS: FontFamily[] = [
   {
@@ -154,8 +154,6 @@ const byName = new Map(FONTS.map((f) => [f.family.toLowerCase(), f]));
 /** The bundled family `name` (case-insensitive, as CSS matches families), if it is one. */
 export const bundled = (name: string | undefined) => (name === undefined ? undefined : byName.get(name.trim().toLowerCase()));
 
-export const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900] as const;
-
 /** CSS font matching (CSS Fonts 4, 5.2 step 4) of `weight` among `available`. */
 export function matchWeight(weight: number, available: number[]): number {
   const ws = [...new Set(available)].sort((a, b) => a - b);
@@ -195,11 +193,10 @@ export function pptxFace(font: string, weight: number, italic = false): { typefa
 export const eaFont = (font: string) => (bundled(font)?.hangul === 0 ? FALLBACK : font);
 
 /** Run `font` values that name a theme family instead of a font: "heading" and "mono" (ThemeFontsSchema). */
-export const FONT_TOKENS = ["heading", "mono"] as const;
 export const isFontToken = (f: string | undefined) => f === "heading" || f === "mono";
 
 /** Weight of a "heading" run set below the theme's `headingMin` in the body family. */
-export const SMALL_HEADING_WEIGHT = 800;
+const SMALL_HEADING_WEIGHT = 800;
 
 /** What a run is drawn in: the Latin family and weight, and the family and weight its Hangul takes (PPTX a:latin /
  * a:ea). A "heading" run without its own weight takes the theme's heading weights; any other run is one weight.
@@ -237,7 +234,7 @@ export function ksSyllables(): Set<string> {
   try { const dec = new TextDecoder("euc-kr"); for (let hi = 0xb0; hi <= 0xc8; hi++) for (let lo = 0xa1; lo <= 0xfe; lo++) KS.add(dec.decode(new Uint8Array([hi, lo]))); } catch { /* no EUC-KR decoder */ }
   return KS;
 }
-export const advance = (ch: string, a: Advances) =>
+const advance = (ch: string, a: Advances) =>
   a.rare !== undefined && ch >= "가" && ch <= "힣" && !ksSyllables().has(ch) ? a.rare : HANGUL_CJK.test(ch) || ch > "⺀" ? a.hangul : /[A-Z]/.test(ch) ? a.upper : /\d/.test(ch) ? a.digit : ch === " " ? a.space
     : /[.,:;'’!|ijlft()·\-]/.test(ch) ? a.narrow : /[a-z]/.test(ch) ? a.lower : ch === "%" ? a.pct : a.other;
 /** Estimated advance of `s` in em (no kerning or tracking, both of which only narrow it). */

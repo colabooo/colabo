@@ -68,7 +68,7 @@ const minutes = (s: number) => String(Math.round(s / 30) / 2);
  * minutes to the half; one figure when both ends round alike. */
 const span = (lo: number, hi: number) => hi < 90 ? (lo === hi ? `${lo} seconds` : `${lo}–${hi} seconds`) : minutes(lo) === minutes(hi) ? `${minutes(lo)} minutes` : `${minutes(lo)}–${minutes(hi)} minutes`;
 /** Slides as the recipe's rhythm counts them: a step run's copies (stepOf) count once with their first slide. */
-export const countedSlides = (deck: Deck) => deck.slides.filter((s) => !s.stepOf || !deck.slides.some((f) => f.id === s.stepOf));
+const countedSlides = (deck: Deck) => deck.slides.filter((s) => !s.stepOf || !deck.slides.some((f) => f.id === s.stepOf));
 /** How long the deck runs at the recipe's pace (step runs counted once, r3 C19: the time estimate counted their copies),
  * and with the talk's length, the slide count that fills it and the one to aim at (rules.json pace.aim). */
 export function paceLine(deck: Deck, [lo, hi]: [number, number], aim?: number): string {

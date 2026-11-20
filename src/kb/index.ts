@@ -40,7 +40,7 @@ export const covers = (key: string, recipe: string | undefined) => {
 
 /** The type scale a recipe uses; a deck without a recipe is talk (the scale every component was drawn in). */
 export const scaleOf = (recipe: string | undefined): ScaleId => (recipe && TYPE_SCALE.recipeScale[recipe]) || "talk";
-export type Face = (typeof TYPE_SCALE.scales.show.roles)[string]["latin"];
+type Face = (typeof TYPE_SCALE.scales.show.roles)[string]["latin"];
 /** A role's face in a scale, Latin or Hangul. */
 export function face(role: string, scale: ScaleId, hangul: boolean): Face {
   const r = TYPE_SCALE.scales[scale].roles[role];

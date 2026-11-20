@@ -15,7 +15,7 @@ export type VirtualText = {
   replace(text: string, start: number, end: number): boolean;
 };
 export type VirtualGesture = { move(at: Point): void; end(): VirtualText | void; cancel(): void };
-export type VirtualTarget = {
+type VirtualTarget = {
   click?(at: Point, clicks: 1 | 2, hit: HTMLElement): VirtualText | void;
   begin?(at: Point, hit: HTMLElement): VirtualGesture;
 };

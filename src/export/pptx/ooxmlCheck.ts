@@ -3,7 +3,7 @@
 // exporter wrote back as a tree, so it does not share code with the writer. Used by ooxml.test.ts and props.test.ts.
 import { strFromU8, unzipSync } from "fflate";
 
-export type Node = { tag: string; attrs: Record<string, string>; kids: Node[]; text: string };
+type Node = { tag: string; attrs: Record<string, string>; kids: Node[]; text: string };
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const unesc = (s: string) => s.replace(/&(amp|lt|gt|quot|apos);/g, (_, e: string) => ENT[e]);
@@ -39,7 +39,7 @@ export function parseXml(xml: string): Node {
   return root.kids[0];
 }
 
-export function* nodes(n: Node, path = ""): Generator<[Node, string]> {
+function* nodes(n: Node, path = ""): Generator<[Node, string]> {
   const here = `${path}/${n.tag}`;
   yield [n, here];
   for (const k of n.kids) yield* nodes(k, here);
@@ -54,7 +54,7 @@ const RUN_PROPS = [["a:ln"], FILL, EFFECT, ["a:highlight"], ["a:uLnTx", "a:uLn"]
 const GROUP = [["p:nvGrpSpPr"], ["p:grpSpPr"], ["p:sp*", "p:grpSp*", "p:graphicFrame*", "p:cxnSp*", "p:pic*", "p:contentPart*"], ["p:extLst"]];
 const BLIP_EFFECTS = ["a:alphaBiLevel", "a:alphaCeiling", "a:alphaFloor", "a:alphaInv", "a:alphaMod", "a:alphaModFix", "a:alphaRepl", "a:biLevel", "a:blur", "a:clrChange", "a:clrRepl", "a:duotone", "a:fillOverlay", "a:grayscl", "a:hsl", "a:lum", "a:tint"].map((t) => `${t}*`);
 const CLR_MODS = ["a:tint", "a:shade", "a:comp", "a:inv", "a:gray", "a:alpha", "a:alphaOff", "a:alphaMod", "a:hue", "a:hueOff", "a:hueMod", "a:sat", "a:satOff", "a:satMod", "a:lum", "a:lumOff", "a:lumMod", "a:red", "a:redOff", "a:redMod", "a:green", "a:greenOff", "a:greenMod", "a:blue", "a:blueOff", "a:blueMod", "a:gamma", "a:invGamma"].map((t) => `${t}*`);
-export const SEQUENCES: Record<string, string[][]> = {
+const SEQUENCES: Record<string, string[][]> = {
   "p:sld": [["p:cSld"], ["p:clrMapOvr"], ["p:transition", "mc:AlternateContent"], ["p:timing"], ["p:extLst"]],
   "p:cSld": [["p:bg"], ["p:spTree"], ["p:custDataLst"], ["p:controls"], ["p:extLst"]],
   "p:bg": [["p:bgPr", "p:bgRef"]],

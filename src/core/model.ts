@@ -16,11 +16,11 @@ export const GradientSchema = z.strictObject({
 });
 export type Gradient = z.infer<typeof GradientSchema>;
 /** A theme gradient by name: "gradient.<name>" (Theme.gradients). */
-export const GradientRef = z.string().regex(/^gradient\.[A-Za-z][\w-]*$/, "expected gradient.<name>");
+const GradientRef = z.string().regex(/^gradient\.[A-Za-z][\w-]*$/, "expected gradient.<name>");
 /** What fills a shape, a slide background or a text run: a colour, a gradient, or a theme gradient's name. */
 export const Paint = z.union([Color, GradientRef, GradientSchema], { error: "expected a theme token, #hex, gradient.<name> or a gradient {kind, angle, stops}" });
 export type Paint = z.infer<typeof Paint>;
-export const Font = z.string().refine((f) => !/url\(|[;{}]/i.test(f), "font name may not contain url(, ;, { or }");
+const Font = z.string().refine((f) => !/url\(|[;{}]/i.test(f), "font name may not contain url(, ;, { or }");
 
 const Weight = z.number().int().min(100).max(900).multipleOf(100);
 
@@ -73,7 +73,7 @@ export const TextElSchema = z.strictObject({
 export type TextEl = z.infer<typeof TextElSchema>;
 
 const StrokeSchema = z.strictObject({ color: Color, width: z.number().nonnegative() });
-export const ShadowSchema = z.strictObject({ color: Color, blur: z.number().nonnegative(), x: z.number(), y: z.number() });
+const ShadowSchema = z.strictObject({ color: Color, blur: z.number().nonnegative(), x: z.number(), y: z.number() });
 export const ShapeElSchema = z.strictObject({
   ...base,
   type: z.literal("shape"),
@@ -92,7 +92,7 @@ export const textVAlign = (el: TextEl | ShapeEl) =>
   el.type === "text" ? el.verticalAlign ?? "top" : el.geometry === "line" ? "middle" : el.verticalAlign ?? "middle";
 export const shapeStroke = (el: ShapeEl) => el.stroke ?? (el.geometry === "line" ? { color: "text", width: 2 } : undefined);
 
-export const CropSchema = z.strictObject({ l: z.number().min(0).max(1), t: z.number().min(0).max(1), r: z.number().min(0).max(1), b: z.number().min(0).max(1) })
+const CropSchema = z.strictObject({ l: z.number().min(0).max(1), t: z.number().min(0).max(1), r: z.number().min(0).max(1), b: z.number().min(0).max(1) })
   .refine((c) => c.l + c.r < 1 && c.t + c.b < 1, "crop sums must be less than 1");
 /** No assetId: an empty image slot, drawn as a placeholder panel until an image fills it. `mask: "ellipse"` wins over
  * `radius`; both clip the picture's box (PPTX prstGeom ellipse / roundRect). The stroke is centred on that edge. */
@@ -115,7 +115,7 @@ export const CellSchema = z.strictObject({
 });
 export type Cell = z.infer<typeof CellSchema>;
 // PowerPoint draws tables and charts (graphic frames) unrotated and refuses to rotate them, so Colabo does too.
-export const NO_FRAME_ROTATION = "tables and charts cannot be rotated (PowerPoint draws them unrotated)";
+const NO_FRAME_ROTATION = "tables and charts cannot be rotated (PowerPoint draws them unrotated)";
 /** Rules of a ruled table (core/table cellStyle): horizontal lines at the top and bottom edges, under the header row,
  * above the total row and between the other rows; vertical lines at the sides and between columns. Unset: no line. */
 export const TableRulesSchema = z.strictObject({
@@ -176,14 +176,14 @@ export function highlightMode(c: HighlightOf): "category" | "series" | null {
   return null;
 }
 /** Why `highlight` is invalid, or "" (checked by the chart schema). */
-export function highlightIssue(c: HighlightOf): string {
+function highlightIssue(c: HighlightOf): string {
   if (!c.highlight?.length || highlightMode(c)) return "";
   const lists = `categories: ${c.categories.join(", ")}; series: ${c.series.map((s) => s.name).join(", ")}`;
   const bad = c.highlight.find((n) => !c.categories.includes(n) && !c.series.some((s) => s.name === n));
   return bad !== undefined ? `highlight '${bad}' is not a category or a series; ${lists}` : `highlight names categories or series, not both; ${lists}`;
 }
 
-export const ChartSeriesSchema = z.strictObject({ name: z.string(), values: z.array(z.number()), color: Color.optional() });
+const ChartSeriesSchema = z.strictObject({ name: z.string(), values: z.array(z.number()), color: Color.optional() });
 export type ChartKind = "bar" | "line" | "pie";
 export const ChartElSchema = z.strictObject({
   ...base, type: z.literal("chart"),
@@ -396,7 +396,7 @@ export const paintColor = (theme: Theme, p: Paint): string =>
   typeof p === "string" ? resolveColor(theme, p) : resolveColor(theme, p.stops[0].color);
 
 /** #rgb(a) / #rrggbb(aa) → #rrggbbaa with the alpha multiplied by `a` (other values as they are). */
-export function withAlpha(hex: string, a = 1): string {
+function withAlpha(hex: string, a = 1): string {
   const m = /^#([0-9a-f]{3,8})$/i.exec(hex);
   if (!m || a >= 1 && m[1].length !== 4 && m[1].length !== 8) return hex;
   const h = m[1].length <= 4 ? [...m[1]].map((c) => c + c).join("") : m[1];

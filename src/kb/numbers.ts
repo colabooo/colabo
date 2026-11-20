@@ -7,7 +7,7 @@ import { THEME_IDS } from "../core/themes";
 
 // Only what the app ships: recipes and themes of a later phase are left out until they exist.
 /** What a word is, for every budget in words: one definition, used by lint (text-density) and the skills. */
-export const WORD_UNIT = "what lies between two spaces. In Korean that is an 어절: \"빛공해 지도(2016)\" is two words, \"루트온이 하는 일\" three. Text-density counts every word outside the furniture bands (the head band y 0–64 and the foot line from y 620: section label, page number, sources, credits) — titles, head messages, labels with their context lines, step descriptions, captions — and leaves out table cells (data; a table is held to `table.rows.max` rows) and a component's step numerals (\"01\", \"02\").";
+const WORD_UNIT = "what lies between two spaces. In Korean that is an 어절: \"빛공해 지도(2016)\" is two words, \"루트온이 하는 일\" three. Text-density counts every word outside the furniture bands (the head band y 0–64 and the foot line from y 620: section label, page number, sources, credits) — titles, head messages, labels with their context lines, step descriptions, captions — and leaves out table cells (data; a table is held to `table.rows.max` rows) and a component's step numerals (\"01\", \"02\").";
 const SHIPPED = KB_RECIPES.filter((r) => (RECIPE_IDS as readonly string[]).includes(r.id));
 const RECIPES = SHIPPED.map((r) => r.id);
 const show = (v: unknown): string => (Array.isArray(v) ? `${v[0]}–${v[1]}` : typeof v === "boolean" ? (v ? "yes" : "no") : String(v));

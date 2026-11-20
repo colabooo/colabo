@@ -3,6 +3,7 @@
 // ledger; C a sales proposal, cobalt). Item numbers are the friction logs' (A13, B8, C1…).
 import { beforeAll, describe, expect, it } from "vitest";
 import { getAsset, putAsset } from "./assets";
+import { TALL_PNG, WIDE_PNG } from "./fixtures/images";
 import { newDeck, type Deck, type Element, type ImageEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
@@ -14,14 +15,14 @@ const els = (d: Deck, slide = 0) => walk(d.slides[slide].elements).map((n) => n.
 const named = (d: Deck, name: string, slide = 0) => els(d, slide).find((e) => e.name === name) as TextEl | undefined;
 const runs = (e: Element | undefined) => (e as TextEl).paragraphs.flatMap((p) => p.runs).filter((r) => r.text.trim());
 const PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
-/** A width × height photo, calm all over (a night sky). */
-async function photo(width: number, height: number) {
-  const id = await putAsset(PX), a = getAsset(id)!;
+/** A width × height photo, calm all over (a night sky). Distinct bytes per photo: an asset's id is its content's hash. */
+async function photo(width: number, height: number, bytes: Uint8Array = PX) {
+  const id = await putAsset(bytes), a = getAsset(id)!;
   Object.assign(a, { width, height, grid: Array(64).fill("#202830ff"), spread: Array(64).fill(["#181818ff", "#383838ff"]) });
   return id;
 }
 let wide = "", tall = "";
-beforeAll(async () => { wide = await photo(3000, 2000); tall = await photo(2000, 3000); });
+beforeAll(async () => { wide = await photo(3000, 2000, WIDE_PNG); tall = await photo(2000, 3000, TALL_PNG); });
 
 describe("r4 B8/B11/C1: a replace keeps a number's unit at half size", () => {
   // C's metric grid: "87%", "142km", "1.1억 원" (number at full size, unit at half).
@@ -465,6 +466,13 @@ describe("r4 A4/A12: busy means edges as large as a letter's strokes, not points
     const m = lintDeck(busy).find((w) => w.rule === "text-on-image" && /busy/.test(w.message))?.message ?? "";
     expect(m).toMatch(/edges as large as its strokes/);
     expect(m).not.toMatch(/branches|windows|crowd/);
+  });
+  it("a photo credit on the foot line is held to contrast, not texture (A12: a 14px credit over a ridge)", async () => {
+    const id = await putAsset(PX), a = getAsset(id)!;
+    Object.assign(a, { width: 3000, height: 2000, grid: Array(64).fill("#202020ff"), spread: Array(64).fill(["#181818ff", "#383838ff"]), texture: Array.from({ length: 64 }, (_, k) => (k >= 56 ? 60 : 2)) });
+    const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "statement-center", text: { claim: "가까운 별 보기 좋은 곳", credit: "사진: 미국 국립공원관리청(샌타모니카 산맥)" }, images: { image: id } }]).deck;
+    expect(named(d, "credit")!.y).toBe(664);
+    expect(lintDeck(d).filter((w) => w.rule === "text-on-image").map((w) => w.message)).toEqual([]);
   });
   it("a panorama shown at full height is not told to crop toward its top", async () => {
     // 4800 × 2000 in 1280 × 720: the cover fit has slack only across; the calmer side is the bottom.

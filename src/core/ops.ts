@@ -725,7 +725,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const keptPhotos = Object.keys(imagesIn).filter((k) => !(op.images && k in op.images));
       if (!nested) { const n = roleSizeNote(deck, slide, el); if (n) d.notes.push(n); }
       // A block placed by hand (y or h given) stays where it was put.
-      if (!nested && (c.id === "report-page" || (op.y === undefined && op.h === undefined))) shareBody(d, deck.slides.indexOf(slide), saved, el.id);
+      if (!nested && op.y === undefined && op.h === undefined) shareBody(d, deck.slides.indexOf(slide), saved, el.id);
       if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).filter((k) => !left.has(k)).map((k) => `"${k}"`).join(", ")}` : ""}${keptPhotos.length ? `; its photo${keptPhotos.length > 1 ? "s" : ""} ${keptPhotos.map((k) => `"${k}"`).join(", ")} kept with ${keptPhotos.length > 1 ? "their" : "its"} crop (images {"${keptPhotos[0]}":"none"} removes it)` : ""}${left.size ? `; left off ${[...left].map((k) => `"${k}"`).join(", ")}` : ""}`);
       else if (left.size) d.notes.push(`insertComponent "${c.id}": left off ${[...left].map((k) => `"${k}"`).join(", ")}`);
       if (op.over === "previous") {

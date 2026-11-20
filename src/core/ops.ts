@@ -32,8 +32,8 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, NAME_RULE, SQUEEZE_MAX, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, splitUnit, withText, type Component } from "./components";
-import { face as kbFace, mode as kbMode, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
+import { BUILTIN_COMPONENTS, NAME_RULE, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, splitUnit, withText, type Component } from "./components";
+import { num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
 
@@ -374,12 +374,10 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): El
   if (type === "table") Object.assign(g, tableSize(defaults as import("./model").TableEl, g));
   // A new chart in a deck with a recipe takes the recipe's axis and value labels (rules.json chart.axis, chart.valueLabels).
   if (type === "chart" && deck.recipe) {
-    if (g.axis === undefined) g.axis = kbMode("chart.axis", deck.recipe);
-    if (g.labels === undefined) { const l = kbMode("chart.valueLabels", deck.recipe); g.labels = l === "all" ? true : l; }
+    // Chart text at the scale's data size (shown decks read it from the back of the room; read decks at a table's body size).
+    const d: { axis?: string; labels?: unknown; fontSize?: number } = chartDefaults({}, deck.recipe, scaleOf(deck.recipe));
+    for (const k of ["axis", "labels", "fontSize"] as const) if (g[k] === undefined && d[k] !== undefined) g[k] = d[k];
     if (g.axis === "full") delete g.axis;
-    // Chart text at the scale's data size (shown decks read it from the back of the room).
-    const sc = scaleOf(deck.recipe);
-    if (g.fontSize === undefined && sc !== "talk") g.fontSize = kbFace("data", sc, false).size[1];
   }
   // A new table takes the ruled look unless it says how its lines go (a copy of a grid table carries its stroke).
   if (type === "table" && g.rules === undefined && g.stroke === undefined) {

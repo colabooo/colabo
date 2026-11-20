@@ -112,7 +112,7 @@ Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson 
 | body | 18–20 · 400 · 1.45 · 0 | 18–20 · 400 · 1.6 · 0 | running text, list items, table body |
 | label | 14–16 · 600 · 1.2 · 0 | 14–16 · 600 · 1.4 · 0 | kickers over headings, a cover's label, a closing URL, chips (shown and talk decks: read text, at type.kicker.min); table header and furniture in read decks |
 | caption | 14–14 · 400 · 1.35 · 0 | 14–14 · 400 · 1.45 · 0 | source, notes, image captions |
-| data | 14–16 · 400 · 1.2 · 0 | 14–16 · 400 · 1.3 · 0 | chart value labels and axis text |
+| data | 16–18 · 400 · 1.2 · 0 | 16–18 · 400 · 1.3 · 0 | chart value labels and axis text |
 
 ## Recipes
 

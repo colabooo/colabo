@@ -286,6 +286,15 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
     if (w.rule === "missing-source" && mode === "core") continue;
     out.push(`lint ${w.rule}: ${w.message.slice(0, 90)}`);
   }
+  // 10. A chart a built-in draws follows the recipe as an added one does (r2 B6): its axis (rules.json chart.axis), its
+  // value labels (chart.valueLabels; "all" is labels true) and its text at the scale's chart size (talk keeps 16px; show
+  // 24 and read 18, the data role's largest in type-scale.json: a read chart's text as large as a table's 18px body).
+  const DATA_SIZE = { show: 24, talk: 16, read: 18 };
+  for (const e of all) if (e.type === "chart") {
+    const l = kbModeOf("chart.valueLabels", recipe), want = { axis: kbModeOf("chart.axis", recipe), labels: l === "all" ? true : l, size: DATA_SIZE[scale] };
+    const got = { axis: e.axis ?? "full", labels: e.labels, size: e.fontSize ?? 16 };
+    if (JSON.stringify(got) !== JSON.stringify(want)) out.push(`chart ${e.name} ${JSON.stringify(got)}, the recipe's ${JSON.stringify(want)}`);
+  }
   // 8. Hangul is never set in the mono face.
   for (const t of ts) if (t.paragraphs.some((p) => p.runs.some((x) => x.font === "mono" && HANGUL.test(x.text)))) out.push(`${t.name} sets Hangul in mono`);
   // 6. Composition: the block centred in its area (unless placed by design) and reaching across the slide.

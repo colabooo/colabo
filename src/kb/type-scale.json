@@ -49,7 +49,7 @@
     },
     "read": {
       "status": "proposed",
-      "source": "study §5.5 item 2 (titles 22–43px, verdict 15–34px, body 14–17px, sources 10–12px; raised one step for a 1280px screen), §4.2 H8 (IR body line height 1.6)",
+      "source": "study §5.5 item 2 (titles 22–43px, verdict 15–34px, body 14–17px, sources 10–12px; raised one step for a 1280px screen), §4.2 H8 (IR body line height 1.6); r2 B16: chart text up to a table body (18px) so a chart beside a table reads as one system",
       "roles": {
         "hero":      { "latin": { "size": [64, 96],   "weight": 700, "lineHeight": 1.0,  "tracking": -20 }, "hangul": { "size": [64, 96],   "weight": 700, "lineHeight": 1.0,  "tracking": -10 } },
         "display":   { "latin": { "size": [64, 96],   "weight": 700, "lineHeight": 1.05, "tracking": -10 }, "hangul": { "size": [56, 88],   "weight": 700, "lineHeight": 1.3, "tracking": -10 } },
@@ -59,7 +59,7 @@
         "body":      { "latin": { "size": [18, 20],   "weight": 400, "lineHeight": 1.45, "tracking": 0 },   "hangul": { "size": [18, 20],   "weight": 400, "lineHeight": 1.6,  "tracking": 0 } },
         "label":     { "latin": { "size": [14, 16],   "weight": 600, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [14, 16],   "weight": 600, "lineHeight": 1.4,  "tracking": 0 } },
         "caption":   { "latin": { "size": [14, 14],   "weight": 400, "lineHeight": 1.35, "tracking": 0 },   "hangul": { "size": [14, 14],   "weight": 400, "lineHeight": 1.45, "tracking": 0 } },
-        "data":      { "latin": { "size": [14, 16],   "weight": 400, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [14, 16],   "weight": 400, "lineHeight": 1.3,  "tracking": 0 } }
+        "data":      { "latin": { "size": [16, 18],   "weight": 400, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [16, 18],   "weight": 400, "lineHeight": 1.3,  "tracking": 0 } }
       }
     }
   }

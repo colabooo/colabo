@@ -761,7 +761,7 @@ function pageHead(f: Fill, topic: string, message: string, scale: ScaleId, theme
   ] };
 }
 /** An IR figure on a read page: the metric as the page's topic, the verdict as its head message (report-page's head),
- * the unit line, the chart (fill "chart"; its ends labelled, the recipe's axis), a note beside it, the source. */
+ * the unit line, the chart (fill "chart"; the recipe's value labels and axis), a note beside it, the source. */
 const kpiVerdict: Build = (f, theme, sq, scale = "read") => {
   const head = pageHead(f, "metric-label", "verdict", scale, theme, sq, ["Total revenue", "Up 18% YoY"]);
   const unit = f.unit?.trim() || !filled(f), note = f.note?.trim() || !filled(f);
@@ -973,14 +973,17 @@ export const isFigure = (t: string) => /\d/.test(t) && [...t.trim()].length <= 1
 /** A chart's data from an insert's `chart` slot: tab-separated rows, the first the header (the category label, then each
  * series' name), then a category and its values per row ("1,284", "38%", "−2.5" read as numbers); `focus` names the
  * category lit (its name or 1-based number; default the last). Without it, `placeholder` (the preview's data). */
-export function chartData(f: Fill, placeholder: { categories: string[]; series: { name: string; values: number[]; color?: string }[]; highlight: string[] }) {
+export function chartData(f: Fill, placeholder: { categories: string[]; series: { name: string; values: number[]; color?: string }[]; highlight: string[] }): { categories: string[]; series: { name: string; values: number[]; color?: string }[]; highlight: string[]; format?: { decimals?: number; suffix?: string } } {
   const rows = (f.chart ?? "").split("\n").map((r) => r.split("\t").map((c) => c.trim())).filter((r) => r.some(Boolean));
   if (rows.length < 2) return placeholder;
   const [head, ...body] = rows, categories = body.map((r) => r[0] ?? "");
   const value = (c: string | undefined) => { const v = Number((c ?? "").replace(/[,\s%]/g, "").replace(/[−–]/g, "-").replace(/[^\d.+-]/g, "")); return Number.isFinite(v) ? v : 0; };
   const series = head.slice(1).map((name, j) => ({ name: name || `Series ${j + 1}`, values: body.map((r) => value(r[j + 1])), ...(j === 0 && { color: "accent1" }) }));
   const k = f.focus?.trim(), i = k && /^\d+$/.test(k) ? Number(k) - 1 : k ? categories.indexOf(k) : categories.length - 1;
-  return { categories, series: series.length ? series : [{ name: "", values: body.map(() => 0) }], highlight: i >= 0 && i < categories.length && !/^(0|none)$/i.test(k ?? "") ? [categories[i]] : [] };
+  // Labels written as the figures were typed: their most decimals ("141.0" beside "131.5"), "%" when every figure has it.
+  const cells = body.flatMap((r) => r.slice(1, head.length)).filter(Boolean), decimals = Math.max(0, ...cells.map((c) => /\.(\d+)/.exec(c.replace(/[^\d.]/g, ""))?.[1].length ?? 0));
+  const pct = cells.length > 0 && cells.every((c) => /%\s*$/.test(c)), format = { ...(decimals && { decimals: Math.min(6, decimals) }), ...(pct && { suffix: "%" }) };
+  return { categories, series: series.length ? series : [{ name: "", values: body.map(() => 0) }], highlight: i >= 0 && i < categories.length && !/^(0|none)$/i.test(k ?? "") ? [categories[i]] : [], ...(Object.keys(format).length && { format }) };
 }
 /** A talk or read deck's chart beside its takeaway: the chart left, the takeaway (lead role, bold) and a note (body) right,
  * the pair centred under the slide title; the source in the foot band. */
@@ -1428,7 +1431,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     { kind: "slide", limits: { "item-1..7": [18, 36, 1] }, slots: ["current", "title", ...range(7).map((i) => `page-${i + 1}`)], roles: { title: "label" } }),
   adaptive("closing-line", "Closing line", "the end of a shown deck: the line to remember, what is available where, a URL; no thank-you", closingLine,
     { kind: "slide", limits: { line: [28, 56, 2], availability: [20, 40] }, roles: { line: "statement", availability: "lead", url: "label" }, imageSlots: ["image"], required: ["line"] }),
-  adaptive("kpi-verdict", "KPI and verdict", "IR figure on report-page's head: metric label (the topic), the verdict in figures (the head message), unit line, the chart (fill \"chart\" with tab-separated rows; its ends labelled), a note, source", kpiVerdict,
+  adaptive("kpi-verdict", "KPI and verdict", "IR figure on report-page's head: metric label (the topic), the verdict in figures (the head message), unit line, the chart (fill \"chart\" with tab-separated rows; labelled as the recipe says: every bar in report and review, the ends in IR), a note, source", kpiVerdict,
     { kind: "slide", required: ["verdict", "chart"], slots: ["chart", "focus"], limits: { "metric-label": [16, 32], verdict: [30, 50, 2] } }),
   adaptive("exhibit", "Exhibit", "consulting exhibit: figure label, action title (the conclusion as a sentence), metric and unit, the chart or table (replace the data), notes, source", exhibit,
     { kind: "slide", required: ["title", "chart"], keep: /^exhibit-label$/, slots: ["chart", "focus"], limits: { "exhibit-label": [10, 16], "chart-title": [30, 60] }, roles: { "exhibit-label": "label", title: "title", "chart-title": "lead", unit: "caption", notes: "caption", source: "caption" } }),
@@ -1643,9 +1646,9 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   out = out.map((e) => unmono(e));
   if (c.twoTone) out = out.map((e) => (e.type === "text" && c.twoTone!.test(e.name) && e.paragraphs.length > 1
     ? { ...e, paragraphs: e.paragraphs.map((p, i) => ({ ...p, runs: p.runs.map((r) => ({ ...r, color: i ? "muted" : "text", ...(i ? {} : { weight: Math.max(600, r.weight ?? 400) }) })) })) } : e));
-  // A chart takes the recipe's axis and value labels, as one the agent adds does (rules.json chart.axis / valueLabels);
-  // a shown deck's chart-focus keeps its no-axis design.
-  if (recipe && !(c.id === "chart-focus" && scale === "show")) out = out.map((e) => (e.type === "chart" ? { ...e, axis: kbMode("chart.axis", recipe) } : e));
+  // A chart takes the recipe's axis and value labels and its scale's data size, as one the agent adds does (rules.json
+  // chart.axis / valueLabels, type-scale.json data; r2 B6: kpi-verdict labelled only its ends in a report deck).
+  if (recipe) out = out.map((e) => (e.type === "chart" ? chartDefaults(e, recipe, scale) : e));
   // A section panel in the recipe's section colour (recipes.json background: a pitch deck opens sections on an accent
   // panel; the others invert to the text colour).
   if (c.id === "section-panel" && recipe === "pitch") out = out.map((e) => (e.name === "panel" && e.type === "shape" ? { ...e, fill: "accent1" } : e));
@@ -1672,6 +1675,12 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
       : e);
   }
   return out;
+}
+/** A chart as a deck with `recipe` sets it: the recipe's axis and value labels ("all" is labels true: every point, the
+ * highlighted series' with several), its scale's data size (the talk scale keeps the chart default, 16px). */
+export function chartDefaults<T extends { axis?: string; labels?: unknown; fontSize?: number }>(e: T, recipe: string, scale: ScaleId): T {
+  const l = kbMode("chart.valueLabels", recipe);
+  return { ...e, axis: kbMode("chart.axis", recipe), labels: l === "all" ? true : l, ...(scale !== "talk" && { fontSize: face("data", scale, false).size[1] }) };
 }
 /** Furniture inserted on a slide with a photo keeps off it (r1 C19: the slide number on a white façade): text that would
  * sit on a picture ends 24px short of its left edge, right-aligned text (the deck name, the slide number) moved there. */

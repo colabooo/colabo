@@ -6,7 +6,7 @@ import { exportPptx } from "../export/pptx/package";
 import { unzipSync, strFromU8 } from "fflate";
 import { getAsset, putAsset } from "./assets";
 import {
-  BUILTIN_COMPONENTS, componentId, componentName, decodeComponent, dropUserComponent, encodeComponent, evenFamilies, getComponent,
+  BUILTIN_COMPONENTS, chartData, componentId, componentName, decodeComponent, dropUserComponent, encodeComponent, evenFamilies, getComponent,
   koreanType, listComponents, putUserComponent, slotsOf, snapshot, splitUnit, textLines, userComponents, withText, type Component,
 } from "./components";
 import { newDeck, type Deck, type Element, type GroupEl, type Paragraph, type ShapeEl, type TextEl } from "./model";
@@ -522,3 +522,13 @@ describe("spec v3 layouts", () => {
     expect(lintDeck(d, { slides: [d.slides[1].id] }).filter((w) => w.rule === "text-overlap")).toEqual([]);
   });
 });
+
+describe("r2: a chart slot's labels are written as the figures were typed (B6)", () => {
+  it("the most decimals typed, a % that every figure has; none without either", () => {
+    expect(chartData({ chart: "구분\t매출\n25년 3Q\t131.5\n26년 2Q\t141.0\n26년 3Q\t148.2" }, PH).format).toEqual({ decimals: 1 });
+    expect(chartData({ chart: "구분\t비중\n빵\t46%\n음료\t34%" }, PH).format).toEqual({ suffix: "%" });
+    expect(chartData({ chart: "구분\t비중\n빵\t46.5%\n음료\t34%" }, PH).format).toEqual({ decimals: 1, suffix: "%" });
+    expect(chartData({ chart: "구분\t건수\n현재\t1,284\n도입 후\t192" }, PH).format).toBeUndefined();
+  });
+});
+const PH = { categories: ["a"], series: [{ name: "s", values: [1] }], highlight: [] };

@@ -15,7 +15,7 @@ The distilled rules for decks Colabo builds. Imperative, one reason each, a meas
 
 4. **One idea per slide; if a slide needs two headings, it is two slides.** The audience reads before it listens (3-second glance test).
 5. **Every slide has exactly one focal element, clearly the largest.** A name, a number, a product, a chart.
-   - shown decks: focal text ≥ `type.focal.min`, and focal / next text ≥ `type.focalRatio.min`.
+   - shown decks: focal text ≥ `type.focal.min`, and focal / next text ≥ `type.focalRatio.min` — unless the next text is already at its reading floor (`type.body.min`, `type.support.min`, `type.kicker.min`): the floor wins, so a title over body text or a statement over its 36px line passes.
    - read decks: the verdict line is 1.3–1.5× the body (same key).
 6. **Stay inside the word budget; overflow goes to speaker notes.** → `words.max`, `words.target`, `words.statement.max`
 7. **Write the conclusion where the deck type puts it.**

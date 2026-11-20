@@ -30,11 +30,11 @@ Run this on a finished deck, after `lint` (deck-wide) and after rendering every 
 | # | Check | Lint |
 |---|---|---|
 | S1 | The slide has exactly one focal element, clearly the largest? | `weak-hierarchy` |
-| S2 | Shown decks: the focal text is at least `type.focal.min` and at least `type.focalRatio.min` × the next text? | `focal-size`, `weak-hierarchy` |
+| S2 | Shown decks: the focal text is at least `type.focal.min` and at least `type.focalRatio.min` × the next text (a next text already at its reading floor passes)? | `focal-size`, `weak-hierarchy` |
 | S3 | Words are within `words.max` for the recipe (furniture, table cells and step numerals excluded; a Korean 어절 is a word)? | `text-density` |
 | S4 | A statement is within `words.statement.max`, and centred in shown decks when within `align.centerMaxWords`? | `text-density`, — |
 | S5 | Evidence slides state their conclusion: an action title, or a label title with a verdict or headline? | `label-title`, `kpi-verdict` |
-| S6 | Text the audience reads is at least `type.body.min` (a caption that is the slide's only words included), and labels, credits and sources at least `type.caption.min`? | `small-text` |
+| S6 | Shown and talk decks: text the audience reads is at least `type.body.min` (a label explaining a number, a step's line, a caption that is the slide's only words included), a supporting line under a statement or number at least `type.support.min`, a kicker or cover label at least `type.kicker.min`; furniture, credits, sources, units and axis text at least `type.caption.min`? | `small-text` |
 | S7 | Korean lines break by meaning, titles have two lines at most, and no lone 어절 sits on the last line? | `ko-orphan` |
 | S8 | Korean line height is the `type-scale.json` value for the role (fitter-set, not overridden) and never below `ko.lineHeight.min`? | `display-leading` |
 | S9 | The accent marks one thing (`color.accentUsesPerSlide.max`), and that thing is the point of the slide? | `accent-uses`, `accent-area` |

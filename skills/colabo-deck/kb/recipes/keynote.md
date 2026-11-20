@@ -8,7 +8,7 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `keynote
 - Not when the deck will be read without the speaker (use `report`, `review` or `ir`).
 
 ## Sequence
-1. `open`: cover (with a photo: `cover-image`, or a full-bleed photo at index 0 under a gradient scrim, the two grouped).
+1. `open`: cover (with a photo: `cover` with its `image` slot — the photo full-bleed behind the title, the scrim set for you — or `cover-image`).
 2. `premise`: the change or the problem, in one claim or one number.
 3. Each section repeats `section-open` → `section-body` → optional `section-close`.
 4. Optional `recap`.

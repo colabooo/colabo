@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { BUILTIN_COMPONENTS } from "../core/components";
+import { BUILTIN_COMPONENTS, imageSlotsOf, slotsOf } from "../core/components";
 import { RECIPE_IDS } from "../core/model";
 import { THEMES } from "../core/themes";
 import { RULE_IDS } from "../lint/rules";
@@ -20,6 +20,7 @@ const OPEN = OpenPhaseSchema.parse(openJson);
 const isOpen = (phase: string | undefined) => !!phase && OPEN.open.includes(phase);
 const LAYOUTS = new Set(BUILTIN_COMPONENTS.map((c) => c.id));
 const LINT = new Set<string>(RULE_IDS);
+const SCALES = ["talk", "show", "read"] as const;
 const PROSE = [
   "skills/colabo-design/kb/principles.md", "skills/colabo-design/kb/layouts.md", "skills/colabo-deck/kb/checklist.md",
   ...readdirSync(new URL("skills/colabo-deck/kb/recipes/", root)).map((f) => `skills/colabo-deck/kb/recipes/${f}`),
@@ -76,6 +77,31 @@ describe("design knowledge base", () => {
         return m && n ? [[m[1], n.slice(1).filter(Boolean).map(Number)]] : [];
       }));
       expect(cited, c.id).toEqual(c.limits);
+    }
+  });
+
+  it("layouts.md documents every component's slots, image slots and required slots, and names no slot that does not exist", () => {
+    const md = read("skills/colabo-design/kb/layouts.md");
+    // A slot as the page writes it ("item-1..7", "item-n-body", "q1..4", "mark-n-n") or as a component names it ("item-3").
+    const fam = (t: string) => t.replace(/\d+\.\.\d+/g, "#").replace(/-n(?=-|$)/g, "-#").replace(/\d+/g, "#");
+    const VALUES = new Set(["inset"]); // option values written in the slot column
+    const rows = md.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("| Content shape") && !l.startsWith("|---")).map((l) => l.split(" | "));
+    const ticks = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+    for (const c of BUILTIN_COMPONENTS) {
+      const mine = rows.filter((r) => ticks(r[1] ?? "").includes(c.id));
+      expect(mine.length, `layouts.md has no row for ${c.id}`).toBeGreaterThan(0);
+      const slots = [...SCALES].flatMap((sc) => [...slotsOf(c, sc), ...imageSlotsOf(c, sc)]).concat(Object.keys(c.aliases ?? {}));
+      const written = new Set(mine.flatMap((r) => ticks(r[2] ?? "")).map(fam));
+      for (const f of new Set(slots.map(fam))) expect(written.has(f), `layouts.md ${c.id}: slot ${f} is not documented`).toBe(true);
+      const pieces = mine.flatMap((r) => (r[2] ?? "").split(" · "));
+      for (const req of c.required ?? []) expect(pieces.some((p) => ticks(p).includes(req) || ticks(p).some((t) => fam(t) === fam(req) && /required/.test(p)) ? /required/.test(p) : false), `layouts.md ${c.id}: required slot ${req} is not marked (required)`).toBe(true);
+    }
+    // Nothing documented that no component in its row has.
+    for (const r of rows) {
+      const ids = ticks(r[1] ?? "").filter((id) => LAYOUTS.has(id));
+      if (!ids.length) continue;
+      const known = new Set(ids.flatMap((id) => { const c = BUILTIN_COMPONENTS.find((x) => x.id === id)!; return [...SCALES].flatMap((sc) => [...slotsOf(c, sc), ...imageSlotsOf(c, sc)]).concat(Object.keys(c.aliases ?? {})); }).map(fam));
+      for (const t of ticks(r[2] ?? "")) if (!t.includes(".") || /\d\.\.\d/.test(t)) if (!VALUES.has(t)) expect(known.has(fam(t)), `layouts.md row ${ids.join(", ")}: \`${t}\` is no slot of it`).toBe(true);
     }
   });
 

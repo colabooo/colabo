@@ -1846,15 +1846,17 @@ export function decodeComponent(bytes: Uint8Array): { component: Component; asse
 /** The agent's listing (outline with components: true). */
 export function listComponents(unreadable: { id: string; error: string }[] = []): string {
   const row = (kind: string, c: Component) => {
-    const slots = slotsOf(c), images = walk(c.elements).flatMap(({ el }) => (el.type === "image" ? [`${el.name}${el.assetId ? "" : " (empty)"}`] : []));
+    // A built-in's photo slot that is drawn only when filled (cover's image behind the title) is listed with the others.
+    const slots = slotsOf(c), images = [...walk(c.elements).flatMap(({ el }) => (el.type === "image" ? [`${el.name}${el.assetId ? "" : " (empty)"}`] : [])), ...(c.imageSlots ?? []).map((s) => `${s} (behind the text, under a scrim)`)];
     const r = Math.round;
     const scales = (["show", "read"] as const).filter((sc) => c.variants?.[sc]).map((sc) => `; in ${sc} decks: ${slotsOf(c, sc).join(", ")}`).join("");
     const limits = c.limits ? `; limits (Hangul / Latin characters, lines) ${Object.entries(c.limits).map(([k, [a, b, n]]) => `${k} ${a}/${b}${n ? `×${n}` : ""}`).join(", ")}` : "";
-    return `${kind} ${c.id} "${c.name}" at ${r(c.x)},${r(c.y)} ${r(c.w)}×${r(c.h)}; text slots: ${slots.join(", ") || "none"}${images.length ? `; image slots: ${images.join(", ")}` : ""}${scales}${limits}${c.use ? ` — ${c.use}` : ""}`;
+    const required = c.required?.length ? `; required: ${c.required.join(", ")}` : "";
+    return `${kind} ${c.id} "${c.name}" at ${r(c.x)},${r(c.y)} ${r(c.w)}×${r(c.h)}; text slots: ${slots.join(", ") || "none"}${required}${images.length ? `; image slots: ${images.join(", ")}` : ""}${scales}${limits}${c.use ? ` — ${c.use}` : ""}`;
   };
   const own = userComponents();
   return [
-    `Components. Insert: {"op":"insertComponent","slide":0,"component":"<id>","x":80,"y":200,"w":600,"text":{"<slot>":"…"},"images":{"<image slot>":"/absolute/photo.jpg"}} (x, y default to the listed place; w scales it, keeping the aspect, type included; an image slot left out stays as it is, an empty one a placeholder). Save: {"op":"saveComponent","target":"<group>","name":"…"}.`,
+    `Components. Insert: {"op":"insertComponent","slide":0,"component":"<id>","x":80,"y":200,"w":600,"text":{"<slot>":"…"},"images":{"<image slot>":"/absolute/photo.jpg"}} (x, y default to the listed place; w scales it, keeping the aspect, type included). A built-in filled with text: a required slot left out fails the insert; every other text slot left out is not drawn; focus, current, recommend(ed), variant, gradient, bar-N, now-at and spec-N-at take a value (focus "0": none lit); chart and table take tab-separated rows; source sets a source line in the foot band. An image slot left out stays as it is (an empty one a placeholder), except a photo behind the text, drawn only when given. Slots and their use: the colabo-design skill's kb/layouts.md. Save: {"op":"saveComponent","target":"<group>","name":"…"}.`,
     ...BUILTIN_COMPONENTS.map((c) => row("built-in", c)),
     ...(own.length ? own.map((c) => row("mine", c)) : ["mine: none yet"]),
     ...unreadable.map((u) => `unreadable: ${u.id}.component (${u.error}); left in place`),

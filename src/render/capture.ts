@@ -128,70 +128,99 @@ const loadImage = async (src: string) => {
   return img;
 };
 
-// Areas (node-relative, in whole canvas px at scale k, inside width×height) where a visible <img> shows, clipped by its crop wrapper and the node.
+// Areas (node-relative, in whole canvas px at scale k, inside width×height) where a visible <img> shows, clipped by its
+// crop wrapper and the node; `m` is how far past it the picture can still change pixels (its edge's anti-aliasing and
+// any drop shadow on it or a wrapper).
 function imageAreas(node: HTMLElement, k: number, width: number, height: number) {
   const root = node.getBoundingClientRect();
   return Array.from(node.querySelectorAll("img")).flatMap((img) => {
+    let m = 2;
     for (let n: HTMLElement | null = img; n && n !== node.parentElement; n = n.parentElement) {
       const css = getComputedStyle(n);
       if (css.visibility === "hidden" || css.display === "none" || css.opacity === "0") return [];
+      for (const s of css.filter.match(/drop-shadow\([^)]*\)/g) ?? []) m += 2 * (s.match(/-?[\d.]+px/g) ?? []).reduce((t, v) => t + Math.abs(parseFloat(v)), 0) * k;
     }
     const [a, b] = [img.getBoundingClientRect(), img.parentElement!.getBoundingClientRect()];
     const x = Math.max(0, Math.ceil((Math.max(a.left, b.left) - root.left) * k)), y = Math.max(0, Math.ceil((Math.max(a.top, b.top) - root.top) * k));
     const w = Math.min(width, Math.floor((Math.min(a.right, b.right) - root.left) * k)) - x, h = Math.min(height, Math.floor((Math.min(a.bottom, b.bottom) - root.top) * k)) - y;
-    return w >= 1 && h >= 1 ? [{ img, x, y, w, h }] : [];
+    return w >= 1 && h >= 1 ? [{ img, x, y, w, h, m: Math.ceil(m) }] : [];
   });
 }
+type Box = { x: number; y: number; w: number; h: number };
+type ImageArea = Box & { img: HTMLImageElement; m: number };
 
-/** WebKit paints a foreignObject's images some time after the SVG itself decodes (about 20 ms for a small
- * image, 150 ms for 25 MB) and draws them blank until then, again for every new drawing size. So at the output
- * size, wait until every visible image area differs from the same area of its blank: the capture without any
- * images, or, for an image overlapping another one, the capture without only that image (an already painted
- * image underneath would otherwise pass for the new one). Blanks are re-read every frame, as their other images
- * paint late too. An image that matches what is behind it (or is covered) ends the wait at the timeout, which
- * still yields the right pixels.
- * ponytail: a fully covered image now always waits for the timeout, and a per-image blank whose other images are
- * still unpainted in that same frame can end the wait early; compare against painted blanks if either bites.
- * False when the wait ended without seeing every image painted. On a hidden page, where WebKit may never paint them,
- * an image still blank at the timeout is redrawn as a solid box (which paints at once): if that leaves its area as
- * blank too, the image is covered and the picture is right; else the image is shown but unpainted (false). */
-async function imagesPainted(node: HTMLElement, img: HTMLImageElement, width: number, height: number, svgWithout: (hide: (img: HTMLImageElement) => boolean) => Promise<string>, svgBoxes: () => Promise<string>): Promise<boolean> {
-  const areas = imageAreas(node, width / node.getBoundingClientRect().width, width, height);
-  if (!areas.length) return true;
-  const canvas = document.createElement("canvas");
-  canvas.width = width; canvas.height = height;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  const read = (source: HTMLImageElement, which: number[]) => {
-    ctx.clearRect(0, 0, width, height);
-    ctx.drawImage(source, 0, 0, width, height);
-    return which.map((i) => { const { x, y, w, h } = areas[i]; return ctx.getImageData(x, y, w, h).data; });
-  };
-  type Area = (typeof areas)[number];
-  const overlaps = (a: Area, b: Area) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  let shared: Promise<HTMLImageElement> | undefined;
-  const pending = areas.map((a) => areas.some((b) => b !== a && overlaps(a, b))
-    ? svgWithout((n) => n === a.img).then(loadImage)
-    : (shared ??= svgWithout(() => true).then(loadImage)));
-  // A blank that fails or takes too long ends the wait; the capture goes on as at the timeout. The paint wait starts
-  // only once the blanks exist: cloning a whole window (a grid of slides) for them can take seconds.
-  const blanks = await withTimeout(Promise.all(pending), 5000, "blank capture timed out").catch(() => null);
+/** Whether drawing `p` covers every pixel at least as much as `q`, the same drawing without its images (alpha within
+ * `tol`): drawing more can only add coverage, so a lower alpha anywhere means something under it was dropped (r1 A13:
+ * a full-bleed photo and the slide background gone, leaving the scrim over nothing, which no area comparison saw). */
+export function neverLessCovered(p: Uint8ClampedArray, q: Uint8ClampedArray, tol = 3): boolean {
+  for (let i = 3; i < p.length; i += 4) if (p[i] < q[i] - tol) return false;
+  return true;
+}
+
+/** Whether two RGBA drawings `width` px wide differ anywhere inside `a`. */
+export function areaDiffers(p: Uint8ClampedArray, q: Uint8ClampedArray, width: number, a: Box): boolean {
+  for (let y = a.y; y < a.y + a.h; y++) for (let i = (y * width + a.x) * 4, end = i + a.w * 4; i < end; i++) if (p[i] !== q[i]) return true;
+  return false;
+}
+/** Whether two RGBA drawings `width`×`height` agree outside `skip` (each grown by its `m`): sampled every `stride`
+ * px, a pixel agrees when no channel differs by more than `tol`; at most `share` of the samples may disagree. */
+export function restAgrees(p: Uint8ClampedArray, q: Uint8ClampedArray, width: number, height: number, skip: (Box & { m: number })[], stride = 3, tol = 3, share = 0.0005): boolean {
+  let n = 0, bad = 0;
+  for (let y = 0; y < height; y += stride) {
+    const rows = skip.filter((a) => y >= a.y - a.m && y < a.y + a.h + a.m);
+    for (let x = 0; x < width; x += stride) {
+      if (rows.some((a) => x >= a.x - a.m && x < a.x + a.w + a.m)) continue;
+      const i = (y * width + x) * 4;
+      n++;
+      if (Math.abs(p[i] - q[i]) > tol || Math.abs(p[i + 1] - q[i + 1]) > tol || Math.abs(p[i + 2] - q[i + 2]) > tol || Math.abs(p[i + 3] - q[i + 3]) > tol) bad++;
+    }
+  }
+  return bad <= n * share;
+}
+
+/** The root cause of renders that came back without their photo, or without the slide background (r1 A13): the paint
+ * wait only asked whether each image area differed from the same area of the drawing without images. A drawing that
+ * WebKit painted incompletely (under memory pressure it dropped the photo together with everything painted below it,
+ * the slide background included) differs there too, so it passed; and the picture returned was a later, separate draw
+ * of the SVG that had not been checked at all. Now the picture returned is the drawing checked, and the check is whole:
+ * every image area differs from its blank (or the image is covered: drawn as a solid box it leaves its area as blank
+ * too), and everywhere else the drawing agrees with the drawing without images, which has nothing that paints late but
+ * text (and the wait covers text there too). `paint` draws a source onto the output canvas and returns its pixels.
+ * True once a drawing passes (it is left on the output canvas); false at `ms`. Blanks: the drawing without any image,
+ * and for an image overlapping another one the drawing without only that image (an already painted image underneath
+ * would otherwise pass for the new one); re-read every frame, as they paint late too. */
+async function drawingComplete(node: HTMLElement, img: HTMLImageElement, width: number, height: number, paint: (src: HTMLImageElement) => Uint8ClampedArray, svgWithout: (hide: (img: HTMLImageElement) => boolean) => Promise<string>, svgBoxes: () => Promise<string>, ms: number, cache = new Map<HTMLImageElement | null, Promise<HTMLImageElement>>()): Promise<boolean> {
+  const areas: ImageArea[] = imageAreas(node, width / node.getBoundingClientRect().width, width, height);
+  if (!areas.length) { paint(img); return true; }
+  const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  // Blanks are kept in `cache` (by the image left out; null: all), for a second check of the same drawing.
+  const blank = (key: HTMLImageElement | null) => cache.get(key) ?? cache.set(key, svgWithout((n) => key === null || n === key).then(loadImage)).get(key)!;
+  const none = blank(null);
+  const pending = areas.map((a) => (areas.some((b) => b !== a && overlaps(a, b)) ? blank(a.img) : none));
+  // The paint wait starts only once the blanks exist: cloning a whole window (a grid of slides) for them can take seconds.
+  const blanks = await withTimeout(Promise.all([none, ...pending]), 5000, "blank capture timed out").catch(() => null);
   if (!blanks) return false;
-  const until = performance.now() + 3000;
-  const groups = new Map<HTMLImageElement, number[]>(); // each blank → the areas compared against it
-  blanks.forEach((b, i) => groups.set(b, [...(groups.get(b) ?? []), i]));
-  const all = areas.map((_, i) => i);
-  const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray) => a.some((v, i) => v !== b[i]);
-  let real = read(img, all);
-  while (performance.now() < until) {
-    real = read(img, all);
-    if ([...groups].every(([b, which]) => read(b, which).every((d, j) => differs(real[which[j]], d)))) return true;
+  const [empty, ...own] = blanks;
+  const start = performance.now(), until = start + ms;
+  let covered: Set<number> | null = null;
+  for (;;) {
+    const data = new Map<HTMLImageElement, Uint8ClampedArray>();
+    const read = (b: HTMLImageElement) => data.get(b) ?? data.set(b, paint(b)).get(b)!;
+    for (const b of new Set(own)) read(b);
+    read(empty);
+    const real = paint(img);
+    if (neverLessCovered(real, data.get(empty)!) && restAgrees(real, data.get(empty)!, width, height, areas) && areas.every((a, i) => covered?.has(i) || areaDiffers(real, data.get(own[i])!, width, a))) return true;
+    if (performance.now() >= until) break;
+    // An image still matching its blank after a while may be covered: drawn as a solid box, a covered one leaves its
+    // area as blank too. Asked once.
+    if (!covered && performance.now() - start > Math.min(1000, ms / 2)) {
+      const boxes = await withTimeout(svgBoxes().then(loadImage), 5000, "box capture timed out").catch(() => null);
+      const solid = boxes ? paint(boxes) : null;
+      covered = new Set(areas.flatMap((a, i) => (solid && !areaDiffers(solid, read(own[i]), width, a) ? [i] : [])));
+    }
     await nextFrame();
   }
-  if (!pageHidden()) return false;
-  const boxes = await withTimeout(svgBoxes().then(loadImage), 5000, "box capture timed out").catch(() => null);
-  if (!boxes) return false;
-  const solid = read(boxes, all);
-  return all.every((i) => { const [blank] = read(blanks[i], [i]); return differs(real[i], blank) || !differs(solid[i], blank); });
+  return false;
 }
 
 /** Elements holding visible text under `node` (HTML and SVG text), and the areas their lines cover (node-relative,
@@ -273,6 +302,55 @@ async function withHidden<T>(els: Element[], fn: () => Promise<T>): Promise<T> {
 
 export const HIDDEN_CAPTURE =
   "window_hidden: the slide's images could not be drawn while the Colabo window is covered, minimized or the screen is locked; ask the user to bring the Colabo window to the front, then retry";
+export const INCOMPLETE_CAPTURE =
+  "render_incomplete: the picture could not be drawn completely (an image or the background did not paint in time); nothing was returned rather than a wrong picture; retry, and if it persists save and restart Colabo";
+
+// A second attempt draws from a new URL: WebKit's memory cache hands out one shared SVG image per identical data URL,
+// whose painted state an earlier capture may have left incomplete. (Not every SVG: unique URLs fill the cache.)
+let nonce = 0;
+const fresh = (svg: string) => `${svg}${encodeURIComponent(`<!--${++nonce}-->`)}`;
+
+/** Each picture as a data URL at the resolution the capture draws it at, its aspect kept (so object-fit and the crop
+ * place it as before): a 3840 × 2880 photo in a 640 px half is drawn from about 1000 × 750. Every SVG a capture makes
+ * (the drawing, its blanks and probes) embeds the picture and WebKit decodes it in each; at full size a few photos
+ * took the web process past 1 GB, and under that memory pressure WebKit drew SVG images incompletely (r1 A13). */
+const scaled = new Map<string, Promise<string>>();
+async function atDrawnSize(node: HTMLElement, k: number) {
+  for (const img of Array.from(node.querySelectorAll("img"))) {
+    const r = img.getBoundingClientRect(), nw = img.naturalWidth, nh = img.naturalHeight;
+    if (!nw || !nh || !r.width || !r.height || !img.src.startsWith("data:")) continue;
+    const fit = getComputedStyle(img).objectFit, s = (fit === "contain" ? Math.min : Math.max)((r.width * k) / nw, (r.height * k) / nh);
+    if (s > 0.8) continue; // close to its own size: keep the original bytes
+    const w = Math.max(1, Math.ceil(nw * s)), h = Math.max(1, Math.ceil(nh * s)), key = `${img.dataset.assetId ?? img.src.slice(0, 200)}|${w}|${h}`;
+    let url = scaled.get(key);
+    if (!url) {
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      const ctx = c.getContext("2d")!;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, 0, 0, w, h);
+      // Photos stay JPEG; anything that may hold transparency stays PNG.
+      url = Promise.resolve(c.toDataURL(/^data:image\/jpe?g/.test(img.src) ? "image/jpeg" : "image/png", 0.92));
+      scaled.set(key, url);
+      if (scaled.size > 64) scaled.delete(scaled.keys().next().value!);
+    }
+    img.src = await url;
+    await img.decode();
+  }
+}
+
+/** A canvas of the output size and a painter onto it: draws a source alone and returns its pixels. */
+function painter(W: number, H: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const paint = (source: HTMLImageElement) => {
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(source, 0, 0, W, H);
+    return ctx.getImageData(0, 0, W, H).data;
+  };
+  return { canvas, paint };
+}
 
 export async function rasterize(node: HTMLElement, width: number, height: number, pixelRatio = 1, format: "png" | "jpeg" = "png", quality = 0.92, background?: string) {
   // Inline stored bytes: WebKit cannot rasterize blob URLs, and CSP blocks fetching them.
@@ -281,44 +359,49 @@ export async function rasterize(node: HTMLElement, width: number, height: number
     img.src = await assetDataUrl(img.dataset.assetId ?? "");
     await img.decode();
   }));
+  const W = Math.round(width * pixelRatio), H = Math.round(height * pixelRatio);
+  await atDrawnSize(node, W / node.getBoundingClientRect().width);
   const fontEmbed = await fontEmbedCSS(node);
   const keep = (n: Node) => !(n instanceof HTMLElement && n.hasAttribute("data-capture-exclude"));
   const options = { width, height, cacheBust: true, ...(fontEmbed !== undefined && { fontEmbedCSS: fontEmbed }), filter: keep };
-  const svg = await toSvg(node, options);
-  const img = await loadImage(svg);
-  const W = Math.round(width * pixelRatio), H = Math.round(height * pixelRatio);
   const text = textAreas(node, W / node.getBoundingClientRect().width, W, H);
   // The drawing and the same drawing with the text hidden: with or without some images, and with them as solid boxes.
-  const svgOf = (hideText: boolean, hide: (img: HTMLImageElement) => boolean = () => false) =>
-    withHidden(hideText ? text.holders : [], () => toSvg(node, { ...options, filter: (n) => keep(n) && !(n instanceof HTMLImageElement && hide(n)) }));
+  let attempt = 0;
+  const svgOf = async (hideText: boolean, hide: (img: HTMLImageElement) => boolean = () => false) =>
+    (attempt ? fresh : (x: string) => x)(await withHidden(hideText ? text.holders : [], () => toSvg(node, { ...options, filter: (n) => keep(n) && !(n instanceof HTMLImageElement && hide(n)) })));
   const boxes = (hideText: boolean) => async () => {
     const imgs = Array.from(node.querySelectorAll("img")), was = imgs.map((i) => i.style.background);
     imgs.forEach((i) => (i.style.background = "#f0f")); // a probe, never shown
     try { return await svgOf(hideText); } finally { imgs.forEach((i, k) => (i.style.background = was[k])); }
   };
-  const painted = await imagesPainted(node, img, W, H, (hide) => svgOf(false, hide), boxes(false));
-  // WebKit may not paint them at all for a hidden page: fail rather than return a picture with blank images.
-  if (!painted && pageHidden()) throw Error(HIDDEN_CAPTURE);
-  if (text.areas.length) {
-    const blank = await loadImage(await svgOf(true));
-    // Text over a picture is compared with a blank whose pictures are in too.
-    const k = W / node.getBoundingClientRect().width, under = imageAreas(node, k, W, H).some((i) => text.areas.some((a) => a.x < i.x + i.w && i.x < a.x + a.w && a.y < i.y + i.h && i.y < a.y + a.h));
-    if (under) await imagesPainted(node, blank, W, H, (hide) => svgOf(true, hide), boxes(true));
-    await textPainted(img, blank, text.areas, W, H);
+  // Checked without any fill under it (coverage is part of the check); the output is that checked canvas copied over
+  // the fill, never a new draw of the SVG.
+  const checked = painter(W, H), scratch = painter(W, H);
+  // A drawing that is not complete is drawn again from a new SVG once; still incomplete, the capture fails.
+  for (; attempt < 2; attempt++) {
+    const img = await loadImage(await svgOf(false)), blanks = new Map<HTMLImageElement | null, Promise<HTMLImageElement>>();
+    if (!(await drawingComplete(node, img, W, H, checked.paint, (hide) => svgOf(false, hide), boxes(false), 3000, blanks))) continue;
+    if (text.areas.length) {
+      const blank = await loadImage(await svgOf(true));
+      // Text over a picture is compared with a blank whose pictures are in too.
+      const k = W / node.getBoundingClientRect().width, under = imageAreas(node, k, W, H).some((i) => text.areas.some((a) => a.x < i.x + i.w && i.x < a.x + a.w && a.y < i.y + i.h && i.y < a.y + a.h));
+      if (under) await drawingComplete(node, blank, W, H, scratch.paint, (hide) => svgOf(true, hide), boxes(true), 3000);
+      await textPainted(img, blank, text.areas, W, H);
+      // The picture returned is a drawing checked whole after the text wait too (a passing drawing is left on the canvas).
+      if (!(await drawingComplete(node, img, W, H, checked.paint, (hide) => svgOf(false, hide), boxes(false), 1500, blanks))) continue;
+    }
+    const out = document.createElement("canvas");
+    out.width = W; out.height = H;
+    const ctx = out.getContext("2d")!;
+    // JPEG has no alpha: white, then the slide background (may be unknown or translucent), so nothing turns black.
+    if (format === "jpeg" || background !== undefined) {
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = background ?? "#fff"; ctx.fillRect(0, 0, W, H);
+    }
+    ctx.drawImage(checked.canvas, 0, 0);
+    const url = out.toDataURL(`image/${format}`, quality);
+    return url.slice(url.indexOf(",") + 1);
   }
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(width * pixelRatio);
-  canvas.height = Math.round(height * pixelRatio);
-  const ctx = canvas.getContext("2d")!;
-  ctx.scale(pixelRatio, pixelRatio);
-  // JPEG has no alpha: paint white, then the slide background (may be unknown or translucent), so nothing turns black.
-  if (format === "jpeg" || background !== undefined) {
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = background ?? "#fff";
-    ctx.fillRect(0, 0, width, height);
-  }
-  ctx.drawImage(img, 0, 0, width, height);
-  const url = canvas.toDataURL(`image/${format}`, quality);
-  return url.slice(url.indexOf(",") + 1);
+  // WebKit may not paint images at all for a hidden page.
+  throw Error(pageHidden() ? HIDDEN_CAPTURE : INCOMPLETE_CAPTURE);
 }

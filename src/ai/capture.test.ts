@@ -88,7 +88,8 @@ const captureMocks = () => {
   Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve() } });
   vi.spyOn(HTMLImageElement.prototype, "decode").mockResolvedValue();
   const drawImage = vi.fn(), scale = vi.fn(), fillRect = vi.fn();
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage, scale, fillRect } as unknown as CanvasRenderingContext2D);
+  const getImageData = (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage, scale, fillRect, clearRect: vi.fn(), getImageData } as unknown as CanvasRenderingContext2D);
   vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,cGl4ZWxz");
   vi.spyOn(htmlToImage, "toSvg").mockResolvedValue("data:image/svg+xml,<svg/>");
   return { drawImage, scale, fillRect };
@@ -102,7 +103,7 @@ it("captures only the app at viewport CSS size, including the Agent cursor and p
   const [node, opts] = vi.mocked(htmlToImage.toSvg).mock.calls[0];
   expect(node).not.toBe(app); expect(node.textContent).toBe("InspectorAgent");
   expect(opts).toMatchObject({ width: innerWidth, height: innerHeight });
-  expect(scale).toHaveBeenCalledWith(1, 1);
+  expect(scale).not.toHaveBeenCalled(); // drawn at the output size
   expect(fillRect).toHaveBeenCalledWith(0, 0, innerWidth, innerHeight);
   expect(drawImage).toHaveBeenCalledWith(expect.any(Image), 0, 0, innerWidth, innerHeight);
   expect(document.querySelector("[data-capture-exclude]")).toBeNull(); expect(app.isConnected).toBe(true);
@@ -292,7 +293,7 @@ const neverPainted = (boxShows: boolean) => {
   let last = "";
   vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
     drawImage: vi.fn((img: HTMLImageElement) => { last = img.src; }), scale: vi.fn(), fillRect: vi.fn(), clearRect: vi.fn(),
-    getImageData: () => ({ data: new Uint8ClampedArray([boxShows && last.includes("box") ? 9 : 0]) }),
+    getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(boxShows && last.includes("box") ? 9 : 0) }),
   } as unknown as CanvasRenderingContext2D);
   vi.mocked(htmlToImage.toSvg).mockImplementation(async (node) =>
     node.querySelector<HTMLElement>("img")?.style.background ? "data:image/svg+xml,<box/>" : "data:image/svg+xml,<svg/>");
@@ -310,7 +311,8 @@ it("fails with window_hidden instead of returning blank images when a hidden pag
     await expect(captureViewport()).rejects.toThrow("window_hidden: ");
   } finally { hide("visible"); }
   restart();
-  await expect(captureViewport()).resolves.toMatchObject({ image: "cGl4ZWxz" }); // visible: the timeout still yields the picture
+  // Visible too: an image never seen painted fails the capture rather than come back blank.
+  await expect(captureViewport()).rejects.toThrow("render_incomplete: ");
 });
 
 it("a covered image does not fail a hidden capture: its pixels are right without it", async () => {
@@ -328,7 +330,7 @@ it("building the blank reference does not use up the paint wait: a slow window c
   const ctx = {
     drawImage: vi.fn((img: HTMLImageElement) => { last = img.src; }), scale: vi.fn(), fillRect: vi.fn(), clearRect: vi.fn(),
     // The image shows only from the third real read on; the blank never does.
-    getImageData: () => ({ data: new Uint8ClampedArray([last.includes("blank") ? 0 : ++realReads >= 3 ? 9 : 0]) }),
+    getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(last.includes("blank") ? 0 : ++realReads >= 3 ? 9 : 0) }),
   };
   vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 } as DOMRect);

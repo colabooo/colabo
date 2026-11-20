@@ -17,10 +17,16 @@ const MAX_TRIES = 16, EVEN_TRIES = 2;
 const fittable = (op: any) => op?.op === "insertComponent" && typeof op.component === "string" && !isUserComponentId(op.component) && !!getComponent(op.component)
   && !!op.text && typeof op.text === "object" && Object.values(op.text).some((v) => (typeof v === "string" ? v.trim() : Array.isArray(v) && v.length));
 
-type Trial = { op: any; over: string[]; overSlots: string[]; uneven: string[]; short: Map<string, number> };
+type Trial = { op: any; over: string[]; overSlots: string[]; uneven: string[]; short: Map<string, number>; loose: string[] };
+/** Lines `el`'s box was laid out for (its height over a line of its largest type). */
+const boxLines = (el: Element) => {
+  const ps = el.type === "text" || el.type === "shape" ? el.paragraphs ?? [] : [];
+  const line = Math.max(...ps.map((p) => Math.max(...p.runs.map((r) => r.size ?? RUN_SIZE)) * (p.lineHeight ?? LINE_HEIGHT)));
+  return ps.length && line > 0 ? Math.floor((el.h - 4 + 2) / line) : 0;
+};
 
 async function trial(deck: Deck, op: any, sq: Squeeze, measure: Measure): Promise<Trial | null> {
-  const fit = Object.fromEntries(Object.entries(sq).filter(([, n]) => n > 0));
+  const fit = Object.fromEntries(Object.entries(sq).filter(([, n]) => n !== 0));
   const o = { ...op, ...(Object.keys(fit).length ? { fit } : {}) };
   if (!Object.keys(fit).length) delete o.fit;
   const r = applyOps(deck, [o]);
@@ -42,7 +48,10 @@ async function trial(deck: Deck, op: any, sq: Squeeze, measure: Measure): Promis
   }
   // A row that wraps unevenly, or display text ending in one Korean word alone, is worth a step if it mends it.
   const orphaned = parts.filter((el) => m.orphans?.has(el.id)).map((el) => family(el.name));
-  return { op: o, over: [...new Set(overSlots.map(family))], overSlots, short, uneven: [...new Set([...[...rows].filter(([, ns]) => ns.size > 1).map(([f]) => f), ...orphaned])] };
+  // A box laid out for more lines than its text takes in real layout (r3 C13: the estimate's 6% margin and a too-wide
+  // Hangul advance gave a one-line section title a two-line box): its family is worth a looser estimate.
+  const loose = [...new Set(parts.filter((el) => { const n = m.lines.get(el.id), b = boxLines(el); return el.type === "text" && n !== undefined && b > n && b <= 4 && !m.overflow.has(el.id); }).map((el) => family(el.name)))];
+  return { op: o, over: [...new Set(overSlots.map(family))], overSlots, short, loose, uneven: [...new Set([...[...rows].filter(([, ns]) => ns.size > 1).map(([f]) => f), ...orphaned])] };
 }
 
 /** The height one line of `el`'s type needs when its box is shorter than that (by more than the measure's 1px slack):
@@ -81,6 +90,15 @@ export async function fitInsert(deck: Deck, op: any, measure: Measure = measureF
     cur = next;
   }
   if (fallback && (cur.over.length || cur.uneven.length)) cur = fallback;
+  // Fitting, but a box laid out for more lines than its text takes: the family once with an estimate 15% narrower (fit
+  // −1), kept only if then nothing overflows or wraps unevenly and fewer boxes are loose.
+  const loosen = cur.over.length ? [] : cur.loose.filter((f) => (sq[f] ?? 0) === 0);
+  if (loosen.length) {
+    const sq2 = { ...sq, ...Object.fromEntries(loosen.map((f) => [f, -1])) };
+    let next: Trial | null;
+    try { next = await trial(deck, op, sq2, measure); } catch { next = null; }
+    if (next && !next.over.length && next.uneven.length <= cur.uneven.length && next.loose.length < cur.loose.length) { cur = next; sq = sq2; }
+  }
   const done = cur;
   return { op: cur.op, notes: cur.overSlots.map((s) => done.short.has(s)
     ? `slot "${s}" overflows its box on one line: the box is shorter than one line of its type (${done.short.get(s)}px), so shortening the text will not help; give it that height ({"op":"update","target":"${s}","props":{"h":${done.short.get(s)}}}), or give the layout fewer or shorter items so it has room`

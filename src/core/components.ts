@@ -68,7 +68,7 @@ export const family = (slot: string) => slot.replace(/\d+/g, "#");
 export const SQUEEZE_MAX = 6;
 /** How much wider a family's text is estimated after `steps` steps. */
 export const widen = (steps = 0) => 1 + 0.15 * steps;
-const wideOf = (sq: Squeeze | undefined, ...fams: string[]) => widen(Math.max(0, ...fams.map((f) => sq?.[f] ?? 0)));
+const wideOf = (sq: Squeeze | undefined, ...fams: string[]) => widen(Math.max(...fams.map((f) => sq?.[f] ?? 0)));
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 /** A short qualifier before a figure ("약 6배", "최대 3곳", "up to 40%"): set small like the unit (r3 C5). */
@@ -151,24 +151,40 @@ type Line = { name: string; placeholder: string; role: Role; lines: number; styl
 function centredBlock(f: Fill, rows: Line[], scale: ScaleId, theme: Theme | undefined, sq: Squeeze | undefined, opts: { x?: number; w?: number; mid?: number; align?: Paragraph["align"] } = {}): Element[] {
   const x = opts.x ?? 80, w = opts.w ?? 1120, align = opts.align ?? "center";
   // `size` caps the main line (the first in a heading role): one role held at one size across slides (r3 B12).
-  const cap = capOf(f), main = rows.find((r) => HEADING_ROLES.has(r.role))?.name;
-  let first: number | undefined;
-  const set = rows.filter((r) => !filled(f) || f[r.name]?.trim()).map((r) => {
-    const value = f[r.name]?.trim() ? f[r.name] : r.placeholder, hangul = HANGUL.test(value);
-    const st = roleStyle(r.role, scale, hangul, r.style);
-    const fc = faceOf(theme, st, wideOf(sq, family(r.name)));
-    // Under its row's focal ratio a role steps down its ladder; never under the role's smallest (rules.json
-    // type.support.min for a supporting line: the reading floor wins over the ratio, as lint weak-hierarchy takes it).
-    const under = (s: number) => !r.under || !first || s <= first / r.under;
-    const own = roleLadder(r.role, scale, hangul);
-    const ladder0 = r.fixed && st.size ? [st.size] : own.some(under) ? own.filter(under) : [own.at(-1)!];
-    const ladder = r.name === main && cap ? (ladder0.some((z) => z <= cap) ? ladder0.filter((z) => z <= cap) : [cap]) : ladder0;
-    const size = sizeFor([value], ladder, w, r.lines, fc);
-    first ??= size;
-    const n = Math.min(r.lines, most([value], size, w, fc));
-    return { r, value, st: { ...st, size }, h: Math.ceil(n * size * koLh([value], st.lh ?? 1.2)) + 4 };
-  });
-  const total = set.reduce((t, s, i) => t + s.h + (i ? s.r.gap ?? 24 : 0), 0);
+  const cap0 = capOf(f), main = rows.find((r) => HEADING_ROLES.has(r.role))?.name;
+  const plan = (cap: number | undefined, step?: { name: string; size: number }) => {
+    let first: number | undefined;
+    return rows.filter((r) => !filled(f) || f[r.name]?.trim()).map((r) => {
+      const value = f[r.name]?.trim() ? f[r.name] : r.placeholder, hangul = HANGUL.test(value);
+      const st = roleStyle(r.role, scale, hangul, r.style);
+      const fc = faceOf(theme, st, wideOf(sq, family(r.name)));
+      // Under its row's focal ratio a role steps down its ladder; never under the role's smallest (rules.json
+      // type.support.min for a supporting line: the reading floor wins over the ratio, as lint weak-hierarchy takes it).
+      const under = (s: number) => !r.under || !first || s <= first / r.under;
+      const own = roleLadder(r.role, scale, hangul);
+      const ladder0 = r.fixed && st.size ? [st.size] : own.some(under) ? own.filter(under) : [own.at(-1)!];
+      const at = (l: number[], c: number) => (l.some((z) => z <= c) ? l.filter((z) => z <= c) : [c]);
+      const ladder = step?.name === r.name ? at(ladder0, step.size) : r.name === main && cap ? at(ladder0, cap) : ladder0;
+      const size = sizeFor([value], ladder, w, r.lines, fc);
+      first ??= size;
+      // The size keeps the estimate's 6% margin; the box holds the lines the text takes at the box's width (r3 C13: at
+      // the margin a one-line title was given a two-line box). Text the renderer wraps wider overflows, and the measuring
+      // pass steps it down.
+      const n = Math.min(r.lines, Math.max(1, textLines(value, size, w, fc)));
+      return { r, value, st: { ...st, size }, h: Math.ceil(n * size * koLh([value], st.lh ?? 1.2)) + 4 };
+    });
+  };
+  const height = (set: ReturnType<typeof plan>) => set.reduce((t, s, i) => t + s.h + (i ? s.r.gap ?? 24 : 0), 0);
+  // A block taller than the content area (y 32–648) steps its main line down its ladder until it fits (r4: a long
+  // section title laid on three lines at the role's top size ran its subtitle off the slide).
+  // The row stepped is the tallest in a heading role.
+  let set = plan(cap0, undefined);
+  const tall = set.filter((s) => HEADING_ROLES.has(s.r.role)).sort((a, b) => b.h - a.h)[0];
+  if (tall && height(set) > 616) {
+    const hangul = HANGUL.test(tall.value), down = roleLadder(tall.r.role, scale, hangul).filter((z) => z < tall.st.size!);
+    for (const z of [...down, ...[0.9, 0.8, 0.7].map((k) => Math.round(tall.st.size! * k))]) { set = plan(cap0, { name: tall.r.name, size: z }); if (height(set) <= 616) break; }
+  }
+  const total = height(set);
   // Centred on `mid`, but never into the foot band (a source at y 666): a tall block rises to end by y 648.
   let y = Math.max(32, Math.min(snap((opts.mid ?? 352) - total / 2), Math.floor((648 - total) / 8) * 8));
   return set.map((s, i) => {
@@ -285,8 +301,9 @@ const evenSize = (texts: string[], ladder: number[], width: number, lines: numbe
   const ok = ladder.filter((s) => texts.every((t) => fits(t, s, width, lines, face)));
   return ok.find((s) => new Set(texts.map((t) => textLines(t, s, width * 0.94, face))).size === 1) ?? ok[0];
 };
-/** Lines the longest of `texts` takes. */
-const most = (texts: string[], size: number, width: number, face?: Face) => Math.max(1, ...texts.map((t) => textLines(t, size, width * 0.94, face)));
+/** Lines the longest of `texts` takes at the box's width: what a box is laid out to hold (r3 C13: counted inside the
+ * estimate's 6% margin, a one-line title near the width got a two-line box). Sizes keep the margin (fits). */
+const most = (texts: string[], size: number, width: number, face?: Face) => Math.max(1, ...texts.map((t) => textLines(t, size, width, face)));
 const koLh = (texts: string[], latin: number) => (texts.some((t) => HANGUL.test(t)) ? KO_LINE[String(latin)] ?? latin : latin);
 
 // Two, three or four numbers. A row of two or three (four when every label is one short line), the numbers as large as
@@ -1253,30 +1270,39 @@ function bento(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", re
   // Past the roles' smallest, long text steps on to 20 and 18 in a deck without a recipe (a recipe's minimum is the floor).
   const more = recipe ? [] : [20, 18];
   const ht = roleLadder("title", scale, true), lt = [...roleLadder("lead", scale, true), ...more], bt = [...roleLadder("body", scale, true), ...more];
-  const H = (texts: string[], size: number, w: number, lh: number, max: number) => texts.some(Boolean) ? Math.ceil(Math.min(max, most(texts.filter(Boolean), size, w, faceOf(theme, body(size)))) * size * koLh(texts, lh)) + 4 : 0;
+  // Each text by its own face (the hero's title in the heading face: r4, measured in the body face it was given a line too
+  // few once boxes stopped counting the 6% margin).
+  const H = (texts: string[], size: number, w: number, lh: number, max: number, st: Style = body(size)) => texts.some(Boolean) ? Math.ceil(Math.min(max, most(texts.filter(Boolean), size, w, faceOf(theme, { ...st, size }))) * size * koLh(texts, lh)) + 4 : 0;
   const plan = (k: number) => {
     const hs = ht[Math.min(k, ht.length - 1)], ls = lt[Math.min(k, lt.length - 1)], bs = bt[Math.min(k, bt.length - 1)];
-    const tileH = (ids: number[], w: number) => 40 + Math.max(...ids.map((i) => H([tiles[i].title], ls, w - 48, 1.2, 2) + (tiles[i].body ? 8 + H([tiles[i].body], bs, w - 48, 1.55, 3) : 0)));
+    const tileH = (ids: number[], w: number) => 40 + Math.max(...ids.map((i) => H([tiles[i].title], ls, w - 48, 1.2, 2, lead(ls)) + (tiles[i].body ? 8 + H([tiles[i].body], bs, w - 48, 1.55, 3) : 0)));
     const r1 = Math.max(120, tileH([0], 504)), r2 = Math.max(120, tileH([1, 2], 220)), r3 = Math.max(104, tileH([3], 1072));
-    const heroH = 48 + H([hero.title], hs, 488, 1.2, 5) + (hero.body ? 12 + H([hero.body], bs, 488, 1.55, 4) : 0);
+    const heroH = 48 + H([hero.title], hs, 488, 1.2, 5, title(hs)) + (hero.body ? 12 + H([hero.body], bs, 488, 1.55, 4) : 0);
     return { hs, ls, bs, r1: Math.max(r1, heroH - r2 - 16), r2, r3 };
   };
   let k = 0, P = plan(0);
   while (P.r1 + P.r2 + P.r3 + 32 > 472 && k < 8) P = plan(++k);
   const y1 = 168, y2 = y1 + P.r1 + 16, y3 = y2 + P.r2 + 16, heroBottom = y2 + P.r2;
   const cell = (i: number, x: number, y: number, w: number, h: number, fill: string) => {
-    const on = fill === "accent1" ? { color: "bg" } : {}, th = H([tiles[i].title], P.ls, w - 48, 1.2, 2);
+    const on = fill === "accent1" ? { color: "bg" } : {}, th = H([tiles[i].title], P.ls, w - 48, 1.2, 2, lead(P.ls));
     return [
       rect(`tile-${i + 1}`, x, y, w, h, fill, { radius: 8 }),
       ...(tiles[i].title ? [text(`tile-${i + 1}-title`, x + 24, y + 24, w - 48, th, tiles[i].title, lead(P.ls, { lh: 1.2, ...on }))] : []),
       ...(tiles[i].body ? [text(`tile-${i + 1}-body`, x + 24, y + 24 + th + 8, w - 48, h - 40 - th - 8, tiles[i].body, body(P.bs, on))] : []),
     ];
   };
-  const hth = H([hero.title], P.hs, 488, 1.2, 5);
+  const hth = H([hero.title], P.hs, 488, 1.2, 5, title(P.hs));
   return [
     rect("hero", 80, y1, 552, heroBottom - y1, "surface", { radius: 8 }),
     text("hero-title", 112, y1 + 24, 488, hth, hero.title, title(P.hs, { lh: 1.2 })),
-    ...(hero.body ? (() => { let hy = y1 + 24 + hth + 12; if (Math.abs(hy - y2) <= 6 || Math.abs(hy - y2 - 24) <= 6) hy = Math.abs(hy - y2) <= 6 ? y2 : y2 + 24; return [text("hero-body", 112, hy, 488, heroBottom - 24 - hy, hero.body, body(P.bs))]; })() : []),
+    // The hero's body on any tile text's top it would sit a few px from (lint near-align), else where it falls.
+    ...(hero.body ? (() => {
+      const tops = [y2, y2 + 24, ...[[1, y2], [2, y2]].map(([i, y]) => y + 24 + H([tiles[i].title], P.ls, 220, 1.2, 2, lead(P.ls)) + 8)];
+      let hy = y1 + 24 + hth + 12;
+      const near = tops.find((t) => Math.abs(hy - t) <= 6);
+      if (near !== undefined) hy = near;
+      return [text("hero-body", 112, hy, 488, heroBottom - 24 - hy, hero.body, body(P.bs))];
+    })() : []),
     ...cell(0, 648, y1, 552, P.r1, "accent1"), ...cell(1, 648, y2, 268, P.r2, "surface"), ...cell(2, 932, y2, 268, P.r2, "surface"), ...cell(3, 80, y3, 1120, P.r3, "surface"),
   ];
 }
@@ -1508,7 +1534,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     const H = (t: string, st: Style, z: number) => (t ? Math.ceil(most([t], z, w, faceOf(theme, st, wideOf(sq, "heading"))) * z * koLh([t], st.lh ?? 1.2)) + 4 : 0);
     const room = 448 - 64;
     // The measuring pass steps the heading down (its squeeze) past what the estimate allows.
-    const hd1 = hd.slice(Math.min(hd.length - 1, sq?.heading ?? 0));
+    const hd1 = hd.slice(Math.min(hd.length - 1, Math.max(0, sq?.heading ?? 0)));
     const pick = hd1.find((o) => H(h, o.st, o.z) <= room * 0.66) ?? hd1.at(-1)!, hh = H(h, pick.st, pick.z);
     const bz = bl.find((z) => H(b, bs, z) + 16 + hh <= room) ?? bl.at(-1)!, bh = b ? H(b, bs, bz) : 0;
     const panelH = 64 + hh + (bh ? 16 + bh : 0), top = centred(panelH, 176, reachOf(recipe));

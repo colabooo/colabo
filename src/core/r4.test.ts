@@ -289,3 +289,23 @@ describe("r4 B9: a block laid out in the body area by the balance advice passes 
     expect(lintDeck(d).filter((w) => w.rule === "vertical-balance")).toEqual([]);
   });
 });
+
+describe("r4 C13: a title's box is laid out for the lines it draws on", () => {
+  it("section-panel: 루트온과 시작하는 방법 (Black Han Sans draws every syllable of it) gets a one-line box, as the other sections", () => {
+    const h = (title: string) => named(ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "section-panel", text: { number: "03", title, subtitle: "다른 선택지와의 차이, 비용, 일정" } }]).deck, "title")!.h;
+    expect(h("루트온과 시작하는 방법")).toBe(h("한결리빙의 배송, 지금"));
+  });
+  it("the measuring pass loosens a family whose box holds more lines than its text takes in real layout", async () => {
+    const { fitInsert } = await import("../ai/fit");
+    // 12 syllables and a space at 112px: 1,150px by the estimate, past the 1,080px box (two lines); one line in a real
+    // layout that draws it narrower (as a tracking or a narrower face would).
+    const title = "가나다라마바사아자차 카타";
+    const measure = (async (slide: Deck["slides"][number], _t: unknown, ids: string[]) => ({ overflow: new Set<string>(), lines: new Map(walk(slide.elements).map((n) => n.el).filter((e) => ids.includes(e.id)).map((e) => [e.id, 1])) })) as Parameters<typeof fitInsert>[2];
+    const op = { op: "insertComponent", slide: 0, component: "section-panel", text: { number: "03", title } };
+    const before = named(ok(deckFor("cobalt", "pitch"), [op]).deck, "title")!;
+    expect(before.h).toBeGreaterThan(2 * 112 * 1.2);
+    const r = await fitInsert(deckFor("cobalt", "pitch"), op, measure!);
+    expect(r.op.fit).toEqual({ title: -1 });
+    expect(named(ok(deckFor("cobalt", "pitch"), [r.op]).deck, "title")!.h).toBeLessThan(2 * 112 * 1.2);
+  });
+});

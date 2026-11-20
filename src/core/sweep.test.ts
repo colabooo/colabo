@@ -14,7 +14,7 @@ import { presetTheme, type ThemeId } from "./themes";
 import { walk } from "./tree";
 import { lintDeck } from "../lint/rules";
 import { runAdvances, textAdvance } from "../fonts/registry";
-import { lineTaller } from "../ai/fit";
+import { fitInsert, lineTaller, type Measure } from "../ai/fit";
 
 const HANGUL = /[가-힯]/;
 type Len = "short" | "typical" | "long" | "latin";
@@ -563,6 +563,42 @@ describe("built-in sweep: insertComponent replace and size keep each text's run 
       for (const [k, v] of Object.entries(b)) if (a[k] !== v) bad.push(`${c.id}: replace size ${size} ${k} ${a[k]} vs fresh ${v}`);
     }
     record(bad.map((b) => ({ component: "replace", violation: `${recipe}: ${b}` })));
+    expect(bad).toEqual([]);
+  });
+});
+
+// r4 (C13): a title is laid out for the lines it draws on. The app's measuring pass (ai/fit.ts) checks an insert in real
+// layout; here a stand-in for the renderer measures each text by the width estimate at its box's full width (no 6%
+// margin) with its theme's advances, and the fitted insert is checked: a heading-face text (a title, a claim, a name, a
+// number) whose box holds more lines than it draws on was laid out unlike its twin with the same line count (C13: one
+// section slide of three).
+describe("built-in sweep: titles are laid out for the lines they draw on", () => {
+  const lineOf = (e: TextEl) => Math.max(...e.paragraphs.map((p) => Math.max(...p.runs.map((r) => r.size ?? 18)) * (p.lineHeight ?? 1.2)));
+  const drawn = (e: TextEl, deck: Deck) => e.paragraphs.reduce((n, p) => {
+    const r0 = p.runs.find((r) => r.text.trim()) ?? p.runs[0], size = Math.max(...p.runs.map((r) => r.size ?? 18));
+    return n + textLines(p.runs.map((r) => r.text).join(""), size, e.w, () => runAdvances({ ...r0, size }, deck.theme));
+  }, 0);
+  const renderer: Measure = async (slide, theme, ids) => {
+    const els = walk(slide.elements).map((n) => n.el).filter((e): e is TextEl => e.type === "text" && ids.includes(e.id));
+    const deck = { theme } as Deck;
+    return { overflow: new Set(els.filter((e) => drawn(e, deck) * lineOf(e) > e.h + 1).map((e) => e.id)), lines: new Map(els.map((e) => [e.id, drawn(e, deck)])) };
+  };
+  for (const { id: recipe, theme } of RECIPES) it(recipe, async () => {
+    const bad: string[] = [];
+    for (const c of LAYOUTS) for (const len of ["typical", "long"] as Len[]) {
+      if (!c.build || c.kind === "furniture") continue;
+      const { text } = insert(c, recipe, theme as ThemeId, len, "all");
+      const op = { op: "insertComponent", slide: 0, component: c.id, text, images: Object.fromEntries(imageSlotsOf(c, scaleOf(recipe)).map((k) => [k, asset])) };
+      const fitted = await fitInsert(deckFor(recipe), op, renderer);
+      const r = applyOps(deckFor(recipe), [fitted.op]);
+      if (!r.ok) continue;
+      for (const e of texts(r.deck.slides[0].elements)) {
+        if (!e.paragraphs.some((p) => p.runs.some((x) => x.font === "heading")) || e.paragraphs.length !== 1) continue;
+        const n = drawn(e, r.deck), box = Math.floor((e.h - 4 + 2) / lineOf(e));
+        if (box > n && box <= 4) bad.push(`${c.id}/${len}: ${e.name} draws on ${n} line${n > 1 ? "s" : ""} in a box laid out for ${box}`);
+      }
+    }
+    record(bad.map((b) => ({ component: "lines", violation: `${recipe}: ${b}` })));
     expect(bad).toEqual([]);
   });
 });

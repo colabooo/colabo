@@ -222,22 +222,34 @@ export function runType(r: Run, theme: Theme): { font: string; weight: number; e
 // ---- text-width estimate: where text is laid out before any DOM (component variants at insert, chart end labels) ----
 /** Mean advances (em) by character class: Hangul and CJK, capitals, digits, space, narrow marks and letters
  * (.,:;'’!|ijlft()·-), other lowercase, %, other symbols. */
-export type Advances = { hangul: number; upper: number; digit: number; space: number; narrow: number; lower: number; pct: number; other: number };
+/** `rare`: a family with partial Hangul (hangulFallback) draws its own syllables (KS X 1001's 2,350, which each such
+ * bundled file covers: registry.test.ts) at `hangul` and any other syllable in the fallback, at `rare`. */
+export type Advances = { hangul: number; upper: number; digit: number; space: number; narrow: number; lower: number; pct: number; other: number; rare?: number };
 /** For fonts Colabo does not ship (and code that has no theme): the generic Pretendard-like estimate used before. */
 export const GENERIC_ADVANCES: Advances = { hangul: 0.96, upper: 0.68, digit: 0.7, space: 0.28, narrow: 0.34, lower: 0.56, pct: 0.56, other: 0.56 };
 const HANGUL_CJK = /[ᄀ-ᇿ㄰-㆏가-힯]/;
+let KS: Set<string> | undefined;
+/** KS X 1001's Hangul syllables, decoded once from EUC-KR (empty where the decoder is missing: every syllable then counts
+ * as rare, the estimate before r4). */
+export function ksSyllables(): Set<string> {
+  if (KS) return KS;
+  KS = new Set();
+  try { const dec = new TextDecoder("euc-kr"); for (let hi = 0xb0; hi <= 0xc8; hi++) for (let lo = 0xa1; lo <= 0xfe; lo++) KS.add(dec.decode(new Uint8Array([hi, lo]))); } catch { /* no EUC-KR decoder */ }
+  return KS;
+}
 export const advance = (ch: string, a: Advances) =>
-  HANGUL_CJK.test(ch) || ch > "⺀" ? a.hangul : /[A-Z]/.test(ch) ? a.upper : /\d/.test(ch) ? a.digit : ch === " " ? a.space
+  a.rare !== undefined && ch >= "가" && ch <= "힣" && !ksSyllables().has(ch) ? a.rare : HANGUL_CJK.test(ch) || ch > "⺀" ? a.hangul : /[A-Z]/.test(ch) ? a.upper : /\d/.test(ch) ? a.digit : ch === " " ? a.space
     : /[.,:;'’!|ijlft()·\-]/.test(ch) ? a.narrow : /[a-z]/.test(ch) ? a.lower : ch === "%" ? a.pct : a.other;
 /** Estimated advance of `s` in em (no kerning or tracking, both of which only narrow it). */
 export const textAdvance = (s: string, a: Advances) => [...s].reduce((w, ch) => w + advance(ch, a), 0);
 /** A bundled family's advances with Hangul from `ea` (a family without Hangul draws it in Pretendard; one with partial
- * Hangul draws the rest in Pretendard, so the wider counts); generic for other fonts. */
+ * Hangul draws its own syllables itself and the rest in Pretendard, the wider of the two counting for those: r3 C13, the
+ * wider for every syllable laid a one-line section title out as two); generic for other fonts. */
 export function familyAdvances(font: string, ea = eaFont(font)): Advances {
   const f = bundled(font), h = bundled(ea);
   if (!f) return GENERIC_ADVANCES;
   const own = h?.advances.hangul ?? GENERIC_ADVANCES.hangul;
-  return { ...f.advances, hangul: h?.hangulFallback ? Math.max(own, bundled(FALLBACK)!.advances.hangul!) : own };
+  return { ...f.advances, hangul: own, ...(h?.hangulFallback && { rare: Math.max(own, bundled(FALLBACK)!.advances.hangul!) }) };
 }
 /** The advances of what a run is drawn in under `theme` (runType: heading and mono tokens, headingMin). */
 export const runAdvances = (r: Run, theme: Theme) => { const t = runType(r, theme); return familyAdvances(t.font, t.ea); };

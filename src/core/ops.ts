@@ -149,7 +149,8 @@ export const OpSchema = z.discriminatedUnion("op", [
     images: z.record(z.string(), z.string()).optional(), // image slot (image child name) → an asset id (the bridge imports paths)
     index: z.number().int().optional(),
     // slot family ("step-#") → steps its text is taken down by (components Squeeze); the app's measuring pass sets it
-    fit: z.record(z.string(), z.number().int().min(0).max(SQUEEZE_MAX)).optional(),
+    // (−1: the measure found the family's text narrower than the estimate, r4 C13)
+    fit: z.record(z.string(), z.number().int().min(-1).max(SQUEEZE_MAX)).optional(),
     // "previous": the slide before is copied underneath, dimmed, so the component (a number) reads as its result
     over: z.enum(["previous"]).optional(),
     // A placed component's group (id or name) re-run in its place (r3 B15): slots left out of text keep its words, a
@@ -586,7 +587,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const role = design.roles?.[slot], sized = typeof value !== "string" && value.some((p) => p.runs.some((r) => r.size !== undefined));
         if (role && given[slot]?.trim() && !sized) fillIn(slot, (el) => setRole(el, role, ts, !design.build));
         // Long text steps down the slot's size ladder until it fits its box; a squeezed slot at least its squeeze further.
-        const squeeze = op.fit?.[family(slot)] ?? 0;
+        const squeeze = Math.max(0, op.fit?.[family(slot)] ?? 0);
         // A role's ladder steps a fixed design's slot; a build already chose the size (the measuring pass squeezes it).
         // A design's own sizes under the role's smallest are where a long text steps on (a half-width cover's title).
         const roleSteps = role && !sized && !design.build ? roleLadder(role, ts, /[가-힯]/.test(given[slot] ?? "")) : undefined;

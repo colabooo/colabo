@@ -5,6 +5,30 @@ import { GENERIC_ADVANCES, familyAdvances, runAdvances, textAdvance, runCss, run
 
 const pub = (path: string) => readFileSync(new URL(`../../public${path}`, import.meta.url));
 
+/** The code points of a TrueType file's format-4 cmap subtables. */
+function cmap(bytes: Buffer): Set<number> {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = new Set<number>();
+  let at = 0;
+  for (let i = 0; i < dv.getUint16(4); i++) if (bytes.toString("latin1", 12 + 16 * i, 16 + 16 * i) === "cmap") at = dv.getUint32(12 + 16 * i + 8);
+  for (let i = 0; i < dv.getUint16(at + 2); i++) {
+    const off = at + dv.getUint32(at + 4 + 8 * i + 4);
+    if (dv.getUint16(off) !== 4) continue;
+    const segs = dv.getUint16(off + 6) / 2, ends = off + 14, starts = ends + 2 * segs + 2;
+    for (let k = 0; k < segs; k++) for (let c = dv.getUint16(starts + 2 * k); c <= dv.getUint16(ends + 2 * k) && c < 0xffff; c++) out.add(c);
+  }
+  return out;
+}
+describe("partial Hangul families", () => {
+  it("cover every KS X 1001 syllable, which the width estimate counts at their own advance", async () => {
+    const { ksSyllables } = await import("./registry");
+    expect(ksSyllables().size).toBe(2350);
+    for (const f of FONTS.filter((x) => x.hangulFallback)) {
+      const has = cmap(pub(`/fonts/${f.id}/${f.faces[0].file}`));
+      expect([...ksSyllables()].filter((ch) => !has.has(ch.codePointAt(0)!)), f.family).toEqual([]);
+    }
+  });
+});
+
 describe("bundled font files", () => {
   it("are byte-for-byte the files the foundries publish (SHA-256), licences included", () => {
     const onDisk = readdirSync(new URL("../../public/fonts", import.meta.url)).filter((d) => d !== "NOTICE.txt").flatMap((d) =>
@@ -165,9 +189,13 @@ describe("text-width estimate", () => {
     const paper = { colors: {}, fonts: { heading: "Instrument Serif", headingEa: "MaruBuri", body: "Pretendard", headingWeight: 400 } };
     expect(runAdvances({ text: "", font: "heading", size: 48 }, paper)).toMatchObject({ upper: 0.483, hangul: 0.97 });
     expect(runAdvances({ text: "" }, paper)).toMatchObject({ upper: 0.683, hangul: 0.864 });
-    // Black Han Sans' missing syllables are Pretendard 800, the wider of the two
+    // Black Han Sans draws KS X 1001's syllables itself (0.831); the rest are Pretendard 800, the wider of the two (r4,
+    // C13: the wider for every syllable laid a one-line section title out as two)
     const cobalt = { colors: {}, fonts: { heading: "Black Han Sans", body: "Pretendard", headingWeight: 400, headingMin: 56 } };
-    expect(runAdvances({ text: "", font: "heading", size: 96 }, cobalt)).toMatchObject({ upper: 0.696, hangul: 0.864 });
+    const bhs = runAdvances({ text: "", font: "heading", size: 96 }, cobalt);
+    expect(bhs).toMatchObject({ upper: 0.696, hangul: 0.831, rare: 0.864 });
+    expect(textAdvance("루트온과 시작하는 방법", bhs)).toBeCloseTo(10 * 0.831 + 2 * 0.3);
+    expect(textAdvance("똠", bhs)).toBeCloseTo(0.864); // not in KS X 1001
     expect(runAdvances({ text: "", font: "heading", size: 40 }, cobalt).upper).toBe(0.683); // below headingMin: Pretendard
     expect(runAdvances({ text: "", font: "Comic Sans" }, paper)).toBe(GENERIC_ADVANCES);
     expect(textAdvance("가A1 .a%+", GENERIC_ADVANCES)).toBeCloseTo(0.96 + 0.68 + 0.7 + 0.28 + 0.34 + 0.56 * 3);

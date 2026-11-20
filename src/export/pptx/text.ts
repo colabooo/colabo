@@ -1,7 +1,7 @@
 // Text body: ECMA-376 Part 1, 21.1.2. Mirrors src/render/SlideView.tsx: the paragraph's line height (1.2 unless
 // set) of the largest run, "text" colour, body font, the run's weight and letter spacing.
 import type { Paragraph, Run, Theme } from "../../core/model";
-import { lineBox, paragraphSize, RUN_SIZE } from "../../core/textLayout";
+import { lineBox, listIndent, paragraphSize, RUN_SIZE } from "../../core/textLayout";
 import { bundled, eaFont, pptxFace, runType } from "../../fonts/registry";
 import { el, emu, esc, paintFill, spcPts, sz } from "./xml";
 
@@ -48,7 +48,11 @@ function paragraph(p: Paragraph, theme: Theme, opacity: number, align: "left" | 
   // same largest run, so its line box matches.
   // latinLnBrk="0": words, Korean ones included (lang ko-KR), wrap whole, as SlideView's word-break: keep-all. Office's
   // default is 0 too, but Korean templates set 1 on their levels, and an explicit value survives pasting into them.
-  const pPr = el("a:pPr", { algn: ALGN[p.align ?? align], latinLnBrk: 0 }, [el("a:lnSpc", {}, [el("a:spcPts", { val: spcPts(lineBox(p, size)) })])]);
+  // A list item hangs its marker in the indent (marL, a negative indent: the first line starts at the margin's left);
+  // bullets and dashes are characters, numbers PowerPoint's own arabicPeriod count (consecutive numbered paragraphs).
+  const hang = p.list ? emu(listIndent(p, size)) : undefined;
+  const bullet = p.list === "number" ? el("a:buAutoNum", { type: "arabicPeriod" }) : p.list ? el("a:buChar", { char: p.list === "dash" ? "–" : "•" }) : undefined;
+  const pPr = el("a:pPr", { marL: hang, indent: hang === undefined ? undefined : -hang, algn: ALGN[p.align ?? align], latinLnBrk: 0 }, [el("a:lnSpc", {}, [el("a:spcPts", { val: spcPts(lineBox(p, size)) })]), bullet]);
   const runs = p.runs
     .filter((r) => r.text)
     .flatMap((r) =>

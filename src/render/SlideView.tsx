@@ -3,7 +3,7 @@ import { SLIDE_H, SLIDE_W, cssGradient, cssPaint, gradientOf, paintColor, resolv
 import { anchors, cellFill, cellKey, cellParagraphs, cellStyle, hRule, styledTable, vRule } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
-import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, SHAPE_INSET, lineBox, linePx, paragraphSize } from "../core/textLayout";
+import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, SHAPE_INSET, lineBox, linePx, listIndent, listMarkers, paragraphSize } from "../core/textLayout";
 import { cssFamily, isFontToken, runCss, runType } from "../fonts/registry";
 import { Chart } from "./Chart";
 
@@ -52,10 +52,13 @@ export const strutFamily = (p: Paragraph, theme: Theme, defaultSize: number) => 
 };
 
 export function Paragraphs({ ps, theme, defaultSize = RUN_SIZE }: { ps: Paragraph[]; theme: Theme; defaultSize?: number }) {
+  const markers = listMarkers(ps);
   return ps.map((p, i) => (
     // The strut and every run in whole px (lineBox, linePx): a run at the strut's size with a fractional line would
-    // stretch the line in Chromium past what WebKit draws.
-    <p key={i} style={{ margin: 0, textAlign: p.align, fontSize: paragraphSize(p, defaultSize), lineHeight: `${lineBox(p, defaultSize)}px`, fontFamily: strutFamily(p, theme, defaultSize) }}>
+    // stretch the line in Chromium past what WebKit draws. A list item hangs its marker (the first run's style) in the
+    // indent, at the first line.
+    <p key={i} style={{ margin: 0, textAlign: p.align, fontSize: paragraphSize(p, defaultSize), lineHeight: `${lineBox(p, defaultSize)}px`, fontFamily: strutFamily(p, theme, defaultSize), ...(markers[i] && { position: "relative", paddingLeft: listIndent(p, defaultSize) }) }}>
+      {markers[i] && <span aria-hidden="true" data-marker="" style={{ position: "absolute", left: 0, top: 0, lineHeight: `${lineBox(p, defaultSize)}px`, ...runStyle({ ...(p.runs[0] ?? { text: "" }), underline: false }, theme, defaultSize) }}>{markers[i]}</span>}
       {p.runs.map((r, j) => (
         <span key={j} style={{ lineHeight: `${linePx(p.lineHeight ?? LINE_HEIGHT, r.size ?? defaultSize)}px`, ...runStyle(r, theme, defaultSize) }}>
           {r.text}

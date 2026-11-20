@@ -1,7 +1,7 @@
 // DrawingML chart part (ECMA-376 Part 1 §21.2, c:chartSpace). Child order follows the schema sequences
 // (CT_ChartSpace, CT_Chart, CT_BarChart/CT_LineChart/CT_PieChart/CT_DoughnutChart, CT_*Ser, CT_CatAx, CT_ValAx).
 // The value axis uses niceScale so PowerPoint draws the ticks the app draws.
-import { BAR_FILL, axisOf, chartFont, BASELINE_OPACITY, cartesianLayout, sparseLabels, groupThousands, CHART_FONT, chartColors, chartPaint, directLabels, DONUT_HOLE, endLabelColor, HIGHLIGHT_MARKER, lineLabels, LEGEND_H, legendLayout, legendShown, pieLayout, valueLabelShown } from "../../core/chart";
+import { BAR_FILL, axisOf, chartFont, labelFormatCode, BASELINE_OPACITY, cartesianLayout, sparseLabels, groupThousands, CHART_FONT, chartColors, chartPaint, directLabels, DONUT_HOLE, endLabelColor, HIGHLIGHT_MARKER, lineLabels, LEGEND_H, legendLayout, legendShown, pieLayout, valueLabelShown } from "../../core/chart";
 import type { ChartEl, Color, Theme } from "../../core/model";
 import { column } from "./xlsx";
 import { NS, XML_DECL, color, el, emu, esc, lnW, rot, solidFill, sz } from "./xml";
@@ -41,6 +41,8 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
   const last = c.categories.length + 1;
   // Thousands grouped as the app shows them ("4,150"); the workbook keeps the plain numbers.
   const fmt = groupThousands(c) ? "#,##0" : undefined;
+  // Value labels in the chart's own format (labelValue), else the axis's.
+  const lfmt = labelFormatCode(c) ?? fmt;
   const cat = el("c:cat", {}, [strRef(`Sheet1!$A$2:$A$${last}`, c.categories)]);
   const ser = (j: number, spPr: string, extra: { before?: string[]; after?: string[] } = {}) => {
     const col = column(j + 1), s = c.series[j];
@@ -55,7 +57,7 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
     const colors = chartColors(c, theme);
     const border = el("a:ln", { w: lnW(2) }, [solidFill(color(theme, background, opacity))]);
     const dPts = colors.map((clr, i) => el("c:dPt", {}, [v("c:idx", i), v("c:bubble3D", 0), el("c:spPr", {}, [solidFill(color(theme, clr, opacity)), border])]));
-    const one = ser(0, el("c:spPr", {}, [border]), { before: [...dPts, ...(c.labels ? [dLbls(theme, opacity, c.donut ? undefined : "ctr", 1, [], fmt, chartFont(c))] : [])] });
+    const one = ser(0, el("c:spPr", {}, [border]), { before: [...dPts, ...(c.labels ? [dLbls(theme, opacity, c.donut ? undefined : "ctr", 1, [], lfmt, chartFont(c))] : [])] });
     plot = [c.donut
       ? el("c:doughnutChart", {}, [v("c:varyColors", 1), one, v("c:firstSliceAng", 0), v("c:holeSize", DONUT_HOLE * 100)])
       : el("c:pieChart", {}, [v("c:varyColors", 1), one, v("c:firstSliceAng", 0)])];
@@ -76,7 +78,7 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
       if (line && !at) return sparse ? [] : [hide(i)]; // dropped: nothing around the point clears the lines and the other labels
       if (!sparse && (!at || (at.side === "t" && !at.dy))) return [];
       return [el("c:dLbl", {}, [v("c:idx", i), at?.dy ? el("c:layout", {}, [el("c:manualLayout", {}, [v("c:x", 0), v("c:y", fr(at.dy, c.h))])]) : "",
-        fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, "text", opacity, chartFont(c)), v("c:dLblPos", at?.side ?? "outEnd"), ...flags(1, 0)])];
+        lfmt && el("c:numFmt", { formatCode: lfmt, sourceLinked: 0 }), noLine, txPr(theme, "text", opacity, chartFont(c)), v("c:dLblPos", at?.side ?? "outEnd"), ...flags(1, 0)])];
     });
     // A line's end label: its series name (and last value) right of the last point, nudged apart (offset in chart fractions).
     const end = (j: number) => {
@@ -85,11 +87,11 @@ export function chartXml(c: ChartEl, theme: Theme, opacity: number, background: 
       const withValue = e.text !== c.series[j].name;
       return [el("c:dLbl", {}, [v("c:idx", n - 1),
         el("c:layout", {}, [el("c:manualLayout", {}, [v("c:x", 0), v("c:y", fr(e.dy, c.h))])]),
-        fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, endLabelColor(c, paint, j), opacity, chartFont(c)), v("c:dLblPos", "r"), ...flags(withValue ? 1 : 0, 1), el("c:separator", {}, [" "])])];
+        lfmt && el("c:numFmt", { formatCode: lfmt, sourceLinked: 0 }), noLine, txPr(theme, endLabelColor(c, paint, j), opacity, chartFont(c)), v("c:dLblPos", "r"), ...flags(withValue ? 1 : 0, 1), el("c:separator", {}, [" "])])];
     };
     const labels = (j: number, pos: string) => {
       const ends = end(j), pts = c.labels ? points(j, c.kind === "line") : [];
-      return c.labels || ends.length ? [dLbls(theme, opacity, pos, c.labels && !sparse ? 1 : 0, [...pts, ...ends].sort((a, b) => idxOf(a) - idxOf(b)), fmt, chartFont(c))] : [];
+      return c.labels || ends.length ? [dLbls(theme, opacity, pos, c.labels && !sparse ? 1 : 0, [...pts, ...ends].sort((a, b) => idxOf(a) - idxOf(b)), lfmt, chartFont(c))] : [];
     };
     // Bars: the series fill is its legend key; bars that recede are data points (CT_DPt). A line: its stroke, and a
     // marker in the series colour on each highlighted point.

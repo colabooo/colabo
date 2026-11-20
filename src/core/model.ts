@@ -45,6 +45,9 @@ export const ParagraphSchema = z.strictObject({
   align: z.enum(["left", "center", "right"]).optional(),
   /** Line box = lineHeight × the paragraph's largest run size (0.8–2.5, default 1.2). */
   lineHeight: z.number().min(0.8).max(2.5).optional(),
+  /** A list item: a marker ("•", "–", or its number "1." counting the number paragraphs in a row) hanging in an indent
+   * of listIndent px, the text's wrapped lines under the text (PPTX a:buChar / a:buAutoNum, marL and indent). */
+  list: z.enum(["bullet", "dash", "number"]).optional(),
   runs: z.array(RunSchema),
 });
 export type Paragraph = z.infer<typeof ParagraphSchema>;
@@ -190,9 +193,19 @@ export const ChartElSchema = z.strictObject({
   categories: z.array(z.string()).min(1, "a chart needs at least one category"),
   series: z.array(ChartSeriesSchema).min(1, "a chart needs at least one series"),
   legend: z.boolean().optional(),
-  /** Value labels: true on every point; "ends" on the first, last and highlighted; "focus" on the highlighted only
-   * (the last point without a highlight). */
-  labels: z.union([z.boolean(), z.enum(["ends", "focus"])]).optional(),
+  /** Value labels: true on every point (with several series, of the highlighted ones); "all" on every point of every
+   * series; "ends" on the first, last and highlighted; "focus" on the highlighted only (the last point without a
+   * highlight). */
+  labels: z.union([z.boolean(), z.enum(["all", "ends", "focus"])]).optional(),
+  /** How value labels are written: fixed `decimals`, a `prefix` and `suffix` ("$", "%", "억"), `sign` a "+" on positive
+   * changes; with a format, negatives take the real minus sign (U+2212). PPTX c:numFmt on the data labels. Unset: as
+   * typed (thousands grouped when every value is whole and one reaches 1,000). */
+  format: z.strictObject({
+    decimals: z.number().int().min(0).max(6).optional(),
+    prefix: z.string().max(8).refine((t) => !/["\\;]/.test(t), "prefix may not contain \", \\ or ;").optional(),
+    suffix: z.string().max(8).refine((t) => !/["\\;]/.test(t), "suffix may not contain \", \\ or ;").optional(),
+    sign: z.boolean().optional(),
+  }).optional(),
   /** Chart text size in px (category, value and axis labels, legend; default 16). Shown decks set it larger. */
   fontSize: z.number().min(10).max(48).optional(),
   /** The value axis: "full" (gridlines and tick labels, the default), "minimal" (gridlines only), "none" (a baseline). */

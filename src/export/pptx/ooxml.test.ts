@@ -38,6 +38,9 @@ function depth(): Deck {
     { op: "add", slide: 0, element: { type: "shape", name: "tri", geometry: "triangle", x: 900, y: 10, w: 200, h: 100, fill: g("linear", [{ color: "accent1", pos: 1 }, { color: "accent2", pos: 0 }], 45), paragraphs: [{ runs: [{ text: "삼각형 text" }] }] } },
     { op: "add", slide: 0, element: { type: "shape", name: "ln", geometry: "line", x: 100, y: 600, w: 400, h: 0, shadow: { color: "text", blur: 0, x: 0, y: 0 }, paragraphs: [{ runs: [{ text: "label" }] }] } },
     { op: "add", slide: 0, element: { type: "text", name: "t", x: 80, y: 400, w: 900, h: 200, paragraphs: [{ lineHeight: 0.9, runs: [{ text: "71%", size: 280, font: "heading" }, { text: " 줄", size: 40, color: { kind: "radial", stops: [{ color: "accent1", pos: 0 }, { color: "bg", pos: 1 }] } }] }, { runs: [{ text: "slide ", size: 14 }, { text: "1", field: "slideNumber", size: 14 }] }] } },
+    // List paragraphs: bullets, dashes and numbers, aligned and spaced, in a text box and a shape.
+    { op: "add", slide: 0, element: { type: "text", name: "list", x: 80, y: 100, w: 600, h: 200, paragraphs: [{ list: "bullet", lineHeight: 1.6, runs: [{ text: "원재료비 상승", size: 20 }] }, { list: "dash", align: "right", runs: [{ text: "dash" }] }, { list: "number", runs: [{ text: "하나" }] }, { list: "number", runs: [{ text: "둘", field: "slideNumber" }] }, { runs: [] }] } },
+    { op: "add", slide: 0, element: { type: "shape", name: "listed", geometry: "rect", x: 700, y: 100, w: 300, h: 200, fill: "surface", paragraphs: [{ list: "number", runs: [{ text: "단계", size: 18 }] }] } },
     { op: "addSlide", background: "gradient.bloom" },
     { op: "add", slide: 1, element: { type: "image", name: "photo", assetId: photo, x: 0, y: 0, w: 1280, h: 720, fit: "cover", grayscale: true } },
     { op: "add", slide: 1, element: { type: "image", name: "round", assetId: photo, x: 100, y: 100, w: 300, h: 200, fit: "contain", radius: 24, shadow: { color: "#0008", blur: 40, x: 0, y: 20 }, stroke: { color: "muted", width: 1 }, opacity: 0.5 } },
@@ -57,10 +60,12 @@ function charts(): Deck {
   let d = ok(newDeck(), [{ op: "setTheme", preset: "ledger", recipe: "ir" }]);
   const kinds = [{ kind: "bar" }, { kind: "bar", horizontal: true }, { kind: "line" }, { kind: "pie" }, { kind: "pie", donut: true }];
   let i = 0;
-  for (const k of kinds) for (const axis of ["full", "minimal", "none"]) for (const labels of [false, true, "ends", "focus"]) {
+  // Value-label formats in turn: none, fixed decimals with a signed percent, a prefix, a quoted suffix with grouping.
+  const formats = [undefined, { decimals: 1, suffix: "%", sign: true }, { prefix: "$", decimals: 2 }, { suffix: " 억", decimals: 0 }];
+  for (const k of kinds) for (const axis of ["full", "minimal", "none"]) for (const labels of [false, true, "all", "ends", "focus"]) {
     if (k.kind === "pie" && (axis !== "full" || typeof labels === "string")) continue;
     const series = k.kind === "pie" ? [{ name: "s", values: [3, 2, 1] }] : [{ name: "Revenue", values: [1200, 1500, 900] }, { name: "Cost", values: [-200, 300.5, 2000] }];
-    d = ok(d, [...(i ? [{ op: "addSlide" }] : []), { op: "add", slide: i, element: { type: "chart", ...k, ...(k.kind !== "pie" && { axis, highlight: ["2Q"] }), labels, fontSize: 10 + (i % 39), legend: i % 2 === 0, categories: ["1Q", "2Q", "3Q"], series, x: 80, y: 176, w: 760, h: 440 } }]);
+    d = ok(d, [...(i ? [{ op: "addSlide" }] : []), { op: "add", slide: i, element: { type: "chart", ...k, ...(k.kind !== "pie" && { axis, highlight: ["2Q"] }), labels, ...(formats[i % 4] && { format: formats[i % 4] }), fontSize: 10 + (i % 39), legend: i % 2 === 0, categories: ["1Q", "2Q", "3Q"], series, x: 80, y: 176, w: 760, h: 440 } }]);
     i++;
   }
   return ok(d, [{ op: "addSlide" }, { op: "add", slide: i, element: { type: "table", name: "tb", columns: [300, 200, 200], rows: [48, 56, 56], emphasisColumn: { index: 2, fill: "surface", rule: { color: "accent1", width: 3 } },

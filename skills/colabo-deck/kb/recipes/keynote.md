@@ -8,7 +8,7 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `keynote
 - Not when the deck will be read without the speaker (use `report`, `review` or `ir`).
 
 ## Sequence
-1. `open`: cover.
+1. `open`: cover (with a photo: `cover-image`, or a full-bleed photo at index 0 under a gradient scrim, the two grouped).
 2. `premise`: the change or the problem, in one claim or one number.
 3. Each section repeats `section-open` → `section-body` → optional `section-close`.
 4. Optional `recap`.
@@ -34,10 +34,10 @@ Beat-by-beat layouts are in `recipes.json`.
 ## Layouts by beat
 | Beat | Layouts | Why |
 |---|---|---|
-| premise | `statement-center`, `hero-stat` | Keynotes open on one claim or one number at full size (study §3.1, §4.2) |
-| section-open | `feature-name`, `agenda-progress` | A section begins with its name alone or with the agenda showing the current item lit (§3.1 K1, §4.2 H1–H2) |
+| premise | `statement-center`, `hero-stat` | Keynotes open on one claim or one number at full size |
+| section-open | `feature-name`, `agenda-progress` | A section begins with its name alone or with the agenda showing the current item lit |
 | section-body | `screen-zoom`, `screenshot`, `focus-list`, `bar-compare`, `hero-stat`, `split-image`, `image-full`, `chart-focus` (show variant) | Evidence is a real screen, a stripped chart or a number; lists are focus lists |
-| recap | `recap-grid` | Names only, no descriptions (§3.1 K3) |
+| recap | `recap-grid` | Names only, no descriptions |
 | close | `closing-line` | One line to remember and where to go next |
 
 ## Themes
@@ -46,12 +46,13 @@ Beat-by-beat layouts are in `recipes.json`.
 
 ## Open and close
 - **Open.** The cover goes straight to the premise. No agenda under 10 minutes.
-- **Close.** End on what to remember plus where to go next (availability, URL, QR). No "감사합니다", "Thank you" or "Q&A" slide.
+- **Close.** End on what to remember plus where to go next (availability, URL, QR). No "감사합니다", "Thank you" or "Q&A" slide unless the user asks (colabo-deck says how).
 
 ## Motion
 - **Between slides.** Cut between ordinary slides; use `fade` 300–400 ms into a section opener.
 - **Focal element.** The entering focal element fades in over `motion.entrance.duration`. Its supporting line follows `motion.followDelay` later.
-- **Lists and diagrams.** Use `dim` focus steps or a step run (copies that light one more part).
+- **Lists and diagrams.** Use `dim` focus steps or a step run (copies that light one more part). Step runs cut (`transition` none): with the fade into sections that is the deck's two kinds (`motion.transitionTypes.max`).
+- **Components.** Only top-level elements animate, and a component is one group: to let its supporting line follow the number, `ungroup` it first, or skip the build. Animations before the first click (`withPrevious`, `afterPrevious`) play as the slide opens.
 - **Never.** No fly, spin or zoom on text.
 
 ## Do / Don't

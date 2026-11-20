@@ -1120,7 +1120,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   // ---- spec v3: shown and read deck layouts (set in the deck's type scale) ----
   adaptive("hero-stat", "Hero number", "one number at stage size, centred, what it measures in one line, its source small at the foot", (f, theme, sq, scale = "talk") => heroStat(f, theme, sq, scale, "footnote"),
     { kind: "slide", limits: { number: [6, 7], caption: [28, 48, 1], footnote: [60, 100] }, aliases: { source: ["footnote"] }, roles: HERO_ROLES("footnote") }),
-  adaptive("statement-center", "Centred statement", "a short claim centred (two paragraphs: a lead-in and its payoff in accent1); one supporting line", statementCenter,
+  adaptive("statement-center", "Centred statement", "a short claim centred: its second line (the payoff) is set in accent1 (one line stays in the text colour); one supporting line", statementCenter,
     { kind: "slide", limits: { claim: [24, 40, 2], support: [40, 80, 1] }, roles: { claim: "statement", support: "lead" } }),
   adaptive("feature-name", "Feature name", "a section or feature named alone at display size: a small kicker over 1–4 words, centred; gradient: a theme gradient's name (hero) paints the name", featureName,
     { kind: "slide", limits: { kicker: [12, 24], name: [14, 28, 1] }, roles: { name: "display" }, slots: ["gradient"] }),

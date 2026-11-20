@@ -25,8 +25,8 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `ir`. Ty
 ## Layouts by beat
 | Beat | Layouts | Why |
 |---|---|---|
-| highlights | `metric-grid`, `metric-grid-4`, `kpi-verdict` | The quarter at a glance (study §5.2 R6 summary page) |
-| section-body | `kpi-verdict`, `exhibit`, `table-clean`, `chart-focus` | Label + verdict + 2–5 bars with the current period highlighted and value labels at the ends (§5.2 R1, R2, R4, R5) |
+| highlights | `metric-grid`, `metric-grid-4`, `kpi-verdict` | The quarter at a glance |
+| section-body | `kpi-verdict`, `exhibit`, `table-clean`, `chart-focus` | Label + verdict + 2–5 bars with the current period highlighted and value labels at the ends |
 | close | `closing` | IR contact. 감사합니다 is allowed here (`closing.thanksOnly.ir`) |
 
 ## Themes

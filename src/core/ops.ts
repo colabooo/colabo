@@ -17,6 +17,7 @@ import {
   CellSchema,
   ChartElSchema,
   ParagraphSchema,
+  RunSchema,
   TransitionSchema,
   newId,
   newSlide,
@@ -31,12 +32,45 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, NAME_RULE, SQUEEZE_MAX, family, componentId, componentIds, componentName, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, withText, type Component } from "./components";
+import { BUILTIN_COMPONENTS, NAME_RULE, SQUEEZE_MAX, family, componentId, componentIds, componentName, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, splitUnit, withText, type Component } from "./components";
 import { face as kbFace, mode as kbMode, num as kbNum, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
 
 const SlideRef = z.union([z.string(), z.number().int()]);
+/** A number slot's paragraphs given as runs (to recolour "87%"): a lone run that sets no size keeps the slot's unit at
+ * half size, as plain text would. */
+const unitRuns = (ps: Paragraph[], size: number | undefined): Paragraph[] => ps.map((p) => {
+  const [r] = p.runs, u = p.runs.length === 1 && r.size === undefined && size !== undefined ? splitUnit(r.text) : null;
+  return u ? { ...p, runs: [{ ...r, text: u[0] }, { ...r, text: u[1], size: Math.round(size! * 5) / 10 }] } : p;
+});
+/** update text: lines, or paragraphs whose runs set only what they change. */
+const TextValue = z.union([z.string(), z.array(ParagraphSchema)]);
+/** update style: run fields laid over every run, and the paragraph's alignment, line height and list (null: none). */
+const StylePatch = RunSchema.omit({ text: true, field: true }).extend({
+  align: ParagraphSchema.shape.align, lineHeight: ParagraphSchema.shape.lineHeight, list: ParagraphSchema.shape.list.unwrap().nullable().optional(),
+}).strict();
+/** New words in an element's own style: line i (or given paragraph i) takes paragraph i's alignment, line height and
+ * list, and its first run's style (the last paragraph's past the end); a given run keeps what it sets itself. A number
+ * slot sets a unit after its digits at half size again. Korean line height is applied only when the text turns Korean. */
+export function keepStyle(ps: Paragraph[], value: string | Paragraph[], unit = false): Paragraph[] {
+  const lines: Paragraph[] = typeof value === "string" ? value.split("\n").map((t) => ({ runs: [{ text: t }] })) : value;
+  const was = ps.some((p) => p.runs.some((r) => /[가-힯]/.test(r.text)));
+  return lines.flatMap((given, i) => {
+    const model = ps[Math.min(i, ps.length - 1)] ?? { runs: [] };
+    const { runs: _r, ...para } = model;
+    // A unit run (a number slot's second, smaller run) is the template's own: the line is redone from its first run.
+    const out = withText([{ ...para, runs: [model.runs.find((r) => !r.field) ?? model.runs[0] ?? { text: "" }] }], typeof value === "string" ? given.runs[0].text : unit ? unitRuns([given], model.runs[0]?.size) : [given], { unit });
+    // Text that was Korean already has its Korean line height: keep it as it is. withText keeps alignment and line
+    // height; the list comes back here.
+    return out.map((p): Paragraph => {
+      const listed = { ...p, ...(model.list && { list: model.list }) };
+      if (!was) return listed;
+      const { lineHeight: _x, ...q } = listed;
+      return model.lineHeight === undefined ? q : { ...q, lineHeight: model.lineHeight };
+    });
+  });
+}
 /** Elements a step run never dims: the slide's title and page furniture. */
 const KEEP_LIT = /^(title|section-label|deck-name|page-number|mark)(-\d+)?$/;
 export type SlideRef = z.infer<typeof SlideRef>;
@@ -178,7 +212,7 @@ function editDistance(a: string, b: string): number {
 
 // Run-level style set on the element itself; the fix is a different shape, not a spelling.
 const RUN_KEYS = ["size", "color", "bold", "weight", "tracking", "lineHeight", "font", "align", "text", "fontSize"];
-const RUNS_HINT = 'text and its style live in paragraphs[].runs[] — e.g. {"paragraphs":[{"runs":[{"text":"…","size":48,"color":"accent1"}]}]}';
+const RUNS_HINT = 'text and its style live in paragraphs[].runs[] — e.g. {"paragraphs":[{"runs":[{"text":"…","size":48,"color":"accent1"}]}]}; to change only the words or only the style of an element, update props {"text":"…"} or {"style":{"color":"accent1"}}';
 
 function unknownKey(label: string, key: string, known: string[]): string {
   if (known.includes("paragraphs") && RUN_KEYS.includes(key)) return `${label} has no prop '${key}'; ${RUNS_HINT}`;
@@ -391,7 +425,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`);
         // A number slot (metric-N, number) sets a unit after its digits at half size: "38%", "1.2억".
         const unit = (/^(metric-\d+|number|figure)$/.test(slot) || (c.id === "bar-compare" && /^value-\d+$/.test(slot)) || (c.id === "before-after" && /^(before|after)$/.test(slot) && typeof value === "string" && isFigure(value))) && design.roles?.[slot] !== "label"; // a small kicker keeps its unit whole
-        fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], value, { unit }) }
+        fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], unit && typeof value !== "string" ? unitRuns(value, el.paragraphs?.[0]?.runs[0]?.size) : value, { unit }) }
           // A table slot takes tab-separated rows, staying above the foot band (y 624).
           // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504).
           : el.type === "table" && typeof value === "string" ? fillTable(el, value, 624 - el.y, el.rules ? 504 - el.y : 0) : null));
@@ -454,16 +488,41 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       const elements = siblingsOf(slide, path);
       const ei = path.at(-1)!;
       const el = elements[ei];
-      for (const k of ["id", "type"]) if (k in op.props) fail(`element '${op.target}': '${k}' cannot be changed`);
-      if ("children" in op.props)
+      // Pseudo-props: text (new words in the element's own style), style (a run style laid over every run), scaleText
+      // (a new width scales the type with the box, as insertComponent w does).
+      const { text: newText, style: runPatch, scaleText, ...rest } = op.props as Record<string, unknown> & { text?: unknown; style?: unknown; scaleText?: unknown };
+      let props: Record<string, unknown> = op.props;
+      if (newText !== undefined || runPatch !== undefined || scaleText !== undefined) {
+        props = { ...rest };
+        if (newText !== undefined || runPatch !== undefined) {
+          if (el.type !== "text" && el.type !== "shape") fail(`element '${op.target}': text and style apply to text and shapes (tables: updateCell)`);
+          let ps = (el.paragraphs ?? []) as Paragraph[];
+          if (newText !== undefined) ps = keepStyle(ps, parseOrFail(TextValue, newText, `element '${op.target}': text`), /^(metric-\d+|number)$/.test(el.name));
+          if (runPatch !== undefined) {
+            const { align, lineHeight, list, ...run } = parseOrFail(StylePatch, runPatch, `element '${op.target}': style`);
+            ps = ps.map((p) => ({ ...p, ...(align && { align }), ...(lineHeight !== undefined && { lineHeight }), ...(list !== undefined && (list === null ? {} : { list })), runs: p.runs.map((r) => ({ ...r, ...run })) }))
+              .map((p) => (list === null ? (({ list: _l, ...q }) => q)(p) : p)) as Paragraph[];
+          }
+          props.paragraphs = ps;
+        }
+        if (scaleText !== undefined) {
+          if (scaleText !== true) fail(`element '${op.target}': scaleText must be true`);
+          if (typeof props.w !== "number" || !(el.w > 0)) fail(`element '${op.target}': scaleText needs a new w`);
+          // A new width without a height keeps the aspect, as insertComponent w does.
+          if (props.h === undefined) props.h = el.h * ((props.w as number) / el.w);
+        }
+      }
+      const k = scaleText === true ? (props.w as number) / el.w : 1;
+      for (const k of ["id", "type"]) if (k in props) fail(`element '${op.target}': '${k}' cannot be changed`);
+      if ("children" in props)
         fail(`element '${op.target}': 'children' cannot be changed by update; use add with parent, delete, group or ungroup`);
-      const name = op.props.name;
+      const name = props.name;
       if (name !== undefined && walk(slide.elements).some((n) => n.el !== el && n.el.name === name)) taken(String(name));
       const known = Object.keys(schemaFor(el.type, `element '${op.target}'`).shape);
       // Deleting a key that can't exist would otherwise pass silently.
-      for (const [k, v] of Object.entries(op.props)) if (v === null && !known.includes(k)) fail(unknownKey(`element '${op.target}'`, k, known));
-      elements[ei] = updated(el, op.props, (e) => validateElement(e, `element '${op.target}'`));
-      checkElementColors(deck, elements[ei], Object.keys(op.props));
+      for (const [k, v] of Object.entries(props)) if (v === null && !known.includes(k)) fail(unknownKey(`element '${op.target}'`, k, known));
+      elements[ei] = scaleType(updated(el, props, (e) => validateElement(e, `element '${op.target}'`)), k);
+      checkElementColors(deck, elements[ei], Object.keys(props));
       break;
     }
     case "updateCell": {

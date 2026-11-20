@@ -2,6 +2,8 @@
 
 Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.json` (`npm run gen:kb`); do not edit by hand. The prose cites these as `` `key` `` (a rule) or `key.<recipe>` (that recipe's entry).
 
+Words (unit "words"): what lies between two spaces. In Korean that is an 어절: "빛공해 지도(2016)" is two words, "루트온이 하는 일" three. Text-density counts the words outside the furniture bands and leaves out table cells (data; a table is held to `table.rows.max` rows) and a component's step numerals ("01", "02").
+
 ## Per recipe
 
 "–": the rule does not apply to that recipe. A deck without a recipe uses the `none` column where a rule has one (see the next table), else today's defaults.
@@ -45,6 +47,8 @@ Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.jso
 | `deck.stepRun.max` | 6 | count |
 | `deck.sectionEvery` | 4–8 | count |
 | `layout.balance.min` | 70 | percent-of-height |
+| `layout.reach.min` | 55 | percent-of-width |
+| `layout.doubleRule.gap` | 32 | px |
 | `chart.pie.maxSlices` | 6 | count |
 | `chart.series.max` | 4 | count |
 | `table.rows.max` | 8 | count |
@@ -56,6 +60,7 @@ Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.jso
 | `glow.perSlide.max` | 1 | count |
 | `motion.entrance.duration` | 300–500 | ms |
 | `motion.followDelay` | 150–250 | ms |
+| `motion.transitionTypes.max` | 2 | count |
 | `motion.clickBudget` | 1500 | ms |
 | `ko.lineHeight.min` | display 1.15, statement 1.3, title 1.25, body 1.4, none 1.2 | line-height |
 
@@ -113,7 +118,7 @@ Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson 
 
 conference talks and tech keynotes: an idea or a body of work presented on stage. Scale show; themes night, noir, daylight, graphite; mix statement 0.45 / evidence 0.3 / breather 0.25.
 
-- `open` 1–1: `cover` — show variant: centred title, no meta row
+- `open` 1–1: `cover`, `cover-image` — show variant: centred title, no meta row; with a photo, cover-image or a full-bleed photo under a scrim
 - `premise` 1–3: `statement-center`, `statement`, `hero-stat` — the problem or the change in one claim or one number
 - `section-open` (repeats per section) 1–1: `feature-name`, `agenda-progress`, `section`
 - `section-body` 3–10: `statement-center`, `hero-stat`, `screenshot`, `screen-zoom`, `focus-list`, `bar-compare`, `chart-focus`, `split-image`, `image-full`, `quote`, `process` — alternate claim → evidence → breather; step runs count once
@@ -145,6 +150,7 @@ product or feature launches: what it is, what it does, how good it is, when you 
 investor and sales decks presented live (and sent afterwards). Scale talk; themes cobalt, forest, marigold, tomato; mix statement 0.3 / evidence 0.5 / breather 0.2.
 
 - `open` 1–1: `cover`, `cover-image`
+- `section-open` (repeats per section) 0–1: `section`, `section-panel` — past about 12 slides, before each group of beats (problem–solution, traction–market, model–team–plan)
 - `problem` 1–2: `statement`, `statement-center`, `hero-stat`
 - `solution` 1–2: `split-image`, `screenshot`, `product-stage`
 - `why-now` 0–1: `statement`, `chart-focus`, `timeline-years`

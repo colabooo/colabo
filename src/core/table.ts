@@ -162,14 +162,15 @@ const TOTAL = /^(합계|총계|소계|계|total|subtotal|sum)(?=[\s:(]|$)/iu;
 const cellText = (c: Cell) => c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n").trim();
 
 /** A new table's look (the default when it is added without `rules` or `stroke`): a header row over a 2px text-colour
- * rule, 1px rules between rows and at the foot, no vertical lines, 12px between columns, figure columns right
- * aligned, and a last row that starts with "합계"/"Total" set as a total over its own rule. */
+ * rule, 1px rules between rows and at the foot, no vertical lines, 12px between columns, columns whose body
+ * cells are mostly figures right aligned, and a last row that starts with "합계"/"Total" set as a total over its own rule. */
 export function cleanTable(t: Pick<TableEl, "cells" | "rows">): Partial<TableEl> {
   const body = t.cells.slice(1), n = t.cells[0]?.length ?? 0;
   const total = t.rows.length > 2 && TOTAL.test(cellText(t.cells.at(-1)![0]));
   const figures = Array.from({ length: n }, (_, c) => {
+    // Mostly figures is a figure column: one note among them ("신규 지역") keeps it right-aligned (more than half).
     const texts = body.map((r) => cellText(r[c])).filter(Boolean);
-    return texts.length > 0 && texts.every(isFigure);
+    return texts.length > 0 && texts.filter(isFigure).length * 2 > texts.length;
   });
   const rules: TableRules = { header: { color: "text", width: 2 }, rows: { color: "surface", width: 1 }, bottom: { color: "text", width: 1 }, ...(total && { total: { color: "text", width: 1 } }) };
   return { header: true, ...(total && { total: true }), rules, padding: 12, ...(figures.some(Boolean) && { columnAlign: figures.map((f) => (f ? "right" : "left")) }) };
@@ -191,7 +192,8 @@ export function fillTable(t: TableEl, tsv: string, room = Infinity, fill = 0): T
   const R = Math.max(1, lines.length), C = Math.max(1, ...lines.map((l) => l.length));
   const unit = t.w / (C >= 3 ? C + 1 : C), columns = Array.from({ length: C }, (_, c) => (C >= 3 && c === 0 ? 2 * unit : unit));
   const head = t.rows[0], fit = Math.max(36, Math.min(t.rows[1] ?? head, (room - head) / Math.max(1, R - 1)));
-  const bodyH = R > 1 ? Math.max(fit, Math.min(88, Math.floor((fill - head) / (R - 1)))) : fit;
+  // Rounded up, so the opened table reaches the height it was asked for (lint vertical-balance asks for 504, not 502).
+  const bodyH = R > 1 ? Math.max(fit, Math.min(88, Math.ceil((fill - head) / (R - 1)))) : fit;
   const rows = Array.from({ length: R }, (_, r) => (r === 0 ? head : bodyH));
   const style = (r: number, c: number) => {
     const { text: _t, ...run } = t.cells[Math.min(r === 0 ? 0 : 1, t.rows.length - 1)][Math.min(c, t.columns.length - 1)].paragraphs[0]?.runs[0] ?? { text: "" };

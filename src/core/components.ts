@@ -224,9 +224,10 @@ function count(f: Fill, re: RegExp, min: number, max: number): number {
   return Math.min(max, Math.max(Math.min(min, 1), n));
 }
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
-/** Air a row of text may take above and below its lines, as a multiple of the text size: past 1.5 × the size on each side
- * a ruled row reads as an empty form field, not a row (r2: spread over a page's body area, decided on tester B's rows). */
-export const ROW_AIR = 1.5;
+/** Air a row of text may take above and below its lines, as a multiple of the text size: past its own size on each side
+ * a ruled row reads as an empty form field, not a row (r2: 1.5 × looked like one in the app's renders of tester B's
+ * spec-list and comparison; 1 × still reads as a list). */
+export const ROW_AIR = 1;
 /** The pitch of n rows spread over `room` (insertComponent h, r2): their own pitch `min` at least, at most the text
  * (`textH`, at `size` px) with ROW_AIR of air above and below; without a room, `min`. */
 const rowPitch = (n: number, room: number | undefined, min: number, textH: number, size: number) =>

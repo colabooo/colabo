@@ -17,35 +17,38 @@ const SPEC = { "key-1": "케이크 예약", "value-1": "4.2만 개 목표", "key
 const rows = (d: Deck) => ["top-rule", "rule-1", "rule-2", "rule-3", "rule-4"].map((n) => named(d, n).y);
 
 describe("r2 B11/B18: h lays a row layout out over a height", () => {
-  it("spec-list with h 388 from y 244: four rows 97 apart, the last rule on y 632; values 24px at weight 500", () => {
+  it("spec-list with h 388 from y 244: four rows 86 apart, centred; values 24px at weight 500", () => {
     // Values on one line in the read lead role's smallest (24), Hangul line height 1.4 → 1.55: 24 × 1.55 = 37.2 → 38;
-    // a row is 66 (38 + 28). Spread: 388 / 4 = 97, under the cap 38 + 2 × 1.5 × 24 = 110: pitch 97, 4 × 97 = 388.
+    // a row is 66 (38 + 28). Spread: 388 / 4 = 97, over the cap 38 + 2 × 1 × 24 = 86: pitch 86, 4 × 86 = 344; the
+    // 44 left centred on the 8px grid: floor(22 / 8) × 8 = 16 → y 260.
     const d = ok(report(), [{ op: "insertComponent", slide: 0, component: "spec-list", y: 244, h: 388, text: SPEC }]);
-    expect(rows(d)).toEqual([244, 341, 438, 535, 632]);
+    expect(rows(d)).toEqual([260, 346, 432, 518, 604]);
     const v = named(d, "value-1") as TextEl;
-    expect([v.h, v.paragraphs[0].runs[0].size, v.paragraphs[0].runs[0].weight]).toEqual([97, 24, 500]);
+    expect([v.h, v.paragraphs[0].runs[0].size, v.paragraphs[0].runs[0].weight]).toEqual([86, 24, 500]);
   });
-  it("the cap: rows stop at 1.5 × their size of air above and below, the block centred in what is left", () => {
-    // h 600: 600 / 4 = 150 is past the cap 110, so 110 a row, 440 in all; (600 − 440) / 2 = 80 → top 244 + 80 = 324.
+  it("the cap: rows stop at their size of air above and below, the block centred in what is left", () => {
+    // h 300: 300 / 4 = 75, under the cap 86: pitch 75, 4 × 75 = 300, no offset.
+    expect(rows(ok(report(), [{ op: "insertComponent", slide: 0, component: "spec-list", y: 244, h: 300, text: SPEC }]))).toEqual([244, 319, 394, 469, 544]);
+    // h 600: 600 / 4 = 150 is past the cap 86, so 86 a row, 344 in all; (600 − 344) / 2 = 128 → top 244 + 128 = 372.
     const d = ok(report(), [{ op: "insertComponent", slide: 0, component: "spec-list", y: 244, h: 600, text: SPEC }]);
-    expect(rows(d)).toEqual([324, 434, 544, 654, 764]);
+    expect(rows(d)).toEqual([372, 458, 544, 630, 716]);
   });
   it("on a report page whose body was left out, the natural call (x 80, y 244) fills the body area to y 632", () => {
     const d = ok(report(), [page(), { op: "insertComponent", slide: 0, component: "spec-list", x: 80, y: 244, text: SPEC }]);
-    expect(rows(d)).toEqual([244, 341, 438, 535, 632]);
+    expect(rows(d)).toEqual([260, 346, 432, 518, 604]);
     // No rule under the head message: the list's top rule is the page's.
     expect(els(d).some((e) => e.name === "rule")).toBe(false);
   });
   it("comparison: rows open up, each column title stays 12px over its rule (B11's stretched group opened 45px)", () => {
     // Rows of one line, 20px at 1.6: 32 + 16 = 48; titles 20px bold: 32 + 4 = 36. Room for rows 388 − 36 − 28 = 324,
-    // 324 / 3 = 108, capped at 32 + 2 × 1.5 × 20 = 92 (a row's box 92 − 16 = 76). Block: title 36, 12 to the rule, 16 to
-    // the first row, two pitches and the last row's box: 36 + 12 + 16 + 2 × 92 + 76 = 324; (388 − 324) / 2 = 32 → y 276.
+    // 324 / 3 = 108, capped at 32 + 2 × 1 × 20 = 72 (a row's box 72 − 16 = 56). Block: title 36, 12 to the rule, 16 to
+    // the first row, two pitches and the last row's box: 36 + 12 + 16 + 2 × 72 + 56 = 264; (388 − 264) / 2 = 62 → 56 → y 300.
     const d = ok(report(), [{ op: "insertComponent", slide: 0, component: "comparison", y: 244, h: 388, text: { "left-title": "① 인천 출점 승인", "left-1": "투자 11억 원", "left-2": "인천 5개점", "left-3": "손익분기 7.5개월", "right-title": "② 폐점 기준 합의", "right-1": "경기 북부 적자", "right-2": "12월 말 판단", "right-3": "지표와 기준선" } }]);
     const t = named(d, "left-title"), rule = named(d, "left-rule");
-    expect([t.y, t.h, rule.y]).toEqual([276, 36, 324]);
-    expect(["left-1", "left-2", "left-3"].map((n) => [named(d, n).y, named(d, n).h])).toEqual([[340, 76], [432, 76], [524, 76]]);
-    // Hairlines halfway in the 16px between rows: 340 + 92 − 8 = 424, 516.
-    expect(["left-rule-1", "left-rule-2"].map((n) => named(d, n).y)).toEqual([424, 516]);
+    expect([t.y, t.h, rule.y]).toEqual([300, 36, 348]);
+    expect(["left-1", "left-2", "left-3"].map((n) => [named(d, n).y, named(d, n).h])).toEqual([[364, 56], [436, 56], [508, 56]]);
+    // Hairlines halfway in the 16px between rows: 364 + 72 − 8 = 428, 500.
+    expect(["left-rule-1", "left-rule-2"].map((n) => named(d, n).y)).toEqual([428, 500]);
   });
   it("a report page's table slot opens its rows to the body area's end (y 632), at most 88px a row", () => {
     // Six rows: (388 − 48) / 5 = 68 a body row → 48 + 5 × 68 = 388. Three rows: 340 / 2 = 170, capped at 88.
@@ -116,8 +119,9 @@ describe("r2: more edges of the fill and the read-page lint", () => {
     const head = named(d, "headline");
     const top = Math.ceil(head.y + head.h) + 36;
     expect(top).toBeGreaterThan(244);
-    // Four whole-pixel rows in 632 − top: the pitch is floor((632 − top) / 4), the block ends at most 3px short of 632.
-    expect(rows(d)).toEqual([0, 1, 2, 3, 4].map((i) => top + i * Math.floor((632 - top) / 4)));
+    // Four rows in 632 − top: the pitch is floor((632 − top) / 4) up to the cap 86, the rest centred on the 8px grid.
+    const p = Math.min(86, Math.floor((632 - top) / 4)), off = Math.floor((632 - top - 4 * p) / 2 / 8) * 8;
+    expect(rows(d)).toEqual([0, 1, 2, 3, 4].map((i) => top + off + i * p));
   });
   it("a report page whose body is filled hands no box over: the list keeps its own rows", () => {
     // Rows of their own height: 66 each (see above), not 97.

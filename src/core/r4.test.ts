@@ -54,7 +54,7 @@ describe("r4 C5: a short qualifier before a figure is set like the unit", () => 
     expect(r.map((x) => x.text.trim())).toEqual(["약", "6", "배"]);
     expect([r[0].size! / r[1].size!, r[2].size! / r[1].size!]).toEqual([0.5, 0.5]);
   });
-  for (const [v, parts] of [["최대 3곳", ["최대", "3", "곳"]], ["up to 40%", ["up to", "40", "%"]], ["평균 2.5시간", ["평균", "2.5", "시간"]], ["38%", ["38", "%"]], ["$4.2M", ["$4.2", "M"]]] as const)
+  for (const [v, parts] of [["최대 3곳", ["최대", "3", "곳"]], ["up to 40%", ["up to", "40", "%"]], ["평균 2.5시간", ["평균", "2.5", "시간"]], ["38%", ["38", "%"]], ["$4.2M", ["$4.2", "M"]], ["약 30", ["약", "30"]]] as const)
     it(`${v}`, () => {
       const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { "metric-1": v, "label-1": "a", "metric-2": "2곳", "label-2": "b" } }]).deck;
       expect(runs(named(d, "metric-1")).map((x) => x.text.trim())).toEqual(parts);

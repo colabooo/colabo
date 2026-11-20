@@ -294,6 +294,10 @@ const footSource = (scale: ScaleId, value = "") => footLine("source", 80, 960, "
 /** The live slide number, right on the foot line in the source's size and face (one baseline with it). */
 const pageNumber = (scale: ScaleId) => footLine("page-number", 1120, 80, "", scale, "", { align: "right", field: "slideNumber" });
 function metricGrid(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", room?: number): Element[] {
+  const head = ownTitle(f, scale, theme, sq);
+  return [...head, ...metricRow(f, fixed, theme, sq, scale, roomUnder(head, room))];
+}
+function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", room?: number): Element[] {
   // A read deck's numbers stay in its scale (r2 B10: 160px figures on a report page): the hero role's largest at most.
   const heroMax = scale === "read" ? face("hero", scale, false).size[1] : Infinity, inScale = (zs: number[]) => zs.filter((z) => z <= heroMax);
   const num = faceOf(theme, number(), wideOf(sq, "metric-#"));
@@ -365,7 +369,8 @@ function metricGrid(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: 
 // one fits a line, else the lead role over two; descriptions in the body role) and the block is centred under the title;
 // descriptions left out leave no room. `focus` lights one step (number and track in the accent; 0: none).
 const STEPS = ["Define the problem", "Try two fixes", "Measure both", "Roll out the winner"];
-function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", _recipe?: string, room?: number): Element[] {
+function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", _recipe?: string, box?: number): Element[] {
+  const head = ownTitle(f, scale, theme, sq), room = roomUnder(head, box);
   const n = count(f, /^(?:num|step)-(\d+)/, 2, 4), { xs, w } = columns(n, 32), on = lit(f, "focus", n);
   const names = range(n).map((i) => f[`step-${i + 1}`] ?? STEPS[i]), descs = range(n).map((i) => f[`step-${i + 1}-body`] ?? "What this step involves");
   const bodies = !filled(f) || descs.some((_, i) => f[`step-${i + 1}-body`]?.trim());
@@ -389,21 +394,29 @@ function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "t
     // the body then lead role (three lines at most), together, until the row fills half the room under the title.
     const nameUps = scale === "read" || !one ? [] : roleLadder("statement", scale, hg).filter((z) => z > one && names.every((t) => fits(t, z, w, 1, head(tl)))).sort((a, b) => a - b);
     const ups = scale === "read" || !bodies ? [] : [...new Set([...roleLadder("body", scale, hb), ...roleLadder("lead", scale, hb)])].filter((z) => z > body0 && most(descs, z, w, copy) <= 3).sort((a, b) => a - b);
-    const { nz, z: bodySize, num, numH, titleH, bodyH, h: block } = grow(steps(st.size!, body0, nameUps, ups).map(plan), room ?? ROOM), top = centred(block, 192);
+    let P = grow(steps(st.size!, body0, nameUps, ups).map(plan), room ?? ROOM);
+    // Still short of the room (names held to a line by the column's width): the numerals grow on their own, in 8px
+    // steps up to the display role's largest (r3 B11: three steps floated as a thin band on a stage slide).
+    if (scale !== "read") for (let z = P.num + 8, max = face("display", scale, false).size[1]; z <= max && P.h < FILL * (room ?? ROOM); z += 8) {
+      const numH = Math.round(z * 1.2);
+      P = { ...P, num: z, numH, h: numH + 16 + 24 + P.titleH + (P.bodyH ? 12 + P.bodyH : 0) };
+    }
+    const { nz, z: bodySize, num, numH, titleH, bodyH, h: block } = P, top = centred(block, 192);
     L = { num, numY: top, numH, track: top + numH + 16, title: nz, titleY: top + numH + 40, titleH, body: bodySize, bodyY: top + numH + 52 + titleH, bodyH, bottom: false, st, bs: { ...bs, size: bodySize } };
   }
-  return xs.flatMap((x, i) => [
+  return [...head, ...xs.flatMap((x, i) => [
     text(`num-${i + 1}`, x, L.numY, w, L.numH, `0${i + 1}`, number(L.num, { tracking: -10, ...(i + 1 === on ? {} : { color: "muted" }) })),
     line(`track-${i + 1}`, x, L.track, w, 0, i + 1 === on ? "accent1" : "text", i + 1 === on ? 4 : 2),
     text(`step-${i + 1}`, x, L.titleY, w, L.titleH, STEPS[i], { ...L.st, size: L.title }, L.bottom ? { verticalAlign: "bottom" } : {}),
     ...(bodies ? [text(`step-${i + 1}-body`, x, L.bodyY, w, L.bodyH, "What this step involves", { ...L.bs, size: L.body })] : []),
-  ]);
+  ])];
 }
 
 // Years or dates on an axis, two to five; the current span marked (`current`: its item, 1 = first; 0: none), or a now
 // marker between two items. Filled, events take the body role up to two lines (more when long), dates as large as the
 // widest allows on one line (keeping a gap's width clear of the next), and the block is centred under the title.
-function timelineLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", _recipe?: string, room?: number): Element[] {
+function timelineLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", _recipe?: string, box?: number): Element[] {
+  const head = ownTitle(f, scale, theme, sq), room = roomUnder(head, box);
   const num = faceOf(theme, number(), wideOf(sq, "year-#"));
   const n = count(f, /^(?:year|event)-(\d+)/, 2, 5), gap = 20, w = (1120 - gap * (n - 1)) / n, xs = range(n).map((i) => 80 + i * (w + gap));
   const years = range(n).map((i) => f[`year-${i + 1}`] ?? String(2025 + i)), events = range(n).map((i) => f[`event-${i + 1}`] ?? "What happens that year");
@@ -428,6 +441,7 @@ function timelineLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "
     L = { year, yearY: top, yearH, axis: top + yearH + 20, ev, evY: top + yearH + 52, evH };
   }
   return [
+    ...head,
     line("axis", 80, L.axis, 1120, 0, "text", 1),
     // Now: a marker between two items ("now-at": after which item) with its label; else the current span in the accent.
     ...(now ? (() => {
@@ -555,6 +569,21 @@ const roleSize = (role: Role, scale: ScaleId, texts: string[], w: number, lines:
   return { size: sizeFor(texts, ladder, w, lines, fc), st, fc };
 };
 const valueOf = (f: Fill, slot: string, placeholder: string) => (f[slot]?.trim() ? f[slot] : placeholder);
+/** A row layout's own content title (r3 B11: a title over a row of steps, dates or numbers is the slide's structure,
+ * not a competitor): drawn when `title` is filled, at y 64 in the title role, up to two lines; the layout lays its row
+ * out in the room under it (heads: title). */
+function ownTitle(f: Fill, scale: ScaleId, theme?: Theme, sq?: Squeeze): TextEl[] {
+  if (!f.title?.trim()) return [];
+  const t = roleSize("title", scale, [f.title], 1120, 2, theme, wideOf(sq, "title"));
+  const th = Math.ceil(Math.min(2, most([f.title], t.size, 1120, t.fc)) * t.size * koLh([f.title], t.st.lh ?? 1.3)) + 4;
+  return [text("title", 80, 64, 1120, th, "Title of the slide", { ...t.st, size: t.size })];
+}
+/** Where the room under an own title starts (its end and a 32px gap), else under a slide title (y 176). */
+const underTitle = (head: TextEl[]) => (head.length ? head[0].y + head[0].h - 4 + 32 : 176);
+/** The room a row has under its own title (to y 624), when it has one and no box was given. */
+const roomUnder = (head: TextEl[], room?: number) => room ?? (head.length ? 624 - underTitle(head) : undefined);
+/** The display slots of the row layouts that take an own title. */
+export const TITLED = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2", "metric-grid-4", "focus-list"]);
 /** The 1-based item an index slot ("focus", "current") names, within 1…n (default `d`). */
 const indexOf = (f: Fill, slot: string, n: number, d = 1) => Math.min(n, Math.max(1, Math.round(Number(f[slot]) || d)));
 /** The item an author lights (an index slot, 1-based); "0" or "none" lights none (0); default `d`. */
@@ -596,12 +625,15 @@ const focusList: Build = (f, theme, sq, scale = "talk") => {
   const options = (["statement", "title", "lead"] as Role[]).flatMap((role) => { const st = roleStyle(role, scale, hg); return roleLadder(role, scale, hg).map((size) => ({ st, size })); })
     .concat([28, 24, 20].map((size) => ({ st: roleStyle("lead", scale, hg), size })));
   const rowOf = (o: { st: Style; size: number }) => Math.ceil(o.size * koLh(items, o.st.lh ?? 1.2)) + 4;
-  const pick = options.find((o) => items.every((t) => fits(t, o.size, room, 1, faceOf(theme, o.st, wideOf(sq, "item-#")))) && n * (rowOf(o) + gap) - gap <= 592) ?? options.at(-1)!;
+  const tall = f.title?.trim() ? 648 - underTitle(ownTitle(f, scale, theme, sq)) : 592;
+  const pick = options.find((o) => items.every((t) => fits(t, o.size, room, 1, faceOf(theme, o.st, wideOf(sq, "item-#")))) && n * (rowOf(o) + gap) - gap <= tall) ?? options.at(-1)!;
   // With a figure the figure is the focal text: the items at most its size over the recipe's focal ratio.
   const hs0 = roleStyle("hero", scale, hangulIn(f.figure)), fs0 = [160, 128, 112, 96, 88, 80, 72, 64, 56, 48].find((z) => numberWidth(f.figure ?? "70%", z, faceOf(theme, hs0)) <= 280 * 0.94) ?? 48;
   const minBody = roleLadder("body", scale, hg).at(-1)!;
   const capped = figure ? options.find((o) => o.size <= fs0 / RATIO[scale] && o.size >= minBody && items.every((t) => fits(t, o.size, room, 1, faceOf(theme, o.st)))) ?? pick : pick;
-  const { st, size } = capped, rowH = rowOf(capped), figSize = fs0 >= size * RATIO[scale] ? fs0 : Math.min(fs0, Math.max(minBody, Math.floor(size / RATIO[scale]))), pitch = rowH + gap, block = n * pitch - gap, top = Math.max(64, Math.min(656 - block, snap(360 - block / 2)));
+  // With its own title the list takes the room under it (y title end + 32 to 648), centred there.
+  const head = ownTitle(f, scale, theme, sq), a0 = head.length ? underTitle(head) : 64, a1 = head.length ? 648 : 656;
+  const { st, size } = capped, rowH = rowOf(capped), figSize = fs0 >= size * RATIO[scale] ? fs0 : Math.min(fs0, Math.max(minBody, Math.floor(size / RATIO[scale]))), pitch = rowH + gap, block = n * pitch - gap, top = Math.max(a0, Math.min(a1 - block, snap((head.length ? (a0 + a1) / 2 : 360) - block / 2)));
   // Without a figure the list starts at the deck's margin (x 80) as every other slide's text does (r3 A11: optically
   // centred at x 216 it left the deck's left edge) when from there it reaches across the slide (rules.json
   // layout.reach.min); a narrower list sits optically centred (its longest item centred, the items left-aligned).
@@ -619,6 +651,7 @@ const focusList: Build = (f, theme, sq, scale = "talk") => {
   const wide = 80 + inkW >= (kbNum("layout.reach.min") / 100) * 1280;
   const x = figure ? Math.min(figX + figW + 48, 1200 - roomFor) : filled(f) ? (wide ? 80 : Math.max(80, Math.min(snap(640 - inkW / 2), 1200 - roomFor))) : 160, w = 1200 - x;
   return [
+    ...head,
     ...(figure ? [text("figure", figX, top + Math.max(0, Math.round((block - fs * 1.2) / 2)), Math.min(280, figW), Math.ceil(fs * 1.2), "70%", { ...hs, color: "muted", size: fs, lh: 1 })] : []),
     // Short items (the longest under 480px) centred on the slide: a few words left-aligned in the middle look stranded.
     ...items.map((_, i) => text(`item-${i + 1}`, ...((!figure && inkW < 480 ? [80, top + i * pitch, 1120] : [x, top + i * pitch, w]) as [number, number, number]), rowH, FOCUS_ITEMS[i % 5], { ...st, size, ...(!figure && inkW < 480 && { align: "center" as const }) }, !at || i + 1 === at ? {} : { opacity: DIM })),
@@ -1224,7 +1257,7 @@ const QUOTE_PREVIEW = [
 /** A text's width in em by the plain estimate lint uses to call it wrapping (a Hangul syllable 0.95, anything else 0.55). */
 const plainEm = (t: string) => [...t].reduce((w, ch) => w + (HANGUL.test(ch) ? 0.95 : 0.55), 0);
 const TABLE_OPTS = ["table-emphasis", "table-columns", "table-align"];
-const METRIC_OPTS: DefOpts = { slots: ["focus"], twoTone: /^label-\d+$/, required: ["metric-1"], centre: "body" };
+const METRIC_OPTS: DefOpts = { slots: ["focus", "title"], twoTone: /^label-\d+$/, required: ["metric-1"], centre: "body", heads: ["title"] };
 export const BUILTIN_COMPONENTS: Component[] = [
   // ---- whole-slide layouts: the deck's skeleton (open, turn, prove, close) ----
   def("cover", "Cover", "title set large and low, subtitle, hairline, meta lines; image: a photo behind it all, under a scrim", [
@@ -1296,9 +1329,9 @@ export const BUILTIN_COMPONENTS: Component[] = [
   // Step and year numbers at display size above the track (64px only in the tighter short-text variant), the row a
   // little below the middle of the space under the title.
   adaptive("process", "Steps", "two to four steps in order, numbered; focus: the step lit in the accent (1 = first, 0 = none); step-N-body optional", processLayout,
-    { slots: ["focus"], keep: /^num-\d+$/, required: ["step-1"], foot: true, centre: "body" }),
+    { slots: ["focus", "title"], keep: /^num-\d+$/, required: ["step-1"], foot: true, centre: "body", heads: ["title"] }),
   adaptive("timeline-years", "Timeline", "two to five years, dates or quarters (\"26 Q3\") on an axis, the current span marked (current: its item, 1 = first, 0 = none), or with now (its label, e.g. 지금) and now-at (the item it follows) a now marker between two", timelineLayout,
-    { slots: ["now", "now-at", "current"], aliases: Object.fromEntries(n4.map((i) => [`date-${i + 1}`, [`year-${i + 1}`]])), required: ["year-1"], foot: true, centre: "body" }),
+    { slots: ["now", "now-at", "current", "title"], aliases: Object.fromEntries(n4.map((i) => [`date-${i + 1}`, [`year-${i + 1}`]])), required: ["year-1"], foot: true, centre: "body", heads: ["title"] }),
   // Two to four people: a column each; with fewer, taller photos.
   adaptive("team", "Team", "two to four people: photo, name, role", (f, theme, sq, scale = "talk") => {
     const n = count(f, /^(?:photo|name|role)-(\d+)/, 2, 4), { xs, w } = columns(n, 32), ph = n === 4 ? 256 : 288, y = n === 4 ? 192 : 184;
@@ -1466,7 +1499,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   adaptive("feature-name", "Feature name", "a section or feature named alone at display size: a small kicker over 1–4 words, centred; gradient: a theme gradient's name (hero) paints the name", featureName,
     { kind: "slide", limits: { kicker: [12, 24], name: [14, 28, 1] }, roles: { name: "display" }, slots: ["gradient"] }),
   adaptive("focus-list", "Focus list", "a list with the item being discussed lit and the rest dimmed (focus: its number, 1 = first); optional large figure left; step it with stepRun", focusList,
-    { kind: "slide", limits: { "item-1..11": [24, 48, 1] }, slots: ["focus", "figure"], foot: true }),
+    { kind: "slide", limits: { "item-1..11": [24, 48, 1] }, slots: ["focus", "figure", "title"], foot: true }),
   adaptive("bar-compare", "Bar comparison", "two to four options on one measure: name (and a small sub-name), value at the end, a thin bar to scale (bar-N: its relative length), no axis; focus: the row lit", barCompare,
     { kind: "slide", limits: { title: [20, 40], "name-1..4": [16, 32], "sub-1..4": [12, 20], "value-1..4": [10, 16] }, slots: ["focus", ...n4.map((i) => `bar-${i + 1}`)], roles: { title: "title" }, foot: true }),
   adaptive("recap-grid", "Recap grid", "everything announced: up to 18 names in three columns, no descriptions; optional title", recapGrid,

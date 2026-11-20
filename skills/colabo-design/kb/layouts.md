@@ -33,7 +33,7 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 | A longer claim, or one in a read deck | `statement` | `claim` (required) · `label` · `support` · `source` | Using it for a list |
 | One number that matters | `hero-stat` (absorbs `big-number`) | `number` 8 / 8 · `caption` 28 / 48, 1 · `footnote` 60 / 100 (its source; `source` is accepted too) | Two numbers on one hero slide; no footnote for a claim |
 | A number as the result of the diagram before it | `hero-stat` inserted with `"over":"previous"`: the previous slide's elements are copied underneath, dimmed (`emphasis.dimOpacity`) | same | Dimming to 50% so the diagram competes |
-| Two to four numbers | `metric-grid-2`, `metric-grid`, `metric-grid-4` | `metric-1..4` (`metric-1` required) · `label-1..4` (what each measures; a second line is its context, muted) · `focus` · `source` | Four numbers on a keynote slide (use a hero-stat per number) |
+| Two to four numbers | `metric-grid-2`, `metric-grid`, `metric-grid-4` | `metric-1..4` (`metric-1` required) · `label-1..4` (what each measures; a second line is its context, muted) · `focus` · `title` (the slide's title, laid out with the row under it) · `source` | Four numbers on a keynote slide (use a hero-stat per number) |
 | A quotation | `quote` | `quote-text` (required) · `attribution` · `mark` (the quotation mark, drawn for you) · `source` | Invented quote, or one without a name |
 | A quotation with a person's photo | `quote-portrait` | `quote-text` (required) · `attribution` · image `photo` | Colour photo in a black-and-white deck |
 | A quotation over a place or scene | `quote-on-image` | `quote-text` 40 / 80, 3 · `attribution` 20 / 40 · image `image` (the scrim is part of it) | Text on a busy photo without a scrim |
@@ -60,10 +60,10 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 |---|---|---|---|
 | Everything we announced (recap) | `recap-grid` | `item-1..18` 14 / 28, 1 · `title` | Adding descriptions; using it mid-deck |
 | Four to six features, each with a short line | `bento` | `hero-title` (required) · `hero-body` · `tile-1..4-title` · `tile-1..4-body` | Text-only tiles on every summary (reads as a dashboard of cards) |
-| A list where one item is being discussed | `focus-list` | `item-1..11` 24 / 48, 1 · `focus` · `figure` (a number, left) · `source` | All items at full strength; a focus-list with three items (use `label-list`) |
+| A list where one item is being discussed | `focus-list` | `item-1..11` 24 / 48, 1 · `focus` · `figure` (a number, left) · `title` (the slide's title; the list takes the room under it) · `source` | All items at full strength; a focus-list with three items (use `label-list`) |
 | Three or four principles or points | `label-list` | `heading` (required) · `item-1..4` · `item-n-body` | Five or more items |
-| An order of steps | `process` | `step-1..4` (`step-1` required) · `step-n-body` · `num-n` (the numerals, drawn for you) · `focus` · `source` | Six steps (split, or use a step run) |
-| Years or quarters | `timeline-years` | `year-1..5` (`year-1` required; `date-n` is accepted too) · `event-1..5` · `current` · `now` (a marker's label) with `now-at` (the item it follows) · `source` | Equal weight on every year with no current span or "now" |
+| An order of steps | `process` | `step-1..4` (`step-1` required) · `step-n-body` · `num-n` (the numerals, drawn for you) · `focus` · `title` (the slide's title, laid out with the row under it) · `source` | Six steps (split, or use a step run) |
+| Years or quarters | `timeline-years` | `year-1..5` (`year-1` required; `date-n` is accepted too) · `event-1..5` · `current` · `now` (a marker's label) with `now-at` (the item it follows) · `title` (the slide's title, laid out with the row under it) · `source` | Equal weight on every year with no current span or "now" |
 | A diagram explained step by step | the `stepRun` op on its slide: a copy per step, the part in `focus` lit and the rest dimmed (`dim` 0 for an add build) | — | More than `deck.stepRun.max` copies; changing the layout between steps |
 
 ## Comparison and data

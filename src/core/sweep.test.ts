@@ -7,7 +7,7 @@ import { appendFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { KB_RECIPES, num as kbNum, scaleOf } from "../kb";
 import { putAsset } from "./assets";
-import { BUILTIN_COMPONENTS, FILLABLE, family, slotsOf, imageSlotsOf, designOf, textLines, type Component } from "./components";
+import { BUILTIN_COMPONENTS, FILLABLE, TITLED, family, slotsOf, imageSlotsOf, designOf, textLines, type Component } from "./components";
 import { newDeck, type Deck, type Element, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { presetTheme, type ThemeId } from "./themes";
@@ -184,7 +184,8 @@ beforeAll(async () => {
 type Mode = "all" | "core";
 const COUNT: Record<Len, number> = { short: 3, typical: 4, long: 5, latin: 4 };
 /** The core of a component: the slots without which it says nothing (first heading-like slot, numbered items). */
-const isCore = (c: Component, slot: string) => (c.required ?? []).includes(slot) || /-\d+$/.test(slot) && !/^(sub|page|who|when|head|plan-\d+-label)/.test(slot) || /^(title|claim|message|line|name|number|quote-text|takeaway|verdict|when|table|chart|caption|headline|before|after)$/.test(slot);
+// A row layout's own title (r3 B11) is not core: core fills test it under the slide's title, full fills with its own.
+const isCore = (c: Component, slot: string) => !(slot === "title" && TITLED.has(c.id)) && ((c.required ?? []).includes(slot) || /-\d+$/.test(slot) && !/^(sub|page|who|when|head|plan-\d+-label)/.test(slot) || /^(title|claim|message|line|name|number|quote-text|takeaway|verdict|when|table|chart|caption|headline|before|after)$/.test(slot));
 
 /** The slide title set over a body layout: one size inside the title role of every scale but read (type-scale.json
  * title, Hangul: show 44–52, talk 44–56 both hold 48; read 32–40 holds 40). Layouts are built for the room under one
@@ -209,7 +210,7 @@ function insert(c: Component, recipe: string, theme: string, len: Len, mode: Mod
   const images = Object.fromEntries(imageSlotsOf(c, scale).filter((s) => s !== "image" || !(c.imageSlots ?? []).includes(s) || mode === "all").map((s) => [s, asset]));
   const title = { op: "add", slide: 0, element: { type: "text", name: "slide-title", x: 80, y: 64, w: 1120, h: 72, paragraphs: [{ lineHeight: 1.3, runs: [{ text: HEAD_ALL[len], size: TITLE_SIZE(recipe), font: "heading" }] }] } };
   // A shown deck's chart-focus carries its takeaway as the slide's title.
-  const own = c.kind || (c.id === "chart-focus" && scale === "show");
+  const own = c.kind || (c.id === "chart-focus" && scale === "show") || (TITLED.has(c.id) && text.title !== undefined);
   const r = applyOps(setup.deck, [...(own ? [] : [title]), { op: "insertComponent", slide: 0, component: c.id, text, images }]);
   return { r, text, slots };
 }
@@ -306,7 +307,7 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
   // 6. Composition: the block centred in its area (unless placed by design) and reaching across the slide.
   if (!OFF_CENTRE[c.id] && c.kind !== "furniture") {
     // A shown deck's chart-focus heads the page with its takeaway (the talk design sets it beside the chart).
-    const heads = new Set(HEADS[c.id] ?? (c.id === "chart-focus" && scale === "show" ? ["takeaway", "unit"] : []));
+    const heads = new Set(HEADS[c.id] ?? (c.id === "chart-focus" && scale === "show" ? ["takeaway", "unit"] : TITLED.has(c.id) ? ["title"] : []));
     // Furniture: the foot band's source lines and anything in the head band (y + h ≤ 64, as lint takes it).
     const foot = (e: Element) => /^(source|footnote|contact|page-number|section-label|deck-name|credit)$/.test(e.name) || e.y + e.h <= 64;
     const parts = all.filter((e) => e.type !== "group" && !foot(e) && !heads.has(e.name) && !(e.w >= 1200 && e.h >= 600));
@@ -314,7 +315,8 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
     const headEls = ts.filter((t) => heads.has(t.name));
     // A body layout's room starts under the slide title as set (its ink, a 32px gap), not lower than y 176.
     const slideTitle = slide.elements.find((e): e is TextEl => e.type === "text" && e.name === "slide-title");
-    const top = headEls.length ? Math.max(...headEls.map((t) => t.y + t.h)) + 24 : c.kind ? AREA.slide[0] : Math.max(AREA.body[0], slideTitle ? Math.ceil(ink(slideTitle, deck).y + ink(slideTitle, deck).h) + 32 : 0);
+    // An own title (r3) is a slide title: the room starts 32px under its ink, as under the slide's.
+    const top = headEls.length ? (TITLED.has(c.id) ? Math.ceil(Math.max(...headEls.map((t) => ink(t, deck).y + ink(t, deck).h))) + 32 : Math.max(...headEls.map((t) => t.y + t.h)) + 24) : c.kind ? AREA.slide[0] : Math.max(AREA.body[0], slideTitle ? Math.ceil(ink(slideTitle, deck).y + ink(slideTitle, deck).h) + 32 : 0);
     const [, bottom] = c.kind ? AREA.slide : AREA.body;
     // 9. Short content carries the slide (r1b): a row of numbers, steps or dates fills at least half the room under the
     // title in ink (FILL_MIN of it in boxes) in shown and talk decks; a read deck keeps its dense scale.

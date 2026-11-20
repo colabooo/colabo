@@ -21,7 +21,7 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `lesson`
 ## Layouts by beat
 | Beat | Layouts | Why |
 |---|---|---|
-| section-open | `agenda-progress` | Learners need to see where they are (study §4.2: the agenda returns lit) |
+| section-open | `agenda-progress` | Learners need to see where they are |
 | section-body | `process`, `focus-list`, `comparison`, `before-after`, `screenshot`, `image-grid` | Step by step, one item in focus |
 | recap | `label-list` | Three or four takeaways in the learners' words |
 

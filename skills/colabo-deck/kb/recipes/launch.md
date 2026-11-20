@@ -28,10 +28,10 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `launch`
 ## Layouts by beat
 | Beat | Layouts | Why |
 |---|---|---|
-| reveal | `product-stage`, `feature-name`, `screenshot` | The product is shown alone, large, on a quiet ground (study §3.1 K2, §3.5) |
+| reveal | `product-stage`, `feature-name`, `screenshot` | The product is shown alone, large, on a quiet ground |
 | feature-body | `screen-zoom`, `spec-callout`, `hero-stat`, `bar-compare`, `before-after` | Evidence of the feature: the screen, the detail, the number, the comparison with the previous version |
-| availability | `availability`, `pricing` | Launch sections close on when / how much (§3.1 "Pre-order / date") |
-| recap | `recap-grid`, `bento` (rework: every tile has a visual) | The everything-announced summary (§3.1 K3) |
+| availability | `availability`, `pricing` | Launch sections close on when / how much |
+| recap | `recap-grid`, `bento` (rework: every tile has a visual) | The everything-announced summary |
 
 ## Themes
 - **Software.** `daylight`.

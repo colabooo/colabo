@@ -1,4 +1,4 @@
-import { BAR_FILL, CHART_FONT, chartFont, axisOf, BASELINE_OPACITY, DONUT_HOLE, DOT_R as DOT, cartesianLayout, chartColors, chartPaint, chartValue, directLabels, endLabelColor, labelBox, legendLayout, lineLabels, legendShown, pieLayout, pieSlices, valueLabelShown } from "../core/chart";
+import { BAR_FILL, CHART_FONT, chartFont, axisOf, BASELINE_OPACITY, DONUT_HOLE, DOT_R as DOT, cartesianLayout, chartColors, chartPaint, chartValue, directLabels, labelValue, endLabelColor, labelBox, legendLayout, lineLabels, legendShown, pieLayout, pieSlices, valueLabelShown } from "../core/chart";
 import { resolveColor, type ChartEl, type Theme } from "../core/model";
 
 // Fixed sizes like PowerPoint chart text: they don't scale with the box. Geometry comes from core/chart, which the
@@ -26,7 +26,7 @@ function Cartesian({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone 
   const places = lineLabels(el, L, (j, i) => paint[j].dot(i));
   const k = el.series.length, n = el.categories.length;
   const label = (x: number, y: number, v: number, anchor: "middle" | "start" | "end" = "middle") => (
-    <text x={x} y={y} textAnchor={anchor} dominantBaseline="central" fill={tone.text}>{chartValue(el, v)}</text>
+    <text x={x} y={y} textAnchor={anchor} dominantBaseline="central" fill={tone.text}>{labelValue(el, v)}</text>
   );
   const axis = axisOf(el);
   return (
@@ -97,7 +97,7 @@ function Pie({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone }) {
         return (
           <g key={i}>
             <path data-slice="" d={slicePath(cx, cy, r, hole, start, end)} fill={colors[i]} strokeWidth={2} style={{ stroke: `var(--slide-bg, ${tone.bg})` }} />
-            {el.labels && <text x={cx + lr * Math.sin(at)} y={cy - lr * Math.cos(at)} textAnchor="middle" dominantBaseline="central" fill={tone.text}>{chartValue(el, values[i])}</text>}
+            {el.labels && <text x={cx + lr * Math.sin(at)} y={cy - lr * Math.cos(at)} textAnchor="middle" dominantBaseline="central" fill={tone.text}>{labelValue(el, values[i])}</text>}
           </g>
         );
       })}

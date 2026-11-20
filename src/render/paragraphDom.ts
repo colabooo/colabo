@@ -1,14 +1,23 @@
 import type { Paragraph, Theme } from "../core/model";
 import { runPaint, strutFamily } from "./SlideView";
-import { LINE_HEIGHT, lineBox, linePx, paragraphSize } from "../core/textLayout";
+import { LINE_HEIGHT, RUN_SIZE, lineBox, linePx, listIndent, listMarkers, paragraphSize } from "../core/textLayout";
 import { isFontToken, runCss, runType } from "../fonts/registry";
 
 /** Editor DOM for paragraphs: a div per paragraph, a span per run. Spans keep the raw colour/size/font in data-*.
  * With `defaultSize` (the size an unsized run inherits) lines are spaced as SlideView spaces them (whole-px strut). */
 export function toDom(ps: Paragraph[], theme: Theme, defaultSize?: number): DocumentFragment {
   const frag = document.createDocumentFragment();
-  for (const p of ps) {
+  const markers = listMarkers(ps);
+  for (const [i, p] of ps.entries()) {
     const block = document.createElement("div");
+    // A list item: its kind rides in data-list (fromDom reads it back), its marker in data-marker, drawn by app.css in
+    // the hanging indent so it is never part of the text being typed.
+    if (p.list) {
+      block.dataset.list = p.list;
+      block.dataset.marker = markers[i];
+      block.style.position = "relative";
+      block.style.paddingLeft = `${listIndent(p, defaultSize ?? RUN_SIZE)}px`;
+    }
     // The block's size is its line strut, as SlideView's <p>: the largest run when every run has a size.
     // With an unsized run the editor's default (inherited) is already one of the run sizes, so no strut is taller.
     // fromDom reads sizes from the nearest span's data-size first, so this never becomes a run's size.

@@ -155,6 +155,16 @@ describe("design knowledge base", () => {
     for (const f of files("skills/").filter((f) => f.endsWith(".md"))) expect(install.includes(`"../../${f}"`), `${f} is not in install.rs SKILLS`).toBe(true);
   });
 
+  it("colabo-deck's recipe table names every recipe, and its mix classes only components that exist", () => {
+    const deck = read("skills/colabo-deck/SKILL.md");
+    const table = [...deck.matchAll(/^ {3}\| [^|]+ \| `([a-z]+)` \|/gm)].map((m) => m[1]);
+    expect(new Set(table)).toEqual(new Set(RECIPE_IDS));
+    const mix = /within ±0\.15; (statement: .*?); the cover/.exec(deck)?.[1] ?? "";
+    const named = [...mix.matchAll(/`([a-z0-9-]+)`/g)].map((m) => m[1]);
+    expect(named.length).toBeGreaterThan(10);
+    for (const id of named) expect(LAYOUTS.has(id), id).toBe(true);
+  });
+
   it("skills point at the knowledge base files they rely on", () => {
     for (const [skill, files] of [["colabo-design", ["kb/principles.md", "kb/layouts.md", "kb/numbers.md"]], ["colabo-deck", ["kb/checklist.md", "kb/recipes/"]]] as const) {
       const text = read(`skills/${skill}/SKILL.md`);

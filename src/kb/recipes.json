@@ -9,7 +9,7 @@
       "density": { "wordsKey": "words.max.keynote" },
       "mix": { "statement": 0.45, "evidence": 0.3, "breather": 0.25 },
       "beats": [
-        { "id": "open", "layouts": ["cover"], "min": 1, "max": 1, "note": "show variant: centred title, no meta row" },
+        { "id": "open", "layouts": ["cover", "cover-image"], "min": 1, "max": 1, "note": "show variant: centred title, no meta row; with a photo, cover-image or a full-bleed photo under a scrim" },
         { "id": "premise", "layouts": ["statement-center", "statement", "hero-stat"], "min": 1, "max": 3, "note": "the problem or the change in one claim or one number" },
         { "id": "section-open", "layouts": ["feature-name", "agenda-progress", "section"], "min": 1, "max": 1, "repeat": true },
         { "id": "section-body", "layouts": ["statement-center", "hero-stat", "screenshot", "screen-zoom", "focus-list", "bar-compare", "chart-focus", "split-image", "image-full", "quote", "process"], "min": 3, "max": 10, "note": "alternate claim → evidence → breather; step runs count once" },
@@ -51,6 +51,7 @@
       "mix": { "statement": 0.3, "evidence": 0.5, "breather": 0.2 },
       "beats": [
         { "id": "open", "layouts": ["cover", "cover-image"], "min": 1, "max": 1 },
+        { "id": "section-open", "layouts": ["section", "section-panel"], "min": 0, "max": 1, "repeat": true, "note": "past about 12 slides, before each group of beats (problem–solution, traction–market, model–team–plan)" },
         { "id": "problem", "layouts": ["statement", "statement-center", "hero-stat"], "min": 1, "max": 2 },
         { "id": "solution", "layouts": ["split-image", "screenshot", "product-stage"], "min": 1, "max": 2 },
         { "id": "why-now", "layouts": ["statement", "chart-focus", "timeline-years"], "min": 0, "max": 1 },

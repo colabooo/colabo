@@ -6,6 +6,8 @@ import { RECIPE_IDS } from "../core/model";
 import { THEME_IDS } from "../core/themes";
 
 // Only what the app ships: recipes and themes of a later phase are left out until they exist.
+/** What a word is, for every budget in words: one definition, used by lint (text-density) and the skills. */
+export const WORD_UNIT = "what lies between two spaces. In Korean that is an 어절: \"빛공해 지도(2016)\" is two words, \"루트온이 하는 일\" three. Text-density counts the words outside the furniture bands and leaves out table cells (data; a table is held to `table.rows.max` rows) and a component's step numerals (\"01\", \"02\").";
 const SHIPPED = KB_RECIPES.filter((r) => (RECIPE_IDS as readonly string[]).includes(r.id));
 const RECIPES = SHIPPED.map((r) => r.id);
 const show = (v: unknown): string => (Array.isArray(v) ? `${v[0]}–${v[1]}` : typeof v === "boolean" ? (v ? "yes" : "no") : String(v));
@@ -28,6 +30,8 @@ export function renderNumbers(): string {
     "# Numbers",
     "",
     "Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.json` (`npm run gen:kb`); do not edit by hand. The prose cites these as `` `key` `` (a rule) or `key.<recipe>` (that recipe's entry).",
+    "",
+    `Words (unit "words"): ${WORD_UNIT}`,
     "",
     "## Per recipe",
     "",

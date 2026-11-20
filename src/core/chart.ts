@@ -28,6 +28,28 @@ export const groupThousands = (c: Pick<ChartEl, "series">) => {
 /** A value as the chart shows it. */
 export const chartValue = (c: Pick<ChartEl, "series">, v: number) => (groupThousands(c) ? fix(v).toLocaleString("en-US", { maximumFractionDigits: 12 }) : fmtValue(v));
 
+/** A value label as the chart writes it: with `format`, fixed decimals (thousands grouped as chartValue groups them),
+ * prefix and suffix, "+" on positives with `sign` and the real minus (U+2212) on negatives (none on a value that
+ * rounds to zero); without one, chartValue. */
+export function labelValue(c: Pick<ChartEl, "series" | "format">, v: number): string {
+  const f = c.format;
+  if (!f) return chartValue(c, v);
+  const a = Math.abs(v), d = f.decimals;
+  const digits = d === undefined ? chartValue(c, a) : groupThousands(c) ? a.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : a.toFixed(d);
+  const zero = Number(digits.replace(/,/g, "")) === 0;
+  return `${zero ? "" : v < 0 ? "−" : f.sign && v > 0 ? "+" : ""}${f.prefix ?? ""}${digits}${f.suffix ?? ""}`;
+}
+/** The PPTX number format of the value labels (c:numFmt formatCode) that writes them as labelValue does: positive;
+ * negative; zero sections, literals quoted. Undefined without a format (the axis format applies). */
+export function labelFormatCode(c: Pick<ChartEl, "series" | "format">): string | undefined {
+  const f = c.format;
+  if (!f) return undefined;
+  const q = (t: string | undefined) => (t ? `"${t}"` : "");
+  const num = f.decimals === undefined ? (groupThousands(c) ? "#,##0" : "General") : `${groupThousands(c) ? "#,##0" : "0"}${f.decimals ? `.${"0".repeat(f.decimals)}` : ""}`;
+  const body = `${q(f.prefix)}${num}${q(f.suffix)}`;
+  return `${f.sign ? q("+") : ""}${body};${q("−")}${body};${body}`;
+}
+
 /** Appearance shared by the app render and the PPTX chart part. Text is fixed-size like PowerPoint chart text:
  * 16px = 12pt, PowerPoint's own chart text size, the smallest that reads on a projected slide. */
 export const CHART_FONT = 16;
@@ -175,9 +197,9 @@ export function cartesianLayout(c: ChartEl, theme?: Theme): CartesianLayout {
   // Without tick labels the plot takes their room (a horizontal bar keeps its category names on the left).
   const ticked = axisOf(c) === "full";
   const left = CHART_PAD + (horiz || ticked ? Math.max(...(horiz ? c.categories : ticks.map((t) => chartValue(c, t))).map((s) => tw(s))) + CHART_PAD : 0);
-  const valueW = c.labels && horiz ? Math.max(...c.series.flatMap((s) => s.values).map((v) => tw(chartValue(c, v)))) + 8 : 0;
+  const valueW = c.labels && horiz ? Math.max(...c.series.flatMap((s) => s.values).map((v) => tw(labelValue(c, v)))) + 8 : 0;
   const n = c.categories.length, last = n - 1;
-  const endText = directLabels(c) ? c.series.map((s, j) => (labelAt(c, j, last) ? `${s.name} ${chartValue(c, s.values[last])}` : s.name)) : [];
+  const endText = directLabels(c) ? c.series.map((s, j) => (labelAt(c, j, last) ? `${s.name} ${labelValue(c, s.values[last])}` : s.name)) : [];
   const endW = endText.length ? Math.min(0.4 * c.w, Math.max(...endText.map((t) => endLabelW(t, F, theme && familyAdvances(theme.fonts.body))))) + END_GAP : 0;
   // End labels start END_GAP past the last point, which sits half a band in from the plot's right edge: only what the
   // names need beyond that half band is kept clear (right = A − (endW − band/2), band = (right − left)/n).
@@ -201,7 +223,7 @@ export function cartesianLayout(c: ChartEl, theme?: Theme): CartesianLayout {
 
 /** Whether value label (series j, category i) is wanted: with several series, only on what is highlighted. */
 function labelAt(c: ChartEl, j: number, i: number): boolean {
-  if (!c.labels || c.kind === "pie") return !!c.labels;
+  if (!c.labels || c.kind === "pie" || c.labels === "all") return !!c.labels;
   const many = c.series.length > 1, mode = highlightMode(c), last = c.categories.length - 1;
   const lit = mode === "series" ? c.highlight!.includes(c.series[j].name) : mode === "category" ? highlighted(c, i) : false;
   // ends: first, last and what is highlighted (a highlighted series at its ends); focus: the highlight only.
@@ -296,7 +318,7 @@ export type LabelPlace = { side: "t" | "b" | "l" | "r"; dy: number };
  * clear the dot or, without one, the stroke's half width; a label beside the point sits in the corner the line leaves
  * free, its box's near corner that far plus 3px off the point both ways. The box is the estimated text width × font size. */
 export function labelBox(c: ChartEl, L: CartesianLayout, j: number, i: number, place: LabelPlace, dot: boolean) {
-  const v = c.series[j].values[i], px = L.mid(i), py = L.pos(v), w = chartTextW(chartValue(c, v), chartFont(c)), h = chartFont(c);
+  const v = c.series[j].values[i], px = L.mid(i), py = L.pos(v), w = chartTextW(labelValue(c, v), chartFont(c)), h = chartFont(c);
   const clear = Math.max(dot ? DOT_R : 0, lineWidth(c, j) / 2), { side, dy } = place;
   const y = side === "t" ? py - labelH(c) / 2 - clear : side === "b" ? py + labelH(c) / 2 + clear : py + dy;
   const x = side === "l" ? px - clear - 3 : side === "r" ? px + clear + 3 : px;

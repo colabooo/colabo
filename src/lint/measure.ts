@@ -71,15 +71,18 @@ export const measureFit = (slide: Slide, theme: Theme, ids: string[]): Promise<{
   );
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
-/** Whether a laid-out paragraph wrapped and its last line holds one word: the top of the last character differs from
- * the top of the character before the last space. Titles and statements only (Hangul, 32px and up). */
+/** Whether a laid-out paragraph's last line wrapped and left one word (a Korean 어절: what lies between spaces) alone:
+ * the top of the last character differs from the top of the character before the last space. Only the text after the
+ * author's own last line break ("\n") counts: a line the author broke there is not an orphan, and its last 어절 must
+ * have been carried down by the wrap from a line that starts after that break. Titles and statements only (Hangul, 32px
+ * and up). */
 export function lastWordAlone(p: HTMLElement): boolean {
   const nodes: Text[] = [];
   const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
   const text = nodes.map((n) => n.data).join("").trimEnd();
-  const space = text.lastIndexOf(" ");
-  if (space <= 0 || !HANGUL.test(text)) return false;
+  const start = text.lastIndexOf("\n") + 1, space = text.lastIndexOf(" ");
+  if (space <= start || !HANGUL.test(text.slice(start))) return false;
   const top = (i: number) => {
     let k = i;
     for (const n of nodes) {
@@ -89,7 +92,7 @@ export function lastWordAlone(p: HTMLElement): boolean {
     return NaN;
   };
   const last = top(text.length - 1), before = top(space - 1);
-  return Math.abs(last - before) > 2 && Math.abs(top(0) - last) > 2;
+  return Math.abs(last - before) > 2 && Math.abs(top(start) - last) > 2;
 }
 
 // Ids among `els` of display text (32px and up) whose laid-out paragraphs end in one Korean word alone (ko-orphan).

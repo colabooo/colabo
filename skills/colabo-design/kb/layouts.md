@@ -1,10 +1,11 @@
 # Layouts
 
-Content shape → layout. Ids are the app's built-in component ids; **NEW** marks one that ships in a later phase (spec v3 §4.3) and does not exist yet. Components take the deck's type scale: in a shown deck (keynote, launch) they set type at stage sizes and centre short text; in a read deck (report, ir, review) they set it small and dense.
+Content shape → layout. Ids are the app's built-in component ids; **NEW** marks one that ships in a later phase and does not exist yet. Components take the deck's type scale: in a shown deck (keynote, launch) they set type at stage sizes and centre short text; in a read deck (report, ir, review) they set it small and dense.
 
 How to read the limits:
 - **Limits** are the most a slot holds before the fitter has to drop below the role's minimum size. "KO" counts Hangul syllables plus spaces; "EN" counts characters. Lines are at the slot's largest size.
-- This table is the source of truth for slot limits until phase V3-2 moves them into the component definitions (`limits` next to `fit`). After that, the kb test checks this table against the registry.
+- Where a component knows its limits, `outline` with `components: true` lists them too, and the two agree.
+- A slot you do not fill keeps its English sample text; fill it or delete that child (lint `placeholder-text`).
 - Sizes and budgets live in [`rules.json`](numbers.md) and [`type-scale.json`](numbers.md).
 
 ## Open, turn, close
@@ -26,7 +27,7 @@ How to read the limits:
 |---|---|---|---|
 | A claim of up to `align.centerMaxWords` | `statement-center` | `claim` 24 / 40, 2 · `support` 40 / 80, 1 | Three lines centred; a long support paragraph |
 | A longer claim, or one in a read deck | `statement` | `label` · `claim` 36 / 60, 3 · `support` 50 / 90, 2 | Using it for a list |
-| A lead-in with its payoff | `statement-center` with two paragraphs: lead-in in `text`, payoff in `accent1` | same | Accent on both lines |
+| A lead-in with its payoff | `statement-center` with `claim` as two paragraphs; give the payoff's run `color: "accent1"` yourself (the component does not) | same | Accent on both lines |
 | One number that matters | `hero-stat` (absorbs `big-number`) | `number` 6 / 7 chars incl. unit · `caption` 28 / 48, 1 · `footnote` 60 / 100 | Two numbers on one hero slide; no footnote for a claim |
 | A number as the result of the diagram before it | `hero-stat` inserted with `"over":"previous"`: the previous slide's elements are copied underneath, dimmed (`emphasis.dimOpacity`) | same | Dimming to 50% so the diagram competes |
 | Two to four numbers | `metric-grid-2`, `metric-grid`, `metric-grid-4` | `metric-n` 6 / 7 · `label-n` 20 / 36, 2 · `source` | Four numbers on a keynote slide (use a hero-stat per number) |
@@ -73,7 +74,7 @@ How to read the limits:
 | An exhibit in a read deck (consulting style) | `exhibit` | `exhibit-label` 10 / 16 · `title` (action title, `words.actionTitle`) · `chart-title` (the metric) 30 / 60 · `unit` · chart (replace its data, or delete it and add a table) · `notes` · `source` | Label title; missing unit |
 | A KPI with its verdict (IR style) | `kpi-verdict` | `metric-label` 16 / 32 · `verdict` 30 / 50, 2 · `unit` · chart (replace its data) · `note` · `source` | Verdict that does not match the chart |
 | Prices or plans | `pricing` **NEW** | `tier-1..3` name 10 / 20 · price 8 / 10 · `includes-n` 20 / 40 (≤ 4 each) · `recommended` index | Accent-filled recommended tier (use a rule frame) |
-| Figures to compare | `table-clean` | `table` (tab-separated, ≤ `table.rows.max` rows) · `source` | Vertical rules; centred numbers |
+| Figures to compare | `table-clean` (figure columns right-aligned; table `columnAlign` sets each column) | `table` (tab-separated, ≤ `table.rows.max` rows) · `source` | Vertical rules; centred numbers |
 | Positioning | `matrix-2x2` | axes, `q1..q4`, `item-n` | Our dot is the only labelled one |
 | Key–value facts | `spec-list` | `key-n` 10 / 24 · `value-n` 30 / 60 | Sentences as values |
 | A Korean report page | `report-page` | `section-label` · `title` · `headline` 60 / 110, 2 · `body` or `table` · `source` · page number | Headline missing; body over the read budget |

@@ -247,9 +247,14 @@ describe("composition rules", () => {
     const top = deck([title(), text("body", 80, 180, 1120, 240, [p(words(25))])]);
     expect(only(top, "vertical-balance")).toEqual([{ slide: "s1", rule: "vertical-balance",
       message: "content ends at y=420 (58% of the height), leaving the bottom 300px empty; centre the content in the space under the title, anchor it to the bottom, or give the slide one larger focal element" }]);
-    // Reaching 70% (504px) or putting anything lower passes.
+    // Reaching 70% (504px) passes: 180 + 324 = 504; 180 + 323 = 503 does not.
     expect(only(deck([title(), text("body", 80, 180, 1120, 324, [p(words(25))])]), "vertical-balance")).toEqual([]);
-    expect(only(deck([title(), text("body", 80, 180, 1120, 240, [p(words(25))]), text("source", 80, 620, 600, 40, [p("Source: survey", { size: 18 })])]), "vertical-balance")).toEqual([]);
+    expect(only(deck([title(), text("body", 80, 180, 1120, 323, [p(words(25))])]), "vertical-balance")).toHaveLength(1);
+    // A source line or page number in the foot band (y 620 and below) is on every page: it does not say where the
+    // content ends (round r1 B16: a report page with its body high read as finished because of its source line).
+    expect(only(deck([title(), text("body", 80, 180, 1120, 240, [p(words(25))]), text("source", 80, 620, 600, 40, [p("Source: survey", { size: 18 })])]), "vertical-balance")).toHaveLength(1);
+    // Real content below 504 still counts: a block from 500 to 540 is not in the foot band (it starts above 620).
+    expect(only(deck([title(), text("body", 80, 180, 1120, 240, [p(words(25))]), text("note", 80, 500, 600, 40, [p("A note", { size: 18 })])]), "vertical-balance")).toEqual([]);
   });
 
   it("vertical-balance: skips cover and section slides, full-bleed images and title-only slides", () => {
@@ -346,10 +351,14 @@ describe("design system v2 rules", () => {
     expect(only(deck([group("page-furniture", [body("a")])], [group("page-furniture", [body("b")])]), "layout-repeat")).toEqual([]);
   });
 
-  it("furniture-drift: page furniture more than 4px from where the other slides have it", () => {
+  it("furniture-drift: page furniture a pixel or more from where the other slides have it", () => {
     const num = (id: string, x: number) => ({ ...text(id, x, 668, 80, 24), name: "page-number" });
-    const d = deck([num("a", 1120)], [num("b", 1120)], [num("c", 1126)], [num("d", 1123)]);
-    expect(only(d, "furniture-drift").map((w) => w.element)).toEqual(["c"]);
+    // Most slides at 1120: 1126 (6px), 1123 (3px) and 1121 (1px) drift; 1120.4 rounds to the same place (0.4px).
+    const d = deck([num("a", 1120)], [num("b", 1120)], [num("c", 1126)], [num("d", 1123)], [num("e", 1121)], [num("f", 1120.4)]);
+    expect(only(d, "furniture-drift").map((w) => w.element)).toEqual(["c", "d", "e"]);
+    // Two layouts' heads 2px apart (round r1 B13: a section label at y 28 on one page, y 30 on the others).
+    const label = (id: string, y: number) => ({ ...text(id, 80, y, 600, 24), name: "section-label" });
+    expect(only(deck([label("p", 30)], [label("q", 30)], [label("r", 28)]), "furniture-drift").map((w) => w.element)).toEqual(["r"]);
   });
 
   it("deck-rhythm: one background across 9+ slides, and 8 content slides in a row", () => {
@@ -428,9 +437,21 @@ describe("double-rule", () => {
     expect(rules(applyOk(newDeck(), [{ op: "insertComponent", slide: 0, component: "report-page", text: { title: "손익", table: "구분\t실적\n매출\t1,284" } }]))).toEqual([]);
     expect(rules(applyOk(newDeck(), [tableClean()]))).toEqual([]);
     const line = (y: number, w = 1120) => ({ op: "add", slide: 0, element: { type: "shape", geometry: "line", name: `l${y}`, x: 80, y, w, h: 0, stroke: { color: "text", width: 1 } } });
+    // layout.doubleRule.gap 32: 200 → 233 is 33px apart (passes), 200 → 232 is 32px (doubled), 200 → 260 is 60px.
     expect(rules(applyOk(newDeck(), [line(200), line(260)]))).toEqual([]);
-    expect(rules(applyOk(newDeck(), [line(200), line(204, 600)]))).toEqual([]);
+    expect(rules(applyOk(newDeck(), [line(200), line(233)]))).toEqual([]);
+    expect(rules(applyOk(newDeck(), [line(200), line(232)]))).toHaveLength(1);
     expect(rules(applyOk(newDeck(), [line(200), line(204)]))).toHaveLength(1);
+    // Widths need not match (round r1 B8/B10: a 544px grid rule 24px under a 1120px page rule): 600 of 1120 overlaps
+    // all of the shorter one. Side by side they share no stretch: a 600px rule from x 700 overlaps x 700–1200, 500px,
+    // under half of its 600 (300 is half; 500 ≥ 300 still doubles), so only a rule that starts at x 1000 (200px shared,
+    // under 300) passes.
+    expect(rules(applyOk(newDeck(), [line(200), line(224, 600)]))).toHaveLength(1);
+    const lineAt = (x: number, y: number, w: number) => ({ op: "add", slide: 0, element: { type: "shape", geometry: "line", name: `m${x}`, x, y, w, h: 0, stroke: { color: "text", width: 1 } } });
+    expect(rules(applyOk(newDeck(), [line(200), lineAt(700, 224, 600)]))).toHaveLength(1);
+    expect(rules(applyOk(newDeck(), [line(200), lineAt(1000, 224, 600)]))).toEqual([]);
+    // Text between the two rules makes them a block's frame, not a double line.
+    expect(rules(applyOk(newDeck(), [line(200), line(232), { op: "add", slide: 0, element: { type: "text", name: "between", x: 80, y: 206, w: 400, h: 20, paragraphs: [{ runs: [{ text: "row", size: 14 }] }] } }]))).toEqual([]);
   });
 });
 
@@ -462,8 +483,12 @@ describe("lint by recipe (src/kb/rules.json)", () => {
 
   it("small-text: the floor is type.body.min for the recipe; nothing under type.caption.min anywhere", () => {
     const slide = [text("t", 80, 64, 1120, 80, [p("Title", { size: 88 })]), text("b", 80, 300, 1120, 200, [p(words(12), { size: 24 })])];
-    expect(only(withRecipe("keynote", slide), "small-text")[0]?.message).toMatch(/12 of 12 words outside the title are under 28px/);
+    // Shown decks check each text the audience reads: 24px under keynote's 28 is named; pitch's 22 passes it.
+    expect(only(withRecipe("keynote", slide), "small-text")[0]?.message).toMatch(/^"b" is 24px; a keynote deck sets text the audience reads at 28px or more/);
     expect(only(withRecipe("pitch", slide), "small-text")).toEqual([]);
+    // Read decks keep the word count: 12 of 12 words at 17px under report's 18.
+    const read = [slide[0], text("b", 80, 300, 1120, 200, [p(words(12), { size: 17 })])];
+    expect(only(withRecipe("report", read), "small-text")[0]?.message).toMatch(/12 of 12 words outside the title are under 18px/);
     expect(only(deck([...slide, text("tiny", 80, 600, 400, 20, [p("fine print", { size: 12 })])]), "small-text")[0]?.message).toMatch(/under 14px/);
   });
 
@@ -488,7 +513,7 @@ describe("lint by recipe (src/kb/rules.json)", () => {
 
   it("missing-source is a warning where the recipe requires sources, a note elsewhere", () => {
     const slide = [text("t", 80, 64, 1120, 80, [p("매출이 두 배가 됐습니다", { size: 40 })]), text("n", 80, 200, 600, 200, [p("38%", { size: 96 })]), text("b", 720, 200, 480, 300, [p(words(24), { size: 20 })])];
-    expect(only(withRecipe("ir", slide), "missing-source")[0]?.message).toMatch(/^a chart or key number .*; an ir deck sources every figure$/);
+    expect(only(withRecipe("ir", slide), "missing-source")[0]?.message).toMatch(/^a chart or key number .*; an ir deck sources every figure\. Lint takes as a source/);
     expect(only(withRecipe("keynote", slide), "missing-source")[0]?.message).toMatch(/^\(info\)/);
   });
 });

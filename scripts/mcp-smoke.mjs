@@ -123,6 +123,13 @@ const typed = await call("pointer", { action: "type", text: "Pointer 한글🙂"
 step("virtual type commits", !typed.isError, text(typed));
 const afterType = JSON.parse(text(await call("slide_get", { slide: 0 }))).elements.find(e => e.name === "pointer-fixture");
 step("virtual typing uses the expected fixture", afterType?.paragraphs?.[0]?.runs?.map(r => r.text).join("") === "Pointer 한글🙂");
+// The editor committed the typed text exactly (update exact: true); an agent's paragraphs keep what they leave unset.
+step("typing kept the fixture's own run size", afterType?.paragraphs?.[0]?.runs?.every(r => r.size === 24));
+const restyled = await call("apply", { label: "Restyle part of a line", ops: [{ op: "update", target: "pointer-fixture", props: { paragraphs: [{ runs: [{ text: "Pointer ", weight: 700 }, { text: "한글🙂" }] }] } }] });
+const afterRestyle = JSON.parse(text(await call("slide_get", { slide: 0 }))).elements.find(e => e.name === "pointer-fixture");
+step("update paragraphs keep the size they leave unset", !restyled.isError && afterRestyle?.paragraphs?.[0]?.runs?.map(r => `${r.text}@${r.size}/${r.weight ?? ""}`).join("|") === "Pointer @24/700|한글🙂@24/");
+const undone = await call("apply", { label: "Put the typed text back", ops: [{ op: "update", target: "pointer-fixture", exact: true, props: { paragraphs: afterType.paragraphs } }] });
+step("exact update restores the typed paragraphs", !undone.isError && JSON.stringify(JSON.parse(text(await call("slide_get", { slide: 0 }))).elements.find(e => e.name === "pointer-fixture").paragraphs) === JSON.stringify(afterType.paragraphs));
 // Land exactly on the existing rectangle bottom (y480), so snapping stays stable at small zoom.
 const dragged = await call("pointer", { action: "drag", from: point(600, 445), to: point(640, 505) });
 step("known-layout drag completes", !dragged.isError, text(dragged));

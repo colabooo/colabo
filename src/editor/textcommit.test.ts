@@ -84,3 +84,18 @@ it("keeps document ownership across unrelated ops and flushes the selected edit"
   expect(text()).toEqual([{runs:[{text:"keep pending"}]}]);
   expect(getState().history.past).toHaveLength(2);
 });
+
+it("an edit that drops a style keeps it dropped (the editor commits exactly, r2: agents' paragraphs inherit)", () => {
+  act(() => setEditing(null));
+  const d = deckWithText();
+  (d.slides[0].elements[0] as { paragraphs: unknown }).paragraphs = [{ list: "bullet", runs: [{ text: "굵게", bold: true }] }];
+  act(() => setDeck(d, null));
+  act(() => setEditing("t"));
+  // The user cleared the formatting: plain text, no bold run, no list block.
+  editor().innerHTML = "<div>보통</div>";
+  act(() => editor().blur());
+  const ps = text()!;
+  expect(ps.map((p) => p.runs.map((r) => r.text).join(""))).toEqual(["보통"]);
+  expect(ps[0].list).toBeUndefined();
+  expect(ps[0].runs.some((r) => r.bold || r.weight)).toBe(false);
+});

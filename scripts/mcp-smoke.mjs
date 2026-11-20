@@ -242,7 +242,8 @@ const ctitle = cover.elements[0].children.find((e) => e.name === "title");
 step("a layout's Korean title takes the heading font and the Korean line height", ctitle.paragraphs[0].runs[0].font === "heading" && ctitle.paragraphs[0].lineHeight === 1.18 && ctitle.paragraphs[0].align === "center", JSON.stringify(ctitle.paragraphs[0]));
 const metrics = JSON.parse(text(await call("slide_get", { slide: 2 })));
 const m1 = metrics.elements[0].children.find((e) => e.name === "metric-1").paragraphs[0].runs.map((r) => `${r.text}@${r.size}`).join(" ");
-step("a number slot sets its unit at half size, as large as two numbers allow", m1 === "38@160 %@80" && metrics.elements[0].children.filter((e) => /^metric-\d$/.test(e.name)).length === 2, m1);
+// One number given draws one (no sample number pads the row, r1).
+step("a number slot sets its unit at half size; only the numbers given are drawn", m1 === "38@160 %@80" && metrics.elements[0].children.filter((e) => /^metric-\d$/.test(e.name)).length === 1, m1);
 const coverShot = await call("render", { slide: 1 });
 step("render draws a v2 layout in a v2 theme", !coverShot.isError && coverShot.content?.find((c) => c.type === "image")?.data.length > 1000, text(coverShot));
 // Design system v3: layouts draw only the items given; table-clean takes tab-separated rows as a ruled table that

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { newDeck, type Slide, type TextEl } from "../core/model";
 import { walk } from "../core/tree";
+import { applyOps } from "../core/ops";
 import { prepareBatch } from "./batch";
 import { fitInsert, prepareFitOps, type Measure } from "./fit";
 
@@ -84,4 +85,15 @@ it("tells a box too short for one line from text too long", async () => {
   expect(lineTaller(line(25))).toBe(27); // 26.1 > 25 + 1: the measure calls it overflowing
   expect(lineTaller(line(26))).toBeUndefined(); // within the measure's 1px slack
   expect(lineTaller({ ...line(24), paragraphs: [...line(24).paragraphs, ...line(24).paragraphs] })).toBeUndefined(); // two lines: the text's
+});
+
+// r3 A1: the note fitInsert gives for a slot that overflows on one line in a box too short for it. label-list's four
+// described points in a keynote close up their rows past the room (a known limit): each description's box is 24px for a
+// 28px line at 1.55 (43.4 → 44). The measure reports the overflow on one line; the note says the box, not the text.
+it("names the box, not the text, when a one-line slot overflows a box shorter than its line", async () => {
+  const d = applyOps(newDeck(), [{ op: "setTheme", preset: "night", recipe: "keynote" }]);
+  if (!d.ok) throw new Error(d.message);
+  const list = { op: "insertComponent", slide: 0, component: "label-list", text: { heading: "아침 배차를 20분으로", ...Object.fromEntries([1, 2, 3, 4].flatMap((i) => [[`item-${i}`, "주문 데이터 연동"], [`item-${i}-body`, "기존 WMS에서 API로 연결"]])) } };
+  const r = await fitInsert(d.deck, list, fake({ "item-1-body": 1 }));
+  expect(r.notes[0]).toMatch(/^slot "item-1-body" overflows its box on one line: the box is shorter than one line of its type \(44px\), so shortening the text will not help/);
 });

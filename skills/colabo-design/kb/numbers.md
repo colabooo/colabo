@@ -21,6 +21,7 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `deck.compositionRun.max` | 3 | 3 | 3 | 3 | 4 | – | – | – | count |
 | `layout.balance.min` | 70 | 70 | 70 | 70 | 70 | 77 | 77 | 77 | percent-of-height |
 | `pace.secondsPerSlide` | 15–30 | 15–30 | 30–90 | 40–90 | 60–120 | 60–180 | 60–180 | 60–180 | seconds |
+| `pace.aim` | 24 | 24 | 60 | 60 | 90 | 120 | 120 | 120 | seconds |
 | `chart.axis` | none | none | minimal | minimal | full | minimal | none | full | mode |
 | `chart.valueLabels` | focus | focus | all | all | all | all | ends | all | mode |
 | `chart.labelAll.max` | 5 | 5 | 5 | 5 | 5 | – | – | – | count |

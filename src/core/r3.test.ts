@@ -289,3 +289,30 @@ describe("r3 B16: stepRun again on the first slide rebuilds its copies", () => {
     expect(onCopy.ok ? "" : onCopy.message).toMatch(/run stepRun on that first slide/);
   });
 });
+
+describe("r3 C19 / C21: outline counts step runs once, aims inside the range, and reports the mix", () => {
+  it("tester A's shape: 30 slides with 5 step copies read as 25 for time; 15 minutes ≈ 30–60, aim 38 (24 s), slow end 30", async () => {
+    const { paceLine, mixLine } = await import("./outline");
+    const d = ok(deckFor("night", "keynote"), [{ op: "setTheme", minutes: 15 }, ...Array.from({ length: 24 }, () => ({ op: "addSlide" }))]);
+    // 25 slides; a step run of 6 on slide 2 adds 5 copies → 30 slides, 25 counted.
+    const run = ok(d, [{ op: "add", slide: 1, element: { type: "text", name: "item-1", x: 80, y: 200, w: 400, h: 60, paragraphs: [{ runs: [{ text: "a" }] }] } }, { op: "stepRun", slide: 1, steps: Array.from({ length: 6 }, () => ({ focus: ["item-1"] })) }]);
+    expect(run.slides).toHaveLength(30);
+    // 25 × 15 = 375 s = 6.25 → 6.5 min (half minutes), 25 × 30 = 750 s = 12.5; 900 s / 30 = 30, / 15 = 60, / 24 = 37.5 → 38.
+    expect(paceLine(run, [15, 30], 24)).toBe("30 slides, 25 counting each step run once; at 15–30 s a slide about 6.5–12.5 minutes; ≈ 30–60 slides for 15 minutes, aim 38 (24 s a slide; for an audience that needs a slower pace, 30), step runs counted once");
+    expect(mixLine(run)).toBe(""); // no component on any slide: nothing classed
+  });
+  it("the mix: each slide classed by its component, cover and close aside, against the recipe's shares", async () => {
+    const { mixLine } = await import("./outline");
+    const t = (claim: string) => ({ claim });
+    const d = ok(deckFor("night", "keynote"), [...Array.from({ length: 6 }, () => ({ op: "addSlide" })),
+      { op: "insertComponent", slide: 0, component: "cover", text: { title: "사라지는 밤" } },
+      { op: "insertComponent", slide: 1, component: "statement-center", text: t("밤이 밝아진다") },
+      { op: "insertComponent", slide: 2, component: "hero-stat", text: { number: "83%", caption: "빛공해 하늘 아래 사는 인구" } },
+      { op: "insertComponent", slide: 3, component: "chart-focus", text: { takeaway: "8년이면 두 배", chart: "시점\t밝기\n지금\t1\n8년 뒤\t2" } },
+      { op: "insertComponent", slide: 4, component: "section", text: { title: "둘" } },
+      { op: "insertComponent", slide: 5, component: "hero-stat", text: { number: "30%", caption: "버려지는 조명" } },
+      { op: "insertComponent", slide: 6, component: "closing-line", text: { line: "불 하나를 꺼 보세요" } }]);
+    // Slides 2–6 counted (5): statement 3 (0.60), evidence 1 (0.20), breather 1 (0.20); keynote aims 0.45 / 0.3 / 0.25.
+    expect(mixLine(d)).toBe("Mix of 5 slides (cover and close aside, step runs once; ±0.15 is fine): statement 0.60 (aim 0.45): statement-center, hero-stat ×2; evidence 0.20 (aim 0.3): chart-focus; breather 0.20 (aim 0.25): section");
+  });
+});

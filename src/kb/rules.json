@@ -497,6 +497,26 @@
       "confidence": "estimated",
       "note": "Used to plan length: slides ≈ talk minutes × 60 / seconds. The outline shows the estimate when the user gives a duration."
     },
+    "pace.aim": {
+      "value": {
+        "keynote": 24,
+        "launch": 24,
+        "pitch": 60,
+        "editorial": 60,
+        "lesson": 90,
+        "review": 120,
+        "report": 120,
+        "ir": 120
+      },
+      "unit": "seconds",
+      "enforcedBy": [
+        "recipes"
+      ],
+      "status": "existing",
+      "source": "r3 C21: outline gave only the range (≈ 17–50 slides for 25 minutes), too wide to choose in; the aim is the pace the recipe's studied decks keep most (a stage talk about two slides a minute, a pitch one, a lesson one and a half minutes)",
+      "confidence": "convention",
+      "note": "The seconds a slide to aim at inside pace.secondsPerSlide: outline turns it into a slide count for the talk's minutes. For an audience that needs a slower pace (a mixed or older audience, a second language, a lot to take in) take the slow end of pace.secondsPerSlide instead; a step run's slides count once."
+    },
     "chart.axis": {
       "value": {
         "keynote": "none",

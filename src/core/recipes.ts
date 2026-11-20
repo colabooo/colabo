@@ -8,7 +8,7 @@ import type { KbRecipe } from "../kb/schema";
 // is agent-facing metadata (outline, lint, the components' type scale), never exported. Layouts and themes of a later
 // phase (id* in the file, or not yet built) are left out until they exist.
 export type RecipeId = (typeof RECIPE_IDS)[number];
-export type Recipe = Omit<KbRecipe, "id" | "themes"> & { id: RecipeId; themes: ThemeId[]; scale: ScaleId; words: number; target: number; pace: [number, number] };
+export type Recipe = Omit<KbRecipe, "id" | "themes"> & { id: RecipeId; themes: ThemeId[]; scale: ScaleId; words: number; target: number; pace: [number, number]; aim: number };
 
 const built = new Set(BUILTIN_COMPONENTS.map((c) => c.id));
 export const RECIPES: Recipe[] = KB_RECIPES.filter((r) => (RECIPE_IDS as readonly string[]).includes(r.id)).map((r) => ({
@@ -20,7 +20,15 @@ export const RECIPES: Recipe[] = KB_RECIPES.filter((r) => (RECIPE_IDS as readonl
   words: num("words.max", r.id),
   target: num("words.target", r.id),
   pace: pair("pace.secondsPerSlide", r.id),
+  aim: num("pace.aim", r.id),
 }));
+
+/** How the recipe's mix (statement / evidence / breather) classes a layout (colabo-deck SKILL.md names the same
+ * classes; kb.test checks it): a claim, number or name; a picture, a quote or an opener; everything else is evidence. */
+export const MIX_CLASS: Record<string, "statement" | "breather"> = {
+  statement: "statement", "statement-center": "statement", "hero-stat": "statement", quote: "statement", callout: "statement", "feature-name": "statement", "closing-line": "statement",
+  "image-full": "breather", "split-image": "breather", "quote-on-image": "breather", "quote-portrait": "breather", "image-grid": "breather", section: "breather", "section-panel": "breather", "agenda-progress": "breather",
+};
 
 export const recipeOf = (id: string | undefined) => RECIPES.find((r) => r.id === id);
 

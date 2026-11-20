@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { BUILTIN_COMPONENTS, imageSlotsOf, slotsOf } from "../core/components";
 import { RECIPE_IDS } from "../core/model";
+import { MIX_CLASS } from "../core/recipes";
 import { THEMES } from "../core/themes";
 import { RULE_IDS } from "../lint/rules";
 import { KB_RECIPES, RULES, TYPE_SCALE, face, koBand, num } from "./index";
@@ -205,6 +206,9 @@ describe("design knowledge base", () => {
     const named = [...mix.matchAll(/`([a-z0-9-]+)`/g)].map((m) => m[1]);
     expect(named.length).toBeGreaterThan(10);
     for (const id of named) expect(LAYOUTS.has(id), id).toBe(true);
+    // r3 C19: outline classes slides by the same lists (MIX_CLASS).
+    const listed = (k: string) => [...(new RegExp(`${k}: (.*?);`).exec(mix)?.[1] ?? "").matchAll(/`([a-z0-9-]+)`/g)].map((m) => m[1]).sort();
+    for (const k of ["statement", "breather"]) expect(listed(k), k).toEqual(Object.entries(MIX_CLASS).filter(([, v]) => v === k).map(([id]) => id).sort());
   });
 
   it("skills point at the knowledge base files they rely on", () => {

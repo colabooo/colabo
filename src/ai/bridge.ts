@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { type Deck, type Slide } from "../core/model";
 import { matchPreset, startingDeck } from "../core/themes";
-import { outline, styleLine, viewLine } from "../core/outline";
+import { mixLine, outline, styleLine, viewLine } from "../core/outline";
 import { walk } from "../core/tree";
 import { applyOps } from "../core/ops";
 import { listComponents } from "../core/components";
@@ -282,8 +282,8 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       }
       const s = getState();
       remember(s.deck.slides);
-      const style = styleLine(s.deck, matchPreset(s.deck.theme));
-      return ok([viewLine(s.deck, s), ...callStatus(), ...(style ? [style] : []), outline(s.deck), fileLine(s)].join("\n"));
+      const style = styleLine(s.deck, matchPreset(s.deck.theme)), mix = mixLine(s.deck);
+      return ok([viewLine(s.deck, s), ...callStatus(), ...(style ? [style] : []), ...(mix ? [mix] : []), outline(s.deck), fileLine(s)].join("\n"));
     }
     case "slide_get": {
       const s = findSlide(args.slide);

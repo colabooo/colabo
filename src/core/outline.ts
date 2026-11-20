@@ -1,6 +1,9 @@
 import type { Animation, Deck, Element, Paint, Paragraph, Slide } from "./model";
 import { walk } from "./tree";
-import { recipeLine, recipeOf } from "./recipes";
+import { MIX_CLASS, recipeLine, recipeOf } from "./recipes";
+import { BUILTIN_COMPONENTS } from "./components";
+
+const BUILTIN = new Set(BUILTIN_COMPONENTS.map((c) => c.id));
 
 const MAX = 80;
 
@@ -56,16 +59,40 @@ export function viewLine(deck: Deck, view: { slide: number; selection: string[];
 export function styleLine(deck: Deck, preset: string | undefined): string {
   const r = recipeOf(deck.recipe);
   const gradients = Object.keys(deck.theme.gradients ?? {});
-  return [preset && `theme ${preset}`, r && `recipe ${recipeLine(r)}`, r && paceLine(deck, r.pace), !r && deck.minutes && `${deck.minutes} minutes`, gradients.length && `gradients ${gradients.map((g) => `gradient.${g}`).join(", ")}`]
+  return [preset && `theme ${preset}`, r && `recipe ${recipeLine(r)}`, r && paceLine(deck, r.pace, r.aim), !r && deck.minutes && `${deck.minutes} minutes`, gradients.length && `gradients ${gradients.map((g) => `gradient.${g}`).join(", ")}`]
     .filter(Boolean).join("; ").replace(/^./, (c) => `Style: ${c}`);
 }
 
 const minutes = (s: number) => String(Math.round(s / 30) / 2);
-/** How long the deck runs at the recipe's pace, and with the talk's length, the slide count that fills it. */
-export function paceLine(deck: Deck, [lo, hi]: [number, number]): string {
-  const n = deck.slides.length;
-  const now = `${n} slide${n === 1 ? "" : "s"}; at ${lo}–${hi} s a slide about ${minutes(n * lo)}–${minutes(n * hi)} minutes`;
-  return deck.minutes ? `${now}; ≈ ${Math.ceil((deck.minutes * 60) / hi)}–${Math.floor((deck.minutes * 60) / lo)} slides for ${deck.minutes} minutes` : now;
+/** Slides as the recipe's rhythm counts them: a step run's copies (stepOf) count once with their first slide. */
+export const countedSlides = (deck: Deck) => deck.slides.filter((s) => !s.stepOf || !deck.slides.some((f) => f.id === s.stepOf));
+/** How long the deck runs at the recipe's pace (step runs counted once, r3 C19: the time estimate counted their copies),
+ * and with the talk's length, the slide count that fills it and the one to aim at (rules.json pace.aim). */
+export function paceLine(deck: Deck, [lo, hi]: [number, number], aim?: number): string {
+  const all = deck.slides.length, n = countedSlides(deck).length;
+  const count = n === all ? `${all} slide${all === 1 ? "" : "s"}` : `${all} slides, ${n} counting each step run once`;
+  const now = `${count}; at ${lo}–${hi} s a slide about ${minutes(n * lo)}–${minutes(n * hi)} minutes`;
+  if (!deck.minutes) return now;
+  const s = deck.minutes * 60;
+  return `${now}; ≈ ${Math.ceil(s / hi)}–${Math.floor(s / lo)} slides for ${deck.minutes} minutes${aim ? `, aim ${Math.round(s / aim)} (${aim} s a slide; for an audience that needs a slower pace, ${Math.ceil(s / hi)})` : ""}, step runs counted once`;
+}
+/** The recipe's mix on this deck (r3 C19): each counted slide but the cover and the close classed by its component
+ * (MIX_CLASS), the shares against the recipe's, and which layouts went where. Empty without a recipe or with under four slides. */
+export function mixLine(deck: Deck): string {
+  const r = recipeOf(deck.recipe);
+  const slides = countedSlides(deck).slice(1, -1);
+  if (!r || slides.length < 2) return "";
+  const kinds = { statement: new Map<string, number>(), evidence: new Map<string, number>(), breather: new Map<string, number>() }, none: number[] = [];
+  for (const s of slides) {
+    const id = s.elements.flatMap((e) => (e.type === "group" ? [[e.name, e.name.replace(/-\d+$/, "")].find((n) => BUILTIN.has(n) && n !== "page-furniture" && n !== "deck-mark" && n !== "agenda-tracker")] : [])).find(Boolean);
+    if (!id) { none.push(deck.slides.indexOf(s) + 1); continue; }
+    const m = kinds[MIX_CLASS[id] ?? "evidence"];
+    m.set(id, (m.get(id) ?? 0) + 1);
+  }
+  const total = slides.length - none.length;
+  if (!total) return "";
+  const part = (k: keyof typeof kinds) => { const n = [...kinds[k].values()].reduce((a, b) => a + b, 0); return `${k} ${(n / total).toFixed(2)} (aim ${r.mix[k]})${n ? `: ${[...kinds[k]].map(([id, c]) => `${id}${c > 1 ? ` ×${c}` : ""}`).join(", ")}` : ""}`; };
+  return `Mix of ${total} slides (cover and close aside, step runs once; ±0.15 is fine): ${part("statement")}; ${part("evidence")}; ${part("breather")}${none.length ? `; not classed (no component): slide${none.length > 1 ? "s" : ""} ${none.join(", ")}` : ""}`;
 }
 
 /** `only` limits the listing to some slides; they keep their deck numbers. */

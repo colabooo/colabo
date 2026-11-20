@@ -7,7 +7,7 @@ import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/f
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { flushRecovery } from "../editor/recovery-lifecycle";
-import { agentName, enqueue, handleTool, startBridge } from "./bridge";
+import { agentName, enqueue, handleTool, RECYCLE_MB, recycleIfLarge, startBridge } from "./bridge";
 import { listen } from "@tauri-apps/api/event";
 import { measureText } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
@@ -1144,5 +1144,44 @@ describe("stale reads", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("recycling the page between calls (r2: WebKit keeps every distinct SVG a capture draws)", () => {
+  const app = async (mb: number | null, recycle = true, onRecycle = () => {}) => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "web_footprint" ? mb : cmd === "ai_recycle" ? (onRecycle(), recycle) : undefined));
+    return vi.mocked(invoke);
+  };
+  it("reloads only past the limit, idle, and only once the app took the state with no call waiting", async () => {
+    const reload = vi.fn();
+    let invoke = await app(RECYCLE_MB - 1);
+    expect(await recycleIfLarge(reload)).toBe(false);
+    expect(invoke).not.toHaveBeenCalledWith("ai_recycle", expect.anything());
+    invoke = await app(RECYCLE_MB);
+    setEditing("x"); // the user is typing: their pending text lives only in the page
+    expect(await recycleIfLarge(reload)).toBe(false);
+    setEditing(null);
+    invoke = await app(RECYCLE_MB, false); // the app refused: a call arrived meanwhile
+    expect(await recycleIfLarge(reload)).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    invoke = await app(RECYCLE_MB);
+    expect(await recycleIfLarge(reload)).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith("ai_recycle", expect.any(Uint8Array));
+  });
+  it("a call in flight holds it off; an edit made while the state was handed over cancels it", async () => {
+    const reload = vi.fn();
+    await app(RECYCLE_MB * 2);
+    let release!: () => void;
+    vi.mocked(captureSlide).mockImplementation(() => new Promise((r) => (release = () => r("AAH/"))));
+    const call = enqueue("render", {});
+    await vi.waitFor(() => expect(captureSlide).toHaveBeenCalled());
+    expect(await recycleIfLarge(reload)).toBe(false);
+    release(); await call;
+    const invoke = await app(RECYCLE_MB * 2, true, () => addText());
+    expect(await recycleIfLarge(reload)).toBe(false);
+    expect(invoke).toHaveBeenCalledWith("ai_ready");
+    expect(reload).not.toHaveBeenCalled();
   });
 });

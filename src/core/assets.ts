@@ -151,6 +151,8 @@ export async function putAssets(inputs: { bytes: Uint8Array; id?: string }[]): P
 }
 export const putAsset = async (bytes: Uint8Array) => (await putAssets([{ bytes }]))[0];
 export const getAsset = (id: string) => assets.get(id);
+/** Every asset held now (the deck's, its undo history's, the clipboard's, the component library's). */
+export const assetIds = () => [...assets.keys()];
 export function assetUrl(id: string): string {
   const asset = assets.get(id);
   if (!asset) throw new Error(`no image asset '${id}'`);

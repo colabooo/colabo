@@ -17,6 +17,7 @@ import contract from "../shared/contract.json";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { flushRecovery } from "../editor/recovery-lifecycle";
+import { encodeCarried } from "../editor/carry";
 import { getState, markSaved, setAi, setDeck } from "../editor/store";
 import { measureText } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
@@ -364,6 +365,7 @@ const READS = new Set(["outline", "slide_get", "lint", "screenshot"]);
 let running: { tool: string; at: number } | null = null;
 const late: string[] = [];
 let tail: Promise<unknown> = Promise.resolve();
+let calls = 0; // tool calls taken and not yet answered
 
 function callStatus(): string[] {
   const job = getState().ai.job;
@@ -379,7 +381,9 @@ const run = (tool: string, args: unknown, start: () => Promise<boolean>): Promis
 /** Other calls run one at a time: a render waits for visible apply/pointer work and its commit. `start` says
  * whether the bridge still waits for the call; one it gave up on before its turn is dropped (null). */
 export function enqueue(tool: string, args: unknown, start = async () => true): Promise<ToolResult | null> {
-  if (READS.has(tool)) return run(tool, args, start);
+  calls++;
+  const answered = <T,>(p: Promise<T>) => p.finally(() => calls--);
+  if (READS.has(tool)) return answered(run(tool, args, start));
   const next = tail.then(() =>
     run(tool, args, async () => {
       if (!(await start())) return false;
@@ -388,7 +392,25 @@ export function enqueue(tool: string, args: unknown, start = async () => true): 
     }).finally(() => (running = null)),
   );
   tail = next;
-  return next;
+  return answered(next);
+}
+
+/** WebKit keeps every distinct SVG a capture draws (each carries the embedded fonts, megabytes; measured r2: about
+ * 25 MB per new photo slide rendered, nothing the page can free), and ends the web process once its footprint is
+ * past its limit, losing the call in flight. So between calls, past RECYCLE_MB, the page is reloaded with its whole
+ * state carried over (editor/carry); calls meanwhile are answered app_starting, which `colabo mcp` retries. */
+export const RECYCLE_MB = 1536;
+export async function recycleIfLarge(reload = () => location.reload()): Promise<boolean> {
+  const idle = (s = getState()) => !calls && !s.editing && !s.interaction && !s.imagesBusy && !s.presenting && !s.previewing && !s.ai.job;
+  if (!idle()) return false;
+  const mb = await invoke<number | null>("web_footprint").catch(() => null);
+  if (mb == null || mb < RECYCLE_MB || !idle()) return false;
+  const before = getState(), bytes = encodeCarried();
+  if (!(await invoke<boolean>("ai_recycle", bytes).catch(() => false))) return false;
+  // Anything that happened while the state was handed over (a user edit, a call) would be lost with the page.
+  if (getState() !== before || !idle()) { await invoke("ai_ready").catch(console.error); return false; }
+  reload();
+  return true;
 }
 
 /** Display name for an MCP client name; null when the client gave none. */
@@ -405,7 +427,7 @@ export async function startBridge() {
     if (name && name !== getState().ai.agent.name) setAi({ agent: { name } });
     enqueue(tool, args, () => invoke<boolean>("ai_start", { rid }))
       .then(async (result) => {
-        if (!result || (await invoke<boolean>("ai_respond", { rid, result })) !== false) return;
+        if (!result || (await invoke<boolean>("ai_respond", { rid, result })) !== false) return void recycleIfLarge().catch(console.error);
         const text = result.ok ? `ok: ${result.text?.split("\n")[0] ?? ""}` : `failed: ${result.error}`;
         late.push(`${tool} ${text}`);
       })

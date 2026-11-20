@@ -133,6 +133,16 @@ it("restores startup recovery before editing without clearing it", async () => {
   expect(calls("recovery_clear")).toHaveLength(0);
 });
 
+it("after the page's web process ended, restores this session's draft at once: no prompt holds the agent's next call (r2)", async () => {
+  stop?.(); const deck = newDeck();
+  vi.mocked(invoke).mockResolvedValue((await codec.encodeRecovery(deck, "/talk.colabo")).buffer);
+  await initializeRecovery(false);
+  expect(ask).not.toHaveBeenCalled();
+  expect(calls("ai_waiting")).toHaveLength(0);
+  expect(getState()).toMatchObject({deck,filePath:"/talk.colabo",dirty:true});
+  vi.mocked(invoke).mockResolvedValue(null);
+});
+
 it("tells the AI bridge it is waiting for the user while a startup recovery prompt is open", async () => {
   stop?.();
   for (const [bytes, dialog] of [[(await codec.encodeRecovery(newDeck(), null)).buffer, ask], [new Uint8Array([1,2,3]).buffer, message]] as const) {

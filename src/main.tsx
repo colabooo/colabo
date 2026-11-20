@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { startBridge } from "./ai/bridge";
 import { App } from "./editor/App";
 import { initializeRecovery } from "./editor/recovery-lifecycle";
+import { decodeCarried } from "./editor/carry";
 import { initTheme } from "./editor/theme";
 import { setTextHeight } from "./editor/store";
 import { cellTextHeight } from "./lint/measure";
@@ -22,7 +23,10 @@ const root = createRoot(document.getElementById("root")!);
 async function start() {
   root.render(<div role="status">{t("checkingRecovery")}</div>);
   try {
-    await initializeRecovery();
+    // A page reloaded by the app carries its state over (a recycle) or comes back after its web process ended.
+    const resume = inTauri() ? await invoke<ArrayBuffer | "crashed" | null>("ai_resume") : null;
+    if (resume instanceof ArrayBuffer) await decodeCarried(new Uint8Array(resume));
+    else await initializeRecovery(resume !== "crashed");
   } catch (e) {
     root.render(<div role="alert">{t("recoveryFailed", { error: String(e instanceof Error ? e.message : e) })} <button onClick={() => void start()}>{t("retry")}</button></div>);
     return;

@@ -64,7 +64,8 @@ async function waitOnUser<T>(prompt: () => Promise<T>): Promise<T> {
 }
 const askUser = (text: string) => waitOnUser(() => ask(text, { title: "Colabo", kind: "warning" }));
 
-export async function initializeRecovery(): Promise<void> {
+/** `ask`: false after the page's web process ended under it (the draft is this session's work): restored at once. */
+export async function initializeRecovery(ask = true): Promise<void> {
   if (!inTauri()) return;
   paused = null;
   let recovered: Recovered | null;
@@ -85,7 +86,7 @@ export async function initializeRecovery(): Promise<void> {
     return;
   }
   if (!recovered) return;
-  if (await askUser(t("recoverUnsaved"))) restoreDeck(recovered.deck, recovered.filePath);
+  if (!ask || await askUser(t("recoverUnsaved"))) restoreDeck(recovered.deck, recovered.filePath);
   else await setAside("discarded");
 }
 

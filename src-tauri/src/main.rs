@@ -47,7 +47,16 @@ fn main() {
     let builder = tauri::Builder::default();
     // Windows / Linux have no menu bar by default; their shortcuts arrive as keydown in the page.
     #[cfg(target_os = "macos")]
-    let builder = builder.menu(menu::build).on_menu_event(menu::on_event);
+    let builder = builder.menu(menu::build).on_menu_event(menu::on_event)
+        // wry's own handler only reloads the page; the bridge first fails the call in flight (else it waits 120 s).
+        .on_web_content_process_terminate(|webview| {
+            if let Some(bridge) = webview.try_state::<bridge::Bridge>() {
+                bridge.terminated();
+            }
+            if let Err(e) = webview.reload() {
+                eprintln!("colabo: could not reload the page after its web process ended: {e}");
+            }
+        });
     builder
         .plugin(tauri_plugin_dialog::init())
         .manage(lifecycle::CloseState::default())
@@ -88,6 +97,9 @@ fn main() {
             bridge::ai_waiting,
             bridge::ai_start,
             bridge::ai_respond,
+            bridge::ai_recycle,
+            bridge::ai_resume,
+            bridge::web_footprint,
             set_menu_lang
         ])
         .build(tauri::generate_context!())

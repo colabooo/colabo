@@ -27,6 +27,14 @@ function sync() {
   generation = g;
 }
 
+/** What the agent has read, carried over a page reload (editor/carry), so its next apply is not refused as stale. */
+export const seenState = () => ({ elements: [...elements], slides: [...slides] });
+export function restoreSeen(s: ReturnType<typeof seenState>) {
+  sync();
+  for (const [id, el] of s.elements) elements.set(id, el);
+  for (const [id, sl] of s.slides) slides.set(id, sl);
+}
+
 /** The agent was shown these slides (outline, slide_get, the outline apply returns). */
 export function remember(shown: Slide[]) {
   sync();

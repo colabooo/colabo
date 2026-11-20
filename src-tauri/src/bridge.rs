@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use crate::contract::CONTRACT;
+use tauri::ipc::{InvokeBody, Request as IpcRequest, Response as IpcResponse};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tiny_http::{Header, Request, Response, Server};
 
@@ -23,6 +24,21 @@ pub struct Bridge {
     ready: AtomicBool,
     /// The app shows a startup dialog (unsaved-change recovery) and calls wait for the user's answer.
     waiting: AtomicBool,
+    /// The editor's state carried over a page reload the editor asked for (`ai_recycle`), until the new page takes it.
+    carried: Mutex<Option<Vec<u8>>>,
+    /// The web process ended on its own: the reloaded page restores the recovery draft without asking.
+    crashed: AtomicBool,
+}
+
+/// What an agent is told when the page's web process ends under its call.
+pub const WEB_PROCESS_GONE: &str = "app_reloaded: Colabo's page stopped while this call ran (its web process ended, for example out of memory) and is reloading with the unsaved work restored; this call's result is lost. Call outline to see the deck, then retry";
+
+/// What a reloading page picks up (`ai_resume`).
+#[derive(Debug, PartialEq)]
+pub enum Resume {
+    Carried(Vec<u8>),
+    Crashed,
+    Nothing,
 }
 
 impl Bridge {
@@ -39,8 +55,36 @@ impl Bridge {
 
     /// A (re)loading webview has lost its listener, so calls still waiting would only time out.
     fn drain(&self) {
-        for (_, p) in self.pending.lock().unwrap().drain() {
-            let _ = p.tx.send(json!({ "ok": false, "error": "app_reloaded: the app reloaded; retry the call" }));
+        drain_with(&mut self.pending.lock().unwrap(), "app_reloaded: the app reloaded; retry the call");
+    }
+
+    /// The web process ended (wry would only reload the page, leaving the call in flight to wait out its two minutes):
+    /// calls fail now, new ones are told the app is starting until the reloaded page listens.
+    pub fn terminated(&self) {
+        let mut pending = self.pending.lock().unwrap();
+        self.ready.store(false, Ordering::SeqCst);
+        self.crashed.store(true, Ordering::SeqCst);
+        drain_with(&mut pending, WEB_PROCESS_GONE);
+    }
+
+    /// The editor reloads its page between calls (`carried`: its state for the new page). Refused while any call is
+    /// waiting; once accepted, calls are told the app is starting (`colabo mcp` retries) until the new page listens.
+    /// Checked and set under the lock `route` registers calls under, so no call slips in between.
+    fn recycle(&self, carried: Vec<u8>) -> bool {
+        let pending = self.pending.lock().unwrap();
+        if !pending.is_empty() || !self.ready.load(Ordering::SeqCst) {
+            return false;
+        }
+        self.ready.store(false, Ordering::SeqCst);
+        *self.carried.lock().unwrap() = Some(carried);
+        true
+    }
+
+    fn resume(&self) -> Resume {
+        match self.carried.lock().unwrap().take() {
+            Some(bytes) => Resume::Carried(bytes),
+            None if self.crashed.swap(false, Ordering::SeqCst) => Resume::Crashed,
+            None => Resume::Nothing,
         }
     }
 
@@ -56,6 +100,12 @@ impl Bridge {
             Ok(v) => (200, v),
             Err(_) => fail(504, timeout_error(started, CONTRACT.bridge_timeout_secs)),
         }
+    }
+}
+
+fn drain_with(pending: &mut HashMap<String, Pending>, error: &str) {
+    for (_, p) in pending.drain() {
+        let _ = p.tx.send(json!({ "ok": false, "error": error }));
     }
 }
 
@@ -255,13 +305,17 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     let mut payload = request_payload(tool, args, body.get("client"));
 
     let bridge = app.state::<Bridge>();
-    if let Some((code, error)) = bridge.unavailable() {
-        return refuse(code, error);
-    }
-    let _awake = awake();
     let rid = new_token();
     let (tx, rx) = channel();
-    bridge.pending.lock().unwrap().insert(rid.clone(), Pending { tx, started: false });
+    {
+        // Under the lock `recycle` checks: a call is either registered before a page reload starts, or refused.
+        let mut pending = bridge.pending.lock().unwrap();
+        if let Some((code, error)) = bridge.unavailable() {
+            return refuse(code, error);
+        }
+        pending.insert(rid.clone(), Pending { tx, started: false });
+    }
+    let _awake = awake();
     payload["rid"] = json!(rid);
     let result = match app.emit("ai-request", payload) {
         Err(e) => fail(500, format!("emit failed: {e}")),
@@ -286,7 +340,58 @@ fn request_payload(tool: &str, args: Value, client: Option<&Value>) -> Value {
 #[tauri::command]
 pub fn ai_ready(bridge: State<Bridge>) {
     bridge.drain();
+    bridge.carried.lock().unwrap().take(); // a reload that did not happen (the editor changed meanwhile), or one taken
     bridge.ready.store(true, Ordering::SeqCst);
+}
+
+/// The editor asks to reload its page between calls, handing over its state (raw bytes); false: a call is waiting.
+#[tauri::command]
+pub fn ai_recycle(request: IpcRequest<'_>, bridge: State<Bridge>) -> Result<bool, String> {
+    let InvokeBody::Raw(data) = request.body() else {
+        return Err("expected raw state bytes".into());
+    };
+    Ok(bridge.recycle(data.clone()))
+}
+
+/// For a page starting: the state carried over a recycle (bytes), "crashed" after the web process ended, else null.
+#[tauri::command]
+pub fn ai_resume(bridge: State<Bridge>) -> IpcResponse {
+    match bridge.resume() {
+        Resume::Carried(bytes) => IpcResponse::new(bytes),
+        Resume::Crashed => IpcResponse::new("\"crashed\"".to_owned()),
+        Resume::Nothing => IpcResponse::new("null".to_owned()),
+    }
+}
+
+/// The page's web process footprint in MB (what WebKit's own memory limit goes by); None where unknown.
+#[tauri::command]
+pub async fn web_footprint(webview: tauri::Webview) -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    {
+        let (tx, rx) = channel();
+        webview
+            .with_webview(move |w| {
+                use objc2::{msg_send, runtime::AnyObject, sel};
+                let view = w.inner() as *mut AnyObject;
+                // SAFETY: `inner` is the live WKWebView on the main thread; the private selector is checked first.
+                let pid: i32 = unsafe {
+                    let known: bool = msg_send![view, respondsToSelector: sel!(_webProcessIdentifier)];
+                    if known { msg_send![view, _webProcessIdentifier] } else { 0 }
+                };
+                let _ = tx.send(pid);
+            })
+            .ok()?;
+        let pid = rx.recv_timeout(Duration::from_secs(2)).ok().filter(|p| *p > 0)?;
+        let mut info: libc::rusage_info_v0 = unsafe { std::mem::zeroed() };
+        // SAFETY: a v0 buffer for the v0 flavour.
+        let ok = unsafe { libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V0, &mut info as *mut _ as *mut libc::rusage_info_t) } == 0;
+        ok.then_some(info.ri_phys_footprint / (1024 * 1024))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = webview;
+        None
+    }
 }
 
 #[tauri::command]
@@ -370,6 +475,36 @@ mod tests {
         bridge.pending.lock().unwrap()["late"].tx.send(json!({ "ok": true })).unwrap();
         assert_eq!(bridge.give_up("late", &late), (200, json!({ "ok": true })));
         assert!(bridge.pending.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_web_process_that_ends_fails_its_calls_at_once_and_the_new_page_restores_without_asking() {
+        let bridge = Bridge::default();
+        bridge.ready.store(true, Ordering::SeqCst);
+        let (tx, rx) = channel();
+        bridge.pending.lock().unwrap().insert("r1".into(), Pending { tx, started: true });
+        bridge.terminated();
+        assert_eq!(rx.recv_timeout(Duration::from_millis(10)).unwrap()["error"], WEB_PROCESS_GONE);
+        assert!(bridge.pending.lock().unwrap().is_empty());
+        assert_eq!(bridge.unavailable(), Some(("app_starting", "app_starting")), "new calls are retried by colabo mcp, not sent to a dead page");
+        assert_eq!(bridge.resume(), Resume::Crashed);
+        assert_eq!(bridge.resume(), Resume::Nothing, "taken once");
+    }
+
+    #[test]
+    fn a_recycle_waits_for_no_call_and_hands_its_state_to_the_next_page_once() {
+        let bridge = Bridge::default();
+        assert!(!bridge.recycle(vec![1]), "not while the page is not listening");
+        bridge.ready.store(true, Ordering::SeqCst);
+        let (tx, _rx) = channel();
+        bridge.pending.lock().unwrap().insert("r1".into(), Pending { tx, started: false });
+        assert!(!bridge.recycle(vec![1]), "a call is waiting: it would be lost with the page");
+        assert!(bridge.ready.load(Ordering::SeqCst));
+        bridge.pending.lock().unwrap().clear();
+        assert!(bridge.recycle(vec![7, 8]));
+        assert_eq!(bridge.unavailable(), Some(("app_starting", "app_starting")));
+        assert_eq!(bridge.resume(), Resume::Carried(vec![7, 8]));
+        assert_eq!(bridge.resume(), Resume::Nothing);
     }
 
     #[test]

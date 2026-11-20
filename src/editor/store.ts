@@ -209,5 +209,17 @@ export const setMode = (mode: State["mode"]) => mode !== state.mode && set({ mod
 export const setTool = (tool: Tool) => set({ tool });
 export const setHoverTarget = (hoverTarget: string | null) => set({ hoverTarget });
 export const setAi = (partial: Partial<AiState>) => set({ ai: { ...state.ai, ...partial } });
+/** What a page reload carries over (ai/bridge recycles the page between calls): the deck, its undo history (`decks`:
+ * the deck, then past, then future), which of them is the saved one (-1: none), the file and where the user is. */
+export type Carried = Pick<State, "filePath" | "dirty" | "slide" | "mode" | "documentGeneration"> & { decks: Deck[]; past: number; saved: number; ai: Pick<AiState, "paused" | "speed" | "follow" | "agent"> };
+export function carry(): Carried {
+  const { deck, history, filePath, dirty, slide, mode, documentGeneration, ai } = state, decks = [deck, ...history.past, ...history.future];
+  return { decks, past: history.past.length, saved: saved ? decks.indexOf(saved) : -1, filePath, dirty, slide, mode, documentGeneration, ai: { paused: ai.paused, speed: ai.speed, follow: ai.follow, agent: ai.agent } };
+}
+export function uncarry(c: Carried) {
+  const [deck, ...rest] = c.decks;
+  saved = c.saved >= 0 ? c.decks[c.saved] : null;
+  set({ deck, history: { past: rest.slice(0, c.past), future: rest.slice(c.past) }, filePath: c.filePath, dirty: c.dirty, slide: Math.min(c.slide, deck.slides.length - 1), mode: c.mode, documentGeneration: c.documentGeneration, ai: { ...state.ai, ...c.ai } });
+}
 // `saved` is the deck that was written; edits made during the write keep the doc dirty.
 export const markSaved = (filePath: string, written: Deck) => ((saved = written), set({ filePath, dirty: state.deck !== written }));

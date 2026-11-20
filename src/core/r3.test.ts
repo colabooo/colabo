@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newDeck, type Deck, type Element, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
+import { lintDeck } from "../lint/rules";
 
 const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r.deck; };
 const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]);
@@ -124,5 +125,24 @@ describe("r3 A10: team-list takes the six people layouts.md documents", () => {
     const ys = [1, 2, 3, 4, 5, 6].map((i) => named(d, `name-${i}`)!.y);
     expect(new Set(ys.slice(0, 3)).size).toBe(1);
     expect(ys[3]).toBeGreaterThan(ys[0]);
+  });
+});
+
+describe("r3 B11: a content title over a row of parallel items is a legitimate structure (lint)", () => {
+  const steps = { "step-1": "바깥 등 살피기", "step-2": "안 쓰는 불 끄기", "step-3": "눈부신 등 알리기" };
+  const titled = (size: number) => ({ op: "add", slide: 0, element: { type: "text", name: "title", x: 80, y: 64, w: 1120, h: 72, paragraphs: [{ lineHeight: 1.3, runs: [{ text: "우리 동네에서", size, font: "heading" }] }] } });
+  const hierarchy = (d: Deck) => lintDeck(d).filter((w) => /^(weak-hierarchy|focal-size)$/.test(w.rule)).map((w) => `${d.slides.findIndex((s) => s.id === w.slide) + 1}: ${w.rule} ${w.message.slice(0, 60)}`);
+  for (const size of [52, 32]) it(`keynote: a ${size}px title over a process and its step run raises nothing`, () => {
+    // Tester A: 52px over 48px names drew "1.08×" on the step slides (the other steps dimmed, so the lit one stood alone),
+    // 32px "1.5×" the other way round. Three steps are one row: its lit step is not a level under the title.
+    const d = ok(deckFor("night", "keynote"), [{ op: "addSlide" }, titled(size), { op: "insertComponent", slide: 0, component: "process", text: steps }, { op: "addSlide" }]);
+    const run = ok(d, [{ op: "stepRun", slide: 0, steps: [1, 2, 3].map((i) => ({ focus: [`num-${i}`, `track-${i}`, `step-${i}`] })) }]);
+    // The run dims the other steps on every slide (opacity at most emphasis.dimOpacity.max).
+    expect(walk(run.slides[1].elements).find((n) => n.el.name === "step-1")!.el.opacity).toBeLessThan(0.5);
+    expect(hierarchy(run)).toEqual([]);
+  });
+  it("with no title the same row raises nothing either (it already passed; now for the same reason)", () => {
+    const d = ok(deckFor("night", "keynote"), [{ op: "addSlide" }, { op: "insertComponent", slide: 0, component: "process", text: steps }, { op: "addSlide" }]);
+    expect(hierarchy(d)).toEqual([]);
   });
 });

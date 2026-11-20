@@ -287,8 +287,9 @@ function slideRules(deck: Deck, slide: Slide, els: Element[], push: (rule: RuleI
   if (!recipe) return;
   const content = els.filter((e) => !furnitureBand(e)), t = texts(content);
   const charts = els.filter((e): e is ChartEl => e.type === "chart"), rich = isRich(els);
-  // Lists in focus mark their focus by contrast, not size.
-  const list = LISTS.has(layoutOf(slide) ?? "") || listed(t);
+  // Lists in focus mark their focus by contrast, not size. A step run's dimmed items are still the row (r3 A7: on a
+  // step the lit step alone was taken for the focal text).
+  const list = LISTS.has(layoutOf(slide) ?? "") || listed(t) || listed(texts(leaves(slide).filter((e) => !furnitureBand(e))));
   if (!rich && !list && t.length && covers("type.focal.min", recipe)) {
     const focal = Math.max(...t.map(maxSize)), min = num("type.focal.min", recipe);
     if (focal < min) push("focal-size", `the largest text is ${fmt(focal)}px; a ${recipe} slide without a chart, table or image needs one focal text of ${min}px or more (a number, a name, one claim)`);
@@ -389,14 +390,19 @@ function composition(els: Element[], recipe: string | undefined, theme: Theme, c
     const seq = (e: Element) => /^\s*\d{1,2}\s*$/.test(paragraphsToText(paras(e))) || !/[\p{L}\p{N}]/u.test(paragraphsToText(paras(e)));
     const focal = texts.filter((e) => !seq(e)).reduce<Element | undefined>((a, b) => (!a || maxSize(b) > maxSize(a) ? b : a), undefined) ?? title;
     const slideTitle = (e: Element) => e !== focal && e.y < 140 && e.x < 160 && maxSize(e) >= 36 && maxSize(e) <= 64;
-    // A list's items (three or more of one family) are its content, not a level under the focal text (round r1 C9, C21).
-    const list = peers(texts);
+    // A list's items (three or more of one family) are its content, not a level under the focal text (round r1 C9, C21);
+    // dimmed ones too (a step run's other steps, r3 A7).
+    const list = peers([...texts, ...drawn.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e) && !texts.includes(e))]);
     const below = texts.filter((e) => e !== focal && !furnitureBand(e) && !seq(e) && !slideTitle(e) && !list.has(e) && maxSize(e) < maxSize(focal));
     const top = maxSize(focal), next = Math.max(0, ...below.map(maxSize)), ratio = num("type.focalRatio.min", recipe);
     // A next text at its own reading floor (kb readingFloor: a supporting line at type.support.min, body text at
     // type.body.min) cannot step down further: the floor wins over the ratio (type.focal.min keeps the focal text large).
     const atFloor = below.filter((e) => maxSize(e) === next).every((e) => next <= floorOf(e));
-    if (!rich && next > 0 && top / next < ratio && !atFloor)
+    // A row of three or more parallel items (steps, agenda items, numbers) under a content title carries its own
+    // hierarchy: the title may be at the recipe's title size, larger or smaller than the items (r3 A26–28, r1 C).
+    // The row's items are left out of "the next text" above; when the largest text is one of them, the row is the focus.
+    const rowFocal = list.has(focal);
+    if (!rich && !rowFocal && next > 0 && top / next < ratio && !atFloor)
       out.push(["weak-hierarchy", `${q(focal)} is ${fmt(top)}px and the next text ${fmt(next)}px (${fmt(top / next)}×); ${an(recipe)} slide needs its focal text ${ratio}× the next: enlarge it, shrink the rest, or move the rest to notes`, focal.id]);
     // A figure on a shown slide is its focal element: one that comes within a quarter of the title's size without
     // out-sizing it competes with the title (bars count: a bar comparison's values are its point).

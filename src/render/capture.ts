@@ -355,7 +355,7 @@ function painter(W: number, H: number) {
   return { canvas, paint };
 }
 
-export async function rasterize(node: HTMLElement, width: number, height: number, pixelRatio = 1, format: "png" | "jpeg" = "png", quality = 0.92, background?: string) {
+export async function rasterize(node: HTMLElement, width: number, height: number, pixelRatio = 1, format: "png" | "jpeg" = "png", quality = 0.92, background?: string, stage: (at: string) => void = () => {}) {
   // Inline stored bytes: WebKit cannot rasterize blob URLs, and CSP blocks fetching them.
   await Promise.all(Array.from(node.querySelectorAll("img")).map(async (img) => {
     if (!img.src.startsWith("blob:")) return;
@@ -364,7 +364,9 @@ export async function rasterize(node: HTMLElement, width: number, height: number
   }));
   const W = Math.round(width * pixelRatio), H = Math.round(height * pixelRatio);
   await atDrawnSize(node, W / node.getBoundingClientRect().width);
+  stage("embedding fonts");
   const fontEmbed = await fontEmbedCSS(node);
+  stage("rasterizing");
   const keep = (n: Node) => !(n instanceof HTMLElement && n.hasAttribute("data-capture-exclude"));
   const options = { width, height, cacheBust: true, ...(fontEmbed !== undefined && { fontEmbedCSS: fontEmbed }), filter: keep };
   const text = textAreas(node, W / node.getBoundingClientRect().width, W, H);

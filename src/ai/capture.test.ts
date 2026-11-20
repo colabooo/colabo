@@ -129,7 +129,7 @@ it("cleans the clone even when rasterization times out", async () => {
   captureMocks(); vi.useFakeTimers(); document.body.innerHTML = '<div class="app">editor</div>';
   vi.mocked(htmlToImage.toSvg).mockReturnValue(new Promise(() => {}));
   const result = expect(captureViewport()).rejects.toThrow("viewport capture timed out");
-  await vi.advanceTimersByTimeAsync(10_000); await result;
+  await vi.advanceTimersByTimeAsync((await import("./capture")).VIEWPORT_TIMEOUT); await result;
   expect(document.querySelector("[data-capture-exclude]")).toBeNull();
 });
 
@@ -344,4 +344,32 @@ it("building the blank reference does not use up the paint wait: a slow window c
   document.body.innerHTML = '<div class="app"><div><img src="data:image/png;base64,AA=="></div></div>';
   await captureViewport();
   expect(realReads).toBeGreaterThanOrEqual(3);
+});
+it("leaves out of the drawing what nothing of shows: thumbnails scrolled out of a clipping list keep their box, lose their content (r4 D)", async () => {
+  captureMocks();
+  document.body.innerHTML = '<div class="app"><div class="list" style="overflow:auto"><div class="tile" id="a"><b>shown</b></div><div class="tile" id="b"><b>scrolled away</b></div></div><div class="off" id="c"><b>right of the window</b></div></div>';
+  const rect = (x: number, y: number, w: number, h: number) => ({ left: x, top: y, width: w, height: h, right: x + w, bottom: y + h, x, y }) as DOMRect;
+  vi.spyOn(document.querySelector(".list")!, "getBoundingClientRect").mockReturnValue(rect(0, 0, 200, 300));
+  vi.spyOn(document.querySelector("#a")!, "getBoundingClientRect").mockReturnValue(rect(0, 0, 200, 100));
+  vi.spyOn(document.querySelector("#b")!, "getBoundingClientRect").mockReturnValue(rect(0, 400, 200, 100));
+  vi.spyOn(document.querySelector("#c")!, "getBoundingClientRect").mockReturnValue(rect(innerWidth + 10, 0, 100, 100));
+  await captureViewport();
+  const node = vi.mocked(htmlToImage.toSvg).mock.calls[0][0];
+  expect(node.querySelector("#a")!.textContent).toBe("shown");
+  for (const id of ["#b", "#c"]) {
+    const el = node.querySelector<HTMLElement>(id)!;
+    expect([el.textContent, el.style.visibility], id).toEqual(["", "hidden"]);
+  }
+  expect(document.querySelector("#b")!.textContent).toBe("scrolled away"); // the live page is untouched
+});
+it("gives a viewport capture longer than its drawing checks can wait, and says where a hung one stopped (r4 D)", async () => {
+  const { VIEWPORT_TIMEOUT } = await import("./capture");
+  expect(VIEWPORT_TIMEOUT).toBeGreaterThanOrEqual(2 * (3000 + 2000 + 1500) + 5000);
+  captureMocks();
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  vi.mocked(htmlToImage.toSvg).mockImplementation(() => new Promise(() => {}));
+  document.body.innerHTML = '<div class="app"><p>text</p></div>';
+  const shot = captureViewport().catch((e: Error) => e.message);
+  await vi.advanceTimersByTimeAsync(VIEWPORT_TIMEOUT + 10);
+  expect(await shot).toMatch(/^viewport capture failed: viewport capture timed out while (rasterizing|drawing it|embedding fonts) \(loading fonts \d+ms/);
 });

@@ -228,4 +228,34 @@ describe("design knowledge base", () => {
       for (const f of files) expect(text.includes(f), `${skill}/SKILL.md does not link ${f}`).toBe(true);
     }
   });
+
+  // r4 (round 3's testers): one rule in one place, and no file saying the opposite.
+  it("light or dark goes by the room alone, with one tie-breaker (A1)", () => {
+    const deck = read("skills/colabo-deck/SKILL.md");
+    expect(deck).toMatch(/Light or dark goes by the room, and only the room/);
+    expect(deck).toMatch(/Tie-breaker: when you do not know whether the lights go down, take light/);
+    for (const f of [...PROSE, "skills/colabo-deck/SKILL.md", "skills/colabo-design/SKILL.md"]) expect(read(f), f).not.toMatch(/subject is the dark itself/);
+  });
+  it("the second-line advice names the decks it is for and yields to a shown deck's word budget (A8)", () => {
+    const design = read("skills/colabo-design/SKILL.md");
+    expect(design).toMatch(/In a talk deck on a TV \(pitch, lesson, editorial\)[^.]*second line/);
+    expect(design).toMatch(/In a shown deck \(keynote, launch\) the word budget wins/);
+    expect(design).not.toMatch(/On a stage or a TV a row of short items still leaves air/);
+  });
+  it("the word budget says what it counts (B2): titles, head messages and context lines in; the bands, tables and numerals out", () => {
+    for (const t of [read("skills/colabo-design/SKILL.md"), read("skills/colabo-design/kb/numbers.md")]) expect(t).toMatch(/head message/);
+    expect(read("skills/colabo-design/SKILL.md")).toMatch(/except the head band and the foot line/);
+  });
+  it("photo credits, unnamed sources, pitch furniture, the ask first, a matrix without facts, the summary page and text roles are each said once (A3, A6, C10, C9, C4, B17, B13)", () => {
+    const deck = read("skills/colabo-deck/SKILL.md"), pitch = read("skills/colabo-deck/kb/recipes/pitch.md"), layouts = read("skills/colabo-design/kb/layouts.md");
+    expect(deck).toMatch(/takes `credit`/);
+    expect(layouts).toMatch(/\*\*`credit`\*\*/);
+    expect(deck).toMatch(/A figure the user cites without naming its source/);
+    expect(pitch).toMatch(/`statement`, `statement-center` and `hero-stat` slides included/);
+    expect(pitch).toMatch(/the ask goes first as well as last/);
+    expect(pitch).toMatch(/do not mark a ● or – you were not given/);
+    for (const r of ["report", "review", "ir"]) expect(read(`skills/colabo-deck/kb/recipes/${r}.md`), r).toMatch(/Figures and their reasons on one page/);
+    expect(read("src/ai/tools.ts")).toMatch(/"role" on a text sets it in the deck's own style/);
+  });
 });
+

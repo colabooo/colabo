@@ -436,6 +436,10 @@ const componentId = (name: string) => [name, name.replace(/-\d+$/, "")].find((n)
  * figure was made ("… 루트온 추정", "2026년 10월 자체 분석", "company filings"). */
 const SOURCE_LINE = /(^|\s)(source|sources|data|출처|자료|데이터|근거)\s*[:：]|^(출처|자료|근거|source|sources|data|based on)(?=\s)|조사|분석|추정|집계|통계|결산|공시|보고서|측정|실측|\b(survey|analysis|estimates?|estimated|report|census|filings|measured)\b/i;
 /** A figure alone, with at most a short unit ("31만 개", "2.34조", "+12.7%", "$4.2M"). */
+/** Number slots of the built-ins (a figure with its unit at half size). */
+const NUMBER_SLOT = /^(metric-\d+|price-\d+|number|figure|value-\d+|before|after)$/;
+/** A short qualifier before a figure ("약 ", "최대 ", "up to "). */
+const QUALIFIER_LEAD = /^(약|최대|최소|평균|대략|총|about|approx\.?|around|up to|nearly|almost|over|under|at least|at most)\s*/i;
 const KEY_NUMBER = /^[+\-−]?\D{0,2}?[\d.,]*\d\s?[^\s\d]{0,4}( [^\s\d]{1,2})?$/;
 /** Openers, section and agenda slides and closings: no figure there is an exhibit that needs a source. */
 const NOT_EXHIBITS = new Set(["cover", "cover-image", "section", "section-panel", "feature-name", "agenda", "agenda-progress", "agenda-tracker", "closing", "closing-line"]);
@@ -909,7 +913,8 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       const emoji = paras(el).filter((p) => /^(\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)/u.test(paragraphsToText([p]).trimStart())).length;
       if (emoji) push("emoji-bullet", `${q(el)} starts ${emoji} paragraph(s) with an emoji; drop it or use a plain bullet`, el.id);
       if (overflowed.has(el.id)) push("text-overflow", `${q(el)} text overflows its box; shorten it, lower the font size or enlarge the box`, el.id);
-      if (orphaned.has(el.id)) push("ko-orphan", `${q(el)} ends with one word alone on its last line (a short 어절 or figure under a longer line); break the line yourself ("\\n" between phrases), shorten it or change the width`, el.id);
+      // A figure in a number slot ("약 6배", "1,500만 원") is one unit, set on one line by its slot: not an orphan (r3 C5).
+      if (orphaned.has(el.id) && !(NUMBER_SLOT.test(el.name) && KEY_NUMBER.test(paragraphsToText(paras(el)).trim().replace(QUALIFIER_LEAD, "")))) push("ko-orphan", `${q(el)} ends with one word alone on its last line (a short 어절 or figure under a longer line); break the line yourself ("\\n" between phrases), shorten it or change the width`, el.id);
       push("display-leading", displayLeading(el, deck.recipe), el.id);
       if (el.type === "image" && el.assetId) {
         const a = getAsset(el.assetId);

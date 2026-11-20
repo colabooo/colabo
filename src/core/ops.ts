@@ -23,6 +23,7 @@ import {
   newSlide,
   type Deck,
   type Element,
+  type ImageEl,
   type From,
   type GroupEl,
   type Paragraph,
@@ -32,17 +33,23 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, splitUnit, withText, type Component } from "./components";
+import { BUILTIN_COMPONENTS, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, type Component } from "./components";
 import { num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
 
 const SlideRef = z.union([z.string(), z.number().int()]);
-/** A number slot's paragraphs given as runs (to recolour "87%"): a lone run that sets no size keeps the slot's unit at
- * half size, as plain text would. */
+/** A number slot's paragraphs given as runs (to recolour "87%", or carried from the group a replace re-runs, r3 B8/C1):
+ * runs that set no size keep the slot's figure in its parts as plain text would (figureParts: a unit and a leading
+ * qualifier at half size), each piece in the style of the run it came from. */
 const unitRuns = (ps: Paragraph[], size: number | undefined): Paragraph[] => ps.map((p) => {
-  const [r] = p.runs, u = p.runs.length === 1 && r.size === undefined && size !== undefined ? splitUnit(r.text) : null;
-  return u ? { ...p, runs: [{ ...r, text: u[0] }, { ...r, text: u[1], size: Math.round(size! * 5) / 10 }] } : p;
+  const text = p.runs.map((r) => r.text).join(""), parts = size !== undefined && p.runs.every((r) => r.size === undefined) ? figureParts(text) : null;
+  if (!parts) return p;
+  const starts = p.runs.map((_, i) => p.runs.slice(0, i).reduce((n, r) => n + r.text.length, 0));
+  return { ...p, runs: parts.flatMap((k) => p.runs.flatMap((r, i) => {
+    const from = Math.max(k.from, starts[i]), to = Math.min(k.to, starts[i] + r.text.length);
+    return to > from ? [{ ...r, text: text.slice(from, to), ...(k.half && { size: Math.round(size! * 5) / 10 }) }] : [];
+  })) };
 });
 /** update text: lines, or paragraphs whose runs set only what they change. */
 const TextValue = z.union([z.string(), z.array(ParagraphSchema)]);
@@ -466,13 +473,40 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       // ponytail: the room is the box over the design's 1120px width when w scales it too; a narrower design would need its own width.
       const room = box ? box.h / (op.w ? op.w / 1120 : 1) : undefined;
       const slots = slotsOf(c, ts);
+      // "none" leaves a drawn slot off (r3 A9: removing a placed slot took a delete per child and a re-fit); a value slot
+      // (focus, accent…) reads "none" itself, and a field slot (page-number) keeps its own handling below.
+      const NONE = /^\s*none\s*$/i, VALUE = /^(focus|current|accent|recommend|recommended|size|gradient|variant|now-at|anchor|chart|bar-\d+|spec-\d+-at|table-(emphasis|columns|align))$/;
+      const left = new Set(Object.entries(op.text ?? {}).filter(([slot, v]) => typeof v === "string" && NONE.test(v) && !VALUE.test(slot) && slot !== "page-number").map(([slot]) => slot));
+      // An option that re-lights the layout (focus, current…) sets the colours itself: carried words drop theirs.
+      const relit = Object.keys(op.text ?? {}).some((k) => /^(focus|current|recommend|recommended|accent)$/.test(k));
       // Words of the replaced group in slots this call leaves out, in their colours and weights (sizes are set again).
-      const carried: Record<string, Paragraph[]> = {};
-      if (old) for (const { el } of walk(old.el.children)) if ((el.type === "text" || el.type === "shape") && slots.includes(el.name) && !(op.text && el.name in op.text) && !el.paragraphs?.some((p) => p.runs.some((r) => r.field))) {
-        const ps = (el.paragraphs ?? []).map((p) => ({ ...(p.align && { align: p.align }), runs: p.runs.map(({ size: _s, font: _f, tracking: _t, ...r }) => r) })) as Paragraph[];
-        if (ps.some((p) => p.runs.some((r) => r.text.trim()))) carried[el.name] = ps;
+      const carried: Record<string, string | Paragraph[]> = {};
+      if (old) for (const { el } of walk(old.el.children)) {
+        if (!slots.includes(el.name) || (op.text && el.name in op.text)) continue;
+        // A table or a chart carries its data as the tab-separated rows the slot takes (r4: a replace of a table or a
+        // chart layout failed for its data); a chart its lit category as the focus, when the call names none.
+        if (el.type === "table") carried[el.name] = el.cells.map((row) => row.map((c) => c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ")).join("\t")).join("\n");
+        else if (el.type === "chart") {
+          const v = (n: number) => `${el.format?.decimals !== undefined ? n.toFixed(el.format.decimals) : n}${el.format?.suffix ?? ""}`;
+          carried[el.name] = [["", ...el.series.map((x) => x.name)], ...el.categories.map((c, i) => [c, ...el.series.map((x) => v(x.values[i] ?? 0))])].map((r) => r.join("\t")).join("\n");
+          if (!(op.text && "focus" in op.text) && slots.includes("focus") && el.highlight?.length) carried.focus = el.categories.includes(el.highlight[0]) || el.series.some((x) => x.name === el.highlight![0]) ? el.highlight[0] : "none";
+        } else if ((el.type === "text" || el.type === "shape") && !el.paragraphs?.some((p) => p.runs.some((r) => r.field))) {
+          const ps = (el.paragraphs ?? []).map((p) => ({ ...(p.align && { align: p.align }), runs: p.runs.map(({ size: _s, font: _f, tracking: _t, ...r }) => (relit ? (({ color: _c, ...x }) => x)(r) : r)) })) as Paragraph[];
+          if (ps.some((p) => p.runs.some((r) => r.text.trim()))) carried[el.name] = ps;
+        }
       }
-      const textIn = { ...carried, ...(op.text ?? {}) };
+      // The replaced group's photos (r3 A13: a replace without images dropped the photo and its scrim): each image slot the
+      // call leaves out keeps its picture and crop; "none" removes it.
+      const imagesIn: Record<string, string> = { ...(op.images ?? {}) }, crops: Record<string, ImageEl["crop"]> = {};
+      if (old) for (const { el } of walk(old.el.children)) if (el.type === "image" && el.assetId && imageSlotsOf(c, ts).includes(el.name) && imagesIn[el.name] === undefined && getAsset(el.assetId)) {
+        imagesIn[el.name] = el.assetId;
+        if (el.crop) crops[el.name] = el.crop;
+      }
+      for (const [slot, v] of Object.entries(imagesIn)) if (NONE.test(v)) delete imagesIn[slot];
+      // "anchor" keeps one side of the main photo when the cover fit crops it (r3 A5).
+      const anchor = typeof op.text?.anchor === "string" ? op.text.anchor : undefined;
+      const anchored = (el: ImageEl, assetId: string) => { const a = getAsset(assetId); return anchor && a ? anchorCrop(el, a, anchor) : undefined; };
+      const textIn = Object.fromEntries(Object.entries({ ...carried, ...(op.text ?? {}) }).filter(([slot]) => !left.has(slot)));
       // An older slot name spreads its lines over the slots that replaced it.
       const fills = Object.entries(textIn).flatMap(([slot, value]): [string, string | Paragraph[]][] => {
         const to = c.aliases?.[slot];
@@ -495,7 +529,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`);
         if (fieldSlots.has(slot)) continue;
         // A number slot (metric-N, number) sets a unit after its digits at half size: "38%", "1.2억".
-        const unit = (/^(metric-\d+|price-\d+|number|figure)$/.test(slot) || (c.id === "bar-compare" && /^value-\d+$/.test(slot)) || (c.id === "before-after" && /^(before|after)$/.test(slot) && typeof value === "string" && isFigure(value))) && design.roles?.[slot] !== "label"; // a small kicker keeps its unit whole
+        const unit = (/^(metric-\d+|price-\d+|number|figure)$/.test(slot) || (c.id === "bar-compare" && /^value-\d+$/.test(slot)) || (c.id === "before-after" && /^(before|after)$/.test(slot) && isFigure(given[slot] ?? ""))) && design.roles?.[slot] !== "label"; // a small kicker keeps its unit whole
         fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], unit && typeof value !== "string" ? unitRuns(value, el.paragraphs?.[0]?.runs[0]?.size) : value, { unit }) }
           // A table slot takes tab-separated rows, staying above the foot band (y 624).
           // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504); in a box its height,
@@ -516,17 +550,26 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       }
       // A built-in with text is finished as a whole: unfilled slots go, a photo goes behind, rows even out, the block centres.
       if (BUILTIN_IDS.has(c.id)) {
-        const done = finishInsert(c, children, given, op.images ?? {}, ts, deck.theme, deck.recipe, slide.elements, box, d.notes);
+        const photo = imagesIn.image && anchor ? anchored({ ...walk(children).map((n) => n.el).find((e): e is ImageEl => e.type === "image" && e.name === "image") ?? { id: "", name: "image", type: "image", x: 0, y: 0, w: 1280, h: 720, fit: "cover" } }, imagesIn.image) : undefined;
+        const done = finishInsert(c, children, given, imagesIn, ts, deck.theme, deck.recipe, slide.elements, box, d.notes, { ...crops, ...(photo && { image: photo }) });
         children = typeof done === "string" ? fail(done) : done;
         if (c.kind === "furniture") children = clearOfImages(children, slide.elements);
       }
       const dropOff = (els: Element[]): Element[] => els.flatMap((e): Element[] => (off.has(e.name) ? [] : e.type === "group" ? [{ ...e, children: dropOff(e.children) }] : [e]));
       if (off.size) children = dropOff(children);
       const imageSlots = imageSlotsOf(c, ts);
-      for (const [slot, assetId] of Object.entries(op.images ?? {})) {
-        if (!imageSlots.includes(slot)) fail(`insertComponent: component '${c.id}' has no image slot '${slot}'; image slots: ${imageSlots.join(", ") || "none"}`);
+      for (const slot of Object.keys(op.images ?? {})) if (!imageSlots.includes(slot)) fail(`insertComponent: component '${c.id}' has no image slot '${slot}'; image slots: ${imageSlots.join(", ") || "none"}`);
+      for (const [slot, assetId] of Object.entries(imagesIn)) {
         if (!getAsset(assetId)) fail(`no image asset '${assetId}'`);
-        fillIn(slot, (el) => (el.type === "image" ? { ...el, assetId } : null));
+        fillIn(slot, (el) => {
+          if (el.type !== "image") return null;
+          // A crop kept or anchored; the photo behind the words already has its own (finishInsert).
+          const crop = el.crop && slot === "image" && c.imageSlots?.includes("image") ? el.crop : crops[slot] ?? (slot === "image" ? anchored(el, assetId) : undefined) ?? el.crop;
+          const out: ImageEl = { ...el, assetId, ...(crop && { crop }) };
+          const note = !anchor && !out.crop && cropNote(out, getAsset(assetId)!, `insertComponent "${c.id}" image "${slot}"`);
+          if (note && (slot === "image" || c.id === "image-full")) d.notes.push(note);
+          return out;
+        });
       }
       // Tokens this deck lacks take the colour they had where the component was saved.
       const lacking = (t: string) => !Object.hasOwn(deck.theme.colors, t) && c.colors && Object.hasOwn(c.colors, t) ? c.colors[t] : t;
@@ -568,7 +611,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       if (old) { el.id = old.el.id; if (op.name === undefined) el.name = old.el.name; }
       slide.elements.splice(index, 0, el);
       created.push(el.id);
-      if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).map((k) => `"${k}"`).join(", ")}` : ""}`);
+      const keptPhotos = Object.keys(imagesIn).filter((k) => !(op.images && k in op.images));
+      if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).filter((k) => !left.has(k)).map((k) => `"${k}"`).join(", ")}` : ""}${keptPhotos.length ? `; its photo${keptPhotos.length > 1 ? "s" : ""} ${keptPhotos.map((k) => `"${k}"`).join(", ")} kept with ${keptPhotos.length > 1 ? "their" : "its"} crop (images {"${keptPhotos[0]}":"none"} removes it)` : ""}${left.size ? `; left off ${[...left].map((k) => `"${k}"`).join(", ")}` : ""}`);
+      else if (left.size) d.notes.push(`insertComponent "${c.id}": left off ${[...left].map((k) => `"${k}"`).join(", ")}`);
       if (op.over === "previous") {
         const si = deck.slides.indexOf(slide);
         if (si === 0) fail("insertComponent: over previous needs a slide before this one");

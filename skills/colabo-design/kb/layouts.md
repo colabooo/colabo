@@ -9,6 +9,9 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 - **`source`** draws a small source line on the foot line (y 664–692, flush left at x 80, the slide number's baseline: every component puts it in the same place); give every data layout one (e.g. "자료: 물류팀 현황(2026년 10월)").
 - **Placing**: `x`, `y` and `w` place the body. Page furniture a component draws in the head and foot bands (`source`, `footnote`, `page-number`, `section-label`) stays in its band, and when you later move or resize the group with `update` (the result says what stayed; `"bands":"move"` on the op takes it along). A layout that fills the slide (a full-bleed photo or panel) takes no `x`, `y` or `w`.
 - **`image`** on `cover`, `statement-center` and `closing-line` puts the photo full-bleed behind the words under a scrim the app sets as light as the words allow; do not hand-build a scrim or a panel.
+- **`credit`** on every layout that takes a photo (`image-full`: its `label`) sets the photo's credit ("사진: NASA, 퍼블릭 도메인") at caption size on the foot line, beside the photo and never on it: right of a source line when there is one, in the head band (right) when the foot line holds a cover's presenter and date. A source that names where a figure came from stays in `source`; who took the photo goes in `credit`.
+- **`anchor`** (`top`, `bottom`, `left`, `right`) keeps that side of the main photo when its box crops it (a 3:2 photo in a 16:9 box loses about a quarter of its height, half from the top and half from the bottom; the insert result says how much and from where when it is 15% or more). No crop arithmetic.
+- **Replacing** (`replace`: a placed group's id or name) re-runs it in place: slots you leave out keep their words, a table or chart its data, a photo its picture and crop (and the scrim is set again for the words); `"none"` for a slot leaves it off (`"support":"none"`, `"step-2-body":"none"`), and `images: {"image":"none"}` takes the photo away. Options (`focus`, `size`…) are the call's own: a replace that sets `focus` lights that item alone.
 - **Limits** (`KO / EN, lines`) are the most a slot holds before the fitter has to drop below the role's minimum size. "KO" counts Hangul syllables plus spaces; "EN" counts characters. `outline` with `components: true` lists every slot, image slot, required slot and limit too, and the two agree (`kb.test.ts` checks this page against the components).
 - Sizes and budgets live in [`numbers.md`](numbers.md) (generated from the app's rules and type scale).
 
@@ -16,27 +19,27 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 
 | Content shape | Layout | Slots (limit KO / EN, lines) | Common misuse |
 |---|---|---|---|
-| Deck opener | `cover`: in shown decks the title is centred, no hairline, no meta row | `title` (required) · `subtitle` · `label` (event or series) · `meta-left` · `meta-right` (read and talk decks) · image `image` (a photo behind it all) | Report-style meta rule and presenter line on a keynote cover |
-| Opener with a visual | `cover-image` | `title` (required) · `subtitle` · `label` · `meta-left` · image `image` (right half) | A decorative stock picture in `image` |
+| Deck opener | `cover`: in shown decks the title is centred, no hairline, no meta row | `title` (required) · `subtitle` · `label` (event or series) · `meta-left` · `meta-right` (read and talk decks) · image `image` (a photo behind it all) · `credit` · `anchor` | Report-style meta rule and presenter line on a keynote cover |
+| Opener with a visual | `cover-image` | `title` (required) · `subtitle` · `label` · `meta-left` · image `image` (right half) · `credit` · `anchor` | A decorative stock picture in `image` |
 | Section opener, shown deck | `feature-name` | `kicker` 12 / 24 · `name` 14 / 28, 1 · `gradient` | Writing a sentence instead of a name |
 | Section opener, read or pitch deck | `section` / `section-panel` | `title` (required for section-panel) · `number` · `subtitle` (section-panel) · `next-1..3` (section: what comes next) | A section every 2 slides |
 | Return to the agenda | `agenda-progress` (centred in shown decks, a ruled list in the others) | `item-1..7` 18 / 36, 1 · `current` · `title` (a small label) · `page-1..7` (talk and read decks) | More than 7 items; all items the same colour |
-| The end, shown deck | `closing-line` | `line` (required) 28 / 56, 2 · `availability` 20 / 40 · `url` · image `image` | "감사합니다", "Q&A" or "Thank you" alone |
+| The end, shown deck | `closing-line` | `line` (required) 28 / 56, 2 · `availability` 20 / 40 · `url` · image `image` · `credit` · `anchor` | "감사합니다", "Q&A" or "Thank you" alone |
 | The end, read deck | `closing` | `message` (required) · `who-1..3` · `step-1..3` · `when-1..3` · `contact` | Steps without an owner or a date |
 
 ## One claim, one number, one name
 
 | Content shape | Layout | Slots (limit KO / EN, lines) | Common misuse |
 |---|---|---|---|
-| A claim of up to `align.centerMaxWords` | `statement-center` | `claim` (required) 24 / 40, 2 · `support` 40 / 80, 1 · `accent` (which line of the claim is in the accent: 1, 2, or 0 for none) · `size` (the most px the claim takes) · `source` · image `image` | Three lines centred; a long support paragraph |
+| A claim of up to `align.centerMaxWords` | `statement-center` | `claim` (required) 24 / 40, 2 · `support` 40 / 80, 1 · `accent` (which line of the claim is in the accent: 1, 2, or 0 for none) · `size` (the most px the claim takes) · `source` · image `image` · `credit` · `anchor` | Three lines centred; a long support paragraph |
 | A lead-in with its payoff | `statement-center` with `claim` as two lines: the second (the payoff) is set in the accent for you; a two-line claim that is all set-up, or whose first line is the point, takes `accent` 0 or 1 | same | Accent on both lines; the accent on a set-up line |
 | A claim, centred when short (up to `align.centerMaxWords`), on the left when longer | `statement` | `claim` (required) · `label` · `support` · `accent` (a line of the claim in the accent: 1, 2; default none) · `size` · `source` | Using it for a list |
 | One number that matters | `hero-stat` (absorbs `big-number`) | `number` 8 / 8 · `caption` 28 / 48, 1 · `footnote` 60 / 100 (its source; `source` is accepted too) · `size` (the most px the number takes) | Two numbers on one hero slide; no footnote for a claim |
 | A number as the result of the diagram before it | `hero-stat` inserted with `"over":"previous"`: the previous slide's elements are copied underneath, dimmed (`emphasis.dimOpacity`) | same | Dimming to 50% so the diagram competes |
 | Two to four numbers | `metric-grid-2`, `metric-grid`, `metric-grid-4` | `metric-1..4` (`metric-1` required) · `label-1..4` (what each measures; a second line is its context, muted) · `focus` · `size` (the most px the numbers take: hold them at one size across slides) · `title` (the slide's title, laid out with the row under it) · `source` | Four numbers on a keynote slide (use a hero-stat per number) |
 | A quotation | `quote` | `quote-text` (required) · `attribution` · `mark` (the quotation mark, drawn for you) · `source` | Invented quote, or one without a name |
-| A quotation with a person's photo | `quote-portrait` | `quote-text` (required) · `attribution` · image `photo` | Colour photo in a black-and-white deck |
-| A quotation over a place or scene | `quote-on-image` | `quote-text` 40 / 80, 3 · `attribution` 20 / 40 · image `image` (the scrim is part of it) | Text on a busy photo without a scrim |
+| A quotation with a person's photo | `quote-portrait` | `quote-text` (required) · `attribution` · image `photo` · `credit` | Colour photo in a black-and-white deck |
+| A quotation over a place or scene | `quote-on-image` | `quote-text` 40 / 80, 3 · `attribution` 20 / 40 · image `image` (the scrim is part of it) · `credit` · `anchor` | Text on a busy photo without a scrim |
 | A point not to miss | `callout` | `heading` (required) · `body` | Used as decoration on every slide |
 
 ## Product, screen, image
@@ -48,10 +51,10 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 | When and how it is available | `availability` | `kicker` 10 / 20 · `when` 12 / 20, 1 · image `image` (lineup) | A price and three dates on one slide |
 | A real screen of the product | `screenshot` | `title` (required) · `caption` · image `image` | Screenshot shrunk to fit with unreadable UI |
 | One part of a screen | `screen-zoom` | `label` 16 / 32 · `title` · image `image` (full) · image `zoom` (same picture; crop it to the part) | Zoom without the context screen; two zooms |
-| A person, place or product photo with a little text | `split-image` | `title` (required) · `label` · `body` · `variant` (`inset`: the photo inside the margins, so page furniture stays readable) · image `image` | Text half longer than the image half deserves |
-| Atmosphere, a place | `image-full` | `caption` (required) · `label` (the credit) · image `image` | Caption over the photo without the band |
-| Two or three cases | `image-grid` | `caption-1..3` (`caption-1` required) · `sub-1..3` · image `image-1..3` | Mixed photo treatments |
-| The team | `team` | `name-1..4` (`name-1` required) · `role-1..4` · image `photo-1..4` | Initial tiles in place of photos in a finished deck |
+| A person, place or product photo with a little text | `split-image` | `title` (required) · `label` · `body` · `variant` (`inset`: the photo inside the margins, so page furniture stays readable) · image `image` · `credit` · `anchor` | Text half longer than the image half deserves |
+| Atmosphere, a place | `image-full` | `caption` (required) · `label` (the credit) · image `image` · `anchor` · `credit` (fills `label`) | Caption over the photo without the band |
+| Two or three cases | `image-grid` | `caption-1..3` (`caption-1` required) · `sub-1..3` · image `image-1..3` · `credit` | Mixed photo treatments |
+| The team | `team` | `name-1..4` (`name-1` required) · `role-1..4` · image `photo-1..4` · `credit` | Initial tiles in place of photos in a finished deck |
 | The team without photos | `team-list` | `name-1..6` (`name-1` required) · `credential-1..6` | Initials or icons in place of the photos you do not have |
 
 ## Several items

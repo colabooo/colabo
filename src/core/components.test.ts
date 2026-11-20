@@ -473,8 +473,8 @@ describe("type scales (src/kb/type-scale.json): a recipe's show or read design",
     const plain = insert(newDeck(), "cover", { title: "A title" });
     expect(plain.children.map((c) => c.name)).toEqual(["title"]);
     expect(insert(newDeck(), "cover", { title: "A title", "meta-left": "Team" }).children.map((c) => c.name)).toEqual(["title", "rule", "meta-left"]);
-    expect(slotsOf(getComponent("cover")!)).toEqual(["label", "title", "subtitle", "meta-left", "meta-right"]);
-    expect(slotsOf(getComponent("cover")!, "show")).toEqual(["title", "subtitle", "label"]);
+    expect(slotsOf(getComponent("cover")!)).toEqual(["label", "title", "subtitle", "meta-left", "meta-right", "credit", "anchor"]);
+    expect(slotsOf(getComponent("cover")!, "show")).toEqual(["title", "subtitle", "label", "credit", "anchor"]);
   });
 });
 

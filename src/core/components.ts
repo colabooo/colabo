@@ -71,6 +71,8 @@ export const widen = (steps = 0) => 1 + 0.15 * steps;
 const wideOf = (sq: Squeeze | undefined, ...fams: string[]) => widen(Math.max(0, ...fams.map((f) => sq?.[f] ?? 0)));
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
+/** A short qualifier before a figure ("약 6배", "최대 3곳", "up to 40%"): set small like the unit (r3 C5). */
+const QUALIFIER = /^(약|최대|최소|평균|대략|총|about|approx\.?|around|up to|nearly|almost|over|under|at least|at most)\s*(?=[+\-−$€£¥₩]?\d)/iu;
 // The type roles' Latin line heights and their Korean ones (spec v2 §2): Hangul needs more room between lines.
 const KO_LINE: Record<string, number> = { "0.95": 1.2, "1": 1.2, "1.05": 1.3, "1.1": 1.3, "1.2": 1.4, "1.35": 1.45, "1.4": 1.55 };
 
@@ -214,9 +216,9 @@ export function textLines(text: string, size: number, width: number, face: Face 
   }, 0);
 }
 const fits = (text: string, size: number, width: number, lines: number, face?: Face) => textLines(text, size, width * 0.94, face) <= lines;
-/** Width of a number slot's value with its unit at half size (splitUnit). */
+/** Width of a number slot's value with its unit and a leading qualifier at half size (figureParts). */
 const width = (t: string, size: number, face: Face) => textAdvance(t, face(size)) * size;
-const numberWidth = (t: string, size: number, face: Face = generic) => { const u = splitUnit(t); return u ? width(u[0], size, face) + width(u[1], size / 2, face) : width(t, size, face); };
+const numberWidth = (t: string, size: number, face: Face = generic) => { const u = figureParts(t); return u ? u.reduce((w, k) => w + width(t.slice(k.from, k.to), k.half ? size / 2 : size, face), 0) : width(t, size, face); };
 const filled = (f: Fill) => Object.values(f).some((v) => v.trim() !== "");
 /** How many items an insert fills: the highest N among slots matching `re` (N in its first group) that have text,
  * kept within min…max; with no text at all, max (the placeholder preview). */
@@ -1384,7 +1386,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
       text("caption", 80, 720 - band + 16, 840, ch, "What and where this is", { ...cs, size: cz }, { verticalAlign: "middle" }),
       ...(f.label?.trim() || !filled(f) ? [text("label", 920, 720 - band + 16, 280, ch, "Credit or date", roleStyle("caption", scale, hangulIn(f.label), { align: "right", color: "muted" }), { verticalAlign: "middle" })] : []),
     ];
-  }, { kind: "slide", required: ["caption"], roles: { caption: "body", label: "caption" } }), // the label is the photo's credit
+  }, { kind: "slide", required: ["caption"], roles: { caption: "body", label: "caption" }, aliases: { credit: ["label"] } }), // the label is the photo's credit
   adaptive("image-grid", "Image grid", "two or three examples, an image and caption each", (f, theme, sq, scale = "talk") => {
     const n = count(f, /^(?:image|caption|sub)-(\d+)/, 2, 3), { xs, w } = columns(n, 48);
     const caps = range(n).map((i) => f[`caption-${i + 1}`] ?? "Name of the example"), subs = range(n).map((i) => f[`sub-${i + 1}`] ?? (filled(f) ? "" : "What it shows, one line"));
@@ -1584,7 +1586,11 @@ export function designOf(c: Component, scale: ScaleId = "talk"): Variant & { ele
 /** Names of the parts whose text an insert can fill: text elements, shapes with text and tables (tab-separated). */
 export const slotsOf = (c: Component, scale?: ScaleId) => {
   const d = designOf(c, scale);
-  return [...new Set([...walk(d.elements).flatMap(({ el }) => (el.type === "text" || el.type === "table" || (el.type === "shape" && el.paragraphs?.length) ? [el.name] : [])), ...(d.slots ?? []), ...(c.foot ? ["source"] : [])])];
+  // A layout that takes a photo takes its credit (r3 A3, C8) and, for its main photo, an anchor (the side a cover crop keeps).
+  // Screens and product cut-outs (screenshot, screen-zoom, product-stage, availability, spec-callout) are the product's own.
+  const photos = isUserComponentId(c.id) || /^(screenshot|screen-zoom|product-stage|availability|spec-callout)$/.test(c.id) ? [] : imageSlotsOf(c, scale);
+  return [...new Set([...walk(d.elements).flatMap(({ el }) => (el.type === "text" || el.type === "table" || (el.type === "shape" && el.paragraphs?.length) ? [el.name] : [])), ...(d.slots ?? []), ...(c.foot ? ["source"] : []),
+    ...(photos.length && !c.aliases?.credit ? ["credit"] : []), ...(photos.includes("image") ? ["anchor"] : [])])];
 };
 
 /** Names of the image children an insert can fill (`images`): empty slots and images alike. */
@@ -1730,6 +1736,24 @@ export function calmCrop(texts: Element[], photo: ImageEl, asset: Asset): ImageE
   const order = [4, 3, 5, 2, 6, 1, 7, 0, 8].map((i) => i / 8), best = order.reduce((a, f) => { const [s, m] = score(f), [bs, bm] = score(a); return s < bs - 1e-9 || (Math.abs(s - bs) < 1e-9 && m < bm - 4) ? f : a; }, 0.5);
   return best === 0.5 ? undefined : crop(best);
 }
+/** The crop that keeps one side of a cover-fitted photo (`anchor` top, bottom, left or right; centre: the centred crop):
+ * the slack of the overflowing axis all taken from the other side (r3 A5: a skyglow photo lost its orange horizon). */
+export function anchorCrop(photo: ImageEl, asset: { width: number; height: number }, anchor: string): ImageEl["crop"] | undefined {
+  const side = anchor.trim().toLowerCase();
+  if (photo.fit !== "cover" || !/^(top|bottom|left|right|cent(er|re))$/.test(side)) return undefined;
+  const c = imageSourceRect({ ...photo, crop: undefined }, asset), v = c.t + c.b, h = c.l + c.r;
+  return side === "top" ? { l: c.l, r: c.r, t: 0, b: v } : side === "bottom" ? { l: c.l, r: c.r, t: v, b: 0 }
+    : side === "left" ? { l: 0, r: h, t: c.t, b: c.b } : side === "right" ? { l: h, r: 0, t: c.t, b: c.b } : { l: c.l, r: c.r, t: c.t, b: c.b };
+}
+/** What a cover fit cuts off a photo when it is a meaningful part (15% or more of its height or width), with the way to
+ * keep one side; undefined otherwise. */
+export function cropNote(photo: ImageEl, asset: { width: number; height: number }, layout: string): string | undefined {
+  if (photo.fit !== "cover") return undefined;
+  const c = imageSourceRect(photo, asset), v = c.t + c.b, h = c.l + c.r, pct = (x: number) => `${Math.round(x * 100)}%`;
+  const from = (a: number, b: number, lo: string, hi: string) => Math.abs(a - b) < 0.01 ? `half from the ${lo} and half from the ${hi}` : a < 0.01 ? `all from the ${hi}` : b < 0.01 ? `all from the ${lo}` : `${pct(a)} from the ${lo}, ${pct(b)} from the ${hi}`;
+  const [cut, what, where, keep] = v >= h ? [v, "height", from(c.t, c.b, "top", "bottom"), '"anchor":"top" or "bottom"'] : [h, "width", from(c.l, c.r, "left", "right"), '"anchor":"left" or "right"'];
+  return cut >= 0.15 ? `${layout}: the ${photo.w}×${photo.h} box cuts ${pct(cut)} of the photo's ${what} (${asset.width}×${asset.height}), ${where}; to keep a side give ${keep} in text (no crop arithmetic), then render to check` : undefined;
+}
 /** The alpha of a vertical scrim fill (linear, angle 270: its stops top to bottom) at slide height `y` over `photo`. */
 const scrimAlpha = (fill: ShapeEl["fill"], photo: ImageEl, y: number) => {
   if (!fill || typeof fill !== "object" || fill.kind !== "linear") return 0;
@@ -1796,7 +1820,7 @@ function placeBlock(children: Element[], top: number, h: number): Element[] {
  * text slots not drawn, a photo given to a photo layout put behind its text, Hangul labels out of the mono face (its
  * Latin space reads as a double gap), each row family at one size (the smallest any member took), the block centred.
  * With no text at all (the editor's insert) it is the design's preview, unchanged. */
-export function finishInsert(c: Component, children: Element[], given: Fill, images: Record<string, string>, scale: ScaleId, theme?: Theme, recipe?: string, slide: Element[] = [], box?: { top?: number; h: number }, notes?: string[]): Element[] | string {
+export function finishInsert(c: Component, children: Element[], given: Fill, images: Record<string, string>, scale: ScaleId, theme?: Theme, recipe?: string, slide: Element[] = [], box?: { top?: number; h: number }, notes?: string[], crops: Record<string, ImageEl["crop"]> = {}): Element[] | string {
   if (!filled(given)) return children;
   const missing = (c.required ?? []).filter((s) => !given[s]?.trim());
   if (missing.length) return `insertComponent: component '${c.id}' needs ${missing.map((s) => `'${s}'`).join(", ")} filled`;
@@ -1812,8 +1836,10 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   if (c.foot && given.source?.trim() && !names.has("source")) out.push(footLine("source", 80, 960, given.source, scale, given.source));
   const photo = c.imageSlots?.includes("image") && images.image !== undefined && !out.some((e) => e.type === "image" && e.name === "image");
   if (photo)
-    // On a photo muted text loses its contrast: every text there takes the text colour.
-    out = [...photoBehind(scale === "show" || c.id !== "cover" ? "centre" : "low"), ...out.map((e) => (e.type === "text" ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, runs: p.runs.map((r) => (r.color === "muted" ? { ...r, color: "text" } : r)) })) } : e))];
+    // On a photo muted text loses its contrast: every text there takes the text colour. A crop the call keeps (a
+    // replace's, an anchor) is the photo's: the calm-crop search below leaves it.
+    out = [...photoBehind(scale === "show" || c.id !== "cover" ? "centre" : "low").map((e) => (e.type === "image" && crops.image ? { ...e, crop: crops.image } : e)), ...out.map((e) => (e.type === "text" ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, runs: p.runs.map((r) => (r.color === "muted" ? { ...r, color: "text" } : r)) })) } : e))];
+  if (given.credit?.trim() && !names.has("credit")) out = withCredit(out, scale, given.credit);
   out = out.map((e) => unmono(e));
   if (c.twoTone) out = out.map((e) => (e.type === "text" && c.twoTone!.test(e.name) && e.paragraphs.length > 1
     ? { ...e, paragraphs: e.paragraphs.map((p, i) => ({ ...p, runs: p.runs.map((r) => ({ ...r, color: i ? "muted" : "text", ...(i ? {} : { weight: Math.max(600, r.weight ?? 400) }) })) })) } : e));
@@ -1868,6 +1894,34 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
       : e);
   }
   return out;
+}
+/** A photo credit (r3 A3, C8) on the foot line at caption size, in the widest stretch of it no photo covers (a full-bleed
+ * photo lies under a scrim and counts as free): beside a half-slide photo, never on it. Beside a source line it takes the
+ * right half, right-aligned. */
+function withCredit(els: Element[], scale: ScaleId, value: string): Element[] {
+  const foot = (e: Element) => e.y < FOOT_LINE.y + FOOT_LINE.h && e.y + e.h > FOOT_LINE.y;
+  const photos = els.filter((e) => e.type === "image" && !(e.w >= 1200 && e.h >= 600));
+  const hit = (a: Element, c: TextEl) => a.x < c.x + c.w && c.x < a.x + a.w && a.y < c.y + c.h && c.y < a.y + a.h;
+  // The foot line's widest stretch no photo covers (a full-bleed photo lies under a scrim and counts as free).
+  let spans: [number, number][] = [[80, 1040]];
+  for (const p of photos.filter(foot)) spans = spans.flatMap(([a, b]) => [[a, Math.min(b, p.x - 24)], [Math.max(a, p.x + p.w + 24), b]] as [number, number][]).filter(([a, b]) => b - a >= 160);
+  const [a, b] = spans.sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]))[0] ?? [80, 1040];
+  // Text that sits on the foot line (a source, a presenter); a body text running into the band is the layout's own.
+  const taken = els.filter((e) => e.type === "text" && foot(e) && e.y >= 620 && e.name !== "page-number" && e.x < b && e.x + e.w > a);
+  const line = (x: number, w: number, right: boolean) => footLine("credit", x, w, value, scale, value, right ? { align: "right" } : {});
+  const st = roleStyle("caption", scale, hangulIn(value)), need = Math.ceil(numberWidth(value, st.size!, faceOf(undefined, st)) / 0.94) + 16;
+  // Beside the foot line's words, right-aligned, as wide as it needs (at least half the line when there is room).
+  const inkEnd = taken.length ? Math.max(...taken.map((e) => { const k = inkOf(e as TextEl); return k.x + k.w; })) : -Infinity;
+  const x = taken.length ? Math.max(snap(inkEnd + 24), Math.min(snap((a + b) / 2), snap(b - need - 4))) : a;
+  const onFoot = line(x, b - x, taken.length > 0), shrunk = els.map((e) => (taken.includes(e) ? { ...e, w: Math.min(e.w, x - 24 - e.x) } : e));
+  const clear = (c: TextEl, all: Element[]) => !all.some((e) => e !== c && !taken.includes(e) && (e.type === "text" || e.type === "image") && !(e.w >= 1200 && e.h >= 600) && hit(e, c));
+  const footOk = taken.every((e) => e.x < x - 24 && (e.paragraphs?.[0]?.align ?? "left") === "left") && clear(onFoot, els);
+  if (footOk && b - x >= need) return [...shrunk, onFoot];
+  // No room there (a cover's presenter and date, a portrait's attribution, a long source): the head band, right, beside
+  // a label cut to the left half, when no photo or other text is there.
+  const label = els.map((e) => (e.type === "text" && e.y < 64 && e.x < 640 && e.x + e.w > 616 ? { ...e, w: 536 } : e)), onHead = { ...line(640, 560, true), y: 26 };
+  if (clear(onHead, label)) return [...label, onHead];
+  return footOk ? [...shrunk, onFoot] : [...els, line(a, b - a, false)];
 }
 /** A table slot's options given at insert (r2 B15): `table-emphasis` frames a column (1 = first), `table-columns`
  * sets relative column widths ("2,3,3,4", scaled to the table's width), `table-align` each column's alignment
@@ -1970,6 +2024,17 @@ export function splitUnit(t: string): [string, string] | null {
   const m = /^(\D{0,2}?[\d.,]*\d)\s*([^\d.,\s].{0,5})$/u.exec(t.trim());
   return m ? [m[1], m[2]] : null;
 }
+/** A figure's parts as character ranges of `t`: a leading qualifier and a unit after the digits at half size (`half`),
+ * the number at full size; spaces between the number and its unit dropped, as splitUnit drops them. Null when the
+ * figure has neither (nothing to set small). */
+export function figureParts(t: string): { from: number; to: number; half: boolean }[] | null {
+  const lead = t.length - t.trimStart().length, s = t.trim(), q = QUALIFIER.exec(s), pre = q ? q[0] : "";
+  const rest = s.slice(pre.length), u = splitUnit(rest);
+  if (!pre && !u) return null;
+  const at = lead + pre.length, parts = pre ? [{ from: lead, to: lead + pre.length, half: true }] : [];
+  if (!u) return [...parts, { from: at, to: at + rest.length, half: false }];
+  return [...parts, { from: at, to: at + u[0].length, half: false }, { from: lead + s.length - u[1].length, to: lead + s.length, half: true }];
+}
 
 /** `ps` with its text replaced by `value` (lines are paragraphs, or paragraphs given as such), in the first paragraph's
  * alignment and line height and the first run's style, runs keeping what they set themselves; a slide-number field
@@ -1986,8 +2051,8 @@ export function withText(ps: Paragraph[], value: string | Paragraph[], opts: { u
   };
   const lines: Paragraph[] = typeof value === "string"
     ? value.split("\n").map((t, i) => {
-      const { style, base, half } = styleOf(i), u = opts.unit && half ? splitUnit(t) : null;
-      return { ...base, runs: u ? [{ ...style, text: u[0] }, { ...style, text: u[1], size: half }] : [{ ...style, text: t }] };
+      const { style, base, half } = styleOf(i), u = opts.unit && half ? figureParts(t) : null;
+      return { ...base, runs: u ? u.map((k) => ({ ...style, text: t.slice(k.from, k.to), ...(k.half && { size: half }) })) : [{ ...style, text: t }] };
     })
     : value.map((p, i) => { const { style, base } = styleOf(i); return { ...base, ...p, runs: p.runs.map((r) => ({ ...style, ...r })) }; });
   // A number keeps its Latin line height: one line, and a row of numbers shares one baseline whatever the unit.

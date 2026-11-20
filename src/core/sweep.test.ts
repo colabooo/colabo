@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { KB_RECIPES, num as kbNum, scaleOf } from "../kb";
 import { putAsset } from "./assets";
 import { BUILTIN_COMPONENTS, FILLABLE, TITLED, family, slotsOf, imageSlotsOf, designOf, textLines, type Component } from "./components";
-import { newDeck, type Deck, type Element, type TextEl } from "./model";
+import { newDeck, type Deck, type Element, type GroupEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { presetTheme, type ThemeId } from "./themes";
 import { walk } from "./tree";
@@ -54,6 +54,8 @@ const SOURCE: Record<Len, string> = {
   long: "자료: 루트온 고객 3곳 평균, 도입 6개월 시점 · 한결리빙 2026년 10월 운행 기록 기준 추정",
   latin: "Source: fleet records, October 2026",
 };
+// A photo credit (r3 A3): who took it and its licence.
+const CREDIT: Record<Len, string> = { short: "사진: NASA", typical: "사진: 미국 국립공원관리청, 퍼블릭 도메인", long: "사진: 미국 국립공원관리청(조슈아트리 국립공원), 퍼블릭 도메인", latin: "Photo: NASA, public domain" };
 const NUMS: Record<Len, string[]> = {
   short: ["2곳", "87%", "31곳", "12명"],
   typical: ["1,500만 원", "+7%p", "33%대", "142km"],
@@ -70,7 +72,7 @@ const TABLE = "항목\t기준\t금액\n이용료\t차량당 월 39,000원 × 64�
 const CHART = "구분\t건수\n현재\t416\n도입 후\t192";
 
 // Slots an agent sets as parameters, not words.
-const CONTROL = /^(focus|size|current|now-at|gradient|bar-\d+|spec-\d+-at|recommend|recommended|table(-emphasis|-columns|-align)?|chart|image|accent|page-number|form|variant)$/;
+const CONTROL = /^(focus|size|current|now-at|gradient|bar-\d+|spec-\d+-at|recommend|recommended|table(-emphasis|-columns|-align)?|chart|image|accent|page-number|form|variant|anchor)$/;
 const n = (slot: string) => Number(/(\d+)/.exec(slot)?.[1] ?? 1) - 1;
 /** What an agent puts in `slot` of component `c`. */
 function contentFor(c: string, slot: string, len: Len, show = false): string | undefined {
@@ -80,7 +82,8 @@ function contentFor(c: string, slot: string, len: Len, show = false): string | u
   if (slot === "table") return TABLE;
   if (slot === "chart") return CHART;
   if (CONTROL.test(slot)) return undefined;
-  if (/^(source|footnote|notes|contact|credit)$/.test(slot)) return SOURCE[len];
+  if (slot === "credit") return CREDIT[len];
+  if (/^(source|footnote|notes|contact)$/.test(slot)) return SOURCE[len];
   if (c === "timeline-years" && f === "year-#") return at(DATES[len]);
   if (/^(metric-#|value-#|price-#|figure)$/.test(f) || (slot === "number" && c !== "section" && c !== "section-panel")) return at(NUMS[len]);
   if (c === "availability" && slot === "when") return len === "latin" ? "Today" : "오늘부터";
@@ -356,6 +359,7 @@ const EXPECTED: [RegExp, string][] = [
   [/^bar-compare \((keynote|launch)\/long\/all\): (sub-\d overflows|title overlaps sub-1|sub-\d overlaps sub-\d)/, "a sub-name holds 12 syllables (limits: sub-1..4); the long fill's 17 wrap at the reading floor (28px, type.kicker.min) where 18px captions once fitted"],
   [/^bento \((keynote|launch)\/\w+\/all\): lint weak-hierarchy/, "a bento under a slide title has four levels (slide title, hero title, tile titles, bodies): in a shown deck they cannot each step 2.5× apart; keynote and launch name bento for the recap, where it is the slide (put no title over it) or recap-grid serves"],
   [/^timeline-years \((keynote|launch|pitch|editorial|lesson)\/short\/core\): fills (252|246)px of the 448px room/, "two-character dates and events at their roles' largest still fill under 0.6: talk dates 112 (display, Hangul) → 140 + 20 + 32 + events 32 (lead) × 1.55 + 4 = 54 → 246px; show 104 → 130 + 52 + 44 × 1.5 + 4 = 70 → 252px. Larger would leave the scale"],
+  [/^cover-image \(\w+\/long\/all\): credit overflows/, "a half-width cover's text column (x 80–696) shares its foot line with the presenter line: a credit there holds about 24 syllables; the long fill's 37 wrap (the photo half and the head band's label leave no other place)"],
   [/^product-stage \((keynote|launch)\/long\/(all|core)\): kicker (overflows|overlaps label)/, "a kicker holds 12 syllables (limits: kicker); the long fill's 17 wrap at the show lead role's smallest (36px)"],
 ];
 const RECIPES = KB_RECIPES.map((r) => ({ id: r.id, theme: r.themes[0] }));
@@ -501,6 +505,42 @@ describe("built-in sweep: insertComponent y and h", () => {
       }
     }
     record(bad.map((b) => ({ component: "y-h", violation: `${recipe}: ${b}` })));
+    expect(bad).toEqual([]);
+  });
+});
+
+// r4 (B8, B11, C1): a replace re-runs a placed component with the words it carries; with "size" too (lint role-size's
+// advice). Every text keeps the run sizes a fresh insert gives it, as ratios of its largest run: a number's unit and a
+// leading qualifier stay at half size, whatever the component.
+describe("built-in sweep: insertComponent replace and size keep each text's run proportions", () => {
+  const ratios = (els: Element[]) => Object.fromEntries(texts(els).map((t) => {
+    const rs = t.paragraphs.flatMap((p) => p.runs).filter((r) => r.text.trim()), top = Math.max(...rs.map((r) => r.size ?? 18));
+    return [t.name, rs.map((r) => `${r.text.trim()}:${Math.round(((r.size ?? 18) / top) * 100) / 100}`).join(" ")];
+  }));
+  for (const { id: recipe, theme } of RECIPES) it(recipe, () => {
+    const bad: string[] = [];
+    for (const c of LAYOUTS) {
+      if (c.kind === "furniture") continue;
+      const { r, text } = insert(c, recipe, theme as ThemeId, "typical", "all");
+      if (!r.ok) continue;
+      const g = r.deck.slides[0].elements.find((e) => e.type === "group" && e.name === c.id);
+      if (!g || g.type !== "group") continue;
+      const fresh = ratios(g.children);
+      const again = applyOps(r.deck, [{ op: "insertComponent", slide: 0, component: c.id, replace: c.id, text: {} }]);
+      if (!again.ok) { bad.push(`${c.id}: replace ${again.message}`); continue; }
+      const kept = ratios((again.deck.slides[0].elements.find((e) => e.id === g.id) as GroupEl).children);
+      for (const [k, v] of Object.entries(fresh)) if (kept[k] !== v) bad.push(`${c.id}: replace {} ${k} ${kept[k]} vs fresh ${v}`);
+      if (!slotsOf(c, scaleOf(recipe)).includes("size")) continue;
+      // The size a role is held at across slides: a step under the size the fresh insert chose for its main text.
+      const top = Math.max(...texts(g.children).filter((t) => /^(metric-\d+|number|claim|line|name)$/.test(t.name)).map(sizeOf));
+      const size = String(Math.max(24, top - 16));
+      const capped = applyOps(r.deck, [{ op: "insertComponent", slide: 0, component: c.id, replace: c.id, text: { size } }]);
+      const direct = applyOps(deckFor(recipe), [{ op: "insertComponent", slide: 0, component: c.id, text: { ...text, size } }]);
+      if (!capped.ok || !direct.ok) { bad.push(`${c.id}: size ${capped.ok ? "" : capped.message} ${direct.ok ? "" : direct.message}`); continue; }
+      const a = ratios((capped.deck.slides[0].elements.find((e) => e.id === g.id) as GroupEl).children), b = ratios((direct.deck.slides[0].elements.find((e) => e.type === "group") as GroupEl).children);
+      for (const [k, v] of Object.entries(b)) if (a[k] !== v) bad.push(`${c.id}: replace size ${size} ${k} ${a[k]} vs fresh ${v}`);
+    }
+    record(bad.map((b) => ({ component: "replace", violation: `${recipe}: ${b}` })));
     expect(bad).toEqual([]);
   });
 });

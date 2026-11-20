@@ -111,3 +111,17 @@ describe("the measuring pass never squeezes reading text under its floor (kb rea
     expect(squeezed(undefined)).toBeLessThan(22);
   });
 });
+
+describe("the scrim when contrast does not grow with it (r1b, in-app daylight × night-city photo)", () => {
+  // daylight accent #0a62c2 on a dark cell #0e0f1d is 3.2:1 bare (passes 3:1); the dark text above it needs the light
+  // scrim at ~0.73, where the accent drops to 2.9:1. The scrim must be dense enough that every run passes at it.
+  it("an accent payoff over a dark part of the photo still clears 3:1 once the scrim is set for the dark text", async () => {
+    const id = await putAsset(Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)));
+    getAsset(id)!.grid = Array(64).fill("#0e0f1dff");
+    const d = applyOps(newDeck(), [{ op: "setTheme", preset: "daylight", recipe: "launch" }]);
+    if (!d.ok) throw new Error(d.message);
+    const r = applyOps(d.deck, [{ op: "insertComponent", slide: 0, component: "statement-center", text: { claim: "밤에도 환하면\n잠이 얕아집니다" }, images: { image: id } }]);
+    if (!r.ok) throw new Error(r.message);
+    expect(lintDeck(r.deck).filter((w) => w.rule === "text-on-image")).toEqual([]);
+  });
+});

@@ -1510,7 +1510,7 @@ const overHex = (top: string, a: number, under: string) => "#" + [1, 3, 5].map((
 /** The photo scrim (r1b): a top-to-bottom gradient in the background colour over the whole photo, its three stops (y 0,
  * 360, 720) as light as the text allows. Every text over the photo is sampled where lint text-on-image samples it (a
  * 5 × 5 grid over its box, the photo's 8 × 8 cell colours under each point; mid grey when they are unknown), each point
- * needs the scrim alpha that gives its runs contrast.text.min with 5% to spare there, and the stops are the lightest
+ * needs the scrim alpha from which on its runs keep contrast.text.min with 5% to spare there, and the stops are the lightest
  * three (by mean alpha) whose straight line meets every point: the photo is shaded only as much as, and only where,
  * the words need (a dark photo under light text stays almost clear). Null without a theme. */
 function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: ImageEl, assetId: string | undefined): ShapeEl["fill"] | null {
@@ -1529,9 +1529,11 @@ function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: ImageEl, ass
     const fg = hex6(resolveColor(theme, r.color ?? "text"));
     for (let sy = 0; sy <= 4; sy++) for (let sx = 0; sx <= 4; sx++) {
       const x = Math.max(photo.x, Math.min(photo.x + photo.w, el.x + (el.w * sx) / 4)), y = Math.max(photo.y, Math.min(photo.y + photo.h, el.y + (el.h * sy) / 4)), under = cellAt(x, y);
-      let lo = 0, hi = 1;
-      if (contrastRatio(fg, under) < ratio) { for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2; if (contrastRatio(fg, overHex(bg, m, under)) >= ratio) hi = m; else lo = m; } } else hi = 0;
-      need.push({ y: (y - photo.y) / (photo.h || 1), a: hi });
+      // The least alpha from which every denser scrim passes too: contrast need not grow with the scrim (an accent
+      // between the photo's and the background's brightness passes on the bare photo, fails part way, passes again).
+      let need0 = 1;
+      while (need0 > 0 && contrastRatio(fg, overHex(bg, Math.max(0, need0 - 0.01), under)) >= ratio) need0 = Math.round((need0 - 0.01) * 100) / 100;
+      need.push({ y: (y - photo.y) / (photo.h || 1), a: need0 });
     }
   }
   // The middle stop sets the other two: each end stop is the least that meets its half's points along a straight line.

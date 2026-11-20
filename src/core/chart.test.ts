@@ -268,3 +268,9 @@ describe("line value labels clear of the line", () => {
     expect(side(two, 1, 0)).toBe("t");
   });
 });
+
+describe("valueScale with negative data (r2)", () => {
+  it("a max alone keeps the data's nice min: −20…35 → niceScale min −20; 0–70 … −20–70: 90 / 5 = 18 → step 20", () => {
+    expect(valueScale({ series: [{ name: "s", values: [-20, 35] }], max: 70 })).toEqual({ min: -20, max: 70, step: 20 });
+  });
+});

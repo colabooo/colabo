@@ -532,3 +532,9 @@ describe("r2: a chart slot's labels are written as the figures were typed (B6)",
   });
 });
 const PH = { categories: ["a"], series: [{ name: "s", values: [1] }], highlight: [] };
+
+describe("r2: a chart's % suffix only when every figure has it", () => {
+  it("one bare figure among percentages: no suffix", () => {
+    expect(chartData({ chart: "구분\t비중\n빵\t46%\n음료\t34" }, PH).format).toBeUndefined();
+  });
+});

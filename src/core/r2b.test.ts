@@ -107,3 +107,43 @@ describe("r2 B17, B18: lint on read pages", () => {
     expect(hits(deckWith(...head, { ...t("b", 300, 332, 20), paragraphs: ps } as Element), "vertical-balance").filter((w) => /content ends at y=372/.test(w.message))).toHaveLength(1);
   });
 });
+
+describe("r2: more edges of the fill and the read-page lint", () => {
+  it("under a two-line head message the body area starts 36px under it", () => {
+    // A head message that wraps: its box ends past 208, so the area starts at its end + 36, past 244.
+    const long = "크리스마스 케이크 예약 4.2만 개, 신규 3개점, 원재료비율 33%대가 목표이며 의정부역점 폐점 판단 기준을 함께 정해야 함";
+    const d = ok(report(), [page({ headline: long }), { op: "insertComponent", slide: 0, component: "spec-list", text: SPEC }]);
+    const head = named(d, "headline");
+    const top = Math.ceil(head.y + head.h) + 36;
+    expect(top).toBeGreaterThan(244);
+    // Four whole-pixel rows in 632 − top: the pitch is floor((632 − top) / 4), the block ends at most 3px short of 632.
+    expect(rows(d)).toEqual([0, 1, 2, 3, 4].map((i) => top + i * Math.floor((632 - top) / 4)));
+  });
+  it("a report page whose body is filled hands no box over: the list keeps its own rows", () => {
+    // Rows of their own height: 66 each (see above), not 97.
+    const d = ok(report(), [page({ body: "첫째 줄" }), { op: "insertComponent", slide: 0, component: "spec-list", y: 300, text: SPEC }]);
+    const r = rows(d);
+    expect(r[1] - r[0]).toBe(66);
+  });
+  it("table-columns keep the table's width (1120 / 3: 373, 373, 374), table-align any mix", () => {
+    const t = named(ok(report(), [page({ table: "구분\t전기\t당기\n매출\t131.5\t148.2", "table-columns": "1,1,1", "table-align": "c,l,r" })]), "table") as TableEl;
+    expect([t.columns, t.columnAlign]).toEqual([[373, 373, 374], ["center", "left", "right"]]);
+  });
+  it("a closing in a read deck keeps the 70% rule (closings are not filled pages)", () => {
+    // A closing group from y 64 whose block ends at y 530: past 70% (504), short of the read pages' 77% (554.4); 24 words
+    // (not a sparse cover), starting at the top (not a block centred on purpose).
+    const d = report(), t = (name: string, y: number, h: number, size: number, text: string) => ({ id: name, name, type: "text", x: 80, y, w: 1120, h, verticalAlign: "middle", paragraphs: [{ runs: [{ text, size }] }] }) as Element;
+    const closing = { id: "g", name: "closing", type: "group", x: 80, y: 200, w: 1120, h: 330, children: [t("message", 64, 120, 56, "다음 주 경영회의에서 두 가지를 결정해 주십시오"), t("step-1", 340, 190, 24, "인천 추가 출점 두 곳 승인과 의정부역점 폐점 판단 기준 합의를 다음 주 회의에서 함께 결정해 주시기를 요청드리며 자료는 사전에 공유합니다")] } as Element;
+    const dd = { ...d, slides: [d.slides[0], { ...d.slides[0], id: "s2", elements: [closing] }, d.slides[0]] };
+    expect(lintDeck(dd).filter((w) => w.rule === "vertical-balance" && w.slide === "s2")).toEqual([]);
+    // The same block under another name is a content page and stops short of 77%.
+    const page2 = { ...dd, slides: [d.slides[0], { ...d.slides[0], id: "s2", elements: [{ ...closing, name: "block" } as Element] }, d.slides[0]] };
+    expect(lintDeck(page2).filter((w) => w.rule === "vertical-balance" && w.slide === "s2" && /content ends at y=530/.test(w.message))).toHaveLength(1);
+  });
+  it("weak-hierarchy spares a lighter row at the head's size and a key figure", () => {
+    const d = report(), t = (name: string, y: number, size: number, weight: number, text: string) => ({ id: name, name, type: "text", x: 80, y, w: 1120, h: 60, paragraphs: [{ runs: [{ text, size, weight }] }] }) as Element;
+    const s = { ...d.slides[0], id: "s2", elements: [t("title", 60, 40, 700, "4분기 계획"), t("headline", 132, 28, 700, "케이크 예약 4.2만 개가 목표"), t("row", 300, 28, 400, "크리스마스 케이크 예약 목표"), t("metric-1", 400, 96, 700, "148.2억")] };
+    const dd = { ...d, slides: [d.slides[0], s, d.slides[0]] };
+    expect(lintDeck(dd).filter((w) => w.rule === "weak-hierarchy" && w.slide === "s2")).toEqual([]);
+  });
+});

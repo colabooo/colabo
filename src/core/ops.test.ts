@@ -888,3 +888,11 @@ describe("r2: update paragraphs keep what they leave unset (B5)", () => {
     expect(paras(a)).toEqual([{ runs: [{ text: "y" }] }]);
   });
 });
+
+describe("r2: update paragraphs keep a list they leave unset", () => {
+  it("a bulleted body stays bulleted when new paragraphs say nothing of the list", () => {
+    const d = ok(newDeck(), [{ op: "add", slide: 0, element: { type: "text", name: "b", paragraphs: [{ list: "bullet", lineHeight: 1.6, runs: [{ text: "a", size: 20 }] }] } },
+      { op: "update", target: "b", props: { paragraphs: [{ runs: [{ text: "x" }] }, { runs: [{ text: "y" }] }] } }]).deck;
+    expect((d.slides[0].elements[0] as { paragraphs: { list?: string }[] }).paragraphs.map((p) => p.list)).toEqual(["bullet", "bullet"]);
+  });
+});

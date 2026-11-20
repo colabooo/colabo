@@ -88,3 +88,19 @@ describe("shortTailAlone (ko-orphan in notes and bullets, r2 B10)", () => {
     expect(shortTailAlone(laid(s, on(s, [5])))).toBe(false);
   });
 });
+
+describe("shortTailAlone: what it leaves alone (r2)", () => {
+  afterEach(() => vi.restoreAllMocks());
+  it("four laid-out lines are a paragraph, not a short block; a mid-word wrap is no tail", () => {
+    const four = "가나다라마바사아자차 가나다라마바사아자차 가나다라마바사아자차 가나다라마바사아자차 끝";
+    expect(shortTailAlone(laid(four, on(four, [11, 22, 33, 44])))).toBe(false);
+    // Wrapped inside one word (index 11 is "타", no space before it): not an orphan however short the tail.
+    const w = "가나다라마바사아자차카타파하";
+    expect(shortTailAlone(laid(w, on(w, [11])))).toBe(false);
+  });
+  it("only the lines after the author's last break count", () => {
+    // "한\n두\n…": two author lines, then a paragraph that wrapped "차카" alone: two laid-out lines after the break.
+    const t = "한\n두\n가나다라마바사아자 차카";
+    expect(shortTailAlone(laid(t, on(t, [2, 4, 14])))).toBe(true);
+  });
+});

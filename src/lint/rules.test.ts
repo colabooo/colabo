@@ -614,3 +614,14 @@ describe("r2: chart-scale (B7)", () => {
     expect(hits(deck({ series: [{ name: "s", values: [12, 47] }] }, { series: [{ name: "s", values: [30, 80] }] }))).toHaveLength(1);
   });
 });
+
+describe("r2: chart-scale compares both ends", () => {
+  it("one max, different mins (a negative series): flagged", () => {
+    const d = newDeck();
+    d.recipe = "report";
+    const chart = (name: string, x: number, values: number[]) => ({ id: name, name, type: "chart", kind: "bar", x, y: 244, w: 520, h: 300, categories: ["a", "b"], series: [{ name: "s", values }], format: { suffix: "%" }, max: 50 });
+    d.slides[0].elements = [chart("a", 80, [40, 10]), chart("b", 680, [40, -10])] as Element[];
+    // a: 0–50; b: −10–50 (niceScale's min −10 kept, the given max 50).
+    expect(lintDeck(d).filter((w) => w.rule === "chart-scale").map((w) => w.message)[0]).toContain('"a" runs its value axis 0–50 and "b" -10–50');
+  });
+});

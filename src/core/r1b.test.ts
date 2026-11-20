@@ -94,3 +94,20 @@ describe("a photo behind text: the scrim shades only as much as, and where, the 
     expect(dark.lint).toEqual([]);
   });
 });
+
+describe("the measuring pass never squeezes reading text under its floor (kb readingFloor)", () => {
+  // Squeezed six steps (the most), a slot's size is estimated 1.9× wider and then steps through 90 / 80 / 70% of itself:
+  // a comparison row at the body role's 22–24 would go to 15–17. In a pitch deck it stays at type.body.min.pitch, 22; a
+  // deck without a recipe keeps the old behaviour and goes under it.
+  const squeezed = (recipe: string | undefined) => {
+    const d = recipe ? applyOps(newDeck(), [{ op: "setTheme", preset: "cobalt", recipe }]) : { ok: true as const, deck: newDeck() };
+    if (!d.ok) throw new Error("setup");
+    const r = applyOps(d.deck, [{ op: "insertComponent", slide: 0, component: "comparison", fit: { "left-#": 6 }, text: { "left-title": "자체 구축", "left-1": "6개월", "left-2": "수억 원", "right-title": "루트온", "right-1": "2주", "right-2": "500만 원" } }]);
+    if (!r.ok) throw new Error(r.message);
+    return size(walk(r.deck.slides[0].elements).map((x) => x.el), "left-1");
+  };
+  it("pitch: 22; no recipe: under 22", () => {
+    expect(squeezed("pitch")).toBe(22);
+    expect(squeezed(undefined)).toBeLessThan(22);
+  });
+});

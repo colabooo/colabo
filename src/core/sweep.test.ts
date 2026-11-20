@@ -110,7 +110,12 @@ const focalMin = (recipe: string) => kbNum("type.focal.min", recipe);
 const CAPTION_MIN = kbNum("type.caption.min");
 /** Small text by design: sources, notes, furniture, kickers over headings, column heads, units. Everything else is
  * body or larger and must reach the recipe's body minimum. (An image's only caption is body text: not in this list.) */
-const SMALL = /^(source|footnote|notes|page-number|section-label|deck-name|mark|exhibit-label|unit|credit|url|contact|x-label|y-label|label|head-#|head-feature|who-#|spec-#-label|sub-#|now|num-#|page-#|meta-left|meta-right|plan-#-label)$/;
+const SMALL = /^(source|footnote|notes|page-number|section-label|deck-name|mark|exhibit-label|unit|credit|contact|x-label|y-label|head-#|head-feature|num-#|page-#|meta-left|meta-right|plan-#-label)$/;
+/** Read at the kicker floor in shown and talk decks (rules.json type.kicker.min): a label over a heading, a kicker, a
+ * URL, a marker's label, a sub-name, a spec over its name. Small in read decks. */
+const KICKER = /^(label|kicker|url|now|sub-#|spec-#-label)$/;
+/** The supporting line of a statement or a number, a cover's subtitle: type.support.min in shown and talk decks. */
+const SUPPORT: Record<string, string> = { statement: "support", "statement-center": "support", "closing-line": "availability", "hero-stat": "caption", cover: "subtitle", "cover-image": "subtitle" };
 
 /** Small labels by a component's design: a recap's or agenda's title is a label over the names. */
 const SMALL_IN: Record<string, string[]> = { "recap-grid": ["title"], "agenda-progress": ["title"] };
@@ -222,13 +227,18 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
   const preview = new Set(texts(designOf(c, scale).elements).concat(texts(c.elements)).map(textOf).filter((t) => !/^(\d{1,2}|[●–“])$/.test(t) && t.trim()));
   for (const t of ts) if (preview.has(textOf(t)) && !given.has(textOf(t))) out.push(`placeholder "${textOf(t).slice(0, 30)}" in ${t.name}`);
   for (const e of all) if (e.type === "chart" && e.series.some((s) => s.name === "Placeholder")) out.push(`placeholder chart ${e.name}`);
-  // 2. Sizes: body text at least the recipe's body minimum, small text at least the caption minimum.
+  // 2. Sizes: body text at least the recipe's body minimum, a kicker the kicker minimum and a supporting line the support
+  // minimum (shown and talk decks, r1b), small text at least the caption minimum.
   for (const t of ts) {
     const s = Math.min(...t.paragraphs.flatMap((p) => p.runs.filter((x) => x.text.trim()).map((x) => x.size ?? 18)));
-    const small = c.kind === "furniture" || SMALL.test(family(t.name)) || (SMALL_IN[c.id] ?? []).includes(t.name) || (t.name === "label" && c.id !== "product-stage" && c.id !== "screen-zoom");
+    // Small by design: furniture, the head band (y + h ≤ 64), sources, units, axes, credits (image-full's label).
+    const shown = scaleOf(recipe) !== "read", fam = family(t.name), named = t.name === "label" && (c.id === "product-stage" || c.id === "screen-zoom");
+    const small = c.kind === "furniture" || t.y + t.h <= 64 || SMALL.test(fam) || (SMALL_IN[c.id] ?? []).includes(t.name) || (c.id === "image-full" && t.name === "label") || (!shown && KICKER.test(fam) && !named);
+    const kicker = shown && KICKER.test(fam) && !named && !small, support = shown && SUPPORT[c.id] === t.name;
     // A unit run is half its number by design (ko.unitScale): judge a number slot by its number.
     const judged = /^(metric-#|number|value-#|figure|price-#)$/.test(family(t.name)) ? sizeOf(t) : s;
-    if (small ? judged < CAPTION_MIN : judged < bodyMin(recipe)) out.push(`${t.name} ${judged}px under ${small ? "caption" : "body"} min ${small ? CAPTION_MIN : bodyMin(recipe)}`);
+    const [floor, what] = small ? [CAPTION_MIN, "caption"] : kicker ? [kbNum("type.kicker.min", recipe), "kicker"] : support ? [kbNum("type.support.min", recipe), "support"] : [bodyMin(recipe), "body"];
+    if (judged < floor) out.push(`${t.name} ${judged}px under ${what} min ${floor}`);
   }
   // Focal size on a whole-slide layout with nothing but text (the recipe's focal minimum).
   // (Seven rows cannot all be focal: 7 × (64 × 1.25 + 8) = 616px, past the 592px content area.)

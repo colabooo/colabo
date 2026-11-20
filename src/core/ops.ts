@@ -741,6 +741,16 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       break;
     }
     case "stepRun": {
+      if (deck.slides[slideIndex(deck, op.slide)].stepOf) fail(`stepRun: slide ${op.slide} is a step of the run from [${deck.slides[slideIndex(deck, op.slide)].stepOf}]; run stepRun on that first slide`);
+      // Run again on its first slide, a step run replaces the copies it made before: they are rebuilt from the first
+      // slide as it is now (r3 B16: copies kept the title the first slide had when the run was made).
+      const copies = deck.slides.filter((s) => s.stepOf === deck.slides[slideIndex(deck, op.slide)].id);
+      const locked = copies.flatMap((s) => walk(s.elements).map((n) => n.el)).find((e) => e.locked);
+      if (locked) fail(`stepRun: the run's copy holds a locked element '${locked.name}'; it cannot be rebuilt`);
+      if (copies.length) {
+        deck.slides = deck.slides.filter((s) => !copies.includes(s));
+        d.notes.push(`stepRun: replaced the ${copies.length} cop${copies.length === 1 ? "y" : "ies"} of the earlier run with new ones from the first slide as it is now${copies.some((s) => s.notes) ? " (their speaker notes went with them)" : ""}`);
+      }
       const si = slideIndex(deck, op.slide), first = deck.slides[si];
       const dim = op.dim ?? kbNum("emphasis.dimOpacity", "default"), all = new Set(walk(first.elements).map((n) => n.el.name));
       for (const step of op.steps) for (const name of step.focus) if (!all.has(name)) fail(`stepRun: no element '${name}' on slide ${si} [${first.id}]; names: ${[...all].join(", ")}`);

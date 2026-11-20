@@ -271,3 +271,21 @@ describe("r3 B15: insertComponent replace re-runs a placed component in its plac
     expect(bad.ok ? "" : bad.message).toMatch(/must be a group at the top level/);
   });
 });
+
+describe("r3 B16: stepRun again on the first slide rebuilds its copies", () => {
+  it("tester A's case: a title changed on the first step reaches every copy; the run stays three slides", () => {
+    const steps = [1, 2, 3].map((i) => ({ focus: [`num-${i}`, `track-${i}`, `step-${i}`] }));
+    const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "process", text: { title: "우리 동네에서", "step-1": "바깥 등 살피기", "step-2": "안 쓰는 불 끄기", "step-3": "눈부신 등 알리기" } }, { op: "addSlide" }, { op: "stepRun", slide: 0, steps }]);
+    expect(d.slides).toHaveLength(4);
+    const edited = ok(d, [{ op: "update", slide: 0, target: "title", props: { text: "오늘 밤 우리 동네에서" } }]);
+    const r = applyOps(edited, [{ op: "stepRun", slide: 0, steps }]);
+    if (!r.ok) throw new Error(r.message);
+    expect(r.deck.slides).toHaveLength(4);
+    for (const i of [1, 2]) expect(named(r.deck, "title", i)!.paragraphs[0].runs[0].text).toBe("오늘 밤 우리 동네에서");
+    expect(r.deck.slides.filter((s) => s.stepOf === r.deck.slides[0].id)).toHaveLength(2);
+    expect(r.notes?.[0]).toMatch(/replaced the 2 copies/);
+    // On a copy it says where to run it.
+    const onCopy = applyOps(edited, [{ op: "stepRun", slide: 1, steps }]);
+    expect(onCopy.ok ? "" : onCopy.message).toMatch(/run stepRun on that first slide/);
+  });
+});

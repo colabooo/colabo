@@ -383,7 +383,7 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): El
   // A new chart in a deck with a recipe takes the recipe's axis and value labels (rules.json chart.axis, chart.valueLabels).
   if (type === "chart" && deck.recipe) {
     // Chart text at the scale's data size (shown decks read it from the back of the room; read decks at a table's body size).
-    const d: { axis?: string; labels?: unknown; fontSize?: number } = chartDefaults({}, deck.recipe, scaleOf(deck.recipe));
+    const d: { axis?: string; labels?: unknown; fontSize?: number } = chartDefaults({ categories: g.categories, series: g.series, kind: g.kind } as { axis?: string; categories?: unknown; series?: unknown; kind?: unknown }, deck.recipe, scaleOf(deck.recipe));
     for (const k of ["axis", "labels", "fontSize"] as const) if (g[k] === undefined && d[k] !== undefined) g[k] = d[k];
     if (g.axis === "full") delete g.axis;
   }

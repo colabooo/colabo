@@ -184,14 +184,14 @@ describe("r3 B12: one role at one size across slides", () => {
     { op: "insertComponent", slide: 2, component: "metric-grid-2", text: { "metric-1": "87%", "label-1": "지금", "metric-2": "94%", "label-2": "도입 후", ...(size && { size }) } }]);
   const sizes = (d: Deck) => [0, 1, 2].map((i) => run(named(d, "metric-1", i)).size);
   it("tester C's grids set their numbers as large as each allows; lint warns (not info) and names the tightest size", () => {
-    const d = deck3(), [a, b] = sizes(d);
+    const d = deck3(), [a, b] = sizes(d) as number[];
     expect(b).toBeGreaterThan(a * 1.1);
     const w = lintDeck(d).filter((x) => x.rule === "role-size");
     expect(w).toHaveLength(1);
     expect(w[0].message).toMatch(new RegExp(`^metric-grid "metric-#" is ${a}px on slide 1 .*hold it at the size the tightest slide allows \\(${a}px, slide 1\\) by inserting the others with "size":"${a}"`));
   });
   it("size caps the numbers: the same deck held at the tightest slide's size reads as one, and lint is quiet", () => {
-    const a = sizes(deck3())[0], d = deck3(String(a));
+    const a = sizes(deck3())[0]!, d = deck3(String(a));
     expect(sizes(d)).toEqual([a, a, a]);
     expect(lintDeck(d).filter((x) => x.rule === "role-size")).toEqual([]);
   });
@@ -217,5 +217,25 @@ describe("r3 B14: statement-center's accent, and where statements centre", () =>
     const d = (c: string) => named(ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "statement", text: { claim: c } }]), "claim")!.paragraphs[0].align;
     expect(d("차량 64대가 하루 3,200건을 배송합니다")).toBe("center");
     expect(d("팀장 두 분이 매일 아침 엑셀로 두 시간씩 배차를 짜고 늦은 배송은 전화로 따로 알립니다") ?? "left").toBe("left");
+  });
+});
+
+describe("r3 B13: charts on a stage or a TV", () => {
+  const chart = (d: Deck) => els(d).find((e) => e.type === "chart") as import("./model").ChartEl;
+  it("C16 (pitch): two bars read at 22px (talk reading floor), both labelled, no unlabelled grid", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "chart-focus", text: { chart: "구분\t정시 배송률\n지금\t87\n도입 후 (예상)\t94", takeaway: "고객 3곳 평균 개선 폭 +7%p를 적용한 예상치", source: "자료: 한결리빙 물류팀 제공" } }]);
+    const c = chart(d);
+    expect([c.fontSize, c.labels, c.axis]).toEqual([22, true, "none"]);
+  });
+  it("A11 (keynote): three bars all labelled at 28px (show reading floor); an added chart of six keeps the recipe's focus labels", () => {
+    const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "chart-focus", text: { chart: "시점\t밝기\n지금\t1\n8년 뒤\t2\n16년 뒤\t4", takeaway: "8년이면 두 배" } }]);
+    expect([chart(d).fontSize, chart(d).labels, chart(d).axis]).toEqual([28, true, "none"]);
+    const six = ok(deckFor("night", "keynote"), [{ op: "add", slide: 0, element: { type: "chart", kind: "bar", categories: ["a", "b", "c", "d", "e", "f"], series: [{ name: "x", values: [1, 2, 3, 4, 5, 6] }] } }]);
+    expect([chart(six).labels, chart(six).fontSize]).toEqual(["focus", 28]);
+  });
+  it("lint chart-axis agrees: a labelled few-bar pitch chart without a grid raises nothing", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "add", slide: 0, element: { type: "chart", kind: "bar", categories: ["지금", "도입 후"], series: [{ name: "정시율", values: [87, 94] }] } }]);
+    expect(chart(d).axis).toBe("none");
+    expect(lintDeck(d).filter((w) => w.rule === "chart-axis")).toEqual([]);
   });
 });

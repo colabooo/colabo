@@ -10,7 +10,7 @@ import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 import { cellColours, getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
-import { BUILTIN_COMPONENTS, LAYOUT_IDS, designOf, family, inkOf } from "../core/components";
+import { BUILTIN_COMPONENTS, LAYOUT_IDS, chartLook, designOf, family, inkOf } from "../core/components";
 import { recipeOf } from "../core/recipes";
 import { KB_RECIPES, RULES, covers, flag, koBand, mode, num, pair, readingFloor, readingOfRole, rule as kbRule, scaleOf, type Reading, type ScaleId } from "../kb";
 
@@ -309,7 +309,7 @@ function slideRules(deck: Deck, slide: Slide, els: Element[], push: (rule: RuleI
       push("unit-missing", `a chart with no unit on the slide; write it under the title or at the chart's top left (e.g. "단위: 억 원", "$ in billions", "% of respondents")`, charts[0].id);
   }
   for (const c of charts) if (c.kind !== "pie" && covers("chart.axis", recipe)) {
-    const want = mode("chart.axis", recipe);
+    const want = chartLook(c, recipe).axis;
     if (axisOf(c) !== want) push("chart-axis", `(info) ${q(c)} draws a ${axisOf(c)} axis; ${an(recipe)} deck's charts use "${want}" (update axis)`, c.id);
   }
 }

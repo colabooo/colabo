@@ -19,7 +19,7 @@
   "scales": {
     "show": {
       "status": "proposed",
-      "source": "study §3.1 (feature names ≈100px, number ≈270px, caption ≈42px, product label 36–48px, launch kicker ≈27px), §4.2 H2–H6, §7.1; r1b: lead from 36, labels from 28 (nothing the audience reads under 28px)",
+      "source": "study §3.1 (feature names ≈100px, number ≈270px, caption ≈42px, product label 36–48px, launch kicker ≈27px), §4.2 H2–H6, §7.1; r1b: lead from 36, labels from 28 (nothing the audience reads under 28px); r3 B13: chart values and categories are read from the back of the hall, at the reading floor (28)",
       "roles": {
         "hero":      { "latin": { "size": [200, 280], "weight": 600, "lineHeight": 0.9,  "tracking": -30 }, "hangul": { "size": [160, 240], "weight": 700, "lineHeight": 1.0,  "tracking": -20 } },
         "display":   { "latin": { "size": [88, 120],  "weight": 600, "lineHeight": 1.0,  "tracking": -20 }, "hangul": { "size": [72, 104],  "weight": 700, "lineHeight": 1.18, "tracking": -10 } },
@@ -29,12 +29,12 @@
         "body":      { "latin": { "size": [28, 32],   "weight": 400, "lineHeight": 1.3,  "tracking": 0 },   "hangul": { "size": [28, 30],   "weight": 400, "lineHeight": 1.5,  "tracking": 0 } },
         "label":     { "latin": { "size": [28, 32],   "weight": 500, "lineHeight": 1.2,  "tracking": 60, "font": "mono", "caps": true }, "hangul": { "size": [28, 32], "weight": 500, "lineHeight": 1.4, "tracking": 0 } },
         "caption":   { "latin": { "size": [16, 18],   "weight": 400, "lineHeight": 1.35, "tracking": 0 },   "hangul": { "size": [16, 18],   "weight": 400, "lineHeight": 1.45, "tracking": 0 } },
-        "data":      { "latin": { "size": [20, 24],   "weight": 500, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [20, 24],   "weight": 500, "lineHeight": 1.3,  "tracking": 0 } }
+        "data":      { "latin": { "size": [28, 28],   "weight": 500, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [28, 28],   "weight": 500, "lineHeight": 1.3,  "tracking": 0 } }
       }
     },
     "talk": {
       "status": "existing",
-      "source": "spec v2 §2 role table (as built); statement Hangul line height from study §4.2 H2",
+      "source": "spec v2 §2 role table (as built); statement Hangul line height from study §4.2 H2; r3 B13: chart values and categories on a meeting-room TV were the smallest text on the slide (16–18px): at the reading floor (22)",
       "roles": {
         "hero":      { "latin": { "size": [160, 200], "weight": 700, "lineHeight": 1.0,  "tracking": -20 }, "hangul": { "size": [128, 200], "weight": 700, "lineHeight": 1.0,  "tracking": -10 } },
         "display":   { "latin": { "size": [88, 128],  "weight": 700, "lineHeight": 0.95, "tracking": -20 }, "hangul": { "size": [72, 112],  "weight": 700, "lineHeight": 1.2,  "tracking": -10 } },
@@ -44,7 +44,7 @@
         "body":      { "latin": { "size": [22, 24],   "weight": 400, "lineHeight": 1.4,  "tracking": 0 },   "hangul": { "size": [22, 24],   "weight": 400, "lineHeight": 1.55, "tracking": 0 } },
         "label":     { "latin": { "size": [22, 24],   "weight": 500, "lineHeight": 1.2,  "tracking": 60, "font": "mono", "caps": true }, "hangul": { "size": [22, 24], "weight": 500, "lineHeight": 1.4, "tracking": 0 } },
         "caption":   { "latin": { "size": [16, 18],   "weight": 400, "lineHeight": 1.35, "tracking": 0 },   "hangul": { "size": [16, 18],   "weight": 400, "lineHeight": 1.45, "tracking": 0 } },
-        "data":      { "latin": { "size": [16, 18],   "weight": 400, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [16, 18],   "weight": 400, "lineHeight": 1.3,  "tracking": 0 } }
+        "data":      { "latin": { "size": [22, 22],   "weight": 400, "lineHeight": 1.2,  "tracking": 0 },   "hangul": { "size": [22, 22],   "weight": 400, "lineHeight": 1.3,  "tracking": 0 } }
       }
     },
     "read": {

@@ -538,6 +538,23 @@
       "confidence": "measured",
       "note": "focus = only highlighted categories/series; ends = first, last and highlighted; all = every point. Needs chart `labels` modes (spec v3 §4.1)."
     },
+    "chart.labelAll.max": {
+      "value": {
+        "keynote": 5,
+        "launch": 5,
+        "pitch": 5,
+        "editorial": 5,
+        "lesson": 5
+      },
+      "unit": "count",
+      "enforcedBy": [
+        "fitter"
+      ],
+      "status": "existing",
+      "source": "r3 B13: a keynote bar chart labelled only its highlighted bar left the other values to be said aloud; on a TV the two values of a pitch chart were the smallest text",
+      "confidence": "convention",
+      "note": "In shown and talk decks a chart of this many categories or fewer (one series) labels every value whatever chart.valueLabels says, and then draws no grid (chart.axis minimal becomes none): with every value written on its bar, unlabelled grid lines read as decoration."
+    },
     "chart.categories.max": {
       "value": {
         "keynote": 5,

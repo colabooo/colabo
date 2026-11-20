@@ -23,6 +23,7 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `pace.secondsPerSlide` | 15–30 | 15–30 | 30–90 | 40–90 | 60–120 | 60–180 | 60–180 | 60–180 | seconds |
 | `chart.axis` | none | none | minimal | minimal | full | minimal | none | full | mode |
 | `chart.valueLabels` | focus | focus | all | all | all | all | ends | all | mode |
+| `chart.labelAll.max` | 5 | 5 | 5 | 5 | 5 | – | – | – | count |
 | `chart.categories.max` | 5 | 5 | 8 | 8 | 10 | 12 | 8 | 12 | count |
 | `chart.unitLine` | no | no | yes | yes | yes | yes | yes | yes | flag |
 | `verdict.required` | no | no | no | no | no | yes | yes | yes | flag |
@@ -84,7 +85,7 @@ Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson 
 | body | 28–32 · 400 · 1.3 · 0 | 28–30 · 400 · 1.5 · 0 | running text, list items, table body |
 | label | 28–32 · 500 · 1.2 · 60 caps | 28–32 · 500 · 1.4 · 0 | kickers over headings, a cover's label, a closing URL, chips (shown and talk decks: read text, at type.kicker.min); table header and furniture in read decks |
 | caption | 16–18 · 400 · 1.35 · 0 | 16–18 · 400 · 1.45 · 0 | source, notes, image captions |
-| data | 20–24 · 500 · 1.2 · 0 | 20–24 · 500 · 1.3 · 0 | chart value labels and axis text |
+| data | 28–28 · 500 · 1.2 · 0 | 28–28 · 500 · 1.3 · 0 | chart value labels and axis text |
 
 ### talk
 
@@ -98,7 +99,7 @@ Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson 
 | body | 22–24 · 400 · 1.4 · 0 | 22–24 · 400 · 1.55 · 0 | running text, list items, table body |
 | label | 22–24 · 500 · 1.2 · 60 caps | 22–24 · 500 · 1.4 · 0 | kickers over headings, a cover's label, a closing URL, chips (shown and talk decks: read text, at type.kicker.min); table header and furniture in read decks |
 | caption | 16–18 · 400 · 1.35 · 0 | 16–18 · 400 · 1.45 · 0 | source, notes, image captions |
-| data | 16–18 · 400 · 1.2 · 0 | 16–18 · 400 · 1.3 · 0 | chart value labels and axis text |
+| data | 22–22 · 400 · 1.2 · 0 | 22–22 · 400 · 1.3 · 0 | chart value labels and axis text |
 
 ### read
 

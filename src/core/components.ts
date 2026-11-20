@@ -11,7 +11,7 @@ import { CELL_RUN_SIZE, RUN_SIZE } from "./textLayout";
 import { GENERIC_ADVANCES, runAdvances, runType, textAdvance, type Advances } from "../fonts/registry";
 import { keepGrid } from "./table";
 import { normalize, walk } from "./tree";
-import { LADDER, face, koBand, mode as kbMode, num as kbNum, roleLadder, scaleOf, type ScaleId } from "../kb";
+import { LADDER, covers, face, koBand, mode as kbMode, num as kbNum, roleLadder, scaleOf, type ScaleId } from "../kb";
 
 /** Elements in slide coordinates; x·y·w·h is their union: the default place and the design size.
  * `colors` is the saving deck's palette, for tokens the inserting deck lacks. `use` is agent-facing (built-ins). */
@@ -1819,10 +1819,19 @@ export function tableOptions(t: TableEl, given: Fill): TableEl {
   return out;
 }
 /** A chart as a deck with `recipe` sets it: the recipe's axis and value labels ("all" is labels true: every point, the
- * highlighted series' with several), its scale's data size (the talk scale keeps the chart default, 16px). */
-export function chartDefaults<T extends { axis?: string; labels?: unknown; fontSize?: number }>(e: T, recipe: string, scale: ScaleId): T {
-  const l = kbMode("chart.valueLabels", recipe);
-  return { ...e, axis: kbMode("chart.axis", recipe), labels: l === "all" ? true : l, ...(scale !== "talk" && { fontSize: face("data", scale, false).size[1] }) };
+ * highlighted series' with several), its scale's data size (type-scale.json data: shown and talk decks at the reading
+ * floor). In shown and talk decks a chart of chart.labelAll.max categories or fewer with one series labels every value
+ * and so draws no grid (r3 B13: the other bars' values had to be said aloud; unlabelled grid lines read as decoration). */
+export function chartDefaults<T extends { axis?: string; labels?: unknown; fontSize?: number; categories?: unknown; series?: unknown }>(e: T, recipe: string, scale: ScaleId): T {
+  return { ...e, ...chartLook(e, recipe), fontSize: face("data", scale, false).size[1] };
+}
+/** The axis and value labels a chart takes in a deck with `recipe` (chartDefaults; lint chart-axis compares by it). */
+export function chartLook(e: { categories?: unknown; series?: unknown; kind?: unknown }, recipe: string): { axis: string; labels: true | string } {
+  const l = kbMode("chart.valueLabels", recipe), axis = kbMode("chart.axis", recipe) as string;
+  const n = Array.isArray(e.categories) ? e.categories.length : undefined, one = !Array.isArray(e.series) || e.series.length <= 1;
+  if (covers("chart.labelAll.max", recipe) && e.kind !== "pie" && n !== undefined && n <= kbNum("chart.labelAll.max", recipe) && one)
+    return { labels: true, axis: axis === "minimal" ? "none" : axis };
+  return { axis, labels: l === "all" ? true : l };
 }
 /** Furniture inserted on a slide with a photo keeps off it (r1 C19: the slide number on a white façade): text that would
  * sit on a picture ends 24px short of its left edge, right-aligned text (the deck name, the slide number) moved there. */

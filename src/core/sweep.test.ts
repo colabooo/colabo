@@ -296,9 +296,12 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
   // 10. A chart a built-in draws follows the recipe as an added one does (r2 B6): its axis (rules.json chart.axis), its
   // value labels (chart.valueLabels; "all" is labels true) and its text at the scale's chart size (talk keeps 16px; show
   // 24 and read 18, the data role's largest in type-scale.json: a read chart's text as large as a table's 18px body).
-  const DATA_SIZE = { show: 24, talk: 16, read: 18 };
+  // r3 B13: shown and talk charts set their text at the reading floor (type.body.min: show 28, talk 22), and a chart of
+  // five categories or fewer (CHART has two) labels every value and draws no grid (minimal becomes none).
+  const DATA_SIZE = { show: 28, talk: 22, read: 18 };
   for (const e of all) if (e.type === "chart") {
-    const l = kbModeOf("chart.valueLabels", recipe), want = { axis: kbModeOf("chart.axis", recipe), labels: l === "all" ? true : l, size: DATA_SIZE[scale] };
+    const l = kbModeOf("chart.valueLabels", recipe), few = scale !== "read" && e.categories.length <= 5 && e.series.length === 1;
+    const axis0 = kbModeOf("chart.axis", recipe), want = { axis: few && axis0 === "minimal" ? "none" : axis0, labels: few || l === "all" ? true : l, size: DATA_SIZE[scale] };
     const got = { axis: e.axis ?? "full", labels: e.labels, size: e.fontSize ?? 16 };
     if (JSON.stringify(got) !== JSON.stringify(want)) out.push(`chart ${e.name} ${JSON.stringify(got)}, the recipe's ${JSON.stringify(want)}`);
   }

@@ -157,6 +157,11 @@ describe("text-on-image", () => {
     expect(lint(photo(bright), scrim(dense), quote(600, 170, 80, 80))).toEqual([]);
     // In an ellipse shape it is the ellipse through the box's corners: there the same point is at t = 0.68, clear.
     expect(lint(photo(bright), scrim(dense, { geometry: "ellipse" }), quote(600, 170, 80, 80))).toHaveLength(1);
+    // And nothing past the ellipse's edge (t > 1/√2 in that measure): text in the box's corner, at (10–90, 170–230),
+    // is at t ≥ hypot(550 / 905, 210 / 396) = 0.81, on the bare photo however dense the stops.
+    const solid = { kind: "radial", stops: [{ color: "bg", pos: 0, alpha: 0.95 }, { color: "bg", pos: 1, alpha: 0.95 }] };
+    expect(lint(photo(bright), scrim(solid, { geometry: "ellipse" }), quote(10, 170, 80, 60))[0]).toMatch(/ is 1:1 through its scrim/);
+    expect(lint(photo(bright), scrim(solid), quote(10, 170, 80, 60))).toEqual([]);
   });
   it("reads the photo cell under the text, row by row (#rrggbbaa means)", () => {
     // Bright only in the right column (cells 7, 15, …, 63); a faint scrim (alpha 0.1).
@@ -172,7 +177,8 @@ describe("text-on-image", () => {
     expect(lint(photo(bright), scrim(white("#fffe")), quote(80, 500, 900, 80))).toEqual(long);
   });
   it("a scrim's own opacity thins it; a solid panel is the contrast rule's, not this one's; page furniture is exempt", () => {
-    expect(lint(photo(bright), scrim(up([[0, 1], [1, 1]]), { opacity: 0.2 }), quote(80, 500, 900, 80))).toHaveLength(1);
+    // At opacity 0.4 (above the dimmed-context 0.35): under = 5 × 0.4 + 240 × 0.6 = 146; L 0.2874 → 0.9445 / 0.3374 = 2.8.
+    expect(lint(photo(bright), scrim(up([[0, 1], [1, 1]]), { opacity: 0.4 }), quote(80, 500, 900, 80))[0]).toMatch(/ is 2\.7:1 through its scrim/);
     expect(lint(photo(bright), scrim(up([[0, 1], [1, 1]])), quote(80, 500, 900, 80))).toEqual([]);
     const d = ok(newDeck(), [{ op: "setTheme", preset: "night", recipe: "keynote" }, photo(bright), { op: "add", slide: 0, element: { type: "shape", name: "panel", x: 60, y: 480, w: 940, h: 120, fill: "#ffffff" } }, quote(80, 500, 900, 80)]);
     expect(only(d, "text-on-image")).toEqual([]);

@@ -1425,7 +1425,7 @@ const photoBehind = (at: "centre" | "low"): Element[] => [
   { ...((): ShapeEl => ({ ...rect("scrim", 0, 0, 1280, 720, "bg"), fill: at === "centre"
     // Dense at the top and foot bands (a kicker, a source: small text, 4.5:1), lighter through the middle where the
     // large title needs only 3:1 and the photo shows (three stops: the model's most).
-    ? { kind: "linear", angle: 90, stops: [{ color: "bg", pos: 0, alpha: 0.84 }, { color: "bg", pos: 0.5, alpha: 0.6 }, { color: "bg", pos: 1, alpha: 0.84 }] }
+    ? { kind: "linear", angle: 90, stops: [{ color: "bg", pos: 0, alpha: 0.84 }, { color: "bg", pos: 0.5, alpha: 0.42 }, { color: "bg", pos: 1, alpha: 0.84 }] }
     : { kind: "linear", angle: 90, stops: [{ color: "bg", pos: 0, alpha: 0.86 }, { color: "bg", pos: 0.6, alpha: 0.62 }, { color: "bg", pos: 1, alpha: 0.8 }] } }))() },
 ];
 /** Rough ink of a text element: its lines at their size and line height, as wide as its widest line. */

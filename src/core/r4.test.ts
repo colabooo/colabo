@@ -309,3 +309,16 @@ describe("r4 C13: a title's box is laid out for the lines it draws on", () => {
     expect(named(ok(deckFor("cobalt", "pitch"), [r.op]).deck, "title")!.h).toBeLessThan(2 * 112 * 1.2);
   });
 });
+
+describe("r4 C7: bar-compare bars are not pills, the lit bar is in its value's accent, the rows start under the title", () => {
+  const text = { title: "매일 아침 배차, 2시간에서 20분으로", "name-1": "지금", "sub-1": "팀장 2명, 엑셀", "value-1": "2시간", "bar-1": "120", "name-2": "루트온 도입 후", "sub-2": "예상", "value-2": "20분", "bar-2": "20", focus: "2", source: "추정: 고객사 3곳 평균" };
+  for (const [preset, recipe] of [["cobalt", "pitch"], ["night", "keynote"], ["ledger", "report"]] as const) it(recipe, () => {
+    const d = ok(deckFor(preset, recipe), [{ op: "insertComponent", slide: 0, component: "bar-compare", text }]).deck;
+    for (const e of els(d).filter((x) => /^(fill|track)-\d$/.test(x.name))) expect((e as { radius?: number }).radius ?? 0, e.name).toBeLessThanOrEqual(2);
+    const fill = els(d).find((e) => e.name === "fill-2") as { fill?: string };
+    expect([fill.fill, runs(named(d, "value-2"))[0].color]).toEqual(["accent1", "accent1"]);
+    const title = named(d, "title")!;
+    expect(named(d, "name-1")!.y - (title.y + title.h)).toBeLessThanOrEqual(80);
+    expect(lintDeck(d).filter((w) => w.rule === "vertical-balance" || w.rule === "accent-uses")).toEqual([]);
+  });
+});

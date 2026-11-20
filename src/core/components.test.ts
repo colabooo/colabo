@@ -77,6 +77,8 @@ describe("built-in components", () => {
       for (const { el } of walk(c.elements)) {
         const own: string[] = [];
         mapColorsOf(el, own);
+        // A row's bar and its value are one thing (colabo-design: "a row's value and its bar"): the bar counts with it.
+        if (/^fill-\d+$/.test(el.name) && walk(c.elements).some(({ el: v }) => v.name === el.name.replace("fill", "value"))) continue;
         colors.push(...new Set(own)); // one element is one use, however many runs
         // A screen's stage panel may round to radius.max.stage.
         if (el.type === "shape") expect(el.radius ?? 0).toBeLessThanOrEqual(el.name === "stage" ? 24 : 8);
@@ -495,10 +497,11 @@ describe("spec v3 layouts", () => {
     expect((named(a, "item-2") as TextEl).paragraphs[0].align).toBe("center");
     expect((named(insert("agenda-progress", { "item-1": "문제", "item-2": "규칙" }, "report"), "item-1") as TextEl).paragraphs[0].align ?? "left").toBe("left");
   });
-  it("bar-compare draws bars to scale with no axis, the focus row in the text colour", () => {
+  // r4 (C7): the focus row's bar in the accent as its value is (r3 drew it in the text colour, the value in the accent).
+  it("bar-compare draws bars to scale with no axis, the focus row's bar in the accent with its value", () => {
     const g = insert("bar-compare", { title: "지속 성능", "name-1": "새 모델", "value-1": "40% 더", "bar-1": "100", "name-2": "이전 모델", "value-2": "", "bar-2": "60" }, "keynote");
     expect(named(g, "fill-2").w / named(g, "fill-1").w).toBeCloseTo(0.6, 2);
-    expect([(named(g, "fill-1") as ShapeEl).fill, (named(g, "fill-2") as ShapeEl).fill]).toEqual(["text", "muted"]);
+    expect([(named(g, "fill-1") as ShapeEl).fill, (named(g, "fill-2") as ShapeEl).fill]).toEqual(["accent1", "muted"]);
   });
   it("kpi-verdict and exhibit carry a verdict or action title, a unit line and a chart in the recipe's style", () => {
     const k = insert("kpi-verdict", { "metric-label": "매출", verdict: "전년 대비 18% 증가", unit: "단위: 십억 원", chart: "분기\t매출\n2Q\t86\n3Q\t93" }, "ir");

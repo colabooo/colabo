@@ -107,7 +107,8 @@ describe("layouts", () => {
     const rows = (n: number) => Object.fromEntries([1, 2, 3, 4].slice(0, n).flatMap((i) => [[`name-${i}`, `모델 ${i}`], [`value-${i}`, `${i * 10}초`], [`bar-${i}`, String([100, 50, 25, 75][i - 1])]]));
     for (const [n, bar] of [[2, 16], [3, 12]] as const) {
       const g = inserted("keynote", "night", "bar-compare", { title: "지속 성능", ...rows(n) });
-      expect([named(g, "fill-1")!.h, (named(g, "fill-1") as { radius?: number }).radius]).toEqual([bar, bar / 2]);
+      // r4 (C7): square ends with 2px corners, no pill shapes (colabo-design); r3 drew radius bar / 2.
+      expect([named(g, "fill-1")!.h, (named(g, "fill-1") as { radius?: number }).radius]).toEqual([bar, 2]);
       expect(size(named(g, "value-1"))).toBeGreaterThan(size(named(g, "name-1")) * 1.4);
     }
     // 100, 50, 25, 75 of the longest (100) across 1120px.

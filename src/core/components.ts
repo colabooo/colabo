@@ -696,7 +696,7 @@ const focusList: Build = (f, theme, sq, scale = "talk") => {
 };
 
 /** Up to four generations or options on one measure: a name, a thin bar to scale and its value; no axis, no grid. */
-const barCompare: Build = (f, theme, sq, scale = "talk") => {
+const barCompare: Build = (f, theme, sq, scale = "talk", recipe) => {
   const n = count(f, /^(?:name|value|bar|sub)-(\d+)$/, 2, 4), at = lit(f, "focus", n);
   const amounts = range(n).map((i) => Math.max(0, Number(f[`bar-${i + 1}`]) || (n - i) / n));
   const longest = Math.max(...amounts) || 1;
@@ -707,7 +707,7 @@ const barCompare: Build = (f, theme, sq, scale = "talk") => {
   for (const [k, cap] of ladder.entries()) {
     const t = roleSize("title", scale, [titleText], 1120, 2, theme, wideOf(sq, "title"), cap);
     const th = Math.ceil(Math.min(2, most([titleText], t.size, 1120, t.fc)) * t.size * (t.st.lh ?? 1.1)) + 4;
-    const b = bars(f, n, at, names, amounts, longest, 64 + th, t.size, scale, theme, sq);
+    const b = bars(f, n, at, names, amounts, longest, 64 + th, t.size, scale, theme, sq, reachOf(recipe));
     if (b.v >= t.size || k === ladder.length - 1) return [text("title", 80, 64, 1120, th, "The newest runs 40% longer", { ...t.st, size: t.size }), ...b.els];
   }
   return [];
@@ -715,8 +715,8 @@ const barCompare: Build = (f, theme, sq, scale = "talk") => {
 
 /** The rows fill the stage: values as large as the statement role allows with every row in the room under the title
  * (never smaller than the title: the values are the point, r1 A10), names in the lead role beside them, bars 16, 12 or
- * 8px with round ends; the lit row's value in the accent, the others muted. */
-function bars(f: Fill, n: number, at: number, names: string[], amounts: number[], longest: number, titleEnd: number, titleSize: number, scale: ScaleId, theme?: Theme, sq?: Squeeze): { els: Element[]; v: number } {
+ * 8px with square ends (2px corners); the lit row's value and bar in the accent, the others muted. */
+function bars(f: Fill, n: number, at: number, names: string[], amounts: number[], longest: number, titleEnd: number, titleSize: number, scale: ScaleId, theme?: Theme, sq?: Squeeze, reach = 504): { els: Element[]; v: number } {
   const values = range(n).map((i) => f[`value-${i + 1}`] ?? (filled(f) ? "" : i ? `${i + 1}× more` : ""));
   const hv = hangulIn(...values), bar = n === 2 ? 16 : n === 3 ? 12 : 8, gap = n === 2 ? 88 : n === 3 ? 48 : 24, room = 656 - titleEnd - 24;
   const vLadder = [...new Set([...roleLadder("statement", scale, hv), ...roleLadder("title", scale, hv)])].filter((v) => v >= Math.min(titleSize, roleLadder("title", scale, hv).at(-1)!));
@@ -730,10 +730,13 @@ function bars(f: Fill, n: number, at: number, names: string[], amounts: number[]
   // Wide enough that the value reads as one line by a plain estimate too (0.55 em a character: lint display-leading).
   const vw = Math.min(520, Math.max(Math.ceil(Math.max(0, ...values.map((v) => numberWidth(v, L.v, vf))) / 0.94) + 24, ...values.map((v) => Math.ceil(plainEm(v) * L.v) + 8)));
   const nm = roleSize("lead", scale, names, 1120 - vw - 24, 1, theme, wideOf(sq, "name-#"), Math.round(L.v * 0.75));
-  // Centred in the room under the title, a short block reaching y 504 (70% of the height, lint vertical-balance).
-  const top = Math.max(Math.floor((titleEnd + 24 + Math.max(0, (room - L.block) / 2)) / 8) * 8, Math.min(Math.ceil((504 - L.block) / 8) * 8, 656 - L.block));
+  // The block from 64px under the title (r3 C7: centred low, two rows left a band under the title as tall as a row) to
+  // where a centred block would end, at least the recipe's balance line (lint vertical-balance): the rows spread over it.
+  const end0 = Math.max(Math.floor((titleEnd + 24 + Math.max(0, (room - L.block) / 2)) / 8) * 8, Math.min(Math.ceil((reach - L.block) / 8) * 8, 656 - L.block)) + L.block;
+  const top = n > 1 ? Math.min(end0 - L.block, snap(titleEnd + 64)) : end0 - L.block, last = L.rowH + 12 + bar;
+  const pitch = n > 1 ? Math.max(L.pitch, Math.min(Math.round(L.pitch * 1.6), Math.floor((end0 - top - last) / (n - 1)))) : L.pitch;
   return { v: L.v, els: range(n).flatMap((i) => {
-    const y = top + i * L.pitch, on = i + 1 === at, color = on || !at ? "text" : "muted";
+    const y = top + i * pitch, on = i + 1 === at, color = on || !at ? "text" : "muted";
     const nameW = Math.min(1120 - vw - 24, Math.ceil(numberWidth(names[i], nm.size, nm.fc) * 1.06) + 8);
     // Every sub-name starts after the longest name and ends at one edge, so the column reads as one; that edge and its
     // centre kept clear of the title's centre and the source line's edges (lint near-align).
@@ -745,8 +748,9 @@ function bars(f: Fill, n: number, at: number, names: string[], amounts: number[]
       ...(sub && subX < 1200 - vw - 120 ? [((st: Style) => { const h = Math.max(Math.ceil(nm.size * 1.1), Math.ceil(st.size! * koLh([sub], st.lh ?? 1.35)) + 4);
         return text(`sub-${i + 1}`, subX, y + L.rowH - h, subEnd(1200 - vw - 24) - subX, h, "Model name", st, { verticalAlign: "bottom" }); })(smallRead(scale, hangulIn(sub)))] : []),
       text(`value-${i + 1}`, 1200 - vw, y, vw, L.rowH, values[i], { ...nm0, font: "heading", size: L.v, lh: 1.2, tracking: -10, align: "right", color: on ? "accent1" : color }, { verticalAlign: "bottom" }),
-      rect(`track-${i + 1}`, 80, y + L.rowH + 12, 1120, bar, "muted", { geometry: "roundRect", radius: bar / 2, opacity: 0.25 }),
-      rect(`fill-${i + 1}`, 80, y + L.rowH + 12, Math.max(bar, Math.round((1120 * amounts[i]) / longest)), bar, on ? "text" : "muted", { geometry: "roundRect", radius: bar / 2 }),
+      // Square ends, slightly rounded (colabo-design: no pill shapes); the lit bar in the accent as its value (r3 C7).
+      rect(`track-${i + 1}`, 80, y + L.rowH + 12, 1120, bar, "muted", { geometry: "roundRect", radius: 2, opacity: 0.25 }),
+      rect(`fill-${i + 1}`, 80, y + L.rowH + 12, Math.max(bar, Math.round((1120 * amounts[i]) / longest)), bar, on ? "accent1" : !at ? "text" : "muted", { geometry: "roundRect", radius: 2 }),
     ];
   }) };
 }
@@ -1851,7 +1855,7 @@ function centreBlock(children: Element[], area: "slide" | "body", heads: string[
 }
 /** How low a body block under a title reaches (lint vertical-balance, rules.json layout.balance.min): 70% of the height
  * (y 504), a read deck's 77% (y 555, r2: 80% of a report page's body area). */
-export const reachOf = (recipe: string | undefined) => Math.ceil((kbNum("layout.balance.min", recipe) / 100) * 720);
+export function reachOf(recipe: string | undefined) { return Math.ceil((kbNum("layout.balance.min", recipe) / 100) * 720); }
 /** Built-ins whose rows an insert's h lays out over that height (r2): row pitch and air grow within ROW_AIR, a short row
  * steps its type up inside the deck's scale, the block is centred in the box when it still falls short. */
 export const FILLABLE = new Set(["spec-list", "comparison", "metric-grid", "metric-grid-2", "metric-grid-4", "table-clean", "closing", "process", "timeline-years"]);

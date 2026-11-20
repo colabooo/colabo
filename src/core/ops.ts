@@ -482,13 +482,14 @@ const componentIdOf = (name: string) => [name, name.replace(/-\d+$/, "")].find((
  * (r3 B1, B14, B17: tester B's summary, a head message, three figures and three bullets, took four tries by hand): the
  * block on top, re-laid into the share the bullets leave, the bullets under it with their spacing opened to fill the
  * rest. Either insert order; nothing to set by hand. One block only (two charts lay themselves out). */
-function shareBody(d: Draft, si: number, saved: Component[]) {
+function shareBody(d: Draft, si: number, saved: Component[], fresh?: string) {
   const slide = d.deck.slides[si];
   const page = slide.elements.find((e): e is GroupEl => e.type === "group" && /^report-page(-\d+)?$/.test(e.name));
   const body = page?.children.find((e): e is TextEl => e.type === "text" && e.name === "body" && e.paragraphs.some((p) => p.runs.some((r) => r.text.trim())));
   if (!page || !body) return;
   const top = pageBodyTop(page), area = 632 - top;
-  const blocks = slide.elements.filter((e) => e !== page && e.y >= top - 24 && e.y < 632 && (e.type === "chart" || (e.type === "group" && FILLABLE.has(componentIdOf(e.name) ?? "") && componentIdOf(e.name) !== "closing")));
+  // A block in the body area, or the one just inserted wherever its own layout put it.
+  const blocks = slide.elements.filter((e) => e !== page && (e.id === fresh || e.y >= top - 24) && e.y < 632 && (e.type === "chart" || (e.type === "group" && FILLABLE.has(componentIdOf(e.name) ?? "") && componentIdOf(e.name) !== "closing")));
   if (blocks.length !== 1) return;
   const block = blocks[0], size = Math.max(...body.paragraphs.flatMap((p) => p.runs.map((r) => r.size ?? 20)));
   const lines = Math.max(1, Math.round(inkOf({ ...body, paragraphs: body.paragraphs.map((p) => ({ ...p, lineHeight: 1 })) }, d.deck.theme).h / size));
@@ -498,7 +499,10 @@ function shareBody(d: Draft, si: number, saved: Component[]) {
   if (block.type === "chart") Object.assign(block, { y: top, h });
   else {
     const before = d.notes.length;
-    apply(d, { op: "insertComponent", slide: si, component: componentIdOf(block.name)!, replace: block.id, y: top, h } as Op, [], saved, true);
+    // Re-laid as it is lit: the numbered item drawn in the accent (a number, a step) stays the lit one.
+    const id = componentIdOf(block.name)!, lit = walk([block]).map((n) => n.el).find((e) => /^(metric|step|num|year|value|price)-\d+$/.test(e.name) && (e.type === "text" || e.type === "shape") && (e.paragraphs ?? []).some((p) => p.runs.some((r) => r.color === "accent1")));
+    const focus = getComponent(id) && slotsOf(getComponent(id)!, scaleOf(d.deck.recipe)).includes("focus") && !walk([block]).some((n) => n.el.type === "chart") ? { focus: lit ? /(\d+)$/.exec(lit.name)![1] : "0" } : {};
+    apply(d, { op: "insertComponent", slide: si, component: id, replace: block.id, y: top, h, text: focus } as Op, [], saved, true);
     d.notes.splice(before);
   }
   const s2 = d.deck.slides[si];
@@ -535,7 +539,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // A chart added to a report page with bullets, placed by neither y nor h, shares the body area with them.
       if (el.type === "chart" && op.parent === undefined && op.element.y === undefined && op.element.h === undefined) {
         const page = slide.elements.find((e): e is GroupEl => e.type === "group" && /^report-page(-\d+)?$/.test(e.name));
-        if (page) { Object.assign(el, { x: 80, y: pageBodyTop(page), w: 1120 }); shareBody(d, deck.slides.indexOf(slide), saved); }
+        if (page) { Object.assign(el, { x: 80, y: pageBodyTop(page), w: 1120 }); shareBody(d, deck.slides.indexOf(slide), saved, el.id); }
       }
       break;
     }
@@ -569,7 +573,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const slots = slotsOf(c, ts);
       // "none" leaves a drawn slot off (r3 A9: removing a placed slot took a delete per child and a re-fit); a value slot
       // (focus, accent…) reads "none" itself, and a field slot (page-number) keeps its own handling below.
-      const NONE = /^\s*none\s*$/i, VALUE = /^(focus|current|accent|recommend|recommended|size|gradient|variant|now-at|anchor|chart|bar-\d+|spec-\d+-at|table-(emphasis|columns|align))$/;
+      const NONE = /^\s*none\s*$/i, VALUE = /^(focus(-\d)?|current|accent|recommend|recommended|size|gradient|variant|now-at|anchor|chart(-\d)?|bar-\d+|spec-\d+-at|table-(emphasis|columns|align))$/;
       const left = new Set(Object.entries(op.text ?? {}).filter(([slot, v]) => typeof v === "string" && NONE.test(v) && !VALUE.test(slot) && slot !== "page-number").map(([slot]) => slot));
       // An option that re-lights the layout (focus, current…) sets the colours itself: carried words drop theirs.
       const relit = Object.keys(op.text ?? {}).some((k) => /^(focus|current|recommend|recommended|accent)$/.test(k));
@@ -583,7 +587,8 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         else if (el.type === "chart") {
           const v = (n: number) => `${el.format?.decimals !== undefined ? n.toFixed(el.format.decimals) : n}${el.format?.suffix ?? ""}`;
           carried[el.name] = [["", ...el.series.map((x) => x.name)], ...el.categories.map((c, i) => [c, ...el.series.map((x) => v(x.values[i] ?? 0))])].map((r) => r.join("\t")).join("\n");
-          if (!(op.text && "focus" in op.text) && slots.includes("focus") && el.highlight?.length) carried.focus = el.categories.includes(el.highlight[0]) || el.series.some((x) => x.name === el.highlight![0]) ? el.highlight[0] : "none";
+          const fslot = el.name.replace(/^chart/, "focus");
+          if (!(op.text && fslot in op.text) && slots.includes(fslot)) carried[fslot] = el.highlight?.length && (el.categories.includes(el.highlight[0]) || el.series.some((x) => x.name === el.highlight![0])) ? el.highlight[0] : "none";
         } else if ((el.type === "text" || el.type === "shape") && !el.paragraphs?.some((p) => p.runs.some((r) => r.field))) {
           const ps = (el.paragraphs ?? []).map((p) => ({ ...(p.align && { align: p.align }), runs: p.runs.map(({ size: _s, font: _f, tracking: _t, ...r }) => (relit ? (({ color: _c, ...x }) => x)(r) : r)) })) as Paragraph[];
           if (ps.some((p) => p.runs.some((r) => r.text.trim()))) carried[el.name] = ps;
@@ -720,7 +725,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const keptPhotos = Object.keys(imagesIn).filter((k) => !(op.images && k in op.images));
       if (!nested) { const n = roleSizeNote(deck, slide, el); if (n) d.notes.push(n); }
       // A block placed by hand (y or h given) stays where it was put.
-      if (!nested && (c.id === "report-page" || (op.y === undefined && op.h === undefined))) shareBody(d, deck.slides.indexOf(slide), saved);
+      if (!nested && (c.id === "report-page" || (op.y === undefined && op.h === undefined))) shareBody(d, deck.slides.indexOf(slide), saved, el.id);
       if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).filter((k) => !left.has(k)).map((k) => `"${k}"`).join(", ")}` : ""}${keptPhotos.length ? `; its photo${keptPhotos.length > 1 ? "s" : ""} ${keptPhotos.map((k) => `"${k}"`).join(", ")} kept with ${keptPhotos.length > 1 ? "their" : "its"} crop (images {"${keptPhotos[0]}":"none"} removes it)` : ""}${left.size ? `; left off ${[...left].map((k) => `"${k}"`).join(", ")}` : ""}`);
       else if (left.size) d.notes.push(`insertComponent "${c.id}": left off ${[...left].map((k) => `"${k}"`).join(", ")}`);
       if (op.over === "previous") {

@@ -250,7 +250,9 @@ describe("r4 B1/B14/B17: a read-deck summary carries figures and bullets on one 
     expect(body.paragraphs.map((p) => p.list)).toEqual(["bullet", "bullet", "bullet"]);
     // No rule under the head message beside the grid's own rules; nothing lint finds about balance, overlap or rules.
     expect(all.filter((e) => e.name === "rule")).toEqual([]);
-    expect(lintDeck(d).filter((w) => /^(vertical-balance|text-overlap|double-rule|text-overflow)$/.test(w.rule)).map((w) => w.message)).toEqual([]);
+    expect(lintDeck(d).filter((w) => /^(vertical-balance|text-overlap|double-rule|text-overflow|accent-uses)$/.test(w.rule)).map((w) => w.message)).toEqual([]);
+    // The re-lay keeps the number the call lit (focus 2), and only that one.
+    expect(["metric-1", "metric-2", "metric-3"].filter((m) => runs(named(d, m)).some((r) => r.color === "accent1"))).toEqual(["metric-2"]);
     return { body, end };
   };
   it("page with bullets first, then the metric grid (no y, no h)", () => {
@@ -270,6 +272,14 @@ describe("r4 B1/B14/B17: a read-deck summary carries figures and bullets on one 
     const c = els(d).find((e) => e.type === "chart")!, body = named(d, "body")!;
     expect([c.x, c.y, c.w]).toEqual([80, 244, 1120]);
     expect(body.y).toBeGreaterThanOrEqual(c.y + c.h + 16);
+  });
+  it("a chart-pair inserted on a page with bullets under a two-line head message shares the area, clear of the head", () => {
+    const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "report-page", text: { title: "채널·카테고리별 매출", headline: "매출의 61%가 매장 내 판매, 앱 주문 비중은 26%로 확대\n빵이 46%를 차지, 가을 '밤 식빵'은 6주간 31만 개 판매", body: "앱 주문 비중 18% → 26%(+8%p)\n밤 식빵: 가을 시즌 라인, 6주간 31만 개 판매" } },
+      { op: "insertComponent", slide: 0, component: "chart-pair", text: { "chart-1-title": "채널별 매출 비중", "chart-1": "채널\t비중\n매장 내\t61%\n포장\t22%", "chart-2-title": "카테고리별 매출 비중", "chart-2": "카테고리\t비중\n빵\t46%\n음료\t34%", "focus-1": "none", "focus-2": "빵" } }]).deck;
+    const head = named(d, "headline")!, t = named(d, "chart-1-title")!, body = named(d, "body")!, chart = els(d).find((e) => e.name === "chart-1")!;
+    expect(t.y).toBeGreaterThanOrEqual(head.y + head.h + 24);
+    expect(body.y).toBeGreaterThanOrEqual(chart.y + chart.h + 16);
+    expect(lintDeck(d).filter((w) => /^(text-overlap|accent-uses|vertical-balance)$/.test(w.rule)).map((w) => w.message)).toEqual([]);
   });
   it("a bullets-only body opens its line spacing toward its room (to 1.8 at most)", () => {
     const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "report-page", text: { ...head, body: bullets } }]).deck;

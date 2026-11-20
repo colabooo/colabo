@@ -283,7 +283,7 @@ step("table-clean takes the rows given as a ruled table with a total row", ruled
     { op: "addSlide" }, { op: "insertComponent", slide: 6, component: "hero-stat", text: { number: "71%", caption: "반복된 덱", footnote: "출처: 스모크" } },
     { op: "addSlide" }, { op: "insertComponent", slide: 7, component: "focus-list", text: { "item-1": "하나", "item-2": "둘", "item-3": "셋" } },
     { op: "stepRun", slide: 7, steps: [{ focus: ["item-1"] }, { focus: ["item-2"] }, { focus: ["item-3"] }] },
-    { op: "addSlide" }, { op: "add", slide: 10, element: { type: "chart", name: "q", kind: "bar", x: 80, y: 200, w: 760, h: 400, categories: ["2Q", "3Q", "4Q"], series: [{ name: "s", values: [1, 2, 3] }], highlight: ["4Q"] } },
+    { op: "addSlide" }, { op: "add", slide: 10, element: { type: "chart", name: "q", kind: "bar", x: 80, y: 200, w: 760, h: 400, categories: ["2Q", "3Q", "4Q", "1Q", "2Q'", "3Q'"], series: [{ name: "s", values: [1, 2, 3, 2, 2, 1] }], highlight: ["4Q"] } },
     { op: "add", slide: 10, element: { type: "table", name: "pl", x: 80, y: 120, columns: [300, 200], rows: [40, 40], cells: [["구분", "3Q"], ["매출", "1"]].map((r) => r.map((t) => ({ paragraphs: [{ runs: [{ text: t }] }] }))), emphasisColumn: { index: 1 } } },
   ] });
   const hero = JSON.parse(text(await call("slide_get", { slide: 6 }))).elements[0].children.find((e) => e.name === "number");
@@ -293,7 +293,8 @@ step("table-clean takes the rows given as a ruled table with a total row", ruled
   const lit = (s) => s.elements[0].children.filter((e) => e.opacity === undefined).map((e) => e.name).join();
   step("stepRun makes a slide per step, each lighting its item", s8.stepOf === s7.id && s9.stepOf === s7.id && lit(s7) === "item-1" && lit(s9) === "item-3", [lit(s7), lit(s8), lit(s9)].join(" / "));
   const qc = JSON.parse(text(await call("slide_get", { slide: 10 }))).elements.find((e) => e.name === "q");
-  step("a chart added to a keynote deck takes the recipe's axis, labels and text size", qc.axis === "none" && qc.labels === "focus" && qc.fontSize === 24, JSON.stringify({ axis: qc.axis, labels: qc.labels, fontSize: qc.fontSize }));
+  // Six bars (past chart.labelAll.max, 5): the recipe's focus labels; text at the show reading floor (28px, r3 B13).
+  step("a chart added to a keynote deck takes the recipe's axis, labels and text size", qc.axis === "none" && qc.labels === "focus" && qc.fontSize === 28, JSON.stringify({ axis: qc.axis, labels: qc.labels, fontSize: qc.fontSize }));
   const path = join(tmpdir(), `colabo-smoke-dsv3-${process.pid}.pptx`);
   temporary.add(path);
   const r = await call("export", { format: "pptx", path });

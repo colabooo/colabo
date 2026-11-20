@@ -385,7 +385,8 @@ export function withAlpha(hex: string, a = 1): string {
  * PowerPoint draws a:path circle (measured in PowerPoint 2016: a circle, not an ellipse, in a wide box). In an ellipse
  * (`ellipse`) it is the ellipse through the box's corners, which PPTX writes as a:path shape with the stops × √2. */
 export function cssGradient(theme: Theme, g: Gradient, ellipse = false): string {
-  const stops = g.stops.map((s) => `${withAlpha(resolveColor(theme, s.color), s.alpha)} ${+(s.pos * 100).toFixed(2)}%`).join(", ");
+  // In position order, as PPTX writes them (CSS would clamp a stop placed before the one it follows).
+  const stops = [...g.stops].sort((a, b) => a.pos - b.pos).map((s) => `${withAlpha(resolveColor(theme, s.color), s.alpha)} ${+(s.pos * 100).toFixed(2)}%`).join(", ");
   return g.kind === "radial" ? `radial-gradient(${ellipse ? "" : "circle "}farthest-corner, ${stops})` : `linear-gradient(${+(90 - (g.angle ?? 0)).toFixed(2)}deg, ${stops})`;
 }
 /** CSS background for a paint (`ellipse`: an ellipse shape's fill, see cssGradient). */

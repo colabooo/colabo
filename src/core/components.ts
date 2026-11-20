@@ -233,10 +233,10 @@ const centred = (h: number, min = 176, reach = 504) => Math.max(min, snap(400 - 
  * the room in ink is about 0.6 of it in boxes. */
 const ROOM = 448, FILL = 0.6;
 /** Shown and talk decks: of `plans` (the standard sizes first, then each one step larger along the scale), the first
- * whose block `h` fills FILL of the room, else the largest that still fits the room (never into the foot band). */
+ * whose block `h` fills FILL of the room, else the largest. One step adds well under the 0.4 of the room between FILL
+ * and the room's end, so the block never reaches the foot band. */
 function grow<T extends { h: number }>(plans: T[], room = ROOM): T {
-  const fit = plans.filter((q, i) => i === 0 || q.h <= room);
-  return fit.find((q) => q.h >= FILL * room) ?? fit.at(-1)!;
+  return plans.find((q) => q.h >= FILL * room) ?? plans.at(-1)!;
 }
 /** Sizes on the fitter's ladder (kb LADDER) above `from`, up to and including `max` (a role's largest), ascending. */
 const above = (from: number, max: number, ok: (z: number) => boolean) => [...new Set([...LADDER, max])].filter((z) => z > from && z <= max && ok(z)).sort((a, b) => a - b);

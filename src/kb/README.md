@@ -5,7 +5,7 @@ The small set of files that make Colabo's decks come out the same way every time
 - **JSON** holds every number, so code (lint, the component fitter, recipes, theme tests) enforces the same values the prose cites.
 - **Evidence** is in the study (plan repo research/2026-11-20-keynote-and-ir-deck-study.md). The plan for wiring it into the app is spec v3 §5 (plan repo specs/2026-11-20-design-system-v3.md).
 
-The JSON and this page live in `src/kb/`; the prose the agent reads ships inside the skills (`colabo install` copies each skill's `kb/` folder; the files are compiled into the binary like the skills). Code reads the JSON through `src/kb/index.ts` (`rule`, `num`, `pair`, `flag`, `face`, `roleLadder`).
+The JSON and this page live in `src/kb/`; the prose the agent reads ships inside the skills (`colabo install` copies each skill's `kb/` folder; the files are compiled into the binary like the skills). Code reads the JSON through `src/kb/index.ts` (`rule`, `num`, `pair`, `flag`, `face`, `roleLadder`, and `readingFloor`: the smallest size a text may take by what it is, shared by the component fitter and lint small-text).
 
 ## Files
 

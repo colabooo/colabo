@@ -29,7 +29,7 @@ function dLbls(theme: Theme, opacity: number, pos: string | undefined, val: numb
   return el("c:dLbls", {}, [...points, fmt && el("c:numFmt", { formatCode: fmt, sourceLinked: 0 }), noLine, txPr(theme, "text", opacity, size), pos && v("c:dLblPos", pos), ...flags(val, 0)]);
 }
 /** Fractions of the chart space (CT_ManualLayout): `inner` places the plot area without its axis labels. */
-const fr = (n: number, of: number) => Math.round((n / of) * 1e6) / 1e6;
+const fr = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 1e6) / 1e6 : 0); // a 0-wide or 0-high chart: 0, not NaN
 function manual(c: { w: number; h: number }, box: { x: number; y: number; w: number; h: number }, target?: "inner") {
   return el("c:layout", {}, [el("c:manualLayout", {}, [target && v("c:layoutTarget", target), v("c:xMode", "edge"), v("c:yMode", "edge"),
     v("c:x", fr(box.x, c.w)), v("c:y", fr(box.y, c.h)), v("c:w", fr(box.w, c.w)), v("c:h", fr(box.h, c.h))])]);

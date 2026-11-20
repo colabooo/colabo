@@ -1670,7 +1670,7 @@ function centreBlock(children: Element[], area: "slide" | "body", heads: string[
 }
 /** How low a body block under a title reaches (lint vertical-balance, rules.json layout.balance.min): 70% of the height
  * (y 504), a read deck's 77% (y 555, r2: 80% of a report page's body area). */
-export const reachOf = (recipe: string | undefined) => Math.ceil((kbNum("layout.balance.min", scaleOf(recipe) === "read" ? recipe : undefined) / 100) * 720);
+export const reachOf = (recipe: string | undefined) => Math.ceil((kbNum("layout.balance.min", recipe) / 100) * 720);
 /** Built-ins whose rows an insert's h lays out over that height (r2): row pitch and air grow within ROW_AIR, a short row
  * steps its type up inside the deck's scale, the block is centred in the box when it still falls short. */
 export const FILLABLE = new Set(["spec-list", "comparison", "metric-grid", "metric-grid-2", "metric-grid-4", "table-clean", "closing", "process", "timeline-years"]);

@@ -359,7 +359,7 @@ function composition(els: Element[], recipe: string | undefined, theme: Theme, c
     // A block set in the middle on purpose (its title inside it, as much room above as below, a little less above) is
     // composed, not stopped short: the top gap at least 0.6 of the bottom one, in the content area y 64–640.
     const top = Math.min(...[title, ...content].filter((e) => !furnitureBand(e)).map((e) => e.y)), mid = top - 64 >= 0.6 * (640 - bottom);
-    const min = num("layout.balance.min", read ? recipe : undefined);
+    const min = num("layout.balance.min", recipe);
     if (bottom < (min / 100) * SLIDE_H && !mid)
       out.push(["vertical-balance", `content ends at y=${fmt(bottom)} (${Math.round((bottom / SLIDE_H) * 100)}% of the height), leaving the bottom ${fmt(SLIDE_H - bottom)}px empty; ${read
         ? `a read page carries enough to fill it (to ${min}%, y ${Math.round((min / 100) * SLIDE_H)}): give the body layout the body area (insertComponent with "y":244,"h":388 — it runs to y 632 — and the rows open up to fill it), add a second block under it (the two or three lines that explain the figure), or merge this page with its neighbour`

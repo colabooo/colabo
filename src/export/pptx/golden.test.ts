@@ -97,7 +97,7 @@ function designDeck(preset: "noir" | "paper"): Deck {
   add("cover", { label: "2026 Conference", title: "Design system\n두 번째 판", subtitle: "Themes, layouts and type roles", "meta-left": "Colabo", "meta-right": "2026. 11" });
   add("statement", { claim: [{ runs: [{ text: "규칙은 한 장이 아니라 ", color: "muted" }, { text: "덱 전체를 봅니다" }] }], support: "Two-tone statement" });
   add("metric-grid", { "metric-1": "38%", "metric-2": "1.2억", "metric-3": "4.6×" }, "Numbers with half-size units");
-  add("chart-focus", { takeaway: "D is the one that matters" }, "A chart with one category highlighted");
+  add("chart-focus", { takeaway: "D is the one that matters", chart: "Category\tValue\nA\t1\nB\t2\nC\t3\nD\t4" }, "A chart with one category highlighted");
   add("split-image", { title: "An empty image slot exports as its placeholder" });
   add("bento", {}, "Bento tiles, one in the accent");
   const r = applyOps(newDeck(), ops);

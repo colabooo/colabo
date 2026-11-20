@@ -239,3 +239,35 @@ describe("r3 B13: charts on a stage or a TV", () => {
     expect(lintDeck(d).filter((w) => w.rule === "chart-axis")).toEqual([]);
   });
 });
+
+describe("r3 B15: insertComponent replace re-runs a placed component in its place", () => {
+  it("adds a slot left out at insert (A: the hero-stat footnote), keeping the words, id, name, z-order, and the slide's other elements", () => {
+    const d = ok(deckFor("night", "keynote"), [{ op: "add", slide: 0, element: { type: "text", name: "note", x: 80, y: 600, w: 300, h: 30, paragraphs: [{ runs: [{ text: "x" }] }] } },
+      { op: "insertComponent", slide: 0, component: "hero-stat", text: { number: "30%", caption: "그냥 버려지는 야외 조명" } }, { op: "reorder", target: "hero-stat", index: 0 }]);
+    const g0 = d.slides[0].elements[0];
+    const r = applyOps(d, [{ op: "insertComponent", slide: 0, component: "hero-stat", replace: "hero-stat", text: { footnote: "미국 야외 조명 기준 추정치" } }]);
+    if (!r.ok) throw new Error(r.message);
+    const g = r.deck.slides[0].elements[0];
+    expect([g.id, g.name, r.deck.slides[0].elements.length]).toEqual([g0.id, "hero-stat", 2]);
+    expect(named(r.deck, "number")!.paragraphs.map((p) => p.runs.map((x) => x.text).join(""))).toEqual(["30%"]);
+    expect(named(r.deck, "caption")!.paragraphs[0].runs[0].text).toBe("그냥 버려지는 야외 조명");
+    expect(named(r.deck, "footnote")!.paragraphs[0].runs[0].text).toBe("미국 야외 조명 기준 추정치");
+    expect(r.notes?.join()).toMatch(/replaced "hero-stat" in place, keeping "number", "caption"/);
+  });
+  it("adds statement-center's support line (A25) and re-fits; its payoff accent is kept", () => {
+    const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "statement-center", text: { claim: "다른 공해와 달리\n불을 끄면 하늘이 돌아온다" } }]);
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "statement-center", replace: "statement-center", text: { support: "바로 그날 밤에" } }]);
+    expect(named(r, "claim")!.paragraphs.map((p) => p.runs[0].color ?? "text")).toEqual(["text", "accent1"]);
+    expect(named(r, "support")!.paragraphs[0].runs[0].text).toBe("바로 그날 밤에");
+  });
+  it("a fixed-place component keeps the place it was moved to; a one-op undo step; a name that is not a top-level group fails", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "callout", text: { heading: "배차가 20분이면 끝납니다" } }]);
+    const q = d.slides[0].elements[0];
+    const moved = ok(d, [{ op: "update", target: q.id, props: { x: q.x + 40, y: q.y + 24 } }]);
+    const r = ok(moved, [{ op: "insertComponent", slide: 0, component: "callout", replace: q.id, text: { body: "팀장 두 분의 아침 두 시간이 돌아옵니다" } }]);
+    expect([r.slides[0].elements[0].x, r.slides[0].elements[0].y]).toEqual([moved.slides[0].elements[0].x, moved.slides[0].elements[0].y]);
+    expect(named(r, "heading")!.paragraphs[0].runs[0].text).toBe("배차가 20분이면 끝납니다");
+    const bad = applyOps(d, [{ op: "insertComponent", slide: 0, component: "callout", replace: "heading", text: {} }]);
+    expect(bad.ok ? "" : bad.message).toMatch(/must be a group at the top level/);
+  });
+});

@@ -144,6 +144,9 @@ export const OpSchema = z.discriminatedUnion("op", [
     fit: z.record(z.string(), z.number().int().min(0).max(SQUEEZE_MAX)).optional(),
     // "previous": the slide before is copied underneath, dimmed, so the component (a number) reads as its result
     over: z.enum(["previous"]).optional(),
+    // A placed component's group (id or name) re-run in its place (r3 B15): slots left out of text keep its words, a
+    // body layout its place and width, the group its id, name and z-order; one op, one undo step.
+    replace: z.string().optional(),
   }),
   // Saves an element to the user's component library; the deck does not change (the bridge writes the file).
   z.strictObject({ op: z.literal("saveComponent"), target: z.string(), slide: SlideRef.optional(), name: z.string() }),
@@ -438,6 +441,18 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
     case "insertComponent": {
       const c = getComponent(op.component) ?? fail(`insertComponent: unknown component '${op.component}'; use one of ${componentIds().join(", ")}`);
       const slide = own(d, slideIndex(deck, op.slide));
+      // replace: the group comes off the slide first (its names are free again), its words carry into the slots not given.
+      let old: { at: number; el: GroupEl; body: { x: number; y: number; w: number } } | undefined;
+      if (op.replace !== undefined) {
+        const hit = locate(deck, op.replace, op.slide);
+        if (hit.slideIndex !== deck.slides.indexOf(slide) || hit.path.length !== 1) fail(`insertComponent: replace '${op.replace}' must be a group at the top level of slide ${op.slide}`);
+        const g = slide.elements[hit.path[0]];
+        if (g.type !== "group") return fail(`insertComponent: replace '${op.replace}' is a ${g.type}, not a component's group`);
+        const body = normalize([{ ...g, children: g.children.filter((e) => !inBand(e)) }])[0] ?? g;
+        old = { at: hit.path[0], el: g as GroupEl, body: { x: body.x, y: body.y, w: body.w } };
+        slide.elements.splice(hit.path[0], 1);
+        slide.animations = slide.animations.filter((a) => a.target !== g.id);
+      }
       // The deck's recipe picks the type scale, and with it the component's show or read design where it has one.
       const ts = scaleOf(deck.recipe), design = designOf(c, ts);
       // The box a row layout fills (r2): the h given, or on a report page whose body was left out the body area (from
@@ -451,8 +466,15 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       // ponytail: the room is the box over the design's 1120px width when w scales it too; a narrower design would need its own width.
       const room = box ? box.h / (op.w ? op.w / 1120 : 1) : undefined;
       const slots = slotsOf(c, ts);
+      // Words of the replaced group in slots this call leaves out, in their colours and weights (sizes are set again).
+      const carried: Record<string, Paragraph[]> = {};
+      if (old) for (const { el } of walk(old.el.children)) if ((el.type === "text" || el.type === "shape") && slots.includes(el.name) && !(op.text && el.name in op.text) && !el.paragraphs?.some((p) => p.runs.some((r) => r.field))) {
+        const ps = (el.paragraphs ?? []).map((p) => ({ ...(p.align && { align: p.align }), runs: p.runs.map(({ size: _s, font: _f, tracking: _t, ...r }) => r) })) as Paragraph[];
+        if (ps.some((p) => p.runs.some((r) => r.text.trim()))) carried[el.name] = ps;
+      }
+      const textIn = { ...carried, ...(op.text ?? {}) };
       // An older slot name spreads its lines over the slots that replaced it.
-      const fills = Object.entries(op.text ?? {}).flatMap(([slot, value]): [string, string | Paragraph[]][] => {
+      const fills = Object.entries(textIn).flatMap(([slot, value]): [string, string | Paragraph[]][] => {
         const to = c.aliases?.[slot];
         if (!to || typeof value !== "string") return [[slot, value]];
         const lines = value.split("\n");
@@ -520,7 +542,10 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       const bleed = built.children.some((e) => e.w >= 1200 && e.h >= 600);
       if (bleed && (op.x ?? bodyBox.x) !== bodyBox.x || bleed && (op.y ?? bodyBox.y) !== bodyBox.y || bleed && op.w !== undefined && op.w !== bodyBox.w)
         d.notes.push(`insertComponent "${c.id}": it fills the slide (a full-bleed ${built.children.find((e) => e.w >= 1200 && e.h >= 600)!.type === "image" ? "photo" : "panel"}), so x, y and w do not apply; it stays at its place`);
-      const at: { x?: number; y?: number; w?: number } = bleed ? {} : op;
+      // Replacing, a component with a fixed place keeps the old body's (where it was put or moved); one that places itself
+      // from its content (centred, a whole-slide layout) lays itself out again, unless x, y are given.
+      const keep = old && !c.kind && !c.centre ? { x: op.x ?? old.body.x, y: op.y ?? old.body.y, w: op.w } : undefined;
+      const at: { x?: number; y?: number; w?: number } = bleed ? {} : keep ?? op;
       const w = at.w ?? bodyBox.w, k = bodyBox.w ? w / bodyBox.w : 1;
       // A component at another width is the same design at another size, type included (resizing a group keeps it).
       // A block laid out in a box is in place already (its top at y).
@@ -537,10 +562,13 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         if (parts.length && bottom > y0 + h + 1)
           d.notes.push(`insertComponent "${c.id}": the block needs ${Math.round(bottom - top)}px and runs past the ${Math.round(h)}px box to y ${Math.round(bottom)}; give it a larger h or shorten its text`);
       }
-      const index = op.index ?? slide.elements.length;
+      const index = op.index ?? old?.at ?? slide.elements.length;
       checkIndex(index, slide.elements.length);
+      // A replaced group keeps its id (animations and references stay) and its name.
+      if (old) { el.id = old.el.id; if (op.name === undefined) el.name = old.el.name; }
       slide.elements.splice(index, 0, el);
       created.push(el.id);
+      if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).map((k) => `"${k}"`).join(", ")}` : ""}`);
       if (op.over === "previous") {
         const si = deck.slides.indexOf(slide);
         if (si === 0) fail("insertComponent: over previous needs a slide before this one");

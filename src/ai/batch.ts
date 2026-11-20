@@ -20,7 +20,9 @@ export type Step = Touch & { error?: string; notes?: string[] };
 const mark = (el: Element): Mark => ({ id: el.id, name: el.name, locked: !!el.locked });
 
 export function touches(deck: Deck, op: unknown): Touch {
-  const { op: kind, target, targets, parent, slide } = (op ?? {}) as { op?: unknown; target?: unknown; targets?: unknown; parent?: unknown; slide?: unknown };
+  const { op: kind, target: named0, replace, targets, parent, slide } = (op ?? {}) as { op?: unknown; target?: unknown; replace?: unknown; targets?: unknown; parent?: unknown; slide?: unknown };
+  // insertComponent replace names the group it removes: checked as its target (locks, the user's selection, staleness).
+  const target = named0 ?? (kind === "insertComponent" ? replace : undefined);
   const at = (t: unknown): Hit | null => {
     const hit = typeof t === "string" ? findElement(deck, t, slide as SlideRef | undefined) : "";
     if (typeof hit === "string") return null;

@@ -116,3 +116,13 @@ describe("r3 A6: focus-list without a figure starts at the margin when it reache
     expect(named(short, "item-1")!.x).toBeGreaterThan(80);
   });
 });
+
+describe("r3 A10: team-list takes the six people layouts.md documents", () => {
+  it("name-4..6 insert (two rows of three), no longer 'has no text slot'", () => {
+    const text = Object.fromEntries([1, 2, 3, 4, 5, 6].flatMap((i) => [[`name-${i}`, `이름 ${i} · 역할`], [`credential-${i}`, "물류 스타트업 7년"]]));
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "team-list", text }]);
+    const ys = [1, 2, 3, 4, 5, 6].map((i) => named(d, `name-${i}`)!.y);
+    expect(new Set(ys.slice(0, 3)).size).toBe(1);
+    expect(ys[3]).toBeGreaterThan(ys[0]);
+  });
+});

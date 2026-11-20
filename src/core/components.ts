@@ -1316,7 +1316,8 @@ export const BUILTIN_COMPONENTS: Component[] = [
   // Names and credentials, no photos (pitch: "use photos or a names-and-credentials list"): two to six people in two
   // columns, the name in the lead role over its credentials in the body role, on hairlines.
   adaptive("team-list", "Team list", "two to six people without photos: name-N (name and role) over credential-N lines (track record); two columns on hairlines", teamList,
-    { required: ["name-1"], centre: "body" }),
+    // Its preview draws three; an insert takes up to six (r3 C4: the listing said name-1…3, layouts.md 1..6).
+    { required: ["name-1"], centre: "body", slots: [3, 4, 5].flatMap((i) => [`name-${i + 1}`, `credential-${i + 1}`]) }),
   def("quote-portrait", "Quote with portrait", "quotation beside the speaker's photo", [
     image("photo", 0, 0, 448, 720),
     text("quote-text", 528, 96, 672, 432, "The exact words, as the person said them, short enough to read aloud", title(44, { lh: 1.2 }), { verticalAlign: "bottom" }),

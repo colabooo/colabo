@@ -96,6 +96,15 @@ describe("design knowledge base", () => {
       const pieces = mine.flatMap((r) => (r[2] ?? "").split(" · "));
       for (const req of c.required ?? []) expect(pieces.some((p) => ticks(p).includes(req) || ticks(p).some((t) => fam(t) === fam(req) && /required/.test(p)) ? /required/.test(p) : false), `layouts.md ${c.id}: required slot ${req} is not marked (required)`).toBe(true);
     }
+    // r3 C4: a numbered range in layouts.md ("name-1..6") is the most the row's components take (the family check above
+    // reads "name-1..6" and "name-1…3" alike, so team-list's listing and its page disagreed unnoticed).
+    for (const r of rows) {
+      const ids = ticks(r[1] ?? "").filter((id) => LAYOUTS.has(id));
+      if (!ids.length) continue;
+      const most = new Map<string, number>();
+      for (const id of ids) { const c = BUILTIN_COMPONENTS.find((x) => x.id === id)!; for (const s of [...SCALES].flatMap((sc) => [...slotsOf(c, sc), ...imageSlotsOf(c, sc)])) { const m = /^(.*?)(\d+)(.*)$/.exec(s); if (m) { const k = fam(s); most.set(k, Math.max(most.get(k) ?? 0, Number(m[2]))); } } }
+      for (const [, slot, hi] of (r[2] ?? "").matchAll(/`([a-z-]*\d+\.\.(\d+)[a-z-]*)`/g)) expect(most.get(fam(slot)), `layouts.md row ${ids.join(", ")}: \`${slot}\` vs the components' slots`).toBe(Number(hi));
+    }
     // Nothing documented that no component in its row has.
     for (const r of rows) {
       const ids = ticks(r[1] ?? "").filter((id) => LAYOUTS.has(id));

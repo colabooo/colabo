@@ -7,7 +7,7 @@ import { appendFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { KB_RECIPES, num as kbNum, scaleOf } from "../kb";
 import { putAsset } from "./assets";
-import { BUILTIN_COMPONENTS, family, slotsOf, imageSlotsOf, designOf, textLines, type Component } from "./components";
+import { BUILTIN_COMPONENTS, FILLABLE, family, slotsOf, imageSlotsOf, designOf, textLines, type Component } from "./components";
 import { newDeck, type Deck, type Element, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { presetTheme, type ThemeId } from "./themes";
@@ -395,6 +395,11 @@ describe("built-in sweep: composition with report-page and the foot band", () =>
           if (Math.abs(rules[i].y - rules[j].y) < RULE_NEAR && overlap({ ...rules[i], h: 1 }, { ...rules[j], y: rules[i].y, h: 1 }, 0)) bad.push(`${id}: rules ${rules[i].name} y ${rules[i].y} and ${rules[j].name} y ${rules[j].y}`);
         const body = r.deck.slides[0].elements.at(-1)!;
         if (body.y + body.h > 656) bad.push(`${id}: runs to y ${Math.round(body.y + body.h)}, into the foot band (656)`);
+        // r2: a row layout fills the page's body area (y 244–632) by itself: never above it or past it; rows that can open
+        // (a spec list's four, a table's three body rows at up to 88px: 48 + 3 × 88 = 312 → y 556) reach its lower part.
+        const parts = walk([body]).map((x) => x.el).filter((e) => e.type !== "group" && !/^(source|page-number)$/.test(e.name)), end = Math.max(...parts.map((e) => e.y + e.h));
+        if (FILLABLE.has(id) && (Math.min(...parts.map((e) => e.y)) < 244 || end > 632)) bad.push(`${id}: block ${Math.min(...parts.map((e) => e.y))}–${end} outside the body area 244–632`);
+        if ((id === "spec-list" || id === "table-clean") && end < 554) bad.push(`${id}: ends at y ${end}, short of 554`);
       }
       record(bad.map((b) => ({ component: "report-page+", violation: `${recipe}: ${b}` })));
       expect(bad).toEqual([]);

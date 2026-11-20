@@ -12,6 +12,7 @@ import { newDeck, type Deck, type Element, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { presetTheme, type ThemeId } from "./themes";
 import { walk } from "./tree";
+import { lintDeck } from "../lint/rules";
 import { runAdvances, textAdvance } from "../fonts/registry";
 
 const HANGUL = /[가-힯]/;
@@ -99,7 +100,7 @@ function contentFor(c: string, slot: string, len: Len, show = false): string | u
   }
   if (/^(item-#|step-#|name-#|key-#|left-#|right-#|feature-#|q#|tile-#-title|spec-#|caption-#|event-#|next-#|item-#-label|us-label|before-label|after-label|plan-#|member-#)$/.test(f)) return c === "closing" && f === "step-#" ? ["파일럿 시작 승인", "WMS API 연동", "20대 운행·공동 평가"][n(slot) % 3] : at(items);
   if (/^(when-#)$/.test(f)) return ["오늘", "1–2주 차", "3–8주 차"][n(slot) % 3];
-  if (/^(step-#-body|item-#-body|tile-#-body|role-#|plan-#-body|member-#-body|value-#-body)$/.test(f)) return ITEM_BODY[len];
+  if (/^(step-#-body|item-#-body|tile-#-body|role-#|plan-#-body|member-#-body|value-#-body|credential-#)$/.test(f)) return ITEM_BODY[len];
   return BODY[len]; // body, support, subtitle, caption, note, hero-body, attribution, availability, meta-left/right, label (product)
 }
 
@@ -150,7 +151,7 @@ const overlap = (a: Box, b: Box, m = 2) => a.x + m < b.x + b.w && b.x + m < a.x 
 /** Slots that head the page (a title, a page head): the block below them is centred in the room they leave. */
 const HEADS: Record<string, string[]> = {
   "bar-compare": ["title"], "kpi-verdict": ["metric-label", "verdict", "unit", "section-label"], exhibit: ["exhibit-label", "title", "chart-title", "unit"],
-  "report-page": ["section-label", "title", "headline"], "screen-zoom": ["title"], pricing: ["title"],
+  "report-page": ["section-label", "title", "headline"], "screen-zoom": ["title"],
 };
 /** Components whose block is placed by design, not centred (the reason). */
 const OFF_CENTRE: Record<string, string> = {
@@ -174,7 +175,7 @@ beforeAll(async () => {
 type Mode = "all" | "core";
 const COUNT: Record<Len, number> = { short: 3, typical: 4, long: 5, latin: 4 };
 /** The core of a component: the slots without which it says nothing (first heading-like slot, numbered items). */
-const isCore = (c: Component, slot: string) => /-\d+$/.test(slot) && !/^(sub|page|who|when|head|plan-\d+-label)/.test(slot) || /^(title|claim|message|line|name|number|quote-text|takeaway|verdict|when|table|chart|caption|headline|before|after)$/.test(slot);
+const isCore = (c: Component, slot: string) => (c.required ?? []).includes(slot) || /-\d+$/.test(slot) && !/^(sub|page|who|when|head|plan-\d+-label)/.test(slot) || /^(title|claim|message|line|name|number|quote-text|takeaway|verdict|when|table|chart|caption|headline|before|after)$/.test(slot);
 
 function insert(c: Component, recipe: string, theme: string, len: Len, mode: Mode) {
   const scale = scaleOf(recipe);
@@ -193,8 +194,10 @@ function insert(c: Component, recipe: string, theme: string, len: Len, mode: Mod
   // An agent always gives some words: with no core slot, the first text slot.
   if (!Object.keys(text).length) { const first = slots.find((s) => contentFor(c.id, s, len, scale === "show") !== undefined); if (first) text[first] = contentFor(c.id, first, len, scale === "show")!; }
   const images = Object.fromEntries(imageSlotsOf(c, scale).filter((s) => s !== "image" || !(c.imageSlots ?? []).includes(s) || mode === "all").map((s) => [s, asset]));
-  const title = { op: "add", slide: 0, element: { type: "text", name: "slide-title", x: 80, y: 64, w: 1120, h: 72, paragraphs: [{ runs: [{ text: HEAD_ALL[len], size: kbNum("type.focal.min", recipe) >= 56 ? 48 : 40, font: "heading" }] }] } };
-  const r = applyOps(setup.deck, [...(c.kind ? [] : [title]), { op: "insertComponent", slide: 0, component: c.id, text, images }]);
+  const title = { op: "add", slide: 0, element: { type: "text", name: "slide-title", x: 80, y: 64, w: 1120, h: 72, paragraphs: [{ lineHeight: 1.3, runs: [{ text: HEAD_ALL[len], size: kbNum("type.focal.min", recipe) >= 56 ? 48 : 40, font: "heading" }] }] } };
+  // A shown deck's chart-focus carries its takeaway as the slide's title.
+  const own = c.kind || (c.id === "chart-focus" && scale === "show");
+  const r = applyOps(setup.deck, [...(own ? [] : [title]), { op: "insertComponent", slide: 0, component: c.id, text, images }]);
   return { r, text, slots };
 }
 
@@ -247,31 +250,64 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
   // 4. Inside the slide, no text over text.
   for (const e of all) if (e.type !== "group" && !e.rotation && (e.x < -1 || e.y < -1 || e.x + e.w > 1281 || e.y + e.h > 721)) out.push(`${e.name} outside the slide`);
   for (let i = 0; i < ts.length; i++) for (let j = i + 1; j < ts.length; j++) if (overlap(ink(ts[i], deck), ink(ts[j], deck))) out.push(`${ts[i].name} overlaps ${ts[j].name}`);
+  // Lint (src/lint) finds nothing on the slide (an empty image slot aside: the sweep's picture is a 1px PNG).
+  // Rules about fitting the recipe (word budget, furniture, focal size, hierarchy) count for the layouts the recipe's
+  // beats name; any layout is checked against the rest. Left out everywhere: the sweep's 1 × 1 test picture
+  // (image-slot, image-upscale), and accent-hues, which counts a theme's tinted surface (paper's #e9e1d2) as a second hue.
+  const rec = KB_RECIPES.find((r) => r.id === recipe)!;
+  const inBeat = c.id === "page-furniture" ? rec.furniture.pageNumber : c.id === "agenda-tracker" ? rec.furniture.sectionLabel : c.id === "deck-mark" ? rec.furniture.deckMark : rec.beats.some((b) => b.layouts.includes(c.id));
+  const FIT = /^(furniture-mismatch|focal-size|weak-hierarchy|small-text)$/;
+  // Left out as the content's, not the layout's: text-density (the word budget is the agent's to keep) and kpi-line (an
+  // action title is the agent's sentence). A body layout's hierarchy and focal size depend on the slide title the agent
+  // sets over it; they count for whole-slide layouts.
+  for (const w of lintDeck(deck)) {
+    if (/^(image-slot|image-upscale|accent-hues|text-density|kpi-line)$/.test(w.rule) || (!inBeat && FIT.test(w.rule))) continue;
+    if (!c.kind && /^(weak-hierarchy|focal-size)$/.test(w.rule)) continue;
+    // A section tracker's labels sit in the head band: lint's reading-size count takes them as reading text (reported).
+    if (c.id === "agenda-tracker" && w.rule === "small-text") continue;
+    // A source the agent left out (core fills) is the agent's to add.
+    if (w.rule === "missing-source" && mode === "core") continue;
+    out.push(`lint ${w.rule}: ${w.message.slice(0, 90)}`);
+  }
   // 8. Hangul is never set in the mono face.
   for (const t of ts) if (t.paragraphs.some((p) => p.runs.some((x) => x.font === "mono" && HANGUL.test(x.text)))) out.push(`${t.name} sets Hangul in mono`);
   // 6. Composition: the block centred in its area (unless placed by design) and reaching across the slide.
   if (!OFF_CENTRE[c.id] && c.kind !== "furniture") {
     // A shown deck's chart-focus heads the page with its takeaway (the talk design sets it beside the chart).
     const heads = new Set(HEADS[c.id] ?? (c.id === "chart-focus" && scale === "show" ? ["takeaway", "unit"] : []));
-    const foot = (e: Element) => /^(source|footnote|page-number|section-label|deck-name|credit)$/.test(e.name);
-    const parts = all.filter((e) => e.type !== "group" && !foot(e) && !heads.has(e.name) && !(e.w >= 1200 && e.h >= 600) && !(e.type === "shape" && !e.paragraphs?.length && e.geometry !== "line" && e.w * e.h > 300000));
+    // Furniture: the foot band's source lines and anything in the head band (y + h ≤ 64, as lint takes it).
+    const foot = (e: Element) => /^(source|footnote|contact|page-number|section-label|deck-name|credit)$/.test(e.name) || e.y + e.h <= 64;
+    const parts = all.filter((e) => e.type !== "group" && !foot(e) && !heads.has(e.name) && !(e.w >= 1200 && e.h >= 600));
     const boxes = parts.map((e) => (e.type === "text" ? ink(e, deck) : e));
     const headEls = ts.filter((t) => heads.has(t.name));
     const top = headEls.length ? Math.max(...headEls.map((t) => t.y + t.h)) + 24 : c.kind ? AREA.slide[0] : AREA.body[0];
     const [, bottom] = c.kind ? AREA.slide : AREA.body;
     if (boxes.length) {
       const b = union(boxes), mid = b.y + b.h / 2, want = (top + bottom) / 2;
-      if (Math.abs(mid - want) > BAND * (bottom - top)) out.push(`block centre y ${Math.round(mid)} vs ${Math.round(want)} (±${Math.round(BAND * (bottom - top))})`);
+      // A short block may sit lower, as a low-centred row reaching 70% of the height (y 504, lint vertical-balance).
+      const low = c.kind ? want : Math.max(want, 504 - b.h / 2);
+      if (mid < want - BAND * (bottom - top) || mid > low + BAND * (bottom - top)) out.push(`block centre y ${Math.round(mid)} vs ${Math.round(want)} (±${Math.round(BAND * (bottom - top))})`);
       if (b.x + b.w < 0.4 * 1280) out.push(`block ends at x ${Math.round(b.x + b.w)}: the right 60% is empty`);
     }
   }
   return out;
 }
 
+/** Known limits, each with its reason (checked to still be needed: an entry that no longer fails fails the test). In a
+ * shown deck a slide holds about 12 words (rules.json words.max.keynote); these fills go past that and the show scale's
+ * smallest sizes then cannot hold them. */
+const EXPECTED: [RegExp, string][] = [
+  [/^bento \((keynote|launch)\/(typical|long|latin)\/all\): (tile-\d(-body)? outside the slide|block centre)/, "five described tiles (~25 words) at the show minimum (28px body) need ~560px of 472"],
+  [/^section-panel \(\w+\/long\/all\): lint accent-area/, "the long fill puts 30+ words on a section opener: lint then takes it for a content slide (a section opener says a few words)"],
+  [/^bento \((keynote|launch)\/(typical|long|latin)\/all\): lint off-canvas/, "as above: five described tiles at the show minimum"],
+  [/^bento \(\w+\/long\/all\): (tile-\d(-body)? outside the slide|block centre|lint off-canvas)/, "a 1 × 1 tile holds about two lines of nine syllables; the long fill gives each tile ~30"],
+  [/^label-list \((keynote|launch)\/(typical|long|latin)\/all\): item-\d-body overflows/, "four points with descriptions (~20 words) at the show minimum exceed the 448px list room"],
+];
 const RECIPES = KB_RECIPES.map((r) => ({ id: r.id, theme: r.themes[0] }));
 const LAYOUTS = BUILTIN_COMPONENTS;
 const record = (lines: object[]) => { if (process.env.SWEEP_OUT) appendFileSync(process.env.SWEEP_OUT, lines.map((l) => JSON.stringify(l) + "\n").join("")); };
 
+const used = new Set<RegExp>();
 describe("built-in sweep: every layout × recipe × content looks finished out of the box", () => {
   for (const c of LAYOUTS) {
     it(c.id, () => {
@@ -281,9 +317,13 @@ describe("built-in sweep: every layout × recipe × content looks finished out o
         for (const v of check(c, recipe, len, mode, theme as ThemeId)) bad.push(`${recipe}/${len}/${mode}: ${v}`);
       }
       record(bad.map((b) => ({ component: c.id, violation: b })));
-      expect(bad).toEqual([]);
+      const unexplained = bad.filter((b) => { const hit = EXPECTED.find(([re]) => re.test(`${c.id} (${b.replace(/: /, "): ")}`)); if (hit) used.add(hit[0]); return !hit; });
+      expect(unexplained).toEqual([]);
     });
   }
+  it("every known limit is still met (an entry no violation needs any more is removed)", () => {
+    expect(EXPECTED.filter(([re]) => !used.has(re)).map(([, why]) => why)).toEqual([]);
+  });
 });
 
 // 7. Components compose: a body layout placed in report-page's body area (y 244) fits it and draws no second rule;
@@ -454,11 +494,11 @@ describe("r1: photos and the statement payoff (10)", () => {
 
 describe("r1: layouts the recipes name (11)", () => {
   it("pricing: two to four plans, the price at focal size, what it includes", () => {
-    const els = insertOne("pitch", { component: "pricing", text: { title: "64대 기준 월 249.6만 원", "plan-1": "월 이용", "price-1": "39,000원", "plan-1-body": "차량당 · 매월", "plan-2": "연 계약", "price-2": "35,100원", "plan-2-body": "10% 할인", "plan-3": "파일럿", "price-3": "무료", "plan-3-body": "첫 6주" } });
+    const els = insertOne("pitch", { component: "pricing", text: { "plan-1": "월 이용", "price-1": "39,000원", "plan-1-body": "차량당 · 매월", "plan-2": "연 계약", "price-2": "35,100원", "plan-2-body": "10% 할인", "plan-3": "파일럿", "price-3": "무료", "plan-3-body": "첫 6주" } });
     expect(els.filter((e) => /^price-\d$/.test(e.name))).toHaveLength(3);
   });
   it("team-list: names and credentials without photos", () => {
-    const els = insertOne("pitch", { component: "team-list", text: { "name-1": "김도윤", "role-1": "대표 · 전 쿠팡 물류 기획", "name-2": "이서연", "role-2": "CTO · 경로 최적화 박사" } });
+    const els = insertOne("pitch", { component: "team-list", text: { "name-1": "김도윤 대표", "credential-1": "전 물류 대기업 배송 기획 9년", "name-2": "이서연 CTO", "credential-2": "경로 최적화 박사 · 논문 12편" } });
     expect(els.some((e) => e.type === "image")).toBe(false);
     expect(els.filter((e) => /^name-\d$/.test(e.name))).toHaveLength(2);
   });

@@ -32,7 +32,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, NAME_RULE, SQUEEZE_MAX, family, componentId, componentIds, componentName, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, splitUnit, withText, type Component } from "./components";
+import { BUILTIN_COMPONENTS, NAME_RULE, SQUEEZE_MAX, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, splitUnit, withText, type Component } from "./components";
 import { face as kbFace, mode as kbMode, num as kbNum, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
@@ -424,7 +424,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       for (const [slot, value] of fills) {
         if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`);
         // A number slot (metric-N, number) sets a unit after its digits at half size: "38%", "1.2억".
-        const unit = (/^(metric-\d+|number|figure)$/.test(slot) || (c.id === "bar-compare" && /^value-\d+$/.test(slot)) || (c.id === "before-after" && /^(before|after)$/.test(slot) && typeof value === "string" && isFigure(value))) && design.roles?.[slot] !== "label"; // a small kicker keeps its unit whole
+        const unit = (/^(metric-\d+|price-\d+|number|figure)$/.test(slot) || (c.id === "bar-compare" && /^value-\d+$/.test(slot)) || (c.id === "before-after" && /^(before|after)$/.test(slot) && typeof value === "string" && isFigure(value))) && design.roles?.[slot] !== "label"; // a small kicker keeps its unit whole
         fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], unit && typeof value !== "string" ? unitRuns(value, el.paragraphs?.[0]?.runs[0]?.size) : value, { unit }) }
           // A table slot takes tab-separated rows, staying above the foot band (y 624).
           // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504).
@@ -435,7 +435,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         // Long text steps down the slot's size ladder until it fits its box; a squeezed slot at least its squeeze further.
         const squeeze = op.fit?.[family(slot)] ?? 0;
         // A role's ladder steps a fixed design's slot; a build already chose the size (the measuring pass squeezes it).
-        const ladder = role && !sized && !design.build ? roleLadder(role, ts, /[가-힯]/.test(given[slot] ?? "")) : design.fit?.[slot];
+        // A design's own sizes under the role's smallest are where a long text steps on (a half-width cover's title).
+        const roleSteps = role && !sized && !design.build ? roleLadder(role, ts, /[가-힯]/.test(given[slot] ?? "")) : undefined;
+        const ladder = roleSteps ? [...roleSteps, ...(design.fit?.[slot] ?? []).filter((x) => x < roleSteps.at(-1)!)] : design.fit?.[slot];
         if ((ladder || squeeze) && given[slot]?.trim())
           fillIn(slot, (el) => fitSlot(el, ladder ?? [], deck.theme, squeeze, !!deck.recipe));
       }
@@ -443,6 +445,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       if (BUILTIN_IDS.has(c.id)) {
         const done = finishInsert(c, children, given, Object.keys(op.images ?? {}), ts, deck.theme, deck.recipe);
         children = typeof done === "string" ? fail(done) : done;
+        if (c.kind === "furniture") children = clearOfImages(children, slide.elements);
       }
       const imageSlots = imageSlotsOf(c, ts);
       for (const [slot, assetId] of Object.entries(op.images ?? {})) {

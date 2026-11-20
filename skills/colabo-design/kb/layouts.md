@@ -28,7 +28,7 @@ How to read the limits:
 | A claim of up to `align.centerMaxWords` | `statement-center` | `claim` 24 / 40, 2 · `support` 40 / 80, 1 | Three lines centred; a long support paragraph |
 | A longer claim, or one in a read deck | `statement` | `label` · `claim` 36 / 60, 3 · `support` 50 / 90, 2 | Using it for a list |
 | A lead-in with its payoff | `statement-center` with `claim` as two paragraphs; give the payoff's run `color: "accent1"` yourself (the component does not) | same | Accent on both lines |
-| One number that matters | `hero-stat` (absorbs `big-number`) | `number` 6 / 7 chars incl. unit · `caption` 28 / 48, 1 · `footnote` 60 / 100 | Two numbers on one hero slide; no footnote for a claim |
+| One number that matters | `hero-stat` (absorbs `big-number`) | `number` 8 / 8 chars incl. unit · `caption` 28 / 48, 1 · `footnote` 60 / 100 | Two numbers on one hero slide; no footnote for a claim |
 | A number as the result of the diagram before it | `hero-stat` inserted with `"over":"previous"`: the previous slide's elements are copied underneath, dimmed (`emphasis.dimOpacity`) | same | Dimming to 50% so the diagram competes |
 | Two to four numbers | `metric-grid-2`, `metric-grid`, `metric-grid-4` | `metric-n` 6 / 7 · `label-n` 20 / 36, 2 · `source` | Four numbers on a keynote slide (use a hero-stat per number) |
 | A quotation | `quote` | `quote-text` 60 / 110, 3 · `attribution` | Invented quote, or one without a name |

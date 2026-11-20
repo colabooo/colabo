@@ -190,7 +190,16 @@ export const keepGrid = <E extends { type: string }>(el: E): E =>
 export function fillTable(t: TableEl, tsv: string, room = Infinity, fill = 0): TableEl {
   const lines = tsv.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map((l) => l.split("\t"));
   const R = Math.max(1, lines.length), C = Math.max(1, ...lines.map((l) => l.length));
-  const unit = t.w / (C >= 3 ? C + 1 : C), columns = Array.from({ length: C }, (_, c) => (C >= 3 && c === 0 ? 2 * unit : unit));
+  const unit = t.w / (C >= 3 ? C + 1 : C);
+  // A ruled table (a built-in's) sets its columns by their text: each as wide as its longest cell needs, in proportion
+  // (Hangul a full em, the rest about half), none under 1/8 of the width (r1 B20: 640/240/240 wrapped the text column).
+  const em = (s: string) => [...s.trim()].reduce((n, ch) => n + (/[가-힯]/.test(ch) ? 1 : 0.55), 0);
+  const need = Array.from({ length: C }, (_, c) => Math.max(2, ...lines.map((l) => em(l[c] ?? ""))));
+  const total = need.reduce((a, b) => a + b, 0), floor = t.w / 8;
+  const raw = need.map((n) => Math.max(floor, (t.w * n) / total)), k = t.w / raw.reduce((a, b) => a + b, 0);
+  const byText = raw.map((w) => Math.round(w * k));
+  byText[C - 1] += t.w - byText.reduce((a, b) => a + b, 0);
+  const columns = t.rules && C > 1 ? byText : Array.from({ length: C }, (_, c) => (C >= 3 && c === 0 ? 2 * unit : unit));
   const head = t.rows[0], fit = Math.max(36, Math.min(t.rows[1] ?? head, (room - head) / Math.max(1, R - 1)));
   // Rounded up, so the opened table reaches the height it was asked for (lint vertical-balance asks for 504, not 502).
   const bodyH = R > 1 ? Math.max(fit, Math.min(88, Math.ceil((fill - head) / (R - 1)))) : fit;

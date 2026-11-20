@@ -43,6 +43,8 @@ export type Component = { id: string; name: string; x: number; y: number; w: num
   centre?: "slide" | "body"; heads?: string[];
   /** Built-ins: image slots an insert may add that the design does not draw empty (a photo behind the text). */
   imageSlots?: string[];
+  /** Built-ins: a `source` slot that, filled, sets a source line in the foot band (r1 C16: data layouts without one). */
+  foot?: boolean;
   /** Built-ins: shapes that belong to text slots (a hairline over the meta row): drawn only when one of them is. */
   ties?: Record<string, string[]>;
   /** Built-ins: slots whose first line names the thing (text colour, weight 600) and whose later lines are context (muted). */
@@ -135,7 +137,7 @@ export function setRole(el: Element, role: Role, scale: ScaleId, resize = true):
 const wordsOf = (t: string) => t.split(/\s+/).filter(Boolean).length;
 /** Whether a shown deck centres this text (rules.json align.centerMaxWords). */
 export const centres = (t: string) => wordsOf(t) <= kbNum("align.centerMaxWords", HANGUL.test(t) ? "hangul" : "latin");
-type Line = { name: string; placeholder: string; role: Role; lines: number; style?: Style; gap?: number;
+type Line = { name: string; placeholder: string; role: Role; lines: number; style?: Style; gap?: number; fixed?: boolean;
   /** At most the first line's size divided by this (a shown deck's focal ratio, rules.json type.focalRatio.min). */
   under?: number };
 /** Lines of text set in their roles, centred as one block on the slide (around y `mid`), each at the largest size of
@@ -147,11 +149,14 @@ function centredBlock(f: Fill, rows: Line[], scale: ScaleId, theme: Theme | unde
     const value = f[r.name]?.trim() ? f[r.name] : r.placeholder, hangul = HANGUL.test(value);
     const st = roleStyle(r.role, scale, hangul, r.style);
     const fc = faceOf(theme, st, wideOf(sq, family(r.name)));
-    const ladder = roleLadder(r.role, scale, hangul).filter((s, _, all) => !r.under || !first || s <= first / r.under || s === all.at(-1));
+    // Under its row's focal ratio a role steps on into the body role (never under the body minimum).
+    const under = (s: number) => !r.under || !first || s <= first / r.under;
+    const own = roleLadder(r.role, scale, hangul), body = roleLadder("body", scale, hangul);
+    const ladder = r.fixed && st.size ? [st.size] : own.some(under) ? own.filter(under) : body.some(under) ? body.filter(under) : [body.at(-1)!];
     const size = sizeFor([value], ladder, w, r.lines, fc);
     first ??= size;
     const n = Math.min(r.lines, most([value], size, w, fc));
-    return { r, value, st: { ...st, size }, h: Math.ceil(n * size * (st.lh ?? 1.2)) + 4 };
+    return { r, value, st: { ...st, size }, h: Math.ceil(n * size * koLh([value], st.lh ?? 1.2)) + 4 };
   });
   const total = set.reduce((t, s, i) => t + s.h + (i ? s.r.gap ?? 24 : 0), 0);
   let y = Math.max(32, snap((opts.mid ?? 352) - total / 2));
@@ -163,7 +168,7 @@ function centredBlock(f: Fill, rows: Line[], scale: ScaleId, theme: Theme | unde
   });
 }
 
-type DefOpts = Pick<Component, "aliases" | "kind" | "fit" | "slots" | "roles" | "variants" | "limits" | "required" | "keep" | "centre" | "heads" | "imageSlots" | "twoTone" | "ties">;
+type DefOpts = Pick<Component, "aliases" | "kind" | "fit" | "slots" | "roles" | "variants" | "limits" | "required" | "keep" | "centre" | "heads" | "imageSlots" | "twoTone" | "ties" | "foot">;
 const def = (id: string, name: string, use: string, elements: Element[], opts: DefOpts = {}): Component =>
   ({ id, name, use, ...box(elements), elements, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined)) });
 /** A built-in drawn from what is filled in (see Component.build). */
@@ -239,7 +244,7 @@ const koLh = (texts: string[], latin: number) => (texts.some((t) => HANGUL.test(
 // the number (text colour), the lines after it are its context (muted); `focus` lights one number (0: none).
 const EXAMPLES = ["38%", "1.2억", "4.6×", "12곳"];
 /** A source line in the foot band (colabo-design: y 664–692, left; the slide number keeps the right). */
-const footSource = (scale: ScaleId, value = "") => text("source", 80, 664, 960, 24, "Source: name, date", roleStyle("caption", scale, hangulIn(value), { color: "muted" }));
+const footSource = (scale: ScaleId, value = "") => text("source", 80, 666, 960, 24, "Source: name, date", roleStyle("caption", scale, hangulIn(value), { color: "muted" }));
 function metricGrid(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk"): Element[] {
   const num = faceOf(theme, number(), wideOf(sq, "metric-#"));
   const n = fixed ?? count(f, /^(?:metric|label)-(\d+)/, 2, 3), on = lit(f, "focus", n);
@@ -273,7 +278,9 @@ function metricGrid(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: 
     const ls = filled(f) ? sizeFor(labels, bodyLadder, 544, 3, lab(bodyLadder[0])) : bodyLadder[0], lb = labelBox(ls, 544, 3);
     // As large as the widest number allows and both rows fit above the foot band (y 176–648).
     const cellOf = (sz: number) => 16 + Math.ceil(sz * 1.12) + 12 + lb.h, gapY = 40;
-    const size = filled(f) ? [112, 96, 88, 80, 72, 64].find((s) => metrics.every((m) => numberWidth(m, s, num) <= 544 * 0.94) && 2 * cellOf(s) + gapY <= 472) ?? 56 : 96;
+    // In a read deck the grid also fits a report page's body area (y 244–656, 412px), where its use puts it.
+    const room = scale === "read" ? 412 : 472;
+    const size = filled(f) ? [112, 96, 88, 80, 72, 64].find((s) => metrics.every((m) => numberWidth(m, s, num) <= 544 * 0.94) && 2 * cellOf(s) + gapY <= room) ?? 56 : 96;
     const cellH = cellOf(size), top = Math.min(centred(2 * cellH + gapY), 648 - 2 * cellH - gapY);
     return [...([[80, top], [656, top], [80, top + cellH + gapY], [656, top + cellH + gapY]] as const).flatMap(([x, y], i) => cell(i, x, y, 544, size, ls, lb.h)), footSource(scale, f.source)];
   }
@@ -351,8 +358,9 @@ function timelineLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "
 
 // A heading left and two to four points right, the list centred under the title; long descriptions open the rows up
 // and, when four would not fit, take smaller type.
-function labelList(f: Fill, theme?: Theme, sq?: Squeeze): Element[] {
+function labelList(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk"): Element[] {
   const head = faceOf(theme, lead(), wideOf(sq, "item-#")), copy = faceOf(theme, body(), wideOf(sq, "item-#-body"));
+  const ld = roleLadder("lead", scale, true), bd = roleLadder("body", scale, true), hd = roleLadder("title", scale, true);
   const n = count(f, /^item-(\d+)/, 2, 4);
   const points = ["First point", "Second point", "Third point", "Fourth point"];
   if (!filled(f)) return [ // the placeholder preview, as before
@@ -367,17 +375,20 @@ function labelList(f: Fill, theme?: Theme, sq?: Squeeze): Element[] {
   const titles = range(n).map((i) => f[`item-${i + 1}`] ?? points[i]);
   // Titles up to two lines, descriptions up to three; past that the text overflows its box and lint says so.
   const item = (t: number, b: number) => {
-    const tl = Math.min(2, most(titles, t, 560, head)), bl = Math.min(3, most(descs, b, 560, copy));
+    const tl = Math.min(2, most(titles, t, 560, head)), bl = Math.min(4, most(descs, b, 560, copy));
     const th = Math.ceil(tl * t * koLh(titles, 1.2)) + 2, bh = Math.ceil(bl * b * koLh(descs, 1.4)) + 2;
     return { t, b, th, bh, h: 14 + th + 6 + bh + 20 };
   };
-  let L = item(28, 20);
-  if (n * L.h - 20 > 448) L = item(24, 18);
-  if (n * L.h - 20 > 448) { const h = (448 + 20) / n; L = { ...L, h, bh: Math.max(20, h - 40 - L.th) }; }
-  const step = Math.max(L.h, Math.min(150, 448 / n)), total = step * (n - 1) + L.h - 20, blockH = Math.max(total, 248), top = centred(blockH);
+  // The titles in the lead role and the descriptions in the body role, each at the largest size every item fits in 448px.
+  // A read deck's list also fits a report page's body area (y 244–656).
+  const room = scale === "read" ? 404 : 448;
+  let L = item(ld[0], bd[0]);
+  for (const t of ld) for (const b of bd) if (n * L.h - 20 > room) L = item(t, b);
+  if (n * L.h - 20 > room) { const h = (room + 20) / n; L = { ...L, h, bh: Math.max(20, h - 40 - L.th) }; }
+  const step = Math.max(L.h, Math.min(150, room / n)), total = step * (n - 1) + L.h - 20, blockH = Math.max(total, 248), top = centred(blockH);
   const listTop = blockH - total < 16 ? top : top + snap((blockH - total) / 2);
   return [
-    text("heading", 80, top, 480, blockH, "What the points have in common", title(48)),
+    text("heading", 80, top, 480, blockH, "What the points have in common", title(hd[0], { lh: 1.2 }), { verticalAlign: "middle" }),
     ...range(n).flatMap((i) => [
       line(`rule-${i + 1}`, 640, listTop + i * step, 560, 0, i === 0 ? "text" : "muted", i === 0 ? 2 : 1),
       text(`item-${i + 1}`, 640, listTop + i * step + 14, 560, L.th, points[i], lead(L.t)),
@@ -405,17 +416,17 @@ const showCover: Build = (f, theme, sq) => centredBlock(f, [
   { name: "title", placeholder: "A title that says\nwhat this is about", role: "display", lines: 2 },
   { name: "subtitle", placeholder: "One line on who it is for", role: "lead", lines: 2, style: { color: "muted" }, gap: 32, under: SHOW_RATIO },
 ], "show", theme, sq).concat(f.label?.trim() || !filled(f) ? [text("label", 80, 72, 1120, 24, "Event or series name", roleStyle("label", "show", HANGUL.test(f.label ?? ""), { color: "muted", align: "center" }))] : []);
-const showStatement: Build = (f, theme, sq) => {
-  // A longer claim keeps the left-aligned page, set in the show scale.
+const showStatement: Build = (f, theme, sq, scale = "show") => {
+  // A short claim centred on the slide; a longer one on the left-aligned page; in the deck's scale.
   const long = filled(f) && !centres(f.claim ?? "");
   return centredBlock(f, [
     { name: "label", placeholder: "Context", role: "label", lines: 1, style: { color: "muted" }, gap: 32 },
     { name: "claim", placeholder: "One claim the room should remember", role: "statement", lines: long ? 3 : 2 },
-    { name: "support", placeholder: "One line of what follows from it", role: "lead", lines: 2, style: { color: "muted" }, gap: 40, under: SHOW_RATIO },
-  ], "show", theme, sq, long ? { x: 80, w: 1080, align: "left" } : { x: 120, w: 1040 });
+    { name: "support", placeholder: "One line of what follows from it", role: scale === "show" ? "lead" : "body", lines: 2, style: { color: "muted" }, gap: 40, under: RATIO[scale] },
+  ], scale, theme, sq, long ? { x: 80, w: 1080, align: "left", mid: 360 } : { x: 120, w: 1040, mid: 360 });
 };
 const showSection: Build = (f, theme, sq) => centredBlock(f, [
-  { name: "number", placeholder: "01", role: "body", lines: 1, style: { color: "muted" }, gap: 24 },
+  { name: "number", placeholder: "01", role: "lead", lines: 1, style: { color: "muted" }, gap: 24 },
   { name: "title", placeholder: "Section title", role: "display", lines: 2 },
 ], "show", theme, sq);
 const HERO_ROLES = (foot: string): Record<string, Role> => ({ number: "hero", caption: "lead", [foot]: "caption" });
@@ -426,7 +437,8 @@ const heroStat = (f: Fill, theme: Theme | undefined, sq: Squeeze | undefined, sc
     { name: "number", placeholder: "15%", role: "hero", lines: 1, style: { color: "accent1" } },
     { name: "caption", placeholder: "What the number measures, in one line", role: "lead", lines: 2, gap: 40, under: 6 },
   ], scale, theme, sq, { mid: 330 }),
-  ...(f[foot]?.trim() || !filled(f) ? [text(foot, 80, 664, 1120, 24, "Source: name, date", roleStyle("caption", scale, HANGUL.test(f[foot] ?? ""), { color: "muted", align: "center" }))] : []),
+  // On the foot line (y 666, the slide number's), centred and clear of the number's box (x 1120–1200).
+  ...(f[foot]?.trim() || !filled(f) ? [text(foot, 160, 666, 960, 24, "Source: name, date", roleStyle("caption", scale, HANGUL.test(f[foot] ?? ""), { color: "muted", align: "center" }))] : []),
 ];
 
 /** A shown deck's chart: the takeaway as the title, the chart full width with no axis and its value on the highlight. */
@@ -471,9 +483,13 @@ const payoff = (els: Element[], name: string) => els.map((e) => (e.name === name
  * gradient's name, e.g. hero) paints the name with it. */
 const featureName: Build = (f, theme, sq, scale = "talk") => {
   const g = f.gradient?.trim(), paint = g && theme?.gradients?.[g] ? `gradient.${g}` : undefined;
+  // The kicker reads from the back of the room and on a TV: the lead role, muted (r1: at 30px under 104 it was lost),
+  // at most the name's size over the recipe's focal ratio.
+  const nm = roleSize("display", scale, [valueOf(f, "name", "Feature name")], 1120, 2, theme, wideOf(sq, "name"));
+  const cap = Math.floor(nm.size / RATIO[scale]), kl = roleLadder("lead", scale, hangulIn(f.kicker)).filter((z) => z <= cap);
+  const ks = kl[0] ?? roleLadder("body", scale, hangulIn(f.kicker))[0];
   return centredBlock(f, [
-    // On stage the kicker reads from the back of the room: body size, muted.
-    { name: "kicker", placeholder: "SECTION", role: scale === "show" ? "body" : "label", lines: 1, style: { color: "muted" }, gap: 20 },
+    { name: "kicker", placeholder: "SECTION", role: kl.length ? "lead" : "body", lines: 1, style: { color: "muted", size: ks }, gap: 20, fixed: true },
     { name: "name", placeholder: "Feature name", role: "display", lines: 2, ...(paint && { style: { color: paint } }) },
   ], scale, theme, sq);
 };
@@ -490,18 +506,23 @@ const focusList: Build = (f, theme, sq, scale = "talk") => {
   const options = (["statement", "title", "lead"] as Role[]).flatMap((role) => { const st = roleStyle(role, scale, hg); return roleLadder(role, scale, hg).map((size) => ({ st, size })); })
     .concat([28, 24, 20].map((size) => ({ st: roleStyle("lead", scale, hg), size })));
   const rowOf = (o: { st: Style; size: number }) => Math.ceil(o.size * koLh(items, o.st.lh ?? 1.2)) + 4;
-  const pick = options.find((o) => items.every((t) => fits(t, o.size, room, 1, faceOf(theme, o.st, wideOf(sq, "item-#")))) && n * (rowOf(o) + gap) - gap <= 576) ?? options.at(-1)!;
-  const { st, size } = pick, rowH = rowOf(pick), pitch = rowH + gap, block = n * pitch - gap, top = Math.max(72, snap(360 - block / 2));
+  const pick = options.find((o) => items.every((t) => fits(t, o.size, room, 1, faceOf(theme, o.st, wideOf(sq, "item-#")))) && n * (rowOf(o) + gap) - gap <= 592) ?? options.at(-1)!;
+  // With a figure the figure is the focal text: the items at most its size over the recipe's focal ratio.
+  const hs0 = roleStyle("hero", scale, hangulIn(f.figure)), fs0 = [160, 128, 112, 96, 88, 80, 72, 64, 56, 48].find((z) => numberWidth(f.figure ?? "70%", z, faceOf(theme, hs0)) <= 280 * 0.94) ?? 48;
+  const minBody = roleLadder("body", scale, hg).at(-1)!;
+  const capped = figure ? options.find((o) => o.size <= fs0 / RATIO[scale] && o.size >= minBody && items.every((t) => fits(t, o.size, room, 1, faceOf(theme, o.st)))) ?? pick : pick;
+  const { st, size } = capped, rowH = rowOf(capped), figSize = fs0 >= size * RATIO[scale] ? fs0 : Math.min(fs0, Math.max(minBody, Math.floor(size / RATIO[scale]))), pitch = rowH + gap, block = n * pitch - gap, top = Math.max(64, Math.min(656 - block, snap(360 - block / 2)));
   // Without a figure the list sits optically centred: its longest item centred on the slide, the items left-aligned.
   const fc = faceOf(theme, st), inkW = Math.max(...items.map((t) => numberWidth(t, size, fc)));
   // A figure, as large as fits its 280px column, and the list beside it are centred as a pair.
   const hs = roleStyle("hero", scale, hangulIn(f.figure)), hfc = faceOf(theme, hs);
-  const fs = [160, 128, 112, 96, 88, 80, 72, 64, 56, 48].find((z) => numberWidth(f.figure ?? "70%", z, hfc) <= 280 * 0.94) ?? 48;
+  const fs = figSize;
   const figW = figure ? Math.ceil(numberWidth(f.figure!, fs, hfc) / 0.94) + 8 : 0, figX = Math.max(80, snap(640 - (figW + 48 + inkW) / 2));
   const x = figure ? figX + figW + 48 : filled(f) ? Math.max(80, snap(640 - inkW / 2)) : 160, w = 1200 - x;
   return [
     ...(figure ? [text("figure", figX, top + Math.max(0, Math.round((block - fs * 1.2) / 2)), Math.min(280, figW), Math.ceil(fs * 1.2), "70%", { ...hs, color: "muted", size: fs, lh: 1 })] : []),
-    ...items.map((_, i) => text(`item-${i + 1}`, x, top + i * pitch, w, rowH, FOCUS_ITEMS[i % 5], { ...st, size }, !at || i + 1 === at ? {} : { opacity: DIM })),
+    // Short items (the longest under 480px) centred on the slide: a few words left-aligned in the middle look stranded.
+    ...items.map((_, i) => text(`item-${i + 1}`, ...((!figure && filled(f) && inkW < 480 ? [80, top + i * pitch, 1120] : [x, top + i * pitch, w]) as [number, number, number]), rowH, FOCUS_ITEMS[i % 5], { ...st, size, ...(!figure && filled(f) && inkW < 480 && { align: "center" as const }) }, !at || i + 1 === at ? {} : { opacity: DIM })),
   ];
 };
 
@@ -537,17 +558,22 @@ function bars(f: Fill, n: number, at: number, names: string[], amounts: number[]
   };
   const L = vLadder.map(layout).find((l) => l.block <= room) ?? layout(vLadder.at(-1)!);
   const vf = faceOf(theme, { ...nm0, size: L.v }, wideOf(sq, "value-#"));
-  const vw = Math.min(520, Math.ceil(Math.max(0, ...values.map((v) => numberWidth(v, L.v, vf))) / 0.94) + 24);
+  // Wide enough that the value reads as one line by a plain estimate too (0.55 em a character: lint display-leading).
+  const vw = Math.min(520, Math.max(Math.ceil(Math.max(0, ...values.map((v) => numberWidth(v, L.v, vf))) / 0.94) + 24, ...values.map((v) => Math.ceil(plainEm(v) * L.v) + 8)));
   const nm = roleSize("lead", scale, names, 1120 - vw - 24, 1, theme, wideOf(sq, "name-#"), Math.round(L.v * 0.75));
   const top = Math.floor((titleEnd + 24 + Math.max(0, (room - L.block) / 2)) / 8) * 8;
   return { v: L.v, els: range(n).flatMap((i) => {
     const y = top + i * L.pitch, on = i + 1 === at, color = on || !at ? "text" : "muted";
-    const nameW = Math.min(1120 - vw - 24, Math.ceil(numberWidth(names[i], nm.size, nm.fc) * 1.06) + 8), subX = 80 + nameW + 12;
+    const nameW = Math.min(1120 - vw - 24, Math.ceil(numberWidth(names[i], nm.size, nm.fc) * 1.06) + 8);
+    // Every sub-name starts after the longest name and ends at one edge, so the column reads as one; that edge and its
+    // centre kept clear of the title's centre and the source line's edges (lint near-align).
+    const subX = 80 + Math.min(1120 - vw - 24, Math.max(...names.map((t) => Math.ceil(numberWidth(t, nm.size, nm.fc) * 1.06) + 8))) + 16;
     const sub = f[`sub-${i + 1}`]?.trim() || (!filled(f) ? "Model name" : "");
+    const subEnd = (e: number) => { while (Math.abs((subX + e) / 2 - 640) <= 6 || Math.abs((subX + e) / 2 - 560) <= 6 || Math.abs(e - 1040) <= 6) e -= 8; return e; };
     return [
       text(`name-${i + 1}`, 80, y, nameW, L.rowH, names[i], { ...nm.st, size: nm.size, color }, { verticalAlign: "bottom" }),
-      ...(sub && subX < 1200 - vw - 120 ? [text(`sub-${i + 1}`, subX, y + L.rowH - Math.ceil(nm.size * 0.9), 1200 - vw - 24 - subX, Math.ceil(nm.size * 0.75), "Model name", roleStyle("caption", scale, hangulIn(sub), { color: "muted" }), { verticalAlign: "bottom" })] : []),
-      text(`value-${i + 1}`, 1200 - vw, y, vw, L.rowH, values[i], { ...nm0, font: "heading", size: L.v, lh: 1, tracking: -10, align: "right", color: on ? "accent1" : color }, { verticalAlign: "bottom" }),
+      ...(sub && subX < 1200 - vw - 120 ? [text(`sub-${i + 1}`, subX, y + L.rowH - Math.ceil(nm.size * 1.1), subEnd(1200 - vw - 24) - subX, Math.ceil(nm.size * 1.1), "Model name", roleStyle("caption", scale, hangulIn(sub), { color: "muted" }), { verticalAlign: "bottom" })] : []),
+      text(`value-${i + 1}`, 1200 - vw, y, vw, L.rowH, values[i], { ...nm0, font: "heading", size: L.v, lh: 1.2, tracking: -10, align: "right", color: on ? "accent1" : color }, { verticalAlign: "bottom" }),
       rect(`track-${i + 1}`, 80, y + L.rowH + 12, 1120, bar, "muted", { geometry: "roundRect", radius: bar / 2, opacity: 0.25 }),
       rect(`fill-${i + 1}`, 80, y + L.rowH + 12, Math.max(bar, Math.round((1120 * amounts[i]) / longest)), bar, on ? "text" : "muted", { geometry: "roundRect", radius: bar / 2 }),
     ];
@@ -559,17 +585,23 @@ const RECAP = ["Shared libraries", "Live cursors", "Step builds", "Hero numbers"
 const recapGrid: Build = (f, theme, sq, scale = "talk") => {
   const n = count(f, /^item-(\d+)$/, 3, 18), rows = Math.ceil(n / 3);
   const items = range(n).map((i) => valueOf(f, `item-${i + 1}`, RECAP[i % 6]));
-  const hasTitle = !!f.title?.trim();
-  const { size, st } = roleSize("lead", scale, items, 373 - 24, 1, theme, wideOf(sq, "item-#"));
-  const pitch = Math.min(84, Math.floor(((hasTitle ? 520 : 560)) / rows)), top = Math.max(hasTitle ? 136 : 96, snap(372 - (rows * pitch) / 2));
+  const hasTitle = !!f.title?.trim(), big = hasTitle && scale !== "read";
+  // The names are the focus; a title, if any, heads them: a label in a read deck, else the statement role (the names then
+  // step down to the body role, keeping the focal ratio).
+  const { size, st, fc: f0 } = roleSize(big ? "body" : "lead", scale, items, 373 - 24, 1, theme, wideOf(sq, "item-#"));
+  // A name that still needs two lines at the smallest size gets the room for them.
+  const lines = Math.min(2, most(items, size, 373 - 24, f0)), lineH = Math.ceil(lines * size * koLh(items, st.lh ?? 1.2)) + 4;
   // Columns as wide as the longest name (to 373), the three of them centred as one block.
   const fc = faceOf(theme, { ...st, size }, wideOf(sq, "item-#"));
   const colW = Math.min(373, Math.ceil(Math.max(...items.map((t) => numberWidth(t, size, fc))) * 1.08) + 16), gapX = Math.min(64, (1120 - 3 * colW) / 2);
-  const x0 = snap(640 - (3 * colW + 2 * gapX) / 2), xs = [0, 1, 2].map((k) => x0 + k * (colW + gapX));
+  const x0 = snap(640 - (3 * colW + 2 * gapX) / 2), xs = [0, 1, 2].map((k) => x0 + k * (colW + gapX)), tw = 1200 - x0;
+  const t = big ? roleSize("statement", scale, [f.title!], tw, 2, theme, wideOf(sq, "title"), roleLadder("statement", scale, hangulIn(f.title)).at(-1)) : undefined;
+  const th = t ? Math.ceil(Math.min(2, most([f.title!], t.size, tw, t.fc)) * t.size * koLh([f.title!], t.st.lh ?? 1.2)) + 4 : hasTitle ? 28 : 0, gap = hasTitle ? (big ? 32 : 28) : 0;
+  const pitch = Math.max(lineH + 12, Math.min(84, Math.floor((560 - th - gap) / rows))), total = th + gap + (rows - 1) * pitch + lineH;
+  const top0 = Math.max(64, snap(360 - total / 2)), top = top0 + th + gap;
   return [
-    // The names are the focus: a title, if any, is a small label over them.
-    ...(hasTitle ? [text("title", x0, top - 56, 1120 - (x0 - 80), 28, "Everything new", roleStyle("label", scale, hangulIn(f.title), { color: "muted" }))] : []),
-    ...items.map((_, i) => text(`item-${i + 1}`, xs[i % 3], top + Math.floor(i / 3) * pitch, colW, Math.ceil(size * (st.lh ?? 1.2)) + 4, RECAP[i % 6], { ...st, size, weight: 600 })),
+    ...(hasTitle ? [big ? text("title", x0, top0, tw, th, "Everything new", { ...t!.st, size: t!.size }) : text("title", x0, top0, tw, 28, "Everything new", roleStyle("label", scale, hangulIn(f.title), { color: "muted" }))] : []),
+    ...items.map((_, i) => text(`item-${i + 1}`, xs[i % 3], top + Math.floor(i / 3) * pitch, colW, lineH, RECAP[i % 6], { ...st, size, weight: 600 })),
   ];
 };
 
@@ -604,18 +636,19 @@ function ruledAgenda(f: Fill, n: number, cur: number, items: string[], scale: Sc
   const t = { size: pick.s, st: pick.st };
   const rowH = Math.ceil(t.size * (t.st.lh ?? 1.15)) + 4;
   const pitch = Math.max(rowH + 16, Math.min(104, Math.floor(464 / n))), block = n * pitch;
-  const top = snap(Math.max(176, 408 - block / 2));
-  const lab = roleStyle("lead", scale, false, { font: "mono", weight: 500 });
+  const top = snap(Math.max(80, 360 - block / 2));
+  const lab0 = roleStyle("lead", scale, false, { font: "mono", weight: 500 }), lab = { ...lab0, size: Math.max(14, Math.min(lab0.size!, Math.floor(t.size / RATIO[scale]))) };
   return [
-    ...(f.title?.trim() ? [text("title", 80, top - 64, 1120, 28, "Contents", roleStyle("label", scale, hangulIn(f.title), { color: "muted" }))] : []),
+    // The title is the page's section label: in the head band (y 30), as report-page's.
+    ...(f.title?.trim() ? [text("title", 80, 30, 760, 24, "Contents", label(14, { color: "text", weight: 700 }))] : []),
     line("rule-0", 80, top, 1120, 0, "text", 2),
     ...range(n).flatMap((i) => {
       const y = top + i * pitch, lit = i + 1 === cur, faint = !lit && i + 1 > cur && scale === "talk" ? { opacity: 0.35 } : {};
       const mid = y + Math.round((pitch - rowH) / 2);
       return [
-        text(`num-${i + 1}`, 80, mid + Math.round((rowH - lab.size! * 1.2) / 2), 96, Math.ceil(lab.size! * 1.2) + 2, String(i + 1).padStart(2, "0"), { ...lab, color: lit ? "accent1" : "muted" }, faint),
+        text(`num-${i + 1}`, 80, mid, 96, rowH, String(i + 1).padStart(2, "0"), { ...lab, color: lit ? "accent1" : "muted" }, { ...faint, verticalAlign: "middle" }),
         text(`item-${i + 1}`, nameX, mid, w, rowH, items[i], { ...t.st, size: t.size, ...(lit ? {} : { color: "muted" }) }, faint),
-        ...(paged ? [text(`page-${i + 1}`, 1080, mid + Math.round((rowH - lab.size! * 1.2) / 2), 120, Math.ceil(lab.size! * 1.2) + 2, pages[i], { ...lab, align: "right", color: "muted" }, faint)] : []),
+        ...(paged ? [text(`page-${i + 1}`, 1080, mid, 120, rowH, pages[i], { ...lab, align: "right", color: "muted" }, { ...faint, verticalAlign: "middle" })] : []),
         line(`rule-${i + 1}`, 80, y + pitch, 1120, 0, "muted", 1),
       ];
     }),
@@ -625,7 +658,7 @@ function ruledAgenda(f: Fill, n: number, cur: number, items: string[], scale: Sc
 /** The end of a shown deck: the line to remember, what is available where, a URL. */
 const closingLine: Build = (f, theme, sq, scale = "talk") => centredBlock(f, [
   { name: "line", placeholder: "The one line\nto remember", role: "statement", lines: 2 },
-  { name: "availability", placeholder: "Available today, free for teams of five", role: scale === "show" ? "body" : "lead", lines: 1, style: { color: "muted" }, gap: 40, under: RATIO[scale] },
+  { name: "availability", placeholder: "Available today, free for teams of five", role: "lead", lines: 2, style: { color: "muted" }, gap: 40, under: RATIO[scale] },
   { name: "url", placeholder: "colabo.example/start", role: "label", lines: 1, style: { color: "muted" }, gap: 48 },
 ], scale, theme, sq, { x: 120, w: 1040 });
 
@@ -639,19 +672,34 @@ const readFurniture = (scale: ScaleId): Element[] => scale !== "read" ? [] : [
   text("section-label", 80, 30, 760, 24, "1. Section", label(14, { color: "text", weight: 700 })),
   text("page-number", 1120, 666, 80, 24, "", label(14, { align: "right", field: "slideNumber" })),
 ];
-/** An IR figure: the metric's label, the verdict in figures under it, the chart with its ends labelled and its unit, a note. */
+/** A read page's head, shared by report-page and kpi-verdict (r1 B13: two heads 2px apart in one deck): the topic in
+ * the title role (y 60, a line, two when it must) and the head message in the lead role at weight 700 (y 132 or under a
+ * two-line title, up to two lines), both in the text colour. Returns the elements and where the head ends. */
+function pageHead(f: Fill, topic: string, message: string, scale: ScaleId, theme?: Theme, sq?: Squeeze, placeholders = ["Topic of this page", "The conclusion of this page in one sentence, with the number that proves it"]) {
+  const tv = valueOf(f, topic, placeholders[0]), mv = valueOf(f, message, placeholders[1]);
+  const t = roleSize("title", scale, [tv], 1120, 1, theme, wideOf(sq, topic)), tl = Math.min(2, most([tv], t.size, 1120, t.fc));
+  const th = Math.ceil(tl * t.size * koLh([tv], t.st.lh ?? 1.3)) + 4;
+  const ms = roleStyle("lead", scale, hangulIn(mv), { weight: 700 }), mfc = faceOf(theme, ms, wideOf(sq, message));
+  const mz = sizeFor([mv], roleLadder("lead", scale, hangulIn(mv)), 1120, 2, mfc), mh = Math.ceil(Math.min(3, most([mv], mz, 1120, mfc)) * mz * koLh([mv], ms.lh ?? 1.3)) + 4;
+  const my = Math.max(132, 60 + th + 12);
+  return { end: my + mh, els: [
+    text(topic, 80, 60, 1120, th, placeholders[0], { ...t.st, size: t.size }),
+    text(message, 80, my, 1120, mh, placeholders[1], { ...ms, size: mz }),
+  ] };
+}
+/** An IR figure on a read page: the metric as the page's topic, the verdict as its head message (report-page's head),
+ * the unit line, the chart (fill "chart"; its ends labelled, the recipe's axis), a note beside it, the source. */
 const kpiVerdict: Build = (f, theme, sq, scale = "read") => {
-  const v = roleSize("title", scale, [valueOf(f, "verdict", "Up 18% YoY")], 1120, 2, theme, wideOf(sq, "verdict"));
-  const lines = Math.min(2, most([valueOf(f, "verdict", "Up 18% YoY")], v.size, 1120, v.fc)), vh = Math.ceil(lines * v.size * (v.st.lh ?? 1.2)) + 4;
-  const top = 92 + vh + 24;
+  const head = pageHead(f, "metric-label", "verdict", scale, theme, sq, ["Total revenue", "Up 18% YoY"]);
+  const unit = f.unit?.trim() || !filled(f), note = f.note?.trim() || !filled(f);
+  const top = Math.max(244, head.end + 32), ct = top + (unit ? 32 : 0), cw = note ? 760 : 1120;
   return [
     ...readFurniture(scale),
-    text("metric-label", 80, 56, 1120, 32, "Total revenue", roleStyle("lead", scale, hangulIn(f["metric-label"]), { color: "accent1" })),
-    text("verdict", 80, 92, 1120, vh, "Up 18% YoY", { ...v.st, size: v.size }),
-    text("unit", 80, top, 760, 24, "$ in billions", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" })),
-    quarterChart(80, top + 32, 760, 620 - top - 32, { axis: "none", labels: "ends" }),
-    text("note", 880, top + 32, 320, 620 - top - 32, "What moved the number, in two or three short lines", roleStyle("body", scale, hangulIn(f.note))),
-    text("source", 80, 666, 960, 24, "Source: company filings", roleStyle("caption", scale, hangulIn(f.source), { color: "muted" })),
+    ...head.els,
+    ...(unit ? [text("unit", 80, top, 760, 24, "$ in billions", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" }))] : []),
+    quarterChart(80, ct, cw, 640 - ct, { axis: "minimal", labels: "ends", ...chartData(f, { categories: ["3Q25", "4Q25", "1Q26", "2Q26", "3Q26"], highlight: ["3Q26"], series: [{ name: "Placeholder", values: [79, 81, 80, 86, 93], color: "accent1" }] }) }),
+    ...(note ? [text("note", 880, ct, 320, 640 - ct, "What moved the number, in two or three short lines", roleStyle("body", scale, hangulIn(f.note)))] : []),
+    ...(f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []),
   ];
 };
 
@@ -660,28 +708,31 @@ const exhibit: Build = (f, theme, sq, scale = "read") => {
   const t = roleSize("title", scale, [valueOf(f, "title", "Teams that review drafts together ship decks in half the time")], 1120, 2, theme, wideOf(sq, "title"));
   const th = Math.ceil(Math.min(2, most([valueOf(f, "title", "Teams that review drafts together ship decks in half the time")], t.size, 1120, t.fc)) * t.size * (t.st.lh ?? 1.15)) + 4;
   const ct = 64 + th + 16, metric = valueOf(f, "chart-title", "Time to a finished deck");
-  const cs = roleStyle("lead", scale, hangulIn(metric)), cw = numberWidth(metric, cs.size!, faceOf(theme, cs));
+  const cs = roleStyle("lead", scale, hangulIn(metric)), cw = numberWidth(metric, cs.size!, faceOf(theme, cs)), ctH = Math.ceil(cs.size! * koLh([metric], cs.lh ?? 1.25)) + 4;
   return [
     ...readFurniture(scale).filter((e) => e.name !== "section-label"),
     text("exhibit-label", 80, 30, 400, 24, hangulIn(f.title) ? "그림 1" : "Figure 1", roleStyle("label", scale, hangulIn(f.title, f["exhibit-label"]), { color: "muted" })),
     text("title", 80, 64, 1120, th, "Teams that review drafts together ship decks in half the time", { ...t.st, size: t.size }),
-    text("chart-title", 80, ct, Math.min(900, Math.ceil(cw) + 8), 36, "Time to a finished deck", cs, { verticalAlign: "bottom" }),
-    text("unit", 80 + Math.min(900, Math.ceil(cw) + 16), ct, 1120 - Math.min(900, Math.ceil(cw) + 16), 36, "hours, median", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" }), { verticalAlign: "bottom" }),
-    quarterChart(80, ct + 44, 1120, 616 - ct - 44, { axis: "minimal", labels: true, categories: ["Alone", "Pairs", "Team review"], highlight: ["Team review"], series: [{ name: "Hours", values: [9.5, 6.8, 4.6], color: "accent1" }] }),
-    text("notes", 80, 624, 1120, 32, "Note: 310 decks, 2026", roleStyle("caption", scale, hangulIn(f.notes), { color: "muted" })),
-    text("source", 80, 666, 960, 24, "Source: name, date", roleStyle("caption", scale, hangulIn(f.source), { color: "muted" })),
+    text("chart-title", 80, ct, Math.min(900, Math.ceil(cw / 0.94) + 8), ctH, "Time to a finished deck", cs, { verticalAlign: "bottom" }),
+    text("unit", 80 + Math.min(900, Math.ceil(cw / 0.94) + 16), ct, 1120 - Math.min(900, Math.ceil(cw / 0.94) + 16), ctH, "hours, median", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" }), { verticalAlign: "bottom" }),
+    quarterChart(80, ct + ctH + 8, 1120, 616 - ct - ctH - 8, { axis: "minimal", labels: true, ...chartData(f, { categories: ["Alone", "Pairs", "Team review"], highlight: ["Team review"], series: [{ name: "Hours", values: [9.5, 6.8, 4.6], color: "accent1" }] }) }),
+    ...(f.notes?.trim() || !filled(f) ? [text("notes", 80, 624, 1120, 32, "Note: 310 decks, 2026", roleStyle("caption", scale, hangulIn(f.notes), { color: "muted" }))] : []),
+    ...(f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []),
   ];
 };
 
 /** A screen on a stage panel with the part being discussed framed and shown again, enlarged (fill image and zoom with
  * the same picture; crop the zoom to the framed part). */
 const screenZoom: Build = (f, _theme, _sq, scale = "talk") => [
-  ...(f.title?.trim() ? [text("title", 80, 40, 1120, 64, "What to look at", roleStyle("title", scale, hangulIn(f.title)))] : []),
+  ...(f.title?.trim() ? (() => {
+    const t = [...roleLadder("title", scale, hangulIn(f.title)), ...roleLadder("lead", scale, hangulIn(f.title))].find((z) => fits(f.title!, z, 1120, 1, faceOf(_theme, roleStyle("title", scale, hangulIn(f.title))))) ?? roleLadder("lead", scale, true).at(-1)!;
+    return [text("title", 80, 32, 1120, 80, "What to look at", roleStyle("title", scale, hangulIn(f.title), { size: t }), { verticalAlign: "middle" })];
+  })() : []),
   rect("stage", 40, 120, 1200, 560, "surface", { geometry: "roundRect", radius: kbNum("radius.max", "stage") }),
   image("image", 80, 160, 720, 450, { fit: "contain", radius: 12, stroke: { color: "muted", width: 1 } }),
   { ...at("focus", 80 + 720 * 0.3, 160 + 450 * 0.3, 720 * 0.4, 450 * 0.4), type: "shape", geometry: "roundRect", radius: 4, stroke: { color: "accent1", width: 3 } } as ShapeEl,
   image("zoom", 840, 160, 360, 450, { fit: "cover", radius: 12, crop: { l: 0.3, t: 0.3, r: 0.3, b: 0.3 } }),
-  text("label", 840, 626, 360, 36, "The part that matters", roleStyle("lead", scale, hangulIn(f.label), { size: roleStyle("body", scale, hangulIn(f.label)).size })),
+  text("label", 840, 620, 360, 92, "The part that matters", roleStyle("lead", scale, hangulIn(f.label), { size: roleStyle("body", scale, hangulIn(f.label)).size })),
 ];
 
 /** A product detail on the right with up to three specs whose leader lines run to the point each names on the
@@ -701,11 +752,12 @@ const leader = (name: string, x1: number, y1: number, x2: number, y2: number): S
 const specCallout: Build = (f, theme, sq, scale = "talk") => {
   const n = count(f, /^spec-(\d+)/, 1, 3), names = range(n).map((i) => valueOf(f, `spec-${i + 1}`, ["Fusion camera", "Telephoto", "Night mode"][i]));
   const nm = roleSize("lead", scale, names, 360, 2, theme, wideOf(sq, "spec-#"), 36);
-  const pitch = Math.max(110, Math.ceil(nm.size * 1.3 * 2) + 40), top = snap(360 - (n * pitch) / 2);
+  const nameH = (t: string) => Math.ceil(Math.min(2, most([t], nm.size, 360, nm.fc)) * nm.size * koLh([t], nm.st.lh ?? 1.2)) + 4;
+  const pitch = Math.max(110, Math.max(...names.map(nameH)) + 52), top = snap(360 - (n * pitch) / 2);
   return [
     image("image", IMG.x, IMG.y, IMG.w, IMG.h, { radius: 12 }),
     ...range(n).flatMap((i) => {
-      const y = top + i * pitch, nh = Math.ceil(Math.min(2, most([names[i]], nm.size, 360, nm.fc)) * nm.size * (nm.st.lh ?? 1.2)) + 4;
+      const y = top + i * pitch, nh = nameH(names[i]);
       // The leader starts just past the name's longest line.
       const nameEnd = 80 + Math.min(360, Math.ceil(Math.max(...names[i].split("\n").map((l) => numberWidth(l, nm.size, nm.fc))))), x0 = snap(nameEnd + 24);
       const [u, v] = specAt(f, i), px = IMG.x + u * IMG.w, py = IMG.y + v * IMG.h, ly = y + 28 + Math.round(nh / 2);
@@ -727,7 +779,7 @@ const productStage: Build = (f, theme, sq, scale = "talk") => [
   ...(theme?.gradients?.bloom ? [{ ...at("bloom", 40, 100, 720, 520), type: "shape", geometry: "ellipse", fill: "gradient.bloom" } as ShapeEl] : []),
   image("image", 80, 60, 640, 600, { fit: "contain", radius: 12 }),
   ...centredBlock(f, [
-    { name: "kicker", placeholder: "New", role: "label", lines: 1, style: { color: "muted" }, gap: 16 },
+    { name: "kicker", placeholder: "New", role: "lead", lines: 1, style: { color: "muted" }, gap: 16 },
     { name: "label", placeholder: "The product,\nnamed in two lines", role: "lead", lines: 2 },
   ], scale, theme, sq, { x: 760, w: 440, align: "left", mid: 360 }),
 ];
@@ -738,20 +790,21 @@ const quoteOnImage: Build = (f, theme, sq, scale = "talk") => {
   const quote = valueOf(f, "quote-text", "Words said in this place, kept short");
   const q = roleSize("statement", scale, [quote], 900, 3, theme, wideOf(sq, "quote-text"), 48);
   // Without an attribution the quote sits where it would have ended.
-  const qh = Math.ceil(Math.min(3, most([quote], q.size, 900, q.fc)) * q.size * (q.st.lh ?? 1.3)) + 4, attribution = 640, top = (f.attribution?.trim() || !filled(f) ? attribution - 24 : 664) - qh;
+  const att = f.attribution ?? "Name, place", as = roleStyle("body", scale, hangulIn(att)), ah = Math.ceil(Math.min(2, most([att], as.size!, 900, faceOf(theme, as))) * as.size! * koLh([att], as.lh ?? 1.4)) + 4;
+  const qh = Math.ceil(Math.min(3, most([quote], q.size, 900, q.fc)) * q.size * koLh([quote], q.st.lh ?? 1.3)) + 4, attribution = 656 - ah, top = (f.attribution?.trim() || !filled(f) ? attribution - 24 : 664) - qh;
   return [
     image("image", 0, 0, 1280, 720),
     { ...at("scrim", 0, 160, 1280, 560), type: "shape", geometry: "rect",
       fill: { kind: "linear", angle: 90, stops: [{ color: "bg", pos: 0, alpha: 0.92 }, { color: "bg", pos: 0.55, alpha: 0.82 }, { color: "bg", pos: 1, alpha: 0 }] } } as ShapeEl,
     text("quote-text", 80, top, 900, qh, "Words said in this place, kept short", { ...q.st, size: q.size }),
-    ...(f.attribution?.trim() || !filled(f) ? [text("attribution", 80, attribution, 900, 40, "Name, place", roleStyle(scale === "show" ? "body" : "caption", scale, hangulIn(f.attribution)))] : []),
+    ...(f.attribution?.trim() || !filled(f) ? [text("attribution", 80, attribution, 900, ah, "Name, place", as)] : []),
   ];
 };
 
 /** When and where: a small kicker, the date large, the line-up or screens under it. */
 const availability: Build = (f, theme, sq, scale = "talk") => [
   ...centredBlock(f, [
-    { name: "kicker", placeholder: "Available", role: "label", lines: 1, style: { color: "muted" }, gap: 16 },
+    { name: "kicker", placeholder: "Available", role: "lead", lines: 1, style: { color: "muted" }, gap: 16 },
     { name: "when", placeholder: "Today", role: "display", lines: 1 },
   ], scale, theme, sq, { mid: 196 }),
   image("image", 160, 312, 960, 360, { fit: "contain" }),
@@ -764,19 +817,20 @@ function comparisonLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId =
   const hb = hangulIn(...rows), bs = roleStyle("body", scale, hb), w = 512;
   const size = filled(f) ? sizeFor(rows, roleLadder("body", scale, hb), w - 16, 2, faceOf(theme, bs, wideOf(sq, "left-#"))) : 24;
   const lines = filled(f) ? Math.min(3, most(rows, size, w - 16, faceOf(theme, bs))) : 1, rowH = Math.ceil(lines * size * koLh(rows, bs.lh ?? 1.4)) + 16;
-  const titles = [f["left-title"] ?? "Option A", f["right-title"] ?? "Option B"], hs = roleStyle("lead", scale, hangulIn(...titles));
-  const ts = sizeFor(titles, roleLadder("lead", scale, hangulIn(...titles)), w - 16, 2, faceOf(theme, hs)), th = Math.ceil(Math.min(2, most(titles, ts, w - 16, faceOf(theme, hs))) * ts * (hs.lh ?? 1.2)) + 4;
+  // Column titles at the rows' size, set apart by weight and the rule (one text level under the slide title).
+  const titles = [f["left-title"] ?? "Option A", f["right-title"] ?? "Option B"], hs = { ...bs, weight: 700 };
+  const ts = filled(f) ? size : 36, th = Math.ceil(Math.min(2, most(titles, ts, w - 16, faceOf(theme, hs))) * ts * (hs.lh ?? 1.2)) + 4;
   const top = 200, ruleY = top + th + 12;
   return [
-    ...(rec || !filled(f) ? [rect(`${rec === 1 ? "left" : "right"}-panel`, rec === 1 ? 56 : 616, top - 24, 568, th + 12 + 16 + n * (rowH + 8) + 24, "surface", { radius: 4 })] : []),
+    ...(rec || !filled(f) ? [rect(`${rec === 1 ? "left" : "right"}-panel`, rec === 1 ? 56 : 616, top - 24, 568, th + 12 + 16 + n * (rowH + 16) + 16, "surface", { radius: 4 })] : []),
     ...["left", "right"].flatMap((side, i) => {
       const x = i ? 688 : 80;
       return [
         text(`${side}-title`, x, top, w, th, titles[i], { ...hs, size: ts }),
         line(`${side}-rule`, x, ruleY, w, 0, "text", 2),
         ...range(n).flatMap((r) => [
-          text(`${side}-${r + 1}`, x, ruleY + 16 + r * (rowH + 8), w, rowH, ["First difference", "Second difference", "Third difference"][r], { ...bs, size, ...(filled(f) ? {} : { lh: 1.2 }) }, { verticalAlign: "middle" }),
-          ...(r < n - 1 ? [line(`${side}-rule-${r + 1}`, x, ruleY + 16 + (r + 1) * (rowH + 8) - 4, w, 0)] : []),
+          text(`${side}-${r + 1}`, x, ruleY + 16 + r * (rowH + 16), w, rowH, ["First difference", "Second difference", "Third difference"][r], { ...bs, size, ...(filled(f) ? {} : { lh: 1.2 }) }, { verticalAlign: "middle" }),
+          ...(r < n - 1 ? [line(`${side}-rule-${r + 1}`, x, ruleY + 16 + (r + 1) * (rowH + 16) - 8, w, 0)] : []),
         ]),
       ];
     }),
@@ -874,7 +928,7 @@ const splitImage: Build = (f, theme, sq, scale = "talk") => {
     inset ? image("image", 680, 72, 520, 576, { radius: 8 }) : image("image", 640, 0, 640, 720),
     ...centredBlock(f, [
       { name: "label", placeholder: "Context", role: "label", lines: 1, style: { color: "muted" }, gap: 16 },
-      { name: "title", placeholder: "A short title for what the picture shows", role: "title", lines: 3 },
+      { name: "title", placeholder: "A short title for what the picture shows", role: "title", lines: 4 },
       { name: "body", placeholder: "Two or three sentences that say what to notice in the picture and why it matters", role: "body", lines: 5, style: {}, gap: 24 },
     ], scale, theme, sq, { x: 80, w, align: "left", mid: 360 }),
   ];
@@ -884,9 +938,9 @@ const splitImage: Build = (f, theme, sq, scale = "talk") => {
 const sectionPanel: Build = (f, theme, sq, scale = "talk") => {
   const block = centredBlock(f, [
     { name: "number", placeholder: "01", role: "display", lines: 1, style: { color: "bg" }, gap: 0 },
-    { name: "title", placeholder: "Section title", role: "display", lines: 2, style: { color: "bg" }, gap: 16 },
+    { name: "title", placeholder: "Section title", role: "display", lines: 3, style: { color: "bg" }, gap: 16 },
     { name: "subtitle", placeholder: "What this section covers", role: "lead", lines: 2, style: { color: "bg", weight: 500 }, gap: 32 },
-  ], scale, theme, sq, { x: 80, w: 1080, align: "left", mid: 400 });
+  ], scale, theme, sq, { x: 80, w: 1080, align: "left", mid: 360 });
   return [rect("panel", 0, 0, 1280, 720, "text"), ...block];
 };
 /** The last slide of a talk or read deck: the sentence to remember (statement role), a rule, then the who / what / when
@@ -900,7 +954,10 @@ const closingPage: Build = (f, theme, sq, scale = "talk") => {
   const steps = range(n).map((i) => f[`step-${i + 1}`] ?? ["What they do next", "The decision we need", "When we meet again"][i]);
   const whens = range(n).map((i) => f[`when-${i + 1}`] ?? "");
   const bs = roleStyle("body", scale, hangulIn(...steps)), ls = roleStyle("lead", scale, hangulIn(...steps));
-  const stepSize = filled(f) ? (roleLadder("lead", scale, hangulIn(...steps)).find((z) => steps.every((t) => fits(t, z, 640, 1, faceOf(theme, ls)))) ?? sizeFor(steps, roleLadder("body", scale, hangulIn(...steps)), 640, 2, faceOf(theme, bs))) : 28;
+  // The rows in the lead role when every step keeps to a line, else the body role; all of it above the foot band.
+  const fitsRows = (z: number, st: Style) => 112 + mh + 48 + n * (Math.ceil(Math.min(2, most(steps, z, 640, faceOf(theme, st))) * z * koLh(steps, st.lh ?? 1.2)) + 24) <= 648;
+  const stepSize = filled(f) ? (roleLadder("lead", scale, hangulIn(...steps)).find((z) => steps.every((t) => fits(t, z, 640, 1, faceOf(theme, ls))) && fitsRows(z, ls))
+    ?? roleLadder("body", scale, hangulIn(...steps)).find((z) => fitsRows(z, bs)) ?? roleLadder("body", scale, hangulIn(...steps)).at(-1)!) : 28;
   const sst = stepSize >= ls.size! - 8 && stepSize >= roleLadder("lead", scale, true).at(-1)! ? ls : bs;
   const whenW = 240, rowH = Math.ceil(Math.min(2, most(steps, stepSize, 640, faceOf(theme, sst))) * stepSize * koLh(steps, sst.lh ?? 1.2)) + 24;
   const wst = roleStyle("body", scale, hangulIn(...whens), { color: "muted", align: "right" });
@@ -927,41 +984,125 @@ const reportPage: Build = (f, theme, sq, scale = "read") => {
   const bs = roleStyle("body", scale, hangulIn(f.body));
   const roomy = lines.length > 0 && lines.length <= 5 && lines.every((l) => fits(l, roleStyle("lead", scale, hangulIn(l)).size!, 1120, 1, faceOf(theme, bs, wideOf(sq, "body"))));
   const table = !!f.table?.trim(), body = !filled(f) || !!f.body?.trim();
+  const head = pageHead(f, "title", "headline", scale, theme, sq), ruleY = Math.max(220, head.end + 12);
   return [
     ...readFurniture("read"),
-    text("title", 80, 60, 1120, 60, "Topic of this page", title(40)),
-    text("headline", 80, 132, 1120, 72, "The conclusion of this page in one sentence, with the number that proves it", lead(26, { weight: 700, lh: 1.3 })),
-    ...(table ? [ruledTable()] : body ? [
-      line("rule", 80, 220, 1120, 0, "text", 2),
-      text("body", 80, 244, 1120, 392, "First finding, in a line\nSecond finding, with its figure\nThird finding", roomy ? { ...roleStyle("lead", scale, hangulIn(f.body), { weight: 400 }), lh: 1.8 } : { ...bs, lh: 1.6 }),
+    ...head.els,
+    ...(table ? [{ ...ruledTable(), y: ruleY + 24 }] : body ? [
+      line("rule", 80, ruleY, 1120, 0, "text", 2),
+      text("body", 80, ruleY + 24, 1120, 632 - ruleY - 24, "First finding, in a line\nSecond finding, with its figure\nThird finding", roomy ? { ...roleStyle("lead", scale, hangulIn(f.body), { weight: 400 }), lh: 1.8 } : { ...bs, lh: 1.6 }),
     ] : []),
     footSource("read", f.source),
   ];
 };
+/** Names and credentials without photos: up to three columns a row (two rows from four people), each a rule, the name
+ * in the lead role at weight 700 and its credentials in the body role, muted. */
+function teamList(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk"): Element[] {
+  const n = count(f, /^(?:name|credential)-(\d+)/, 2, 6), per = n <= 3 ? n : Math.ceil(n / 2), rows = Math.ceil(n / per), { xs, w } = columns(per, 48);
+  const names = range(n).map((i) => f[`name-${i + 1}`] ?? ["Name Surname", "Name Surname", "Name Surname"][i % 3]);
+  const creds = range(n).map((i) => f[`credential-${i + 1}`] ?? (filled(f) ? "" : "Role · past work in one or two lines"));
+  const ns = roleStyle("lead", scale, hangulIn(...names), { weight: 700 }), cs = roleStyle("body", scale, hangulIn(...creds), { color: "muted" });
+  const nz = sizeFor(names, roleLadder("lead", scale, hangulIn(...names)), w, 1, faceOf(theme, ns, wideOf(sq, "name-#")));
+  const cz = sizeFor(creds.map((c) => c || "x"), roleLadder("body", scale, hangulIn(...creds)), w, 3, faceOf(theme, cs, wideOf(sq, "credential-#")));
+  const nh = Math.ceil(Math.min(2, most(names, nz, w, faceOf(theme, ns))) * nz * koLh(names, ns.lh ?? 1.2)) + 4, ch = creds.some(Boolean) ? Math.ceil(Math.min(4, most(creds, cz, w, faceOf(theme, cs))) * cz * koLh(creds, cs.lh ?? 1.4)) + 4 : 0;
+  const cell = 16 + nh + (ch ? 8 + ch : 0), gapY = 40, top = 200;
+  return range(n).flatMap((i) => {
+    const x = xs[i % per], y = top + Math.floor(i / per) * (cell + gapY);
+    return [
+      line(`rule-${i + 1}`, x, y, w, 0, "text", 2),
+      text(`name-${i + 1}`, x, y + 16, w, nh, "Name Surname", { ...ns, size: nz }),
+      ...(creds[i] ? [text(`credential-${i + 1}`, x, y + 16 + nh + 8, w, ch, "Role · past work in one or two lines", { ...cs, size: cz })] : []),
+    ];
+  }).concat(rows ? [] : []);
+}
+/** Two to four plans side by side: the plan's name (lead role), its price as the focal figure (unit at half size), what
+ * it includes (body role, muted), on hairlines; `focus` lights one plan (its price in the accent, 0: none). */
+function pricing(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk"): Element[] {
+  const n = count(f, /^(?:plan|price)-(\d+)/, 2, 4), { xs, w } = columns(n, 40), on = lit(f, "focus", n, 0);
+  const plans = range(n).map((i) => f[`plan-${i + 1}`] ?? ["Starter", "Team", "Business", "Enterprise"][i]);
+  const prices = range(n).map((i) => f[`price-${i + 1}`] ?? ["$0", "$12", "$24", "Custom"][i]);
+  const bodies = range(n).map((i) => f[`plan-${i + 1}-body`] ?? (filled(f) ? "" : "What it includes"));
+  const ps = roleStyle("lead", scale, hangulIn(...plans), { weight: 700 }), pz = sizeFor(plans, roleLadder("lead", scale, hangulIn(...plans)), w, 1, faceOf(theme, ps, wideOf(sq, "plan-#")));
+  const num = faceOf(theme, number(), wideOf(sq, "price-#"));
+  const vz = [...roleLadder("display", scale, false), 64, 56, 48, 44, 40].find((z) => prices.every((p) => numberWidth(p, z, num) <= w * 0.94 && plainEm(p) * z <= w)) ?? 40;
+  const bs = roleStyle("body", scale, hangulIn(...bodies), { color: "muted" }), bz = sizeFor(bodies.map((b) => b || "x"), roleLadder("body", scale, hangulIn(...bodies)), w, 3, faceOf(theme, bs, wideOf(sq, "plan-#-body")));
+  const ph = Math.ceil(Math.min(2, most(plans, pz, w, faceOf(theme, ps))) * pz * koLh(plans, ps.lh ?? 1.2)) + 4, vh = Math.ceil(vz * 1.2) + 4, bh = bodies.some(Boolean) ? Math.ceil(Math.min(4, most(bodies, bz, w, faceOf(theme, bs))) * bz * koLh(bodies, bs.lh ?? 1.4)) + 4 : 0;
+  const top = filled(f) ? centred(16 + ph + 12 + vh + (bh ? 16 + bh : 0), 184) : 216;
+  return xs.flatMap((x, i) => [
+    line(`rule-${i + 1}`, x, top, w, 0, "text", 2),
+    text(`plan-${i + 1}`, x, top + 16, w, ph, plans[i], { ...ps, size: pz }),
+    unitText(text(`price-${i + 1}`, x, top + 16 + ph + 12, w, vh, prices[i], number(vz, { lh: 1.2, ...(i + 1 === on ? { color: "accent1" } : {}) }))),
+    ...(bodies[i] ? [text(`plan-${i + 1}-body`, x, top + 16 + ph + 12 + vh + 16, w, bh, "What it includes", { ...bs, size: bz })] : []),
+  ]);
+}
+/** A hero tile and four tiles (2 × 1, two 1 × 1, a 4 × 1 band), each title in the lead role over its line in the body
+ * role (the hero's in the title role), the rows as tall as their text needs and the whole in y 168–640: the sizes step
+ * down together until it fits. The first small tile is in the accent. */
+function bento(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk"): Element[] {
+  const t = (k: string, d: string) => f[k] ?? (filled(f) ? "" : d);
+  const tiles = range(4).map((i) => ({ title: t(`tile-${i + 1}-title`, ["Second point", "Third", "Fourth", "Fifth point"][i]), body: t(`tile-${i + 1}-body`, "A short line") }));
+  const hero = { title: t("hero-title", "The main thing, in a few words"), body: t("hero-body", "One or two sentences about it") };
+  const ht = roleLadder("title", scale, true), lt = roleLadder("lead", scale, true), bt = roleLadder("body", scale, true);
+  const H = (texts: string[], size: number, w: number, lh: number, max: number) => texts.some(Boolean) ? Math.ceil(Math.min(max, most(texts.filter(Boolean), size, w, faceOf(theme, body(size)))) * size * koLh(texts, lh)) + 4 : 0;
+  const plan = (k: number) => {
+    const hs = ht[Math.min(k, ht.length - 1)], ls = lt[Math.min(k, lt.length - 1)], bs = bt[Math.min(k, bt.length - 1)];
+    const tileH = (ids: number[], w: number) => 40 + Math.max(...ids.map((i) => H([tiles[i].title], ls, w - 48, 1.2, 2) + (tiles[i].body ? 8 + H([tiles[i].body], bs, w - 48, 1.55, 3) : 0)));
+    const r1 = Math.max(120, tileH([0], 504)), r2 = Math.max(120, tileH([1, 2], 220)), r3 = Math.max(104, tileH([3], 1072));
+    const heroH = 48 + H([hero.title], hs, 488, 1.2, 5) + (hero.body ? 12 + H([hero.body], bs, 488, 1.55, 4) : 0);
+    return { hs, ls, bs, r1: Math.max(r1, heroH - r2 - 16), r2, r3 };
+  };
+  let k = 0, P = plan(0);
+  while (P.r1 + P.r2 + P.r3 + 32 > 472 && k < 6) P = plan(++k);
+  const y1 = 168, y2 = y1 + P.r1 + 16, y3 = y2 + P.r2 + 16, heroBottom = y2 + P.r2;
+  const cell = (i: number, x: number, y: number, w: number, h: number, fill: string) => {
+    const on = fill === "accent1" ? { color: "bg" } : {}, th = H([tiles[i].title], P.ls, w - 48, 1.2, 2);
+    return [
+      rect(`tile-${i + 1}`, x, y, w, h, fill, { radius: 8 }),
+      ...(tiles[i].title ? [text(`tile-${i + 1}-title`, x + 24, y + 24, w - 48, th, tiles[i].title, lead(P.ls, { lh: 1.2, ...on }))] : []),
+      ...(tiles[i].body ? [text(`tile-${i + 1}-body`, x + 24, y + 24 + th + 8, w - 48, h - 40 - th - 8, tiles[i].body, body(P.bs, on))] : []),
+    ];
+  };
+  const hth = H([hero.title], P.hs, 488, 1.2, 5);
+  return [
+    rect("hero", 80, y1, 552, heroBottom - y1, "surface", { radius: 8 }),
+    text("hero-title", 112, y1 + 24, 488, hth, hero.title, title(P.hs, { lh: 1.2 })),
+    ...(hero.body ? (() => { let hy = y1 + 24 + hth + 12; if (Math.abs(hy - y2) <= 6 || Math.abs(hy - y2 - 24) <= 6) hy = Math.abs(hy - y2) <= 6 ? y2 : y2 + 24; return [text("hero-body", 112, hy, 488, heroBottom - 24 - hy, hero.body, body(P.bs))]; })() : []),
+    ...cell(0, 648, y1, 552, P.r1, "accent1"), ...cell(1, 648, y2, 268, P.r2, "surface"), ...cell(2, 932, y2, 268, P.r2, "surface"), ...cell(3, 80, y3, 1120, P.r3, "surface"),
+  ];
+}
+const QUOTE_PREVIEW = [
+  text("mark", 56, 240, 112, 264, "“", display(200, { color: "accent1", tracking: 0, lh: 0.8 })),
+  text("quote-text", 176, 296, 1024, 176, "The exact words, as the person said them, kept short enough to read aloud", title(48, { lh: 1.2 })),
+  line("rule", 176, 520, 40, 0, "text", 2),
+  text("attribution", 232, 504, 968, 64, "Name, role", body(24, { color: "muted", lh: 1.2 })),
+];
+/** A text's width in em by the plain estimate lint uses to call it wrapping (a Hangul syllable 0.95, anything else 0.55). */
+const plainEm = (t: string) => [...t].reduce((w, ch) => w + (HANGUL.test(ch) ? 0.95 : 0.55), 0);
 const METRIC_OPTS: DefOpts = { slots: ["focus"], twoTone: /^label-\d+$/, required: ["metric-1"] };
 export const BUILTIN_COMPONENTS: Component[] = [
   // ---- whole-slide layouts: the deck's skeleton (open, turn, prove, close) ----
   def("cover", "Cover", "title set large and low, subtitle, hairline, meta lines; image: a photo behind it all, under a scrim", [
     text("label", 80, 30, 1120, 24, "Event or series name", label()),
-    text("title", 80, 184, 1080, 320, "A title that says\nwhat this is about", display(112), { verticalAlign: "bottom" }),
-    text("subtitle", 80, 532, 960, 84, "One line on who it is for and why now", lead(28, { weight: 500, color: "muted" })), // room for a second line
-    line("rule", 80, 624, 1120, 0, "text", 1),
-    text("meta-left", 80, 644, 560, 24, "Presenter, team", label(16, { color: "text" })),
-    text("meta-right", 640, 644, 560, 24, "Month 2027", label(16, { color: "text", align: "right" })),
-  ], { kind: "slide", required: ["title"], imageSlots: ["image"], ties: { rule: ["meta-left", "meta-right"] },
+    text("title", 80, 136, 1080, 376, "A title that says\nwhat this is about", display(112), { verticalAlign: "bottom" }),
+    text("subtitle", 80, 528, 960, 100, "One line on who it is for and why now", lead(28, { weight: 500, color: "muted" })), // room for a second line
+    line("rule", 80, 636, 1120, 0, "text", 1),
+    text("meta-left", 80, 652, 560, 24, "Presenter, team", label(16, { color: "text" })),
+    text("meta-right", 640, 652, 560, 24, "Month 2027", label(16, { color: "text", align: "right" })),
+  ], { kind: "slide", required: ["title"], imageSlots: ["image"], ties: { rule: ["meta-left", "meta-right"] }, fit: { title: [64, 56, 48], subtitle: [24, 22] },
     roles: { label: "label", title: "display", subtitle: "lead", "meta-left": "label", "meta-right": "label" },
     variants: { show: { build: showCover, slots: ["label"], roles: { title: "display", subtitle: "lead", label: "label" } } } }),
   def("cover-image", "Cover with image", "cover with an image filling the right half", [
     image("image", 720, 0, 560, 720),
     text("label", 80, 30, 560, 24, "Event or series name", label()),
-    text("title", 80, 176, 576, 336, "A title that says what this is about", display(80), { verticalAlign: "bottom" }),
-    text("subtitle", 80, 536, 576, 64, "One line on who it is for", lead(24, { weight: 500, color: "muted" })),
-    line("rule", 80, 624, 576, 0, "text", 1),
-    text("meta-left", 80, 644, 576, 24, "Presenter · Month 2027", label(16, { color: "text" })),
-  ], { kind: "slide", required: ["title"], ties: { rule: ["meta-left"] }, roles: { label: "label", title: "display", subtitle: "lead", "meta-left": "label" } }),
-  def("statement", "Statement", "one claim at display size; label above, one supporting line (shown decks: centred when short)", statementTalk,
-    { kind: "slide", required: ["claim"], roles: { label: "label", claim: "statement", support: "body" },
-      variants: { show: { build: showStatement, slots: ["label", "support"], roles: { label: "label", claim: "statement", support: "lead" } } } }),
+    text("title", 80, 120, 576, 384, "A title that says what this is about", display(80), { verticalAlign: "bottom" }),
+    text("subtitle", 80, 520, 576, 104, "One line on who it is for", lead(24, { weight: 500, color: "muted" })),
+    line("rule", 80, 636, 576, 0, "text", 1),
+    text("meta-left", 80, 652, 576, 24, "Presenter · Month 2027", label(16, { color: "text" })),
+  ], { kind: "slide", required: ["title"], ties: { rule: ["meta-left"] }, roles: { label: "label", title: "display", subtitle: "lead", "meta-left": "label" },
+    // Past the role's smallest size a long title steps on in the title role (a half-width cover), a subtitle to 22.
+    fit: { title: [64, 56, 48, 44], subtitle: [24, 22] } }),
+  adaptive("statement", "Statement", "one claim at display size, centred when short, else on the left; label above, one supporting line", (f, theme, sq, scale = "talk") => filled(f) ? showStatement(f, theme, sq, scale) : structuredClone(statementTalk),
+    { kind: "slide", required: ["claim"], variants: { show: { build: showStatement, slots: ["label", "support"] } }, foot: true }),
   adaptive("split-image", "Image half", "image fills the right half (bleed), or variant inset: inside the margins so page furniture stays readable; title and short text left", splitImage,
     { kind: "slide", required: ["title"], slots: ["variant"], centre: "slide" }),
   adaptive("section", "Section", "section opener on the slide background; big number in the accent; up to three next items (those left out go)", (f) => [
@@ -979,10 +1120,10 @@ export const BUILTIN_COMPONENTS: Component[] = [
   // table (tab-separated), the ruled table takes the body's place and the rule under the head message goes: the table's
   // own 2px header rule would sit just below it and read as a double line.
   adaptive("report-page", "Report page", "Korean report/IR page: section label, topic title, head message, body (or fill \"table\" with tab-separated rows for a ruled table there; or leave body out and put a chart, metric-grid or spec-list at y 244: its own top rule takes the place of the page's), source, page number", reportPage,
-    { kind: "slide", slots: ["table"], required: ["title"], roles: { title: "title", headline: "lead" } }),
+    { kind: "slide", slots: ["table"], required: ["title"] }),
   def("screenshot", "Screenshot", "a real product screen large on a surface band, cropped at the foot", [
     text("title", 80, 56, 760, 120, "What this screen lets you do", title(44, { lh: 1.1 })),
-    text("caption", 880, 64, 320, 112, "One line on what to look at", caption(18)),
+    text("caption", 880, 56, 320, 128, "One line on what to look at", caption(18)),
     rect("band", 0, 192, 1280, 528, "surface"),
     image("image", 160, 224, 960, 496, { radius: 12, stroke: { color: "muted", width: 1 } }),
   ], { kind: "slide", required: ["title"], roles: { title: "title", caption: "body" } }),
@@ -998,113 +1139,140 @@ export const BUILTIN_COMPONENTS: Component[] = [
   adaptive("chart-focus", "Chart with takeaway", "bar chart with one highlighted category beside its takeaway: fill \"chart\" with tab-separated rows (header: label, series names; then category and values) and focus (the category lit, its name or number; default the last); note and source optional", chartFocus,
     { required: ["takeaway", "chart"], slots: ["chart", "focus"],
       variants: { show: { build: chartFocusShow, slots: ["unit", "chart", "focus"], roles: { takeaway: "title", unit: "caption", source: "caption" } } } }),
-  def("bento", "Bento", "feature or results summary: a hero tile and four tiles, one in the accent", [
-    rect("hero", 80, 168, 552, 308, "surface", { radius: 8 }),
-    text("hero-title", 112, 200, 488, 152, "The main thing, in a few words", title(40)),
-    text("hero-body", 112, 368, 488, 84, "One or two sentences about it", body(22)),
-    // 2 × 1, two 1 × 1 and a 4 × 1 band: every tile 146 high, so short lines fill them evenly.
-    ...([[648, 168, 552, 146, "accent1"], [648, 330, 268, 146, "surface"], [932, 330, 268, 146, "surface"], [80, 492, 1120, 148, "surface"]] as const).flatMap(([x, y, w, h, fill], i) => [
-      rect(`tile-${i + 1}`, x, y, w, h, fill, { radius: 8 }),
-      text(`tile-${i + 1}-title`, x + 24, y + 20, w - 48, 36, ["Second point", "Third", "Fourth", "Fifth point"][i], lead(24, fill === "accent1" ? { color: "bg" } : {})),
-      // two lines of Korean body (20px × 1.55) fit
-      text(`tile-${i + 1}-body`, x + 24, y + 62, w - 48, h - 78, "A short line", body(20, fill === "accent1" ? { color: "bg" } : {})),
-    ]),
-  ], { fit: { "hero-title": [40, 36, 32], "hero-body": [22, 20], ...Object.fromEntries(n4.map((i) => [`tile-${i + 1}-title`, [24, 20]])), ...Object.fromEntries(n4.map((i) => [`tile-${i + 1}-body`, [20, 18]])) } }),
-  adaptive("label-list", "Label and list", "heading left, two to four parallel points right", labelList, { fit: { heading: [48, 40, 36] } }),
+  adaptive("bento", "Bento", "feature or results summary: a hero tile and four tiles, one in the accent", bento, { required: ["hero-title"] }),
+  adaptive("label-list", "Label and list", "heading left, two to four parallel points right", labelList, { fit: { heading: [56, 48, 44, 40, 36, 32] }, required: ["heading"] }),
   // Step and year numbers at display size above the track (64px only in the tighter short-text variant), the row a
   // little below the middle of the space under the title.
   adaptive("process", "Steps", "two to four steps in order, numbered; focus: the step lit in the accent (1 = first, 0 = none); step-N-body optional", processLayout,
-    { slots: ["focus"], keep: /^num-\d+$/, required: ["step-1"] }),
+    { slots: ["focus"], keep: /^num-\d+$/, required: ["step-1"], foot: true }),
   adaptive("timeline-years", "Timeline", "two to five years, dates or quarters (\"26 Q3\") on an axis, the current span marked (current: its item, 1 = first, 0 = none), or with now (its label, e.g. 지금) and now-at (the item it follows) a now marker between two", timelineLayout,
-    { slots: ["now", "now-at", "current"], aliases: Object.fromEntries(n4.map((i) => [`date-${i + 1}`, [`year-${i + 1}`]])), required: ["year-1"] }),
+    { slots: ["now", "now-at", "current"], aliases: Object.fromEntries(n4.map((i) => [`date-${i + 1}`, [`year-${i + 1}`]])), required: ["year-1"], foot: true }),
   // Two to four people: a column each; with fewer, taller photos.
-  adaptive("team", "Team", "two to four people: photo, name, role", (f) => {
-    const n = count(f, /^(?:photo|name|role)-(\d+)/, 2, 4), { xs, w } = columns(n, 32), ph = n === 4 ? 256 : 288, y = n === 4 ? 200 : 192;
+  adaptive("team", "Team", "two to four people: photo, name, role", (f, theme, sq, scale = "talk") => {
+    const n = count(f, /^(?:photo|name|role)-(\d+)/, 2, 4), { xs, w } = columns(n, 32), ph = n === 4 ? 256 : 288, y = n === 4 ? 192 : 184;
+    const names = range(n).map((i) => f[`name-${i + 1}`] ?? "Name Surname"), roles = range(n).map((i) => f[`role-${i + 1}`] ?? "Role, one line");
+    const ns = roleStyle("lead", scale, hangulIn(...names)), rs = roleStyle("body", scale, hangulIn(...roles), { color: "muted" });
+    const nz = sizeFor(names, roleLadder("lead", scale, hangulIn(...names)), w, 1, faceOf(theme, ns, wideOf(sq, "name-#"))), rz = sizeFor(roles, roleLadder("body", scale, hangulIn(...roles)), w, 2, faceOf(theme, rs, wideOf(sq, "role-#")));
+    const nh = Math.ceil(Math.min(2, most(names, nz, w, faceOf(theme, ns))) * nz * koLh(names, ns.lh ?? 1.2)) + 4, rh = Math.ceil(Math.min(3, most(roles, rz, w, faceOf(theme, rs))) * rz * koLh(roles, rs.lh ?? 1.4)) + 4;
+    const pic = Math.min(ph, 648 - y - 16 - nh - 8 - rh);
     return xs.flatMap((x, i) => [
-      image(`photo-${i + 1}`, x, y, w, ph, { radius: 8 }),
-      text(`name-${i + 1}`, x, y + ph + 20, w, 36, "Name Surname", lead(24)),
-      text(`role-${i + 1}`, x, y + ph + 60, w, 64, "Role, one line", body(20, { color: "muted" })),
+      image(`photo-${i + 1}`, x, y, w, pic, { radius: 8 }),
+      text(`name-${i + 1}`, x, y + pic + 16, w, nh, "Name Surname", { ...ns, size: nz }),
+      text(`role-${i + 1}`, x, y + pic + 16 + nh + 8, w, rh, "Role, one line", { ...rs, size: rz }),
     ]);
-  }, { fit: Object.fromEntries(n4.flatMap((i) => [[`name-${i + 1}`, [24, 20]], [`role-${i + 1}`, [20, 18]]])) }),
+  }, { required: ["name-1"] }),
+  // Names and credentials, no photos (pitch: "use photos or a names-and-credentials list"): two to six people in two
+  // columns, the name in the lead role over its credentials in the body role, on hairlines.
+  adaptive("team-list", "Team list", "two to six people without photos: name-N (name and role) over credential-N lines (track record); two columns on hairlines", teamList,
+    { required: ["name-1"], centre: "body" }),
   def("quote-portrait", "Quote with portrait", "quotation beside the speaker's photo", [
     image("photo", 0, 0, 448, 720),
-    text("quote-text", 528, 112, 672, 416, "The exact words, as the person said them, short enough to read aloud", title(44, { lh: 1.2 }), { verticalAlign: "bottom" }),
+    text("quote-text", 528, 96, 672, 432, "The exact words, as the person said them, short enough to read aloud", title(44, { lh: 1.2 }), { verticalAlign: "bottom" }),
     line("mark", 528, 564, 48, 0, "accent1", 4),
-    text("attribution", 528, 584, 672, 72, "Name\nRole, organisation", body(20, { color: "muted" })),
-  ], { kind: "slide", fit: { "quote-text": [44, 40, 36, 32] } }),
-  def("image-full", "Full image", "image across the slide above a caption band", [
-    image("image", 0, 0, 1280, 640),
-    text("caption", 80, 660, 840, 40, "What and where this is", caption(18, { color: "text" }), { verticalAlign: "middle" }),
-    text("label", 920, 660, 280, 40, "Credit or date", label(14, { align: "right" }), { verticalAlign: "middle" }),
-  ], { kind: "slide" }),
-  adaptive("image-grid", "Image grid", "two or three examples, an image and caption each", (f, theme, sq) => {
+    text("attribution", 528, 584, 672, 88, "Name\nRole, organisation", body(20, { color: "muted" })),
+  ], { kind: "slide", required: ["quote-text"], roles: { "quote-text": "title", attribution: "body" }, twoTone: /^attribution$/ }),
+  adaptive("image-full", "Full image", "image across the slide above a caption band: the caption (the slide's words, in the body role) and an optional credit right", (f, theme, sq, scale = "talk") => {
+    const cap = valueOf(f, "caption", "What and where this is"), cs = roleStyle("body", scale, hangulIn(cap), { color: "text" });
+    const cz = sizeFor([cap], roleLadder("body", scale, hangulIn(cap)), 840, 1, faceOf(theme, cs, wideOf(sq, "caption")));
+    const lines = Math.min(2, most([cap], cz, 840, faceOf(theme, cs))), ch = Math.ceil(lines * cz * koLh([cap], cs.lh ?? 1.4)) + 4, band = ch + 32;
+    return [
+      image("image", 0, 0, 1280, 720 - band),
+      text("caption", 80, 720 - band + 16, 840, ch, "What and where this is", { ...cs, size: cz }, { verticalAlign: "middle" }),
+      ...(f.label?.trim() || !filled(f) ? [text("label", 920, 720 - band + 16, 280, ch, "Credit or date", roleStyle("caption", scale, hangulIn(f.label), { align: "right", color: "muted" }), { verticalAlign: "middle" })] : []),
+    ];
+  }, { kind: "slide", required: ["caption"] }),
+  adaptive("image-grid", "Image grid", "two or three examples, an image and caption each", (f, theme, sq, scale = "talk") => {
     const n = count(f, /^(?:image|caption|sub)-(\d+)/, 2, 3), { xs, w } = columns(n, 48);
-    const caps = range(n).map((i) => f[`caption-${i + 1}`] ?? "Name of the example"), cl = Math.min(2, most(caps, 24, w, faceOf(theme, lead(), wideOf(sq, "caption-#"))));
-    const ch = Math.ceil(cl * 24 * koLh(caps, 1.2)) + 2;
-    // One-line captions leave the foot of the slide empty: the pictures take that room.
-    const ih = (n === 3 ? 256 : 300) + (filled(f) && cl === 1 ? 64 : 0);
+    const caps = range(n).map((i) => f[`caption-${i + 1}`] ?? "Name of the example"), subs = range(n).map((i) => f[`sub-${i + 1}`] ?? (filled(f) ? "" : "What it shows, one line"));
+    const ls = roleStyle("lead", scale, hangulIn(...caps)), cz = sizeFor(caps, roleLadder("lead", scale, hangulIn(...caps)), w, 2, faceOf(theme, ls, wideOf(sq, "caption-#")));
+    const cl = Math.min(2, most(caps, cz, w, faceOf(theme, ls))), ch = Math.ceil(cl * cz * koLh(caps, ls.lh ?? 1.2)) + 4;
+    const ss = roleStyle("caption", scale, hangulIn(...subs), { color: "muted" }), sh = subs.some(Boolean) ? Math.ceil(2 * ss.size! * koLh(subs, ss.lh ?? 1.35)) + 4 : 0;
+    // The pictures take the room the captions leave above the foot band.
+    const ih = Math.min(n === 3 ? 320 : 360, 640 - 176 - 16 - ch - (sh ? 8 + sh : 0));
     return xs.flatMap((x, i) => [
       image(`image-${i + 1}`, x, 176, w, ih),
-      text(`caption-${i + 1}`, x, 194 + ih, w, Math.max(36, ch), "Name of the example", lead(24)),
-      text(`sub-${i + 1}`, x, 200 + ih + Math.max(36, ch), w, 52, "What it shows, one line", caption(18)),
+      text(`caption-${i + 1}`, x, 176 + ih + 16, w, ch, "Name of the example", { ...ls, size: cz }),
+      ...(subs[i] ? [text(`sub-${i + 1}`, x, 176 + ih + 16 + ch + 8, w, sh, "What it shows, one line", ss)] : []),
     ]);
-  }, { fit: Object.fromEntries(n3.flatMap((i) => [[`caption-${i + 1}`, [24, 20]], [`sub-${i + 1}`, [18, 16]]])) }),
-  adaptive("matrix-2x2", "2 × 2 matrix", "positioning on two axes; ours a larger accent dot; up to three others (those left out go)", (f, theme, sq) => [
-    line("x-axis", 160, 404, 960, 0, "muted", 1),
-    line("y-axis", 640, 168, 0, 472, "muted", 1),
-    text("x-label", 880, 412, 240, 24, "Axis label →", label(16, { align: "right" })),
-    text("y-label", 656, 168, 200, 24, "↑ Axis label", label(16)),
-    // A label that needs two lines gets room for them (Korean at 1.4), the top two ending where the "us" label starts.
-    ...([[160, 184, "left"], [880, 184, "right"], [160, 604, "left"], [880, 604, "right"]] as const).map(([x, y, align], i) => {
-      const two = !!f[`q${i + 1}`] && !fits(f[`q${i + 1}`], 20, 240, 1, faceOf(theme, body(), wideOf(sq, "q#")));
-      return text(`q${i + 1}`, x, y, 240, two ? 56 : 32, ["Quadrant one", "Quadrant two", "Quadrant three", "Quadrant four"][i], body(20, { align, color: "muted", ...(two && { lh: 1.2 }) }));
-    }),
-    dot("us", 840, 248, 28, "accent1"),
-    text("us-label", 888, 240, 180, 44, "Us", lead(28, { weight: 700 }), { verticalAlign: "middle" }),
-    ...([[320, 300], [440, 520], [760, 520]] as const).slice(0, count(f, /^item-(\d+)/, 0, 3)).flatMap(([x, y], i) => [
-      dot(`item-${i + 1}`, x, y, 16, "text"),
-      text(`item-${i + 1}-label`, x + 32, y - 12, 176, 40, `Option ${["A", "B", "C"][i]}`, body(22), { verticalAlign: "middle" }),
-    ]),
-  ]),
+  }, { required: ["caption-1"], centre: "body" }),
+  adaptive("matrix-2x2", "2 × 2 matrix", "positioning on two axes; ours a larger accent dot; up to three others (those left out go)", (f, theme, sq, scale = "talk") => {
+    // Quadrant and option labels in the body role (two lines where they need them), ours in the lead role.
+    const bs = roleStyle("body", scale, true, { color: "muted" }), bz = bs.size!, line2 = Math.ceil(2 * bz * 1.55) + 4, line1 = Math.ceil(bz * 1.55) + 4;
+    const qh = (t: string | undefined) => (t && !fits(t, bz, 240, 1, faceOf(theme, bs, wideOf(sq, "q#"))) ? line2 : line1);
+    const ut = f["us-label"] ?? "Us", usBase = roleStyle("body", scale, true, { weight: 700 });
+    const uz = roleLadder("body", scale, true).find((z) => fits(ut, z, 300, 1, faceOf(theme, usBase))) ?? roleLadder("body", scale, true).at(-1)!;
+    const us = { ...usBase, size: uz }, ul = Math.min(2, most([ut], uz, 300, faceOf(theme, us))), uh0 = Math.ceil(ul * uz * 1.55) + 4, uy = ul > 1 ? 360 : 330;
+    // The label's top on the dot's when they would sit a few px apart (lint near-align).
+    const uh = Math.abs(uh0 / 2 - 14) <= 6 ? 28 + Math.max(0, uh0 - 28) : uh0, ly = Math.abs(uy - Math.round(uh / 2) - (uy - 14)) <= 6 ? uy - 14 : uy - Math.round(uh / 2);
+    return [
+      line("x-axis", 160, 404, 960, 0, "muted", 1),
+      line("y-axis", 640, 168, 0, 472, "muted", 1),
+      text("x-label", 880, 412, 240, 24, "Axis label →", label(16, { align: "right" })),
+      text("y-label", 656, 168, 200, 24, "↑ Axis label", label(16)),
+      // The top two end where the "us" label starts; the bottom two end above the foot band.
+      ...([[160, 184, "left"], [880, 184, "right"], [160, 640, "left"], [880, 640, "right"]] as const).map(([x, y, align], i) => {
+        const h = qh(f[`q${i + 1}`]);
+        return text(`q${i + 1}`, x, i < 2 ? y : y - h, 240, h, ["Quadrant one", "Quadrant two", "Quadrant three", "Quadrant four"][i], { ...bs, align, ...(h === line2 && { lh: 1.2 }) });
+      }),
+      dot("us", 796, uy - 14, 28, "accent1"),
+      text("us-label", 836, ly, 300, uh, "Us", us, { verticalAlign: "middle" }),
+      ...([[320, uy + 64], [440, 548], [660, 480]] as const).slice(0, count(f, /^item-(\d+)/, 0, 3)).flatMap(([x, y], i) => [
+        dot(`item-${i + 1}`, x, y, 16, "text"),
+        text(`item-${i + 1}-label`, x + 32, y + 8 - Math.round(line2 / 2), 200, line2, `Option ${["A", "B", "C"][i]}`, { ...bs, color: "text" }, { verticalAlign: "middle" }),
+      ]),
+    ];
+  }),
   // Two to four features against one to three options, the rows centred under the title (taller with fewer).
-  adaptive("feature-matrix", "Feature comparison", "two to four features against us and up to two alternatives (● / –)", (f) => {
+  adaptive("feature-matrix", "Feature comparison", "two to four features against us and up to two alternatives (● / –)", (f, theme, sq, scale = "talk") => {
     const n = count(f, /^(?:feature|mark)-(\d+)/, 2, 4), m = count(f, /^(?:head-|mark-\d+-)(\d+)$/, 1, 3);
-    const row = n === 4 ? 80 : 96, top = filled(f) ? centred(60 + n * row, 184) : 184, colW = 680 / m;
+    const feats = range(n).map((i) => f[`feature-${i + 1}`] ?? "First capability"), bs = roleStyle("body", scale, hangulIn(...feats));
+    const rowAt = (z: number) => Math.max(n === 4 ? 80 : 96, Math.ceil(Math.min(3, most(feats, z, 400, faceOf(theme, bs, wideOf(sq, "feature-#")))) * z * koLh(feats, bs.lh ?? 1.4)) + 24);
+    const fz = roleLadder("body", scale, hangulIn(...feats)).find((z) => 76 + n * rowAt(z) <= 448) ?? roleLadder("body", scale, hangulIn(...feats)).at(-1)!, row = rowAt(fz);
+    const top = filled(f) ? centred(76 + n * row, 184) : 184, colW = 680 / m;
     const cx = (j: number) => 520 + j * colW + (colW - 200) / 2;
     return [
-      text("head-feature", 80, top, 400, 24, "Feature", label(16)),
-      ...range(m).map((j) => text(`head-${j + 1}`, cx(j), top, 200, 24, ["Us", "Option A", "Option B"][j], label(16, { align: "center", ...(j === 0 && { color: "accent1", weight: 700 }) }))),
-      line("head-rule", 80, top + 40, 1120, 0, "text", 2),
+      // Column heads are read in a shown deck: the body role there, a label in a read one.
+      text("head-feature", 80, top, 400, 48, "Feature", scale === "read" ? label(16) : roleStyle("body", scale, hangulIn(f["head-feature"]), { color: "muted" })),
+      ...range(m).map((j) => text(`head-${j + 1}`, cx(j), top, 200, 48, ["Us", "Option A", "Option B"][j], { ...(scale === "read" ? label(16) : roleStyle("body", scale, hangulIn(f[`head-${j + 1}`]), { color: "muted" })), align: "center", ...(j === 0 && { color: "accent1", weight: 700 }) })),
+      line("head-rule", 80, top + 56, 1120, 0, "text", 2),
       ...range(n).flatMap((i) => {
-        const y = top + 40 + i * row + (row - 40) / 2;
+        const y = top + 56 + i * row + (row - 48) / 2;
         return [
-          text(`feature-${i + 1}`, 80, top + 48 + i * row, 400, row - 16, ["First capability", "Second capability", "Third capability", "Fourth capability"][i], body(24), { verticalAlign: "middle" }),
-          ...range(m).map((j) => text(`mark-${i + 1}-${j + 1}`, cx(j), y, 200, 40, j === 0 || (i + j) % 2 ? "●" : "–", j === 0 ? title(28, { align: "center", lh: 1.2 }) : body(24, { align: "center", color: "muted", lh: 1.2 }), { verticalAlign: "middle" })),
-          line(`rule-${i + 1}`, 80, top + 40 + (i + 1) * row, 1120, 0, "muted", 1),
+          text(`feature-${i + 1}`, 80, top + 64 + i * row, 400, row - 16, ["First capability", "Second capability", "Third capability", "Fourth capability"][i], { ...bs, size: fz }, { verticalAlign: "middle" }),
+          // Every mark one size (a row family); ours in the text colour, the others muted.
+          ...range(m).map((j) => text(`mark-${i + 1}-${j + 1}`, cx(j), y, 200, 48, j === 0 || (i + j) % 2 ? "●" : "–", { ...bs, size: Math.max(fz, roleStyle("body", scale, false).size!), align: "center", lh: 1.2, ...(j ? { color: "muted" } : { weight: 700 }) }, { verticalAlign: "middle" })),
+          line(`rule-${i + 1}`, 80, top + 56 + (i + 1) * row, 1120, 0, "muted", 1),
         ];
       }),
     ];
-  }, { fit: Object.fromEntries(n4.map((i) => [`feature-${i + 1}`, [24, 20]])) }),
+  }, { required: ["feature-1"] }),
   // ---- kept from v1, set in the type roles ----
-  def("quote", "Quote", "a short quotation large under an accent quotation mark", [
-    text("mark", 56, 240, 112, 264, "“", display(200, { color: "accent1", tracking: 0, lh: 0.8 })),
-    text("quote-text", 176, 296, 1024, 176, "The exact words, as the person said them, kept short enough to read aloud", title(48, { lh: 1.2 })),
-    line("rule", 176, 520, 40, 0, "text", 2),
-    text("attribution", 232, 504, 968, 64, "Name, role", body(24, { color: "muted", lh: 1.2 })),
-  ], { fit: { "quote-text": [48, 40, 36, 32] } }),
-  // Two or three rows a side, the block centred under the title.
+  adaptive("quote", "Quote", "a short quotation large under an accent quotation mark, who said it under it (a short one centred)", (f, theme, sq, scale = "talk") => {
+    if (!filled(f)) return structuredClone(QUOTE_PREVIEW);
+    const q = valueOf(f, "quote-text", ""), short = centres(q);
+    const block = centredBlock(f, [
+      // A short quote at the statement size; a longer one in the title role (the room under a title holds four lines).
+      { name: "quote-text", placeholder: "The exact words", role: short ? "statement" : "title", lines: short ? 2 : 4 },
+      { name: "attribution", placeholder: "Name, role", role: "body", lines: 2, style: { color: "muted" }, gap: 32, under: RATIO[scale] },
+    ], scale, theme, sq, short ? { x: 160, w: 960 } : { x: 176, w: 1024, align: "left" });
+    const qt = block.find((e) => e.name === "quote-text")!, at = block.find((e) => e.name === "attribution");
+    // The mark beside the first line (above it when centred), the rule before a left-set attribution; the whole is
+    // centred under the title by the finishing pass.
+    const mark = text("mark", short ? 540 : 168, qt.y - 136, 200, 128, "“", display(160, { color: "accent1", tracking: 0, lh: 0.8, ...(short && { align: "center" as const }) }));
+    return [mark, ...block.map((e) => (e === at && !short ? { ...e, x: 232, w: 968 } : e)), ...(at && !short ? [line("rule", 176, at.y + 16, 40, 0, "text", 2)] : [])];
+  }, { required: ["quote-text"], keep: /^mark$/, foot: true, centre: "body" }),
   // Two or three rows a side, the block centred under the title. Two equal options stand side by side on the page;
   // recommend (1 or 2) puts that option on a surface panel.
   adaptive("comparison", "Two columns", "two options side by side, two or three rows each; recommend: 1 or 2 puts that option on a panel (left out: two equal options, no panel)", comparisonLayout,
     { aliases: { "left-body": ["left-1", "left-2", "left-3"], "right-body": ["right-1", "right-2", "right-3"] }, slots: ["recommend"], required: ["left-1", "right-1"], centre: "body" }),
   def("callout", "Callout", "one point not to miss, large on a text-colour panel", [
     rect("panel", 80, 216, 1120, 320, "text", { radius: 4 }),
-    text("heading", 128, 248, 1024, 168, "The one thing to remember, said in a sentence", title(56, { color: "bg", lh: 1.2 }), { verticalAlign: "bottom" }),
-    text("body", 128, 440, 1024, 64, "One sentence on why it matters", body(24, { color: "bg", lh: 1.2 })),
-  ], { fit: { heading: [56, 48, 40, 36], body: [24, 20] } }),
-  adaptive("spec-list", "Key–value list", "three or four label–value rows", specList, { required: ["key-1", "value-1"], centre: "body" }),
+    text("heading", 128, 248, 1024, 176, "The one thing to remember, said in a sentence", title(56, { color: "bg", lh: 1.2 }), { verticalAlign: "bottom" }),
+    text("body", 128, 440, 1024, 80, "One sentence on why it matters", body(24, { color: "bg", lh: 1.2 })),
+  ], { required: ["heading"], roles: { heading: "statement", body: "body" }, centre: "body" }),
+  adaptive("spec-list", "Key–value list", "three or four label–value rows", specList, { required: ["key-1", "value-1"], centre: "body", foot: true }),
   adaptive("before-after", "Before and after", "two states, the after side on a panel: before and after each a number with its unit, then a line on it (\"2시간\\n팀장 두 분이 엑셀로 작성\"), or one short sentence; the after number in the accent", beforeAfter,
-    { required: ["before", "after"], centre: "body", slots: ["before-note", "after-note"], aliases: { before: ["before", "before-note"], after: ["after", "after-note"] } }),
+    { required: ["before", "after"], centre: "body", slots: ["before-note", "after-note"], aliases: { before: ["before", "before-note"], after: ["after", "after-note"] }, foot: true }),
   adaptive("agenda", "Agenda", "contents list of three to five numbered sections; focus: the section lit (1 = first, 0 = none)", (f, theme, sq, scale = "talk") => {
     const n = count(f, /^(?:number|item)-(\d+)/, 3, 5), on = lit(f, "focus", n);
     const items = range(n).map((i) => f[`item-${i + 1}`] ?? ["Where we are", "What we found", "What we propose", "What it costs", "Next steps"][i]);
@@ -1119,35 +1287,37 @@ export const BUILTIN_COMPONENTS: Component[] = [
   }, { slots: ["focus"], keep: /^number-\d+$/, required: ["item-1"] }),
   // ---- spec v3: shown and read deck layouts (set in the deck's type scale) ----
   adaptive("hero-stat", "Hero number", "one number at stage size, centred, what it measures in one line, its source small at the foot", (f, theme, sq, scale = "talk") => heroStat(f, theme, sq, scale, "footnote"),
-    { kind: "slide", limits: { number: [6, 7], caption: [28, 48, 1], footnote: [60, 100] }, aliases: { source: ["footnote"] }, roles: HERO_ROLES("footnote") }),
+    { kind: "slide", limits: { number: [8, 8], caption: [28, 48, 1], footnote: [60, 100] }, aliases: { source: ["footnote"] }, roles: HERO_ROLES("footnote") }),
   adaptive("statement-center", "Centred statement", "a short claim centred: its second line (the payoff) is set in accent1 (one line stays in the text colour); one supporting line", statementCenter,
-    { kind: "slide", limits: { claim: [24, 40, 2], support: [40, 80, 1] }, roles: { claim: "statement", support: "lead" } }),
+    { kind: "slide", limits: { claim: [24, 40, 2], support: [40, 80, 1] }, roles: { claim: "statement", support: "lead" }, imageSlots: ["image"], required: ["claim"], foot: true }),
   adaptive("feature-name", "Feature name", "a section or feature named alone at display size: a small kicker over 1–4 words, centred; gradient: a theme gradient's name (hero) paints the name", featureName,
     { kind: "slide", limits: { kicker: [12, 24], name: [14, 28, 1] }, roles: { name: "display" }, slots: ["gradient"] }),
   adaptive("focus-list", "Focus list", "a list with the item being discussed lit and the rest dimmed (focus: its number, 1 = first); optional large figure left; step it with stepRun", focusList,
-    { kind: "slide", limits: { "item-1..11": [24, 48, 1] }, slots: ["focus", "figure"] }),
+    { kind: "slide", limits: { "item-1..11": [24, 48, 1] }, slots: ["focus", "figure"], foot: true }),
   adaptive("bar-compare", "Bar comparison", "two to four options on one measure: name (and a small sub-name), value at the end, a thin bar to scale (bar-N: its relative length), no axis; focus: the row lit", barCompare,
-    { kind: "slide", limits: { title: [20, 40], "name-1..4": [16, 32], "sub-1..4": [12, 20], "value-1..4": [10, 16] }, slots: ["focus", ...n4.map((i) => `bar-${i + 1}`)], roles: { title: "title" } }),
+    { kind: "slide", limits: { title: [20, 40], "name-1..4": [16, 32], "sub-1..4": [12, 20], "value-1..4": [10, 16] }, slots: ["focus", ...n4.map((i) => `bar-${i + 1}`)], roles: { title: "title" }, foot: true }),
   adaptive("recap-grid", "Recap grid", "everything announced: up to 18 names in three columns, no descriptions; optional title", recapGrid,
     { kind: "slide", limits: { "item-1..18": [14, 28, 1] }, slots: ["title"] }),
   adaptive("agenda-progress", "Agenda with progress", "the agenda again before each section (current: the item now, 1 = first): done items muted, the current one lit, the rest faint; talk and read decks set it as a ruled list with section numbers and, given page-N, page numbers; optional title label", agendaProgress,
-    { kind: "slide", limits: { "item-1..7": [18, 36, 1] }, slots: ["current", "title", ...range(7).map((i) => `page-${i + 1}`)] }),
+    { kind: "slide", limits: { "item-1..7": [18, 36, 1] }, slots: ["current", "title", ...range(7).map((i) => `page-${i + 1}`)], roles: { title: "label" } }),
   adaptive("closing-line", "Closing line", "the end of a shown deck: the line to remember, what is available where, a URL; no thank-you", closingLine,
-    { kind: "slide", limits: { line: [28, 56, 2], availability: [20, 40] }, roles: { line: "statement", availability: "lead", url: "label" } }),
-  adaptive("kpi-verdict", "KPI and verdict", "IR figure: metric label, the verdict in figures, unit line, a chart with its ends labelled (replace the data), a note, source", kpiVerdict,
-    { kind: "slide", limits: { "metric-label": [16, 32], verdict: [30, 50, 2] }, roles: { "metric-label": "lead", verdict: "title", unit: "caption", note: "body", source: "caption" } }),
+    { kind: "slide", limits: { line: [28, 56, 2], availability: [20, 40] }, roles: { line: "statement", availability: "lead", url: "label" }, imageSlots: ["image"], required: ["line"] }),
+  adaptive("kpi-verdict", "KPI and verdict", "IR figure on report-page's head: metric label (the topic), the verdict in figures (the head message), unit line, the chart (fill \"chart\" with tab-separated rows; its ends labelled), a note, source", kpiVerdict,
+    { kind: "slide", required: ["verdict", "chart"], slots: ["chart", "focus"], limits: { "metric-label": [16, 32], verdict: [30, 50, 2] } }),
   adaptive("exhibit", "Exhibit", "consulting exhibit: figure label, action title (the conclusion as a sentence), metric and unit, the chart or table (replace the data), notes, source", exhibit,
-    { kind: "slide", limits: { "exhibit-label": [10, 16], "chart-title": [30, 60] }, roles: { "exhibit-label": "label", title: "title", "chart-title": "lead", unit: "caption", notes: "caption", source: "caption" } }),
+    { kind: "slide", required: ["title", "chart"], slots: ["chart", "focus"], limits: { "exhibit-label": [10, 16], "chart-title": [30, 60] }, roles: { "exhibit-label": "label", title: "title", "chart-title": "lead", unit: "caption", notes: "caption", source: "caption" } }),
   adaptive("screen-zoom", "Screen and zoom", "a real screen on a stage panel, the part being discussed framed and shown enlarged (fill image and zoom with the same picture, crop the zoom to the frame); optional title", screenZoom,
     { kind: "slide", limits: { label: [16, 32] }, slots: ["title"], roles: { label: "body" } }),
   adaptive("spec-callout", "Spec callouts", "a product detail on the right, up to three specs (spec-N-label small, spec-N the name) on thin leader lines to the point each names (spec-N-at: \"x,y\", fractions of the image, e.g. \"0.4,0.3\")", specCallout,
     { kind: "slide", limits: { "spec-1..3-label": [10, 16], "spec-1..3": [14, 28, 2] }, slots: n3.map((i) => `spec-${i + 1}-at`) }),
   adaptive("product-stage", "Product stage", "a product alone (a cut-out PNG in image) with one light behind it from the theme (bloom), a small kicker and a two-line label right; no shadow with the light", productStage,
-    { kind: "slide", limits: { kicker: [12, 24], label: [16, 32, 2] }, roles: { kicker: "label", label: "lead" } }),
+    { kind: "slide", limits: { kicker: [12, 24], label: [16, 32, 2] }, roles: { kicker: "lead", label: "lead" } }),
   adaptive("quote-on-image", "Quote on image", "a quotation over a full-bleed photo of the place or scene, on a scrim rising from the bottom in the background colour; who said it under it", quoteOnImage,
-    { kind: "slide", limits: { "quote-text": [40, 80, 3], attribution: [20, 40] }, roles: { "quote-text": "statement", attribution: "caption" } }),
+    { kind: "slide", limits: { "quote-text": [40, 80, 3], attribution: [20, 40] }, roles: { "quote-text": "statement", attribution: "body" } }),
   adaptive("availability", "Availability", "when and where: a small kicker, the date or 'Today' large, the line-up or screens under it", availability,
-    { kind: "slide", limits: { kicker: [10, 20], when: [12, 20, 1] }, roles: { kicker: "label", when: "display" } }),
+    { kind: "slide", limits: { kicker: [10, 20], when: [12, 20, 1] }, roles: { kicker: "lead", when: "display" } }),
+  adaptive("pricing", "Pricing", "two to four plans side by side: plan-N its name, price-N the figure (unit at half size), plan-N-body what it includes; focus: the plan lit (its price in the accent)", pricing,
+    { required: ["plan-1", "price-1"], slots: ["focus"], foot: true }),
   // ---- page furniture: the same small text in the same place on every content slide ----
   def("page-furniture", "Page furniture", "section name, deck name, slide number", [
     text("section-label", 80, 30, 520, 24, "Section name", label(14)),
@@ -1190,7 +1360,7 @@ export function designOf(c: Component, scale: ScaleId = "talk"): Variant & { ele
 /** Names of the parts whose text an insert can fill: text elements, shapes with text and tables (tab-separated). */
 export const slotsOf = (c: Component, scale?: ScaleId) => {
   const d = designOf(c, scale);
-  return [...new Set([...walk(d.elements).flatMap(({ el }) => (el.type === "text" || el.type === "table" || (el.type === "shape" && el.paragraphs?.length) ? [el.name] : [])), ...(d.slots ?? [])])];
+  return [...new Set([...walk(d.elements).flatMap(({ el }) => (el.type === "text" || el.type === "table" || (el.type === "shape" && el.paragraphs?.length) ? [el.name] : [])), ...(d.slots ?? []), ...(c.foot ? ["source"] : [])])];
 };
 
 /** Names of the image children an insert can fill (`images`): empty slots and images alike. */
@@ -1203,8 +1373,8 @@ const SMALL_ROLE = /^(label|caption)$/;
 const photoBehind = (at: "centre" | "low"): Element[] => [
   image("image", 0, 0, 1280, 720),
   { ...((): ShapeEl => ({ ...rect("scrim", 0, 0, 1280, 720, "bg"), fill: at === "centre"
-    ? { kind: "radial", stops: [{ color: "bg", pos: 0, alpha: 0.82 }, { color: "bg", pos: 0.7, alpha: 0.6 }, { color: "bg", pos: 1, alpha: 0.4 }] }
-    : { kind: "linear", angle: 90, stops: [{ color: "bg", pos: 0, alpha: 0.9 }, { color: "bg", pos: 0.6, alpha: 0.72 }, { color: "bg", pos: 1, alpha: 0.35 }] } }))() },
+    ? { kind: "radial", stops: [{ color: "bg", pos: 0, alpha: 0.85 }, { color: "bg", pos: 0.7, alpha: 0.76 }, { color: "bg", pos: 1, alpha: 0.72 }] }
+    : { kind: "linear", angle: 90, stops: [{ color: "bg", pos: 0, alpha: 0.9 }, { color: "bg", pos: 0.6, alpha: 0.78 }, { color: "bg", pos: 1, alpha: 0.7 }] } }))() },
 ];
 /** Rough ink of a text element: its lines at their size and line height, as wide as its widest line. */
 function inkOf(el: TextEl, theme?: Theme) {
@@ -1219,7 +1389,7 @@ function inkOf(el: TextEl, theme?: Theme) {
   const va = el.verticalAlign ?? "top", al = el.paragraphs[0]?.align ?? "left";
   return { x: al === "center" ? el.x + (el.w - w) / 2 : al === "right" ? el.x + el.w - w : el.x, y: va === "middle" ? el.y + (el.h - h) / 2 : va === "bottom" ? el.y + el.h - h : el.y, w, h };
 }
-const FOOT = /^(source|footnote|page-number|section-label|deck-name|credit|scrim|image|panel|stage|band|bloom)$/;
+const FOOT = /^(source|footnote|contact|page-number|section-label|deck-name|credit|scrim|image|panel|stage|band|bloom)$/;
 /** The children moved so their content block (everything but `heads`, the foot band and full-bleed panels and photos)
  * is centred in the content area below the heads, on the 8px grid. */
 function centreBlock(children: Element[], area: "slide" | "body", heads: string[], theme?: Theme): Element[] {
@@ -1230,7 +1400,9 @@ function centreBlock(children: Element[], area: "slide" | "body", heads: string[
   const top = Math.min(...boxes.map((b) => b.y)), bottom = Math.max(...boxes.map((b) => b.y + b.h));
   const [a0, a1] = area === "slide" ? [64, 656] : [176, 624];
   const from = head.length ? Math.max(a0, ...head.map((e) => { const k = inkOf(e as TextEl, theme); return k.y + k.h + 32; })) : a0;
-  const dy = snap((from + a1) / 2 - (top + bottom) / 2);
+  // Under a title a short block still reaches 70% of the height (y 504, lint vertical-balance), as a low-centred row.
+  const want = (from + a1) / 2 - (top + bottom) / 2, reach = area === "body" ? 504 - bottom : -Infinity;
+  const dy = Math.max(Math.min(snap(Math.max(want, Math.min(reach, a1 - bottom))), Math.floor((656 - bottom) / 8) * 8), Math.ceil((from - top) / 8) * 8);
   if (!dy) return children;
   return children.map((e) => (parts.includes(e) ? { ...e, y: e.y + dy } : e));
 }
@@ -1251,6 +1423,7 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   let out = drop(children);
   const names = new Set(walk(out).map((n) => n.el.name));
   if (c.ties) out = out.filter((e) => !c.ties![e.name] || c.ties![e.name].some((t) => names.has(t)));
+  if (c.foot && given.source?.trim() && !names.has("source")) out.push(text("source", 80, 666, 960, 24, given.source, roleStyle("caption", scale, HANGUL.test(given.source), { color: "muted" })));
   if (c.imageSlots?.includes("image") && images.includes("image") && !out.some((e) => e.type === "image" && e.name === "image"))
     out = [...photoBehind(scale === "show" || c.id !== "cover" ? "centre" : "low"), ...out];
   out = out.map((e) => unmono(e));
@@ -1265,6 +1438,23 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   out = evenFamilies(out);
   if (c.centre) out = centreBlock(out, c.centre, c.heads ?? [], theme);
   return out;
+}
+/** Furniture inserted on a slide with a photo keeps off it (r1 C19: the slide number on a white façade): text that would
+ * sit on a picture ends 24px short of its left edge, right-aligned text (the deck name, the slide number) moved there. */
+export function clearOfImages(children: Element[], slide: Element[]): Element[] {
+  const photos = walk(slide).map((n) => n.el).filter((e) => e.type === "image" && e.w * e.h > 40000);
+  const hit = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const moved = new Set<Element>();
+  const out = children.map((e) => {
+    const p = photos.find((q) => hit(e, q));
+    if (!p || e.type !== "text") return e;
+    const edge = p.x - 24, right = e.paragraphs[0]?.align === "right";
+    const m = right ? (() => { const w = Math.min(e.w, Math.max(80, Math.floor((edge - 80) / 2))); return { ...e, x: edge - w, w }; })() : { ...e, w: Math.max(80, edge - e.x) };
+    moved.add(m);
+    return m;
+  });
+  // A text left of one moved there now ends 16px before it (the section label beside the deck name).
+  return out.map((e) => { const m = [...moved].find((o) => o !== e && hit(o, e) && e.x < o.x); return m ? { ...e, w: Math.max(40, m.x - 16 - e.x) } : e; });
 }
 /** Runs in the mono face that hold Hangul set in the body face (weight 600 for a label), no tracking. */
 function unmono(e: Element): Element {

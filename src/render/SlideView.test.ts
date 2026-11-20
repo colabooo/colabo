@@ -157,6 +157,11 @@ describe("SlideView line height", () => {
     // [size, factor, WebKit's line px]: WebKit truncates; its font size is in 1/64 px.
     for (const [s, m, px] of [[24, 1.4, 33], [22.5, 1.8, 40], [80, 1.15, 92], [120, 1.05, 126], [200, 1.15, 229], [33.6, 1.25, 41], [62.4, 1.25, 77], [18, 1.2, 21]])
       expect(linePx(m, s)).toBe(px);
+    // Measured again in a plain WKWebView (Helvetica <p>, 2394 sizes × factors, all equal to linePx), the cases that
+    // tell the formula from its neighbours: 100 × 1.15 is 115 exactly but WebKit draws 114 (no rounding to the
+    // decimal); 10 × 1.4 draws 14 (WebKit does not take the factor as a 32-bit float, which would give 13).
+    for (const [s, m, px] of [[100, 1.15, 114], [100, 2.05, 204], [25, 1.16, 28], [10, 1.4, 14], [20, 0.9, 18], [62.4, 1.17, 72]])
+      expect(linePx(m, s), `${s}px × ${m}`).toBe(px);
     const html = render({ id: "e1", name: "t", type: "text", x: 0, y: 0, w: 300, h: 32, paragraphs: [{ lineHeight: 1.4, runs: [{ text: "이수민 대표", size: 24 }, { text: "x", size: 12 }] }] });
     expect(html).toContain("line-height:33px"); // the strut and the 24px run, whole px
     expect(html).toContain("line-height:16px;"); // the 12px run: 1.4 × 12 = 16.8, drawn 16

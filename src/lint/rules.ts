@@ -26,8 +26,13 @@ const q = (el: Element) => `"${el.name}"`;
 /** "a keynote", "an ir" deck. */
 const an = (recipe: string | undefined) => `${/^[aeiou]/.test(recipe ?? "") ? "an" : "a"} ${recipe}`;
 const fmt = (n: number) => String(Math.round(n * 100) / 100);
-// Tokens resolve through the theme; anything else (e.g. "white") is not checkable.
-const hexOf = (theme: Theme, c: string) => { const v = resolveColor(theme, c); return HexColor.safeParse(v).success ? v : undefined; };
+// Tokens resolve through the theme; anything else (e.g. "white") is not checkable. Shorthand (#rgb, #rgba) comes out
+// long (#rrggbb, #rrggbbaa): the compositing below reads channels at fixed places.
+const hexOf = (theme: Theme, c: string) => {
+  const v = resolveColor(theme, c);
+  if (!HexColor.safeParse(v).success) return undefined;
+  return v.length <= 5 ? `#${[...v.slice(1)].map((ch) => ch + ch).join("")}` : v;
+};
 /** The colours a paint shows (a gradient's stops, translucent ones over `under`, a hex); undefined when one is not
  * checkable (not a token or #hex, or translucent with nothing known under it). */
 function paintHexes(theme: Theme, p: Paint, under?: string): string[] | undefined {
@@ -308,8 +313,10 @@ function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: strin
     const first = deck.slides.find((s) => s.id === slide.stepOf);
     const shape = (s: Slide) => leaves(s).filter((e) => !FURNITURE.has(e.name)).map((e) => `${e.name}@${Math.round(e.x)},${Math.round(e.y)},${Math.round(e.w)},${Math.round(e.h)}`).sort();
     if (first) {
-      const a = new Set(shape(first)), b = shape(slide), changed = b.filter((k) => !a.has(k)).length + [...a].filter((k) => !b.includes(k)).length;
-      if (changed > 2) push("step-run", `this step of the run from [${slide.stepOf}] moves or renames ${changed} elements; steps keep the first slide's elements in place (dim, colour or add one)`);
+      // Elements (by name) whose box changed, that came or that went: one is a step (dim, colour or add one).
+      const a = new Set(shape(first)), b = shape(slide), name = (k: string) => k.slice(0, k.lastIndexOf("@"));
+      const changed = new Set([...b.filter((k) => !a.has(k)), ...[...a].filter((k) => !b.includes(k))].map(name)).size;
+      if (changed > 1) push("step-run", `this step of the run from [${slide.stepOf}] moves or renames ${changed} elements; steps keep the first slide's elements in place (dim, colour or add one)`);
     }
   }
   // Shown decks: the same composition (a title-size heading top left over a body block) slide after slide.
@@ -465,17 +472,22 @@ function gradientUse(theme: Theme, slide: Slide, els: Element[]): string[] {
   return out;
 }
 
-/** A gradient's colour and alpha at a point of its box (CSS geometry: linear along the angle, radial out to the corners). */
-function gradientAt(theme: Theme, g: NonNullable<ReturnType<typeof gradientOf>>, box: { x: number; y: number; w: number; h: number }, x: number, y: number) {
+/** A gradient's colour and alpha at a point of its box, as cssGradient draws it: linear along the angle; radial a circle
+ * out to the farthest corner, in an ellipse shape the ellipse through the corners (nothing shows past the shape's edge,
+ * 1/√2 of the way). Before the first stop and past the last, that stop's colour. */
+function gradientAt(theme: Theme, g: NonNullable<ReturnType<typeof gradientOf>>, box: { x: number; y: number; w: number; h: number; geometry?: string }, x: number, y: number) {
   const dx = x - (box.x + box.w / 2), dy = y - (box.y + box.h / 2);
   let t: number;
-  if (g.kind === "radial") t = Math.hypot(dx / (box.w / Math.SQRT2 || 1), dy / (box.h / Math.SQRT2 || 1));
-  else {
+  if (g.kind === "radial") {
+    const ellipse = box.geometry === "ellipse";
+    t = ellipse ? Math.hypot(dx / (box.w / Math.SQRT2 || 1), dy / (box.h / Math.SQRT2 || 1)) : Math.hypot(dx, dy) / (Math.hypot(box.w, box.h) / 2 || 1);
+    if (ellipse && t > Math.SQRT1_2) return { hex: "#000000", alpha: 0 };
+  } else {
     const a = ((90 - (g.angle ?? 0)) * Math.PI) / 180, sx = Math.sin(a), sy = -Math.cos(a);
     t = (dx * sx + dy * sy) / (Math.abs(box.w * sx) + Math.abs(box.h * sy) || 1) + 0.5;
   }
   const s = [...g.stops].sort((p, q) => p.pos - q.pos), k = Math.max(0, Math.min(1, t));
-  const j = s.findIndex((p) => p.pos >= k), b = s[j < 0 ? s.length - 1 : j], a0 = s[j <= 0 ? 0 : j - 1];
+  const j = s.findIndex((p) => p.pos >= k), b = s[j < 0 ? s.length - 1 : j], a0 = s[j < 0 ? s.length - 1 : Math.max(0, j - 1)];
   const f = b.pos === a0.pos ? 0 : (k - a0.pos) / (b.pos - a0.pos);
   const ca = hexOf(theme, a0.color) ?? "#000000", cb = hexOf(theme, b.color) ?? "#000000";
   return { hex: over(cb.slice(0, 7), f, ca.slice(0, 7)), alpha: (a0.alpha ?? 1) * alphaOf(ca) * (1 - f) + (b.alpha ?? 1) * alphaOf(cb) * f };

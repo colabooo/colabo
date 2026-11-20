@@ -1,15 +1,17 @@
 import { gradientOf, resolveColor, type Color, type Gradient, type Paint, type Theme } from "../../core/model";
 
 // Units (ECMA-376 Part 1, 20.1.10): 1 px = 9525 EMU, font size in 1/100 pt, angles in 1/60000 deg.
-export const emu = (px: number) => Math.round(px * 9525);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** ST_Coordinate ±27273042316900 EMU: past it (|px| over 2.8 billion) JavaScript would print an exponent, not an integer. */
+export const emu = (px: number) => Math.round(clamp(px * 9525, -27273042316900, 27273042316900));
 /** ST_TextFontSize 100..400000. */
 export const sz = (px: number) => clamp(Math.round(px * 75), 100, 400000);
 /** ST_TextSpacingPoint 0..158400 (1/100 pt), from px. */
 export const spcPts = (px: number) => clamp(Math.round(px * 75), 0, 158400);
 /** ST_LineWidth 0..20116800 EMU, from px. */
 export const lnW = (px: number) => clamp(emu(px), 0, 20116800);
-export const rot = (deg: number) => Math.round((((deg % 360) + 360) % 360) * 60000);
+/** 1/60000 deg in 0..21599999 (ST_PositiveFixedAngle): a hair under 360° rounds to 0, not 21600000. */
+export const rot = (deg: number) => Math.round((((deg % 360) + 360) % 360) * 60000) % 21600000;
 
 // XML 1.0 Char production: no C0 controls but tab/LF/CR, no U+FFFE/FFFF, no lone surrogates.
 const FORBIDDEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
@@ -79,7 +81,7 @@ export function paintFill(theme: Theme, p: Paint, opacity = 1, fallback?: Color,
   const stops = densify(theme, shape ? edgeStops(theme, sorted) : sorted).map((s) => el("a:gs", { pos: Math.round(Math.min(1, s.pos * (shape ? Math.SQRT2 : 1)) * 100000) }, [clr(s.color, opacity * (s.alpha ?? 1)) ?? color(theme, "text", 0)]));
   const shade = g.kind === "radial"
     ? el("a:path", { path: shape ? "shape" : "circle" }, [el("a:fillToRect", { l: 50000, t: 50000, r: 50000, b: 50000 })])
-    : el("a:lin", { ang: Math.round((((360 - (g.angle ?? 0)) % 360 + 360) % 360) * 60000), scaled: 0 });
+    : el("a:lin", { ang: rot(360 - (g.angle ?? 0)), scaled: 0 });
   return el("a:gradFill", { rotWithShape: 1 }, [el("a:gsLst", {}, stops), shade]);
 }
 

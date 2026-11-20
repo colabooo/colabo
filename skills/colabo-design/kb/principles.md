@@ -42,7 +42,7 @@ The distilled rules for decks Colabo builds. Imperative, one reason each, a meas
 
 ## 3. Alignment, space, composition
 
-15. **In shown decks, centre a short statement, feature name or number; left-align everything longer.** Every keynote studied centres its text-only slides. → `align.centerMaxWords`
+15. **Centre a short statement, feature name or number alone on its slide; left-align everything longer.** Every keynote studied centres its text-only slides, and a short claim set left in any deck ends a third of the way across the slide. → `align.centerMaxWords`
 16. **Keep the left margin in the measured band and on the grid.** The app's 80px is inside it; content stays in y 64–640. → `margin.left`
 17. **Do not repeat one composition more than a few slides in a row in shown decks.** Title-top-left + body block on slide after slide is the main "made by a generator" tell in our samples. Alternate statement, image, number and evidence slides. Read decks are exempt: consistent pages are a virtue there. → `deck.compositionRun.max`
 18. **Leave the space empty on purpose.** A bottom third left empty under a centred statement is fine. A content block that stops halfway down a title-and-body slide is not (lint `vertical-balance`, unchanged).

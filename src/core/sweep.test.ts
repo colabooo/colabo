@@ -70,7 +70,7 @@ const TABLE = "항목\t기준\t금액\n이용료\t차량당 월 39,000원 × 64�
 const CHART = "구분\t건수\n현재\t416\n도입 후\t192";
 
 // Slots an agent sets as parameters, not words.
-const CONTROL = /^(focus|current|now-at|gradient|bar-\d+|spec-\d+-at|recommend|recommended|table(-emphasis|-columns|-align)?|chart|image|accent|page-number|form|variant)$/;
+const CONTROL = /^(focus|size|current|now-at|gradient|bar-\d+|spec-\d+-at|recommend|recommended|table(-emphasis|-columns|-align)?|chart|image|accent|page-number|form|variant)$/;
 const n = (slot: string) => Number(/(\d+)/.exec(slot)?.[1] ?? 1) - 1;
 /** What an agent puts in `slot` of component `c`. */
 function contentFor(c: string, slot: string, len: Len, show = false): string | undefined {

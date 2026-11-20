@@ -271,7 +271,7 @@ describe("component files", () => {
   it("are listed for the agent with slots, sizes and unreadable files", () => {
     putUserComponent(card());
     const text = listComponents([{ id: "my-broken", error: "not a component file: x" }]);
-    expect(text).toMatch(/built-in hero-stat "Hero number" at 80,\d+ 1120×\d+; text slots: number, caption, footnote; limits [^—]*— one number at stage size/);
+    expect(text).toMatch(/built-in hero-stat "Hero number" at 80,\d+ 1120×\d+; text slots: number, caption, footnote, size; limits [^—]*— one number at stage size/);
     expect(text).toContain('mine my-card "Card" at 10,20 100×40; text slots: t');
     expect(text).toContain("unreadable: my-broken.component (not a component file: x); left in place");
   });

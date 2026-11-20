@@ -549,14 +549,22 @@ function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: strin
     for (const g of s.elements) {
       const id = g.type === "group" ? componentId(g.name) : undefined;
       if (!id || !LAYOUTS.has(id)) continue;
-      for (const e of leaves({ elements: [g] })) if (ROLE_SLOTS.test(e.name) && hasText(e) && !isSeq(e)) {
-        const key = `${id} "${e.name}"`, at = sizes.get(key) ?? sizes.set(key, new Map()).get(key)!, sz = Math.round(maxSize(e));
-        at.set(sz, [...(at.get(sz) ?? []), k + 1]);
+      // A row of numbers is one role however many columns (metric-grid, -2, -4: "metric-#"), one size a slide (its largest).
+      const fam = id.replace(/^metric-grid(-\d)?$/, "metric-grid"), here = new Map<string, number>();
+      for (const e of leaves({ elements: [g] })) if ((ROLE_SLOTS.test(e.name) || /^metric-\d+$/.test(e.name)) && hasText(e) && !isSeq(e)) {
+        const key = `${fam} "${e.name.replace(/\d+/, "#")}"`;
+        here.set(key, Math.max(here.get(key) ?? 0, Math.round(maxSize(e))));
       }
+      for (const [key, sz] of here) { const at = sizes.get(key) ?? sizes.set(key, new Map()).get(key)!; at.set(sz, [...(at.get(sz) ?? []), k + 1]); }
     }
   });
-  for (const [key, at] of sizes) if (at.size > 1)
-    push("role-size", `(info) ${key} is ${[...at].sort((a, b) => a[0] - b[0]).map(([sz, ss]) => `${sz}px on slide${ss.length > 1 ? "s" : ""} ${ss.join(", ")}`).join(" and ")}; one role reads as one size across the deck: set them all at one size (the largest the longest fits) or shorten the long ones`);
+  // A difference the eye sees side by side (more than 10%) is a warning, with the remedy: hold the role at the size the
+  // tightest slide allows (r3 B12: numbers at 112 and 176px on neighbouring slides, reported as info nobody saw).
+  for (const [key, at] of sizes) if (at.size > 1) {
+    const all = [...at.keys()], least = Math.min(...all), most = Math.max(...all), tight = at.get(least)!;
+    const slot = /"metric-#"/.test(key) || /"number"/.test(key) ? "numbers" : "text";
+    push("role-size", `${most / least > 1.1 ? "" : "(info) "}${key} is ${[...at].sort((a, b) => a[0] - b[0]).map(([sz, ss]) => `${sz}px on slide${ss.length > 1 ? "s" : ""} ${ss.join(", ")}`).join(" and ")}; one role reads as one size across the deck: hold it at the size the tightest slide allows (${least}px, slide${tight.length > 1 ? "s" : ""} ${tight.join(", ")}) by inserting the others with "size":"${least}" in text (it caps the ${slot}; insertComponent with replace re-runs a placed one), or shorten the longest so all can be larger`);
+  }
   if (deck.recipe && covers("color.accentHues.max", deck.recipe)) {
     const hues = deckHues(deck), most = num("color.accentHues.max", deck.recipe);
     if (hues.length > most) push("accent-hues", `the deck uses ${hues.length} accent hues (${hues.join(", ")}); a ${deck.recipe} deck keeps to ${most}: one accent, meaning one thing`);

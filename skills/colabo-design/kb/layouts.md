@@ -28,12 +28,12 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 
 | Content shape | Layout | Slots (limit KO / EN, lines) | Common misuse |
 |---|---|---|---|
-| A claim of up to `align.centerMaxWords` | `statement-center` | `claim` (required) 24 / 40, 2 · `support` 40 / 80, 1 · `source` · image `image` | Three lines centred; a long support paragraph |
-| A lead-in with its payoff | `statement-center` with `claim` as two lines: the second (the payoff) is set in the accent for you | same | Accent on both lines |
-| A longer claim, or one in a read deck | `statement` | `claim` (required) · `label` · `support` · `source` | Using it for a list |
-| One number that matters | `hero-stat` (absorbs `big-number`) | `number` 8 / 8 · `caption` 28 / 48, 1 · `footnote` 60 / 100 (its source; `source` is accepted too) | Two numbers on one hero slide; no footnote for a claim |
+| A claim of up to `align.centerMaxWords` | `statement-center` | `claim` (required) 24 / 40, 2 · `support` 40 / 80, 1 · `accent` (which line of the claim is in the accent: 1, 2, or 0 for none) · `size` (the most px the claim takes) · `source` · image `image` | Three lines centred; a long support paragraph |
+| A lead-in with its payoff | `statement-center` with `claim` as two lines: the second (the payoff) is set in the accent for you; a two-line claim that is all set-up, or whose first line is the point, takes `accent` 0 or 1 | same | Accent on both lines; the accent on a set-up line |
+| A claim, centred when short (up to `align.centerMaxWords`), on the left when longer | `statement` | `claim` (required) · `label` · `support` · `accent` (a line of the claim in the accent: 1, 2; default none) · `size` · `source` | Using it for a list |
+| One number that matters | `hero-stat` (absorbs `big-number`) | `number` 8 / 8 · `caption` 28 / 48, 1 · `footnote` 60 / 100 (its source; `source` is accepted too) · `size` (the most px the number takes) | Two numbers on one hero slide; no footnote for a claim |
 | A number as the result of the diagram before it | `hero-stat` inserted with `"over":"previous"`: the previous slide's elements are copied underneath, dimmed (`emphasis.dimOpacity`) | same | Dimming to 50% so the diagram competes |
-| Two to four numbers | `metric-grid-2`, `metric-grid`, `metric-grid-4` | `metric-1..4` (`metric-1` required) · `label-1..4` (what each measures; a second line is its context, muted) · `focus` · `title` (the slide's title, laid out with the row under it) · `source` | Four numbers on a keynote slide (use a hero-stat per number) |
+| Two to four numbers | `metric-grid-2`, `metric-grid`, `metric-grid-4` | `metric-1..4` (`metric-1` required) · `label-1..4` (what each measures; a second line is its context, muted) · `focus` · `size` (the most px the numbers take: hold them at one size across slides) · `title` (the slide's title, laid out with the row under it) · `source` | Four numbers on a keynote slide (use a hero-stat per number) |
 | A quotation | `quote` | `quote-text` (required) · `attribution` · `mark` (the quotation mark, drawn for you) · `source` | Invented quote, or one without a name |
 | A quotation with a person's photo | `quote-portrait` | `quote-text` (required) · `attribution` · image `photo` | Colour photo in a black-and-white deck |
 | A quotation over a place or scene | `quote-on-image` | `quote-text` 40 / 80, 3 · `attribution` 20 / 40 · image `image` (the scrim is part of it) | Text on a busy photo without a scrim |

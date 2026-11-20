@@ -242,7 +242,9 @@ describe("role-size: one role, one size across the deck", () => {
   const claim = (size: number) => [group("statement-center", [text("claim", 120, 240, 1040, 228, [p("유럽·북미, 열에 여섯 이상", { size })])])];
   it("lists the sizes and slides; whole-pixel rounding decides near sizes; a step copy is its run", () => {
     expect(msgs(deckOf("keynote", claim(64), claim(80), claim(64)), "role-size"))
-      .toEqual(['(info) statement-center "claim" is 64px on slides 1, 3 and 80px on slide 2; one role reads as one size across the deck: set them all at one size (the largest the longest fits) or shorten the long ones']);
+      .toEqual(['statement-center "claim" is 64px on slides 1, 3 and 80px on slide 2; one role reads as one size across the deck: hold it at the size the tightest slide allows (64px, slides 1, 3) by inserting the others with "size":"64" in text (it caps the text; insertComponent with replace re-runs a placed one), or shorten the longest so all can be larger']);
+    // r3 B12: 80 / 64 = 1.25 is seen side by side (a warning); within 10% it stays info.
+    expect(msgs(deckOf("keynote", claim(64), claim(70)), "role-size")[0]).toMatch(/^\(info\) /);
     // 64.4 rounds to 64 (one size), 64.6 to 65 (two).
     expect(only(deckOf("keynote", claim(64), claim(64.4)), "role-size")).toEqual([]);
     expect(only(deckOf("keynote", claim(64), claim(64.6)), "role-size")).toHaveLength(1);

@@ -174,3 +174,48 @@ describe("r3 B11: row layouts take their own title and fill the stage below it",
     expect(Math.min(...rest.map((e) => e.y))).toBeGreaterThanOrEqual(t.y + t.h);
   });
 });
+
+describe("r3 B12: one role at one size across slides", () => {
+  const C5 = { "metric-1": "87%", "label-1": "정시 배송률", "metric-2": "142km", "label-2": "차량당 하루 평균 주행", "metric-3": "1.1억 원", "label-3": "월 유류비 (약)" };
+  const C12 = { "metric-1": "12명", "label-1": "물류 스타트업 출신 팀", "metric-2": "31곳", "label-2": "고객사", "metric-3": "94%", "label-3": "재계약률" };
+  const deck3 = (size?: string) => ok(deckFor("cobalt", "pitch"), [{ op: "addSlide" }, { op: "addSlide" },
+    { op: "insertComponent", slide: 0, component: "metric-grid", text: C5 },
+    { op: "insertComponent", slide: 1, component: "metric-grid", text: { ...C12, ...(size && { size }) } },
+    { op: "insertComponent", slide: 2, component: "metric-grid-2", text: { "metric-1": "87%", "label-1": "지금", "metric-2": "94%", "label-2": "도입 후", ...(size && { size }) } }]);
+  const sizes = (d: Deck) => [0, 1, 2].map((i) => run(named(d, "metric-1", i)).size);
+  it("tester C's grids set their numbers as large as each allows; lint warns (not info) and names the tightest size", () => {
+    const d = deck3(), [a, b] = sizes(d);
+    expect(b).toBeGreaterThan(a * 1.1);
+    const w = lintDeck(d).filter((x) => x.rule === "role-size");
+    expect(w).toHaveLength(1);
+    expect(w[0].message).toMatch(new RegExp(`^metric-grid "metric-#" is ${a}px on slide 1 .*hold it at the size the tightest slide allows \\(${a}px, slide 1\\) by inserting the others with "size":"${a}"`));
+  });
+  it("size caps the numbers: the same deck held at the tightest slide's size reads as one, and lint is quiet", () => {
+    const a = sizes(deck3())[0], d = deck3(String(a));
+    expect(sizes(d)).toEqual([a, a, a]);
+    expect(lintDeck(d).filter((x) => x.rule === "role-size")).toEqual([]);
+  });
+  it("size caps hero-stat's number and a statement's claim", () => {
+    const h = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "hero-stat", text: { number: "30%", caption: "버려지는 조명", size: "160" } }]);
+    expect(run(named(h, "number")).size).toBe(160);
+    const s = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "statement-center", text: { claim: "불을 끄면\n하늘이 돌아온다", size: "64" } }]);
+    expect(run(named(s, "claim")).size).toBe(64);
+  });
+});
+
+describe("r3 B14: statement-center's accent, and where statements centre", () => {
+  const claim = "다른 공해와 달리\n불을 끄면 하늘이 돌아온다";
+  const colours = (d: Deck) => named(d, "claim")!.paragraphs.map((p) => p.runs[0].color ?? "text");
+  it("default: the second line in the accent; accent 0 none, accent 1 the first", () => {
+    const at = (accent?: string) => colours(ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "statement-center", text: { claim, ...(accent !== undefined && { accent }) } }]));
+    expect(at()).toEqual(["text", "accent1"]);
+    expect(at("0")).toEqual(["text", "text"]);
+    expect(at("none")).toEqual(["text", "text"]);
+    expect(at("1")).toEqual(["accent1", "text"]);
+  });
+  it("a short statement is centred in a pitch deck too (the skill now says so), a long one left", () => {
+    const d = (c: string) => named(ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "statement", text: { claim: c } }]), "claim")!.paragraphs[0].align;
+    expect(d("차량 64대가 하루 3,200건을 배송합니다")).toBe("center");
+    expect(d("팀장 두 분이 매일 아침 엑셀로 두 시간씩 배차를 짜고 늦은 배송은 전화로 따로 알립니다") ?? "left").toBe("left");
+  });
+});

@@ -148,6 +148,8 @@ type Line = { name: string; placeholder: string; role: Role; lines: number; styl
  * its ladder that keeps it within its lines (a squeezed family steps down further). Empty lines are left out. */
 function centredBlock(f: Fill, rows: Line[], scale: ScaleId, theme: Theme | undefined, sq: Squeeze | undefined, opts: { x?: number; w?: number; mid?: number; align?: Paragraph["align"] } = {}): Element[] {
   const x = opts.x ?? 80, w = opts.w ?? 1120, align = opts.align ?? "center";
+  // `size` caps the main line (the first in a heading role): one role held at one size across slides (r3 B12).
+  const cap = capOf(f), main = rows.find((r) => HEADING_ROLES.has(r.role))?.name;
   let first: number | undefined;
   const set = rows.filter((r) => !filled(f) || f[r.name]?.trim()).map((r) => {
     const value = f[r.name]?.trim() ? f[r.name] : r.placeholder, hangul = HANGUL.test(value);
@@ -157,7 +159,8 @@ function centredBlock(f: Fill, rows: Line[], scale: ScaleId, theme: Theme | unde
     // type.support.min for a supporting line: the reading floor wins over the ratio, as lint weak-hierarchy takes it).
     const under = (s: number) => !r.under || !first || s <= first / r.under;
     const own = roleLadder(r.role, scale, hangul);
-    const ladder = r.fixed && st.size ? [st.size] : own.some(under) ? own.filter(under) : [own.at(-1)!];
+    const ladder0 = r.fixed && st.size ? [st.size] : own.some(under) ? own.filter(under) : [own.at(-1)!];
+    const ladder = r.name === main && cap ? (ladder0.some((z) => z <= cap) ? ladder0.filter((z) => z <= cap) : [cap]) : ladder0;
     const size = sizeFor([value], ladder, w, r.lines, fc);
     first ??= size;
     const n = Math.min(r.lines, most([value], size, w, fc));
@@ -224,6 +227,9 @@ function count(f: Fill, re: RegExp, min: number, max: number): number {
   return Math.min(max, Math.max(Math.min(min, 1), n));
 }
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+/** The `size` value slot: the most px a layout's main text (its numbers, its claim) may take, so one role keeps one size
+ * across slides when the agent holds it at the tightest slide's (r3 B12); undefined when not a size. */
+const capOf = (f: Fill) => { const n = Number(f.size?.trim()); return Number.isFinite(n) && n >= 12 ? n : undefined; };
 /** Air a row of text may take above and below its lines, as a multiple of the text size: past its own size on each side
  * a ruled row reads as an empty form field, not a row (r2: 1.5 × looked like one in the app's renders of tester B's
  * spec-list and comparison; 1 × still reads as a list). */
@@ -301,7 +307,7 @@ function metricGrid(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: 
 }
 function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", room?: number): Element[] {
   // A read deck's numbers stay in its scale (r2 B10: 160px figures on a report page): the hero role's largest at most.
-  const heroMax = scale === "read" ? face("hero", scale, false).size[1] : Infinity, inScale = (zs: number[]) => zs.filter((z) => z <= heroMax);
+  const heroMax = Math.min(scale === "read" ? face("hero", scale, false).size[1] : Infinity, capOf(f) ?? Infinity), inScale = (zs: number[]) => (zs.some((z) => z <= heroMax) ? zs.filter((z) => z <= heroMax) : [heroMax]);
   const num = faceOf(theme, number(), wideOf(sq, "metric-#"));
   const given = count(f, /^(?:metric|label)-(\d+)/, 2, fixed ?? 3);
   // A fixed count is the most it draws: fewer numbers given take the row of that many.
@@ -330,7 +336,7 @@ function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: S
   // hero role (its labels stay at the body size, under the page's head message).
   const growRow = (size: number, ls: number, w: number) => {
     if (scale === "read" && !room) return { a: size, b: ls };
-    const hero = face("hero", scale, hangulIn(...metrics)).size[1], leadMax = scale === "read" ? ls : roleLadder("lead", scale, hangul)[0];
+    const hero = Math.min(face("hero", scale, hangulIn(...metrics)).size[1], heroMax), leadMax = scale === "read" ? ls : roleLadder("lead", scale, hangul)[0];
     // Numbers in 16px steps (the fitter's ladder jumps 128 → 160 → 200, too coarse for a width-bound row).
     const nums = range(Math.max(0, Math.floor((hero - size) / 16))).map((k) => size + 16 * (k + 1)).filter((z) => metrics.every((m) => numberWidth(m, z, num) <= w * 0.94));
     const labs = [...new Set([...roleLadder("body", scale, hangul), ...roleLadder("lead", scale, hangul)])].filter((z) => z > ls && z <= leadMax && most(labels, z, w, lab(z)) <= 3).sort((a, b) => a - b);
@@ -518,7 +524,8 @@ const showCover: Build = (f, theme, sq) => centredBlock(f, [
   { name: "subtitle", placeholder: "One line on who it is for", role: "lead", lines: 2, style: { color: "muted" }, gap: 32, under: SHOW_RATIO },
 ], "show", theme, sq).concat(f.label?.trim() || !filled(f) ? [((st: Style) => text("label", 80, 64, 1120, Math.ceil(st.size! * (st.lh ?? 1.2)) + 4, "Event or series name", st))(roleStyle("label", "show", HANGUL.test(f.label ?? ""), { color: "muted", align: "center", ...(HANGUL.test(f.label ?? "") && { lh: 1.4 }) }))] : []);
 const showStatement: Build = (f, theme, sq, scale = "show") => {
-  // A short claim centred on the slide; a longer one on the left-aligned page; in the deck's scale.
+  // A short claim centred on the slide, a longer one on the left-aligned page, in every recipe (r3 B14: left-aligned, a
+  // short claim ends a third of the way across); in the deck's scale.
   const long = filled(f) && !centres(f.claim ?? "");
   return centredBlock(f, [
     { name: "label", placeholder: "Context", role: "label", lines: 1, style: { color: "muted" }, gap: 32 },
@@ -599,6 +606,15 @@ const statementCenter: Build = (f, theme, sq, scale = "talk") => payoff(centredB
 /** `name`'s second paragraph in the accent: a filled second line (its payoff) takes it (withText). */
 const payoff = (els: Element[], name: string) => els.map((e) => (e.name === name && e.type === "text" && e.paragraphs.length > 1
   ? { ...e, paragraphs: e.paragraphs.map((p, i) => (i ? { ...p, runs: p.runs.map((r) => ({ ...r, color: "accent1" })) } : p)) } : e));
+/** `accent` on a statement (r3 B14): which line of the claim is the payoff in the accent ("1", "2"), or "0" / "none" for
+ * none (a set-up line, a lead-in); left out, a two-line claim's second line. The other lines take the text colour. */
+export function accentLine(els: Element[], given: Fill, name = "claim"): Element[] {
+  const v = given.accent?.trim();
+  if (v === undefined || v === "") return els;
+  const k = /^(0|none)$/i.test(v) ? 0 : Math.round(Number(v));
+  if (!Number.isFinite(k)) return els;
+  return els.map((e) => (e.name === name && e.type === "text" ? { ...e, paragraphs: e.paragraphs.map((p, i) => ({ ...p, runs: p.runs.map((r) => ({ ...r, color: i + 1 === k ? "accent1" : r.color === "accent1" ? "text" : r.color })) })) } : e));
+}
 
 /** A section or feature named alone: a small kicker over the name at display size, centred; `gradient` (a theme
  * gradient's name, e.g. hero) paints the name with it. */
@@ -1259,7 +1275,7 @@ const QUOTE_PREVIEW = [
 /** A text's width in em by the plain estimate lint uses to call it wrapping (a Hangul syllable 0.95, anything else 0.55). */
 const plainEm = (t: string) => [...t].reduce((w, ch) => w + (HANGUL.test(ch) ? 0.95 : 0.55), 0);
 const TABLE_OPTS = ["table-emphasis", "table-columns", "table-align"];
-const METRIC_OPTS: DefOpts = { slots: ["focus", "title"], twoTone: /^label-\d+$/, required: ["metric-1"], centre: "body", heads: ["title"] };
+const METRIC_OPTS: DefOpts = { slots: ["focus", "title", "size"], twoTone: /^label-\d+$/, required: ["metric-1"], centre: "body", heads: ["title"] };
 export const BUILTIN_COMPONENTS: Component[] = [
   // ---- whole-slide layouts: the deck's skeleton (open, turn, prove, close) ----
   def("cover", "Cover", "title set large and low, subtitle, hairline, meta lines; image: a photo behind it all, under a scrim", [
@@ -1288,8 +1304,8 @@ export const BUILTIN_COMPONENTS: Component[] = [
     fit: { title: [64, 56, 48, 44], subtitle: [24, 22] } }),
   adaptive("statement", "Statement", "one claim at display size, centred when short, else on the left; label above, one supporting line", statementBuild,
     // The supporting line is the lead role in shown and talk decks (rules.json type.support.min), the body role in read decks.
-    { kind: "slide", required: ["claim"], roles: { label: "label", claim: "statement", support: "lead" }, variants: { show: { build: showStatement, slots: ["label", "support"], roles: { label: "label", claim: "statement", support: "lead" } },
-      read: { build: statementBuild, roles: { label: "label", claim: "statement", support: "body" } } }, foot: true }),
+    { kind: "slide", required: ["claim"], slots: ["accent", "size"], roles: { label: "label", claim: "statement", support: "lead" }, variants: { show: { build: showStatement, slots: ["label", "support", "accent", "size"], roles: { label: "label", claim: "statement", support: "lead" } },
+      read: { build: statementBuild, slots: ["accent", "size"], roles: { label: "label", claim: "statement", support: "body" } } }, foot: true }),
   adaptive("split-image", "Image half", "image fills the right half (bleed), or variant inset: inside the margins so page furniture stays readable; title and short text left", splitImage,
     { kind: "slide", required: ["title"], slots: ["variant"], centre: "slide" }),
   adaptive("section", "Section", "section opener on the slide background; big number in the accent; up to three next items (those left out go)", (f) => [
@@ -1495,9 +1511,9 @@ export const BUILTIN_COMPONENTS: Component[] = [
   }, { slots: ["focus"], keep: /^number-\d+$/, required: ["item-1"], centre: "body" }),
   // ---- spec v3: shown and read deck layouts (set in the deck's type scale) ----
   adaptive("hero-stat", "Hero number", "one number at stage size, centred, what it measures in one line, its source small at the foot", (f, theme, sq, scale = "talk") => heroStat(f, theme, sq, scale, "footnote"),
-    { kind: "slide", limits: { number: [8, 8], caption: [28, 48, 1], footnote: [60, 100] }, aliases: { source: ["footnote"] }, roles: HERO_ROLES("footnote") }),
+    { kind: "slide", limits: { number: [8, 8], caption: [28, 48, 1], footnote: [60, 100] }, aliases: { source: ["footnote"] }, roles: HERO_ROLES("footnote"), slots: ["size"] }),
   adaptive("statement-center", "Centred statement", "a short claim centred: its second line (the payoff) is set in accent1 (one line stays in the text colour); one supporting line", statementCenter,
-    { kind: "slide", limits: { claim: [24, 40, 2], support: [40, 80, 1] }, roles: { claim: "statement", support: "lead" }, imageSlots: ["image"], required: ["claim"], foot: true }),
+    { kind: "slide", limits: { claim: [24, 40, 2], support: [40, 80, 1] }, roles: { claim: "statement", support: "lead" }, imageSlots: ["image"], required: ["claim"], foot: true, slots: ["accent", "size"] }),
   adaptive("feature-name", "Feature name", "a section or feature named alone at display size: a small kicker over 1–4 words, centred; gradient: a theme gradient's name (hero) paints the name", featureName,
     { kind: "slide", limits: { kicker: [12, 24], name: [14, 28, 1] }, roles: { name: "display" }, slots: ["gradient"] }),
   adaptive("focus-list", "Focus list", "a list with the item being discussed lit and the rest dimmed (focus: its number, 1 = first); optional large figure left; step it with stepRun", focusList,
@@ -1755,6 +1771,7 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
     ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, list: "bullet" as const, runs: p.runs.map((r, i) => (i ? r : { ...r, text: r.text.replace(/^\s*[·•\-–*]\s*/, "") })) })) } : e));
   out = out.map((e) => (e.type === "table" && e.name === "table" ? tableOptions(e, given) : e));
   out = evenFamilies(out).map(holdLine);
+  if (c.slots?.includes("accent")) out = accentLine(out, given, c.id === "closing-line" ? "line" : "claim");
   // A body layout starts under the slide's title as it is set (a two-line title ends lower than the usual y 176).
   const titleEnd = c.centre === "body" ? Math.max(0, ...slide.filter((e): e is TextEl => e.type === "text" && e.y >= 40 && e.y < 176).map((e) => { const k = inkOf(e, theme); return Math.ceil(k.y + k.h) + 32; })) : 0;
   // Given a box (insertComponent h), the block was laid out for its height: it goes there, centred when it is shorter.

@@ -46,6 +46,7 @@ beforeEach(() => {
   expect(getState().dirty).toBe(false);
 });
 
+const walkAll = (els: import("../core/model").Element[]): import("../core/model").Element[] => els.flatMap((e) => (e.type === "group" ? [e, ...walkAll(e.children)] : [e]));
 describe("handleTool", () => {
   it("outline", async () => {
     const r = await handleTool("outline", {});
@@ -536,6 +537,25 @@ describe("handleTool", () => {
       expect(r.ok).toBe(true);
       expect(r.text).toMatch(/^No issues\. Lint reads the deck's data, not the picture: render every slide and look/);
       expect(r.text).not.toContain("\n");
+    });
+
+    it("prints info findings and does not say No issues. when there are some (r3 B12)", async () => {
+      commit([{ op: "addSlide" }]);
+      commit([{ op: "add", slide: 0, element: { ...text("cover", 40, "표지"), y: 300 } }, { op: "add", slide: 1, element: { type: "text", name: "number", x: 80, y: 200, w: 1120, h: 240, paragraphs: [{ runs: [{ text: "83%", size: 200 }] }] } }]);
+      const r = await handleTool("lint", {}) as { ok: true; text: string };
+      expect(r.text).toContain("[missing-source] slide 2");
+      expect(r.text).toContain("(info) a chart or key number with no source");
+      expect(r.text).not.toContain("No issues");
+    });
+
+    it("an agent's group move keeps its source in the foot band and says so under Notes (r3 C8)", async () => {
+      const r = await handleTool("apply", { ops: [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { "metric-1": "87%", "label-1": "정시 배송률", "metric-2": "142km", "label-2": "주행", source: "자료: 물류팀" } }], label: "grid" }) as { ok: true; text: string };
+      expect(r.ok).toBe(true);
+      const g = getState().deck.slides[0].elements.at(-1)!;
+      const moved = await handleTool("apply", { ops: [{ op: "update", target: g.id, props: { y: g.y + 48 } }], label: "move" }) as { ok: true; text: string };
+      expect(moved.text).toMatch(/Notes:\n- op\[0\] update "metric-grid": "source" stayed in its band/);
+      const src = walkAll(getState().deck.slides[0].elements).find((e) => e.name === "source")!;
+      expect(src.y).toBe(664);
     });
 
     it("reports measured overflow, by slide, even while paused", async () => {

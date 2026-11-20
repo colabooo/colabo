@@ -370,6 +370,30 @@ step("table-clean takes the rows given as a ruled table with a total row", ruled
   const off = await call("apply", { label: "Remove r1 slides", ops: [15, 14, 13, 12, 11].map((slide) => ({ op: "deleteSlide", slide })).concat([{ op: "setTheme", preset: "night", recipe: before }]) });
   step("remove the r1 slides", !off.isError, text(off).split("\n")[0]);
 }
+// Round r1 tool features: update the words or the style alone, scale a group's type with its box, list paragraphs,
+// chart label formats and every-series labels, the new slide's index in apply, the file state in outline.
+{
+  const made = await call("apply", { label: "Smoke r1 tools", ops: [
+    { op: "addSlide" },
+    { op: "add", slide: 11, element: { type: "text", name: "t", x: 80, y: 80, w: 600, h: 80, paragraphs: [{ runs: [{ text: "처음", size: 40, color: "accent1" }] }] } },
+    { op: "add", slide: 11, element: { type: "text", name: "l", x: 80, y: 200, w: 600, h: 120, paragraphs: [{ list: "bullet", runs: [{ text: "하나" }] }, { list: "bullet", runs: [{ text: "둘" }] }] } },
+    { op: "add", slide: 11, element: { type: "chart", name: "c", kind: "bar", x: 700, y: 80, w: 500, h: 300, categories: ["A", "B"], series: [{ name: "s", values: [1.5, -2] }, { name: "u", values: [2, 3] }], labels: "all", format: { decimals: 1, suffix: "%", sign: true } } },
+  ] });
+  step("apply names the new slide with its index", !made.isError && /slide index 11/.test(text(made)), text(made).split("\n").slice(0, 3).join(" | "));
+  const words = await call("apply", { label: "Smoke text", ops: [{ op: "update", slide: 11, target: "t", props: { text: "바뀐 말" } }, { op: "update", slide: 11, target: "t", props: { style: { weight: 700 } } },
+    { op: "group", slide: 11, targets: ["t", "l"], name: "g" }] });
+  const s11 = JSON.parse(text(await call("slide_get", { slide: 11 })));
+  const t = s11.elements.find((e) => e.name === "g").children.find((e) => e.name === "t"), run = t.paragraphs[0].runs[0];
+  step("update text keeps the style; update style patches it", !words.isError && run.text === "바뀐 말" && run.size === 40 && run.color === "accent1" && run.weight === 700, JSON.stringify(run));
+  const g = s11.elements.find((e) => e.name === "g");
+  const scaled = await call("apply", { label: "Smoke scale", ops: [{ op: "update", slide: 11, target: "g", props: { w: g.w * 1.5, scaleText: true } }] });
+  const t2 = JSON.parse(text(await call("slide_get", { slide: 11 }))).elements.find((e) => e.name === "g").children.find((e) => e.name === "t");
+  step("update scaleText scales a group's type with its box", !scaled.isError && t2.paragraphs[0].runs[0].size === 60, String(t2.paragraphs[0].runs[0].size));
+  step("list paragraphs and chart formats are kept", s11.elements.find((e) => e.name === "g").children.find((e) => e.name === "l").paragraphs[0].list === "bullet" && s11.elements.find((e) => e.name === "c").format.suffix === "%");
+  step("outline ends with the file state", /\nFile: [^\n]*(unsaved changes|not saved yet)[^\n]*$/.test(text(await call("outline"))));
+  const off = await call("apply", { label: "Remove r1 tool slide", ops: [{ op: "deleteSlide", slide: 11 }] });
+  step("remove the r1 tool slide", !off.isError, text(off).split("\n")[0]);
+}
 const cleaned = await call("apply", { label: "Remove smoke layouts", ops: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((slide) => ({ op: "deleteSlide", slide })).concat([{ op: "setTheme", preset: "ink", minutes: null }]) });
 step("remove the layout slides and restore the theme", !cleaned.isError, text(cleaned).split("\n")[0]);
 

@@ -19,7 +19,7 @@ Motion should explain, not decorate. Every animation must answer "what does this
 
 ## Per recipe
 The recipe sets the defaults (`kb/numbers.md`, each recipe's Motion line):
-- **Shown decks** (keynote, launch): cut between slides (`none`), `fade` 300–400 ms only into a section opener. Only the entering focal element moves: `fade` over `motion.entrance.duration` (a hero number may `zoom`, 300–400 ms), its supporting line `withPrevious` with `motion.followDelay`.
+- **Shown decks** (keynote, launch): cut between slides (`none`), `fade` 300–400 ms only into a section opener. Only the entering focal element moves: `fade` over `motion.entrance.duration` (a hero number may `zoom`, 300–400 ms), its supporting line `withPrevious` with `motion.followDelay` — when they are separate top-level elements. A component (`hero-stat`, `statement-center`) is one group, and only top-level elements animate (in PowerPoint too): animate the group as a whole, or let the cut to the slide be the entrance; for a supporting line that comes on the next click use a two-step `stepRun` with `"dim":0`. Do not ungroup a component to animate its parts.
 - **Read decks** (report, ir, review): no transitions and no builds at all.
 - Builds come in two kinds only: **add** (a line or a step appears) and **focus** (one item lit, the rest dimmed to `emphasis.dimOpacity`). Never fly, spin or bounce.
 - A focus build is a step run: `{"op":"stepRun","slide":…,"steps":[{"focus":["item-1"]},{"focus":["item-2"]}]}` makes a slide per step (the same in the app, PDF and PPTX); `"dim":0` hides the rest instead (an add build); `"transition":"morph"` moves between steps in shown decks (an agenda block re-centring). Keep a run to `deck.stepRun.max` steps.

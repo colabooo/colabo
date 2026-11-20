@@ -1,13 +1,13 @@
 # Principles
 
-The distilled rules for decks Colabo builds. Imperative, one reason each, a measurable form where there is one. Numbers are not repeated here: `→ key` points at [`rules.json`](numbers.md) or [`type-scale.json`](numbers.md), which are the source of truth.
+The distilled rules for decks Colabo builds. Imperative, one reason each, a measurable form where there is one. Numbers are not repeated here: `→ key` points at a rule or the type scales in [`numbers.md`](numbers.md), the source of truth (generated from the app).
 
 ## 0. First decide what kind of deck this is
 
 1. **Decide "shown" or "read" before anything else.** A deck is either watched while someone talks (keynote, launch, pitch, editorial, lesson) or read on its own (report, IR, review). The two point in opposite directions on every number below.
    - shown: few words, huge type, centred statements, no page furniture, the conclusion is spoken.
    - read: the conclusion is written on the slide, small dense type, units and sources on every exhibit, furniture on every page.
-   - → `type-scale.json#recipeScale`, `rules.json#words.max`
+   - → the type scale table in `numbers.md`, `words.max`
 2. **Pick the recipe from that answer, then the theme from the recipe.** The recipe fixes beats, budgets, motion and furniture; see colabo-deck `kb/recipes/<id>.md`.
 3. **Plan length in time, not slides.** slides ≈ minutes × 60 / seconds-per-slide. A 20-minute keynote is ~50 slides, not 10; the extra slides are one-idea slides and step builds, not more content. → `pace.secondsPerSlide`
 
@@ -26,11 +26,11 @@ The distilled rules for decks Colabo builds. Imperative, one reason each, a meas
 
 ## 2. Type
 
-8. **Use the recipe's scale, not one scale for every deck.** → `type-scale.json#scales.<show|talk|read>` (the figures below are a summary of that file)
+8. **Use the recipe's scale, not one scale for every deck.** → the type scale tables in `numbers.md` (show, talk, read; the figures below are a summary of them)
    - shown: hero 200–280, display ~100, statement 64–88, body ≥ 28.
    - read: title 32–40, body 18–20, sources 14.
 9. **Make the jump between levels big in shown decks and small in read decks.** Number : caption is about 6–7 : 1 on stage, verdict : body about 1.4 : 1 on paper. → `type.focalRatio.min`
-10. **Hangul line height depends on weight and size.** → `type-scale.json` (Hangul faces), lint floor `ko.lineHeight.min`
+10. **Hangul line height depends on weight and size.** → the Hangul faces of the type scale in `numbers.md`, lint floor `ko.lineHeight.min`
     - Heavy display (≥ 800, ≥ 72px): tight.
     - Medium–semibold statements (56–96px): open, about 1.4.
     - Report body: 1.6.
@@ -67,7 +67,7 @@ The distilled rules for decks Colabo builds. Imperative, one reason each, a meas
     - In shown decks drop the axis and gridlines.
     - In IR, label the ends and the highlight only.
 25. **Show the unit on every chart in read decks**: '단위: 억 원' or '$ in billions' under the title or at the chart's top-left. → `chart.unitLine`
-26. **Give every chart and key number a source.** In read decks a missing source is a warning, not a note. → `recipes.json#<id>.furniture.source`
+26. **Give every chart and key number a source.** In read decks a missing source is a warning, not a note. → the recipe's Furniture line in `numbers.md`: source
 27. **Tables: horizontal rules only, figures right-aligned, one emphasised row or column.** → `table.rows.max`
     - In Korean IR the current-period column may take a rule frame.
 28. **Prefer a 2–5 bar comparison or a one-line chart to a crowded one.** Split the slide if there is more. → `chart.categories.max`
@@ -88,14 +88,14 @@ The distilled rules for decks Colabo builds. Imperative, one reason each, a meas
     - Use the `dim` emphasis or step slides; never fly, spin or bounce.
     - A step run is one slide for rhythm purposes. → `deck.stepRun.max`
 35. **Show a number over the dimmed previous diagram when the number is that diagram's result.** It keeps the context and makes the number the focus.
-36. **Default transitions per recipe.** → `recipes.json#<id>.motion`, `motion.entrance.duration`, `motion.followDelay`
+36. **Default transitions per recipe.** → the recipe's Motion line in `numbers.md`, `motion.entrance.duration`, `motion.followDelay`
     - Shown decks cut between slides and let only the entering focal element move, about 0.4s, its supporting line about 0.2s later.
     - Read decks have no transitions at all.
 37. **Return to the agenda before each section with the current item lit and the rest dimmed** (Korean conference practice), or open the section on its name alone (Apple practice). → `deck.sectionEvery`
 
 ## 8. Furniture
 
-38. **Show no page numbers or section labels in keynote and launch; at most one small deck mark in a fixed corner.** No keynote studied numbers its slides. → `recipes.json#<id>.furniture`
+38. **Show no page numbers or section labels in keynote and launch; at most one small deck mark in a fixed corner.** No keynote studied numbers its slides. → the recipe's Furniture line in `numbers.md`
 39. **In read decks, keep furniture (section label, page number, source) on every content page at the same coordinates.** (lint `furniture-drift`, unchanged)
 
 ## 9. Opening and closing

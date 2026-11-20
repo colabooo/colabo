@@ -17,12 +17,12 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `launch`
 7. `close`.
 
 ## Pacing and mix
-- **Time per slide** → `rules.json#pace.secondsPerSlide.launch`.
-- **Mix** → `recipes.json#launch.mix`.
+- **Time per slide** → `pace.secondsPerSlide.launch`.
+- **Mix** → the mix in `numbers.md` (Recipes → launch; outline reports the deck's).
 - **Per feature.** One feature opens with its name and gets 2–6 slides. Then the next feature.
 
 ## Words
-- **Budget** → `rules.json#words.max.launch`, target `words.target.launch`.
+- **Budget** → `words.max.launch`, target `words.target.launch`.
 - **Feature names.** 1–4 words (`feature-name`), never a sentence.
 
 ## Layouts by beat

@@ -11,11 +11,11 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `editori
 3. `close`
 
 ## Pacing and mix
-- **Time per slide** → `rules.json#pace.secondsPerSlide.editorial`.
-- **Mix** → `recipes.json#editorial.mix`. This recipe has the most breathers of any.
+- **Time per slide** → `pace.secondsPerSlide.editorial`.
+- **Mix** → the mix in `numbers.md` (Recipes → editorial; outline reports the deck's). This recipe has the most breathers of any.
 
 ## Words
-- **Budget** → `rules.json#words.max.editorial`, target `words.target.editorial`.
+- **Budget** → `words.max.editorial`, target `words.target.editorial`.
 
 ## Layouts by beat
 | Beat | Layouts | Why |

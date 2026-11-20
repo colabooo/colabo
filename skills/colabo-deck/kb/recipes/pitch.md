@@ -4,6 +4,7 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `pitch`.
 
 ## Use when
 - Raising money or selling: presented live, then usually sent as a file (colabo-deck: presented, then sent).
+- Two shapes: an investor pitch (the sequence below) and a sales proposal to one customer (its own order, below). Both keep the recipe's type, pace, furniture and sources.
 
 ## Sequence
 1. `open`
@@ -22,13 +23,28 @@ Past about 12 slides, a `section-open` (`section`, `section-panel`) before each 
 
 The order follows the Sequoia outline.
 
+### A proposal to one customer
+Sell to their problem, not to a market. Beats, with the recipe's layouts:
+1. `open` — what you propose, for whom, the date.
+2. **Their situation** (`problem`) — their own figures: fleet, volume, the hours or costs today (`metric-grid`, `hero-stat`, `statement`).
+3. **What we do** (`solution`) — how it works for them, step by step (`process`, `statement-center`, `split-image`).
+4. **Proof from similar customers** (`traction`) — results at customers like them, with how many and over what time (`metric-grid`, `hero-stat`, `chart-focus`).
+5. **The effect for them** — those results applied to their figures, labelled as an estimate with the arithmetic in the notes (`before-after`, `hero-stat`, `table-clean`).
+6. **Why us** (`competition`) — against the alternatives they would consider, named by kind unless the user names them (`feature-matrix`, `table-clean`).
+7. **Rollout** (`plan`) — the weeks from approval to running (`timeline-years`).
+8. **Price** (`model`) — what it costs them and what it saves, in one table (`pricing`, `spec-list`, `table-clean`).
+9. **The approval asked** (`close`) — the decision you need today and what follows it (`closing`).
+Leave out the investor beats (market size, why now, use of funds) unless the user asks for them.
+- **No product screens given.** Never draw or invent one. Show the product by its flow (`process`, the steps it takes their order through), by a photo of their world (`split-image`: the warehouse, the apartment blocks), or by one statement of what changes for them.
+- **No owners or contact given.** `closing`'s who-slots name the role or the phase ("승인", "연동", "파일럿"), not invented people; leave the contact off, and list both as open in the hand-over.
+
 ## Pacing and mix
-- **Time per slide** → `rules.json#pace.secondsPerSlide.pitch`.
-- **Length.** From the time (outline's estimate with `minutes` set); count only the time the slides are on screen, not the discussion. A 3-minute demo-day pitch is 5–7.
-- **Mix** → `recipes.json#pitch.mix`.
+- **Time per slide** → `pace.secondsPerSlide.pitch`.
+- **Length.** From the time: outline's count with `minutes` set, aim `pace.aim.pitch`. Count only the time the slides are on screen, not the discussion: a 30-minute meeting with a customer is about a 20-minute talk (colabo-deck, step 2).
+- **Mix** → the mix in `numbers.md` (Recipes → pitch; outline reports the deck's).
 
 ## Words
-- **Budget** → `rules.json#words.max.pitch`, target `words.target.pitch`.
+- **Budget** → `words.max.pitch`, target `words.target.pitch`.
 - **Titles.** Conclusion sentences (`words.actionTitle`), not labels such as "Market".
 
 ## Layouts by beat
@@ -41,19 +57,19 @@ The order follows the Sequoia outline.
 | close | `closing` | Amount, use of funds, next step with dates |
 
 ## Themes
-- **Choice.** `cobalt` (poster energy), `forest` (finance, health), `marigold` (consumer, events), `tomato` (food, retail). These are suggestions: a B2B or infrastructure pitch may take `harbor` or `graphite`. Light themes for a TV in a lit meeting room.
-- **Cobalt titles.** Black Han Sans only at display size (`themes.json` cobalt change).
+- **Choice.** `cobalt` (poster energy), `forest` (finance, health), `marigold` (consumer, events), `tomato` (food, retail, dark). These are suggestions: a B2B, logistics or infrastructure proposal on a meeting-room TV takes a light theme (`cobalt`, `forest`, `report`, `stone`); `harbor` or `graphite` (dark) only in a hall where the lights go down. When the room is not known, light.
+- **Cobalt titles.** Black Han Sans only at display size (the cobalt theme sets it so).
 
 ## Open and close
 - **Open.** A cover with the company line and date.
-- **Close.** The ask and the next step. Contact on the same slide.
+- **Close.** The ask and the next step. Contact on the same slide when the user gave one (never invent it).
 
 ## Motion
 - **Transitions.** `fade` 300 ms.
 - **Builds.** Only where the live version needs a reveal. The sent version should read without clicks.
 
 ## Do / Don't
-- **Do** source every number (`recipes.json#pitch.furniture.source` = required).
+- **Do** source every number (the recipe's Furniture line in `numbers.md`: source = required).
 - **Do** keep page numbers. Investors refer to "slide 7".
 - **Don't** use three icon cards for the solution. Show the product.
 - **Don't** fill the team with initial tiles in the final deck. With the people's photos, `team`; with names but no photos, a names-and-credentials list (`spec-list`: name as key, credentials as value, or a names layout where the components list one); with only facts about the team (12명, 31곳), a number slide (`metric-grid`). Never invent names.

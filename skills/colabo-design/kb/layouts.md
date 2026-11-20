@@ -10,7 +10,7 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 - **Placing**: `x`, `y` and `w` place the body. Page furniture a component draws in the head and foot bands (`source`, `footnote`, `page-number`, `section-label`) stays in its band, and when you later move or resize the group with `update` (the result says what stayed; `"bands":"move"` on the op takes it along). A layout that fills the slide (a full-bleed photo or panel) takes no `x`, `y` or `w`.
 - **`image`** on `cover`, `statement-center` and `closing-line` puts the photo full-bleed behind the words under a scrim the app sets as light as the words allow; do not hand-build a scrim or a panel.
 - **Limits** (`KO / EN, lines`) are the most a slot holds before the fitter has to drop below the role's minimum size. "KO" counts Hangul syllables plus spaces; "EN" counts characters. `outline` with `components: true` lists every slot, image slot, required slot and limit too, and the two agree (`kb.test.ts` checks this page against the components).
-- Sizes and budgets live in [`rules.json`](numbers.md) and [`type-scale.json`](numbers.md).
+- Sizes and budgets live in [`numbers.md`](numbers.md) (generated from the app's rules and type scale).
 
 ## Open, turn, close
 
@@ -88,7 +88,7 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 
 | Content shape | Layout | Slots | Common misuse |
 |---|---|---|---|
-| Section, deck name, page number on read-deck pages | `page-furniture` | `section-label` · `deck-name` · `page-number` (always the live slide number, whatever you pass or if you leave it out; "none" leaves it off) | On keynote / launch slides (`recipes.json#<id>.furniture.pageNumber`) |
+| Section, deck name, page number on read-deck pages | `page-furniture` | `section-label` · `deck-name` · `page-number` (always the live slide number, whatever you pass or if you leave it out; "none" leaves it off) | On keynote / launch slides (the recipe's Furniture line in `numbers.md`: page numbers) |
 | One small deck mark on shown-deck slides | `deck-mark` | `mark` 12 / 24 (top-left or top-right, fixed) | Changing corners between slides |
 | The deck's sections across the top | `agenda-tracker` | `item-1..5` (the current one in the text colour) | In a keynote or launch deck |
 

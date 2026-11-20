@@ -211,6 +211,17 @@ describe("design knowledge base", () => {
     for (const k of ["statement", "breather"]) expect(listed(k), k).toEqual(Object.entries(MIX_CLASS).filter(([, v]) => v === k).map(([id]) => id).sort());
   });
 
+  it("skills point only at files that ship, and state the slide count in one place (r3 C18)", () => {
+    const shipped = [...PROSE, "skills/colabo-deck/SKILL.md", "skills/colabo-design/SKILL.md", "skills/colabo-motion/SKILL.md"];
+    for (const f of shipped) {
+      const text = read(f);
+      // The JSON files stay in the app; numbers.md is generated from them and ships.
+      expect(text.match(/\b(rules|recipes|type-scale|themes)\.json\b/g), f).toBeNull();
+      // A talk's length turned into a slide count ("a 20-minute talk is about 40–60 slides") is outline's job (pace.aim).
+      expect(text.match(/\d+[- ]?(minute|분)[^.\n]*?\d+\s*[–-]\s*\d+\s*(slides|장)/gi), f).toBeNull();
+    }
+  });
+
   it("skills point at the knowledge base files they rely on", () => {
     for (const [skill, files] of [["colabo-design", ["kb/principles.md", "kb/layouts.md", "kb/numbers.md"]], ["colabo-deck", ["kb/checklist.md", "kb/recipes/"]]] as const) {
       const text = read(`skills/${skill}/SKILL.md`);

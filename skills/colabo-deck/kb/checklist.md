@@ -4,7 +4,7 @@ Run this on a finished deck, after `lint` (deck-wide) and after rendering every 
 
 - **Format.** Every line is a yes/no question. "Yes" is the pass.
 - **Lint column.** It names the rule that checks the line automatically. "—" means a person or the agent judges it by looking at the render. Lint reads the deck's data, not the picture, so every line is also checked by eye in the renders.
-- **Numbers.** They come from [`rules.json`](../../colabo-design/kb/numbers.md) and [`recipes.json`](../../colabo-design/kb/numbers.md) by key, for the deck's recipe.
+- **Numbers.** They come from [`numbers.md`](../../colabo-design/kb/numbers.md) by key, for the deck's recipe.
 
 ## Deck level
 
@@ -18,11 +18,11 @@ Run this on a finished deck, after `lint` (deck-wide) and after rendering every 
 | D6 | A section opener (or the lit agenda) appears every `deck.sectionEvery` content slides? | `deck-rhythm` |
 | D7 | The deck uses no more than `deck.backgroundStates.max` backgrounds, and more than one? | `deck-rhythm` |
 | D8 | The accent means one thing across the whole deck, and the deck uses no more than `color.accentHues.max` hues? | `accent-hues` |
-| D9 | Furniture follows the recipe? Page numbers and section labels only where `recipes.json#<id>.furniture` says, both on every content page of a read deck (a deck name optional), once each, and at the same coordinates on every slide | `furniture-mismatch`, `furniture-drift` |
+| D9 | Furniture follows the recipe? Page numbers and section labels only where the recipe's Furniture line in `numbers.md` says, both on every content page of a read deck (a deck name optional), once each, and at the same coordinates on every slide | `furniture-mismatch`, `furniture-drift` |
 | D10 | All photos share one treatment (all colour or all black-and-white)? | `photo-treatment` |
 | D11 | Only theme fonts are used? | `font-count`, `font-unknown` |
 | D12 | Reading just the titles and verdict lines in order tells the story? | — |
-| D13 | Transitions follow `recipes.json#<id>.motion`, and the deck uses at most `motion.transitionTypes.max` kinds, the cut included (step runs cut)? | `transition-types` |
+| D13 | Transitions follow the recipe's Motion line in `numbers.md`, and the deck uses at most `motion.transitionTypes.max` kinds, the cut included (step runs cut)? | `transition-types` |
 | D14 | Nothing imitates a company's identity (logos, characters, signature gradients, typefaces, exact compositions)? | — |
 
 ## Slide level
@@ -36,7 +36,7 @@ Run this on a finished deck, after `lint` (deck-wide) and after rendering every 
 | S5 | Evidence slides state their conclusion: an action title, or a label title with a verdict or headline? | `label-title`, `kpi-verdict` |
 | S6 | Shown and talk decks: text the audience reads is at least `type.body.min` (a label explaining a number, a step's line, a caption that is the slide's only words included), a supporting line under a statement or number at least `type.support.min`, a kicker or cover label at least `type.kicker.min`; furniture, credits, sources, units and axis text at least `type.caption.min`? | `small-text` |
 | S7 | Korean lines break by meaning, titles have two lines at most, and no lone 어절 sits on the last line? | `ko-orphan` |
-| S8 | Korean line height is the `type-scale.json` value for the role (fitter-set, not overridden) and never below `ko.lineHeight.min`? | `display-leading` |
+| S8 | Korean line height is the type scale's value for the role (`numbers.md`) (fitter-set, not overridden) and never below `ko.lineHeight.min`? | `display-leading` |
 | S9 | The accent marks one thing (`color.accentUsesPerSlide.max`), and that thing is the point of the slide? | `accent-uses`, `accent-area` |
 | S10 | Emphasis uses colour, dimming or size only? No boxes, underlines, shadows or exclamation marks for emphasis | — |
 | S11 | There is at most one gradient, it sits on an allowed layout, it is not on data, and it has no purple-band stops? | `gradient-use`, `ai-palette` |

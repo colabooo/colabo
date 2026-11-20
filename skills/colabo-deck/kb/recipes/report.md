@@ -14,13 +14,13 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `report`
 5. `close`: the decisions requested.
 
 ## Pacing and mix
-- **Time per slide** → `rules.json#pace.secondsPerSlide.report`.
-- **Mix** → `recipes.json#report.mix`. Evidence dominates.
+- **Time per slide** → `pace.secondsPerSlide.report`.
+- **Mix** → the mix in `numbers.md` (Recipes → report; outline reports the deck's). Evidence dominates.
 - **Repeats.** Repeating `report-page` is expected (`deck.compositionRun.max` does not apply).
 - **How many pages.** Nobody presents this deck, so do not size it by minutes: size it by findings — one page per finding (a figure with its verdict), plus the cover, the summary, a section opener per section and the close. Typically a monthly report 6–10 pages, a quarterly results review for a management meeting 10–16, a half-year or annual review 16–24. Tell the user the count with the outline.
 
 ## Words
-- **Budget** → `rules.json#words.max.report`, target `words.target.report`.
+- **Budget** → `words.max.report`, target `words.target.report`.
 - **Every evidence page has a head message.** That is a verdict line, or an action title (`verdict.required`).
 - **Bullets.** 개조식: end in ~함, ~임 or a noun. One level only, as `list: "bullet"` paragraphs (`report-page` sets several `body` lines as bullets for you).
 - **A page carries enough to fill it.** A read page holds a figure block and the two or three lines that explain it, or two related blocks (a table and the chart of its key row, a metric row and its reasons); a lone pair of numbers or three bullets is half a page. Put a body layout in the report page's body area (x 80, y 244, w 1120, h 388: to y 632) — `report-page` without `body` fills it for you, `insertComponent` with `h` anywhere else — and merge two thin neighbouring pages into one (lint `vertical-balance` stops read pages short of 77% of the height).
@@ -41,7 +41,7 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `report`
 - **Sources of the user's own data.** When the figures are the user's own and no document was named, a plain label is right ("자료: 회사 내부 집계", "자료: 4분기 계획"); tell the user which labels you supplied.
 
 ## Motion
-- **Transitions and builds.** None (`recipes.json#report.motion`).
+- **Transitions and builds.** None (the recipe's Motion line in `numbers.md`).
 
 ## Do / Don't
 - **Do** put the unit on every chart (`chart.unitLine.report`) and a source on every evidence page.

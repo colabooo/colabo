@@ -12,11 +12,11 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `lesson`
 4. `close`: the assignment and the next session.
 
 ## Pacing and mix
-- **Time per slide** → `rules.json#pace.secondsPerSlide.lesson`.
-- **Mix** → `recipes.json#lesson.mix`.
+- **Time per slide** → `pace.secondsPerSlide.lesson`.
+- **Mix** → the mix in `numbers.md` (Recipes → lesson; outline reports the deck's).
 
 ## Words
-- **Budget** → `rules.json#words.max.lesson`, target `words.target.lesson`.
+- **Budget** → `words.max.lesson`, target `words.target.lesson`.
 
 ## Layouts by beat
 | Beat | Layouts | Why |

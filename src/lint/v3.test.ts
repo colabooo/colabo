@@ -213,9 +213,10 @@ describe("contrast of gradient paints", () => {
 });
 
 describe("weak-hierarchy (recipe) and photo-treatment", () => {
-  it("weak-hierarchy: 64 over 28 is 2.29×, under keynote's 2.5", () => {
-    const d = deckOf("keynote", [text("t", 80, 64, 1120, 80, [p("Title", { size: 64 })]), text("b", 80, 300, 1120, 60, [p("Body line", { size: 28 })])]);
-    expect(only(d, "weak-hierarchy")[0]).toMatch(/is 64px and the next text 28px \(2\.29×\)/);
+  it("weak-hierarchy: 64 over 30 is 2.13×, under keynote's 2.5; 64 over 28 passes, 28 being the floor (type.body.min.keynote)", () => {
+    const d = (size: number) => deckOf("keynote", [text("t", 80, 64, 1120, 80, [p("Title", { size: 64 })]), text("b", 80, 300, 1120, 60, [p("Body line", { size })])]);
+    expect(only(d(30), "weak-hierarchy")[0]).toMatch(/is 64px and the next text 30px \(2\.13×\)/);
+    expect(only(d(28), "weak-hierarchy")).toEqual([]);
   });
   it("photo-treatment: colour photos alone are one treatment", async () => {
     const id = await putAsset(WIDE_PNG);

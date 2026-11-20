@@ -123,6 +123,13 @@ describe("design knowledge base", () => {
       // The smallest a focal slide may be is no more than the scale's smallest statement; main text likewise.
       expect(focal, `type.focal.min.${r.id}`).toBeLessThanOrEqual(lo("statement"));
       expect(body, `type.body.min.${r.id}`).toBeLessThanOrEqual(lo("body"));
+      // Shown and talk decks (r1b): the supporting line is the lead role at its smallest, a kicker the label role at its
+      // smallest, and both are at least the body minimum; components set those roles, lint holds text to these keys.
+      if (s === "read") continue;
+      const support = (RULES["type.support.min"].value as Record<string, number>)[r.id], kicker = (RULES["type.kicker.min"].value as Record<string, number>)[r.id];
+      expect(support, `type.support.min.${r.id}`).toBe(lo("lead"));
+      expect(kicker, `type.kicker.min.${r.id}`).toBe(lo("label"));
+      expect(Math.min(support, kicker), r.id).toBeGreaterThanOrEqual(body);
     }
   });
 

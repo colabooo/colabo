@@ -15,6 +15,8 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `type.focal.min` | 64 | 64 | 56 | 56 | 48 | 32 | 32 | 32 | px |
 | `type.focalRatio.min` | 2.5 | 2.5 | 2 | 2 | 1.8 | 1.3 | 1.3 | 1.3 | ratio |
 | `type.body.min` | 28 | 28 | 22 | 22 | 22 | 18 | 16 | 18 | px |
+| `type.support.min` | 36 | 36 | 28 | 28 | 28 | – | – | – | px |
+| `type.kicker.min` | 28 | 28 | 22 | 22 | 22 | – | – | – | px |
 | `color.accentHues.max` | 1 | 1 | 1 | 1 | 2 | 2 | 5 | 2 | count |
 | `deck.compositionRun.max` | 3 | 3 | 3 | 3 | 4 | – | – | – | count |
 | `pace.secondsPerSlide` | 15–30 | 15–30 | 30–90 | 40–90 | 60–120 | 60–180 | 60–180 | 60–180 | seconds |
@@ -78,9 +80,9 @@ Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson 
 | display | 88–120 · theme weight · 1 · -20 | 72–104 · theme weight · 1.18 · -10 | cover title, section title, feature-name |
 | statement | 64–88 · theme weight · 1.1 · -10 | 64–80 · theme weight · 1.4 · -10 | a one-claim sentence (statement, statement-center, quote) |
 | title | 48–56 · theme weight · 1.05 · -10 | 44–52 · theme weight · 1.3 · -10 | content slide title (action or label title) |
-| lead | 36–48 · 500 · 1.15 · 0 | 32–44 · 500 · 1.4 · 0 | verdict / head message, subtitle, the label under a hero number, product label |
+| lead | 36–48 · 500 · 1.15 · 0 | 36–44 · 500 · 1.4 · 0 | verdict / head message, subtitle, the line under a statement or a hero number (type.support.min), product label |
 | body | 28–32 · 400 · 1.3 · 0 | 28–30 · 400 · 1.5 · 0 | running text, list items, table body |
-| label | 14–16 · 500 · 1.2 · 60 caps | 14–16 · 500 · 1.4 · 0 | furniture, kickers, chips, table header |
+| label | 28–32 · 500 · 1.2 · 60 caps | 28–32 · 500 · 1.4 · 0 | kickers over headings, a cover's label, a closing URL, chips (shown and talk decks: read text, at type.kicker.min); table header and furniture in read decks |
 | caption | 16–18 · 400 · 1.35 · 0 | 16–18 · 400 · 1.45 · 0 | source, notes, image captions |
 | data | 20–24 · 500 · 1.2 · 0 | 20–24 · 500 · 1.3 · 0 | chart value labels and axis text |
 
@@ -92,9 +94,9 @@ Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson 
 | display | 88–128 · theme weight · 0.95 · -20 | 72–112 · theme weight · 1.2 · -10 | cover title, section title, feature-name |
 | statement | 56–88 · theme weight · 1 · -20 | 56–88 · theme weight · 1.4 · -10 | a one-claim sentence (statement, statement-center, quote) |
 | title | 44–56 · theme weight · 1.05 · -10 | 44–56 · theme weight · 1.3 · -10 | content slide title (action or label title) |
-| lead | 28–32 · 600 · 1.2 · 0 | 28–32 · 600 · 1.4 · 0 | verdict / head message, subtitle, the label under a hero number, product label |
+| lead | 28–32 · 600 · 1.2 · 0 | 28–32 · 600 · 1.4 · 0 | verdict / head message, subtitle, the line under a statement or a hero number (type.support.min), product label |
 | body | 22–24 · 400 · 1.4 · 0 | 22–24 · 400 · 1.55 · 0 | running text, list items, table body |
-| label | 14–16 · 500 · 1.2 · 60 caps | 14–16 · 500 · 1.4 · 0 | furniture, kickers, chips, table header |
+| label | 22–24 · 500 · 1.2 · 60 caps | 22–24 · 500 · 1.4 · 0 | kickers over headings, a cover's label, a closing URL, chips (shown and talk decks: read text, at type.kicker.min); table header and furniture in read decks |
 | caption | 16–18 · 400 · 1.35 · 0 | 16–18 · 400 · 1.45 · 0 | source, notes, image captions |
 | data | 16–18 · 400 · 1.2 · 0 | 16–18 · 400 · 1.3 · 0 | chart value labels and axis text |
 
@@ -106,9 +108,9 @@ Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson 
 | display | 64–96 · theme weight · 1.05 · -10 | 56–88 · theme weight · 1.3 · -10 | cover title, section title, feature-name |
 | statement | 40–56 · theme weight · 1.15 · -10 | 40–56 · theme weight · 1.35 · -10 | a one-claim sentence (statement, statement-center, quote) |
 | title | 32–40 · theme weight · 1.15 · -10 | 32–40 · theme weight · 1.3 · -10 | content slide title (action or label title) |
-| lead | 24–28 · 700 · 1.25 · 0 | 24–28 · 700 · 1.4 · 0 | verdict / head message, subtitle, the label under a hero number, product label |
+| lead | 24–28 · 700 · 1.25 · 0 | 24–28 · 700 · 1.4 · 0 | verdict / head message, subtitle, the line under a statement or a hero number (type.support.min), product label |
 | body | 18–20 · 400 · 1.45 · 0 | 18–20 · 400 · 1.6 · 0 | running text, list items, table body |
-| label | 14–16 · 600 · 1.2 · 0 | 14–16 · 600 · 1.4 · 0 | furniture, kickers, chips, table header |
+| label | 14–16 · 600 · 1.2 · 0 | 14–16 · 600 · 1.4 · 0 | kickers over headings, a cover's label, a closing URL, chips (shown and talk decks: read text, at type.kicker.min); table header and furniture in read decks |
 | caption | 14–14 · 400 · 1.35 · 0 | 14–14 · 400 · 1.45 · 0 | source, notes, image captions |
 | data | 14–16 · 400 · 1.2 · 0 | 14–16 · 400 · 1.3 · 0 | chart value labels and axis text |
 

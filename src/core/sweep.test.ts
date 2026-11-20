@@ -153,6 +153,9 @@ const HEADS: Record<string, string[]> = {
   "bar-compare": ["title"], "kpi-verdict": ["metric-label", "verdict", "unit", "section-label"], exhibit: ["exhibit-label", "title", "chart-title", "unit"],
   "report-page": ["section-label", "title", "headline"], "screen-zoom": ["title"],
 };
+/** Rows that grow to carry the slide when their content is short (r1b), and the share of the room they fill. */
+// Half the room in ink, about 0.6 of it in boxes (a number's box is 1.12× its size, a line's its line height).
+const FILLS = new Set(["metric-grid", "metric-grid-2", "metric-grid-4", "process", "timeline-years"]), FILL_MIN = 0.6;
 /** Components whose block is placed by design, not centred (the reason). */
 const OFF_CENTRE: Record<string, string> = {
   "report-page": "a read page runs top-down from its head", "kpi-verdict": "a read page runs top-down from its head", exhibit: "a read page runs top-down from its head",
@@ -177,6 +180,10 @@ const COUNT: Record<Len, number> = { short: 3, typical: 4, long: 5, latin: 4 };
 /** The core of a component: the slots without which it says nothing (first heading-like slot, numbered items). */
 const isCore = (c: Component, slot: string) => (c.required ?? []).includes(slot) || /-\d+$/.test(slot) && !/^(sub|page|who|when|head|plan-\d+-label)/.test(slot) || /^(title|claim|message|line|name|number|quote-text|takeaway|verdict|when|table|chart|caption|headline|before|after)$/.test(slot);
 
+/** The slide title set over a body layout: one size inside the title role of every scale but read (type-scale.json
+ * title, Hangul: show 44–52, talk 44–56 both hold 48; read 32–40 holds 40). Layouts are built for the room under one
+ * line of it. */
+const TITLE_SIZE = (recipe: string) => (scaleOf(recipe) === "read" ? 40 : 48);
 function insert(c: Component, recipe: string, theme: string, len: Len, mode: Mode) {
   const scale = scaleOf(recipe);
   const d0 = newDeck();
@@ -194,7 +201,7 @@ function insert(c: Component, recipe: string, theme: string, len: Len, mode: Mod
   // An agent always gives some words: with no core slot, the first text slot.
   if (!Object.keys(text).length) { const first = slots.find((s) => contentFor(c.id, s, len, scale === "show") !== undefined); if (first) text[first] = contentFor(c.id, first, len, scale === "show")!; }
   const images = Object.fromEntries(imageSlotsOf(c, scale).filter((s) => s !== "image" || !(c.imageSlots ?? []).includes(s) || mode === "all").map((s) => [s, asset]));
-  const title = { op: "add", slide: 0, element: { type: "text", name: "slide-title", x: 80, y: 64, w: 1120, h: 72, paragraphs: [{ lineHeight: 1.3, runs: [{ text: HEAD_ALL[len], size: kbNum("type.focal.min", recipe) >= 56 ? 48 : 40, font: "heading" }] }] } };
+  const title = { op: "add", slide: 0, element: { type: "text", name: "slide-title", x: 80, y: 64, w: 1120, h: 72, paragraphs: [{ lineHeight: 1.3, runs: [{ text: HEAD_ALL[len], size: TITLE_SIZE(recipe), font: "heading" }] }] } };
   // A shown deck's chart-focus carries its takeaway as the slide's title.
   const own = c.kind || (c.id === "chart-focus" && scale === "show");
   const r = applyOps(setup.deck, [...(own ? [] : [title]), { op: "insertComponent", slide: 0, component: c.id, text, images }]);
@@ -262,7 +269,7 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
   // sets over it; they count for whole-slide layouts.
   for (const w of lintDeck(deck)) {
     if (/^(image-slot|image-upscale|accent-hues|text-density|kpi-line)$/.test(w.rule) || (!inBeat && FIT.test(w.rule))) continue;
-    if (!c.kind && /^(weak-hierarchy|focal-size)$/.test(w.rule)) continue;
+    if (!c.kind && w.rule === "focal-size") continue;
     // A section tracker's labels sit in the head band: lint's reading-size count takes them as reading text (reported).
     if (c.id === "agenda-tracker" && w.rule === "small-text") continue;
     // A source the agent left out (core fills) is the agent's to add.
@@ -284,6 +291,12 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
     const slideTitle = slide.elements.find((e): e is TextEl => e.type === "text" && e.name === "slide-title");
     const top = headEls.length ? Math.max(...headEls.map((t) => t.y + t.h)) + 24 : c.kind ? AREA.slide[0] : Math.max(AREA.body[0], slideTitle ? Math.ceil(ink(slideTitle, deck).y + ink(slideTitle, deck).h) + 32 : 0);
     const [, bottom] = c.kind ? AREA.slide : AREA.body;
+    // 9. Short content carries the slide (r1b): a row of numbers, steps or dates fills at least half the room under the
+    // title in ink (FILL_MIN of it in boxes) in shown and talk decks; a read deck keeps its dense scale.
+    if (FILLS.has(c.id) && len === "short" && scale !== "read") {
+      const b = union(parts), room = bottom - top;
+      if (b.h < FILL_MIN * room) out.push(`fills ${Math.round(b.h)}px of the ${Math.round(room)}px room (under ${FILL_MIN})`);
+    }
     if (boxes.length) {
       const b = union(boxes), mid = b.y + b.h / 2, want = (top + bottom) / 2;
       // A short block may sit lower, as a low-centred row reaching 70% of the height (y 504, lint vertical-balance).
@@ -306,6 +319,11 @@ const EXPECTED: [RegExp, string][] = [
   [/^pricing \(\w+\/long\/(all|core)\): tier-\d (overflows|overlaps)/, "a tier name holds 10 syllables (limits: tier-1..3); the long fill gives 17, which wraps past its box"],
   [/^(metric-grid-4|quote) \(\w+\/long\/all\): lint text-overlap: "source" overlaps text "(label-\d|attribution)" by \d+×[1-4]px/, "under a two-line slide title the room is ~440px: a 2 × 2 of three-line labels, or a long quote with its attribution, reaches 1–4px into the source line (layouts are built for the room under a one-line title)"],
   [/^label-list \((keynote|launch)\/(typical|long|latin)\/all\): item-\d-body overflows/, "four points with descriptions (~20 words) at the show minimum exceed the 448px list room"],
+  [/^bento \((keynote|launch)\/long\/all\): tile-2-title (overflows|overlaps tile-2-body)/, "a 1 × 1 tile's title holds 12 syllables (limits: tile-n-title); the long fill's 17 wrap three lines at the show lead role's smallest (36px, type.support.min)"],
+  [/^bar-compare \((keynote|launch)\/long\/all\): (sub-\d overflows|title overlaps sub-1|sub-\d overlaps sub-\d)/, "a sub-name holds 12 syllables (limits: sub-1..4); the long fill's 17 wrap at the reading floor (28px, type.kicker.min) where 18px captions once fitted"],
+  [/^bento \((keynote|launch)\/\w+\/all\): lint weak-hierarchy/, "a bento under a slide title has four levels (slide title, hero title, tile titles, bodies): in a shown deck they cannot each step 2.5× apart; keynote and launch name bento for the recap, where it is the slide (put no title over it) or recap-grid serves"],
+  [/^timeline-years \((keynote|launch|pitch|editorial|lesson)\/short\/core\): fills (252|246)px of the 448px room/, "two-character dates and events at their roles' largest still fill under 0.6: talk dates 112 (display, Hangul) → 140 + 20 + 32 + events 32 (lead) × 1.55 + 4 = 54 → 246px; show 104 → 130 + 52 + 44 × 1.5 + 4 = 70 → 252px. Larger would leave the scale"],
+  [/^product-stage \((keynote|launch)\/long\/(all|core)\): kicker (overflows|overlaps label)/, "a kicker holds 12 syllables (limits: kicker); the long fill's 17 wrap at the show lead role's smallest (36px)"],
 ];
 const RECIPES = KB_RECIPES.map((r) => ({ id: r.id, theme: r.themes[0] }));
 const LAYOUTS = BUILTIN_COMPONENTS;

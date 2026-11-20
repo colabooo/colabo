@@ -51,7 +51,7 @@ describe("small-text: what the audience reads in a shown deck is at least type.b
   const title = text("title", 80, 64, 1120, 80, [p("밤의 한반도", { size: 64 })]);
   it("at the minimum from both sides (keynote 28, pitch 22)", () => {
     expect(msgs(deckOf("keynote", [title, text("body", 80, 300, 600, 80, [p("국제우주정거장에서 본 남과 북", { size: 27 })])]), "small-text"))
-      .toEqual(['"body" is 27px; a keynote deck sets text the audience reads at 28px or more (type.body.min): set it larger or move it to notes (labels, credits and sources may stay down to 14px)']);
+      .toEqual(['"body" is 27px; a keynote deck sets text the audience reads (a label that explains a number included) at 28px or more (type.body.min): set it larger or move it to notes (furniture, credits, sources and units may stay down to 14px)']);
     expect(only(deckOf("keynote", [title, text("body", 80, 300, 600, 80, [p("국제우주정거장에서 본 남과 북", { size: 28 })])]), "small-text")).toEqual([]);
     expect(only(deckOf("pitch", [title, text("body", 80, 300, 600, 80, [p("두 주 만에 연동합니다", { size: 21 })])]), "small-text")).toHaveLength(1);
     expect(only(deckOf("pitch", [title, text("body", 80, 300, 600, 80, [p("두 주 만에 연동합니다", { size: 22 })])]), "small-text")).toEqual([]);

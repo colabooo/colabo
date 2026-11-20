@@ -12,7 +12,7 @@ import { getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { BUILTIN_COMPONENTS, LAYOUT_IDS, designOf, family } from "../core/components";
 import { recipeOf } from "../core/recipes";
-import { KB_RECIPES, RULES, covers, flag, koBand, mode, num, pair, rule as kbRule, scaleOf, type ScaleId } from "../kb";
+import { KB_RECIPES, RULES, covers, flag, koBand, mode, num, pair, readingFloor, readingOfRole, rule as kbRule, scaleOf, type Reading, type ScaleId } from "../kb";
 
 export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch",
   "focal-size", "composition-run", "step-run", "kpi-line", "unit-missing", "chart-axis", "accent-hues", "closing-empty",
@@ -205,32 +205,44 @@ function placeholders(els: Element[]): [string, string][] {
   });
 }
 
-// ---- reading size in shown decks: every text a viewer has to read is at least type.body.min ----
-/** Small by design (down to type.caption.min): kickers, furniture, credits, sources, units. */
-const LABEL_NAME = /^(label|kicker|mark|url|section-label|page-number|deck-name|meta-left|meta-right|exhibit-label|x-label|y-label|(who|when|num|number|year|sub)-\d+|spec-\d+-label|source|credit|footnote|unit|attribution|notes?|now|contact)(-\d+)?$/;
+// ---- reading size in shown and talk decks: every text a viewer has to read reaches its reading floor (kb readingFloor) ----
+/** Small by design (down to type.caption.min): furniture, credits, sources, units, axis text. */
+const LABEL_NAME = /^(mark|section-label|page-number|deck-name|meta-left|meta-right|exhibit-label|x-label|y-label|(num|number|year)-\d+|source|credit|footnote|unit|attribution|notes?|contact)(-\d+)?$/;
+/** Read at the kicker floor (type.kicker.min): a label over a heading, a URL, a small name or spec, a marker's label. */
+const KICKER_NAME = /^(label|kicker|url|now|sub-\d+|spec-\d+-label)$/;
 /** A credit or source line, whatever it is called ("사진 NASA", "출처: …", "Source: …", "© …"). */
 const SOURCE_TEXT = /^(출처|자료|사진|단위|source|sources|data|photo|image|credit|courtesy)(?=[\s:：.,·]|$)|(^|\s)(사진|photo|credit)(?=[\s:：])|©/i;
-/** How a text reads: "label" (small by design), "caption" (a picture's caption: small only when the slide has other
- * reading text, else it is what the viewer reads) or "read". A built-in slot goes by its role in the deck's scale. */
-function readingRole(e: Element, layout: string | undefined, scale: ScaleId): "label" | "caption" | "read" {
+/** How a text reads (kb Reading): "small" (furniture, credits, sources, units, axis text: down to type.caption.min),
+ * "caption" (a picture's caption: small only when the slide has other reading text, else it is what the viewer reads),
+ * "kicker", "support" or "read". A built-in slot goes by its role in the deck's scale (kb readingOfRole: the label role
+ * is a kicker, the lead role a supporting line); a label that explains a number ("label-2") or names a step is read. */
+function readingRole(e: Element, layout: string | undefined, scale: ScaleId): Reading | "caption" {
+  // Anything in the head band (y + h ≤ 64) is page furniture: a section tracker's names, a talk cover's label. (The
+  // foot band also holds an image-full caption, the slide's words: names and words tell sources there.)
+  if (e.y + e.h <= 64) return "small";
   const c = layout ? BUILTIN_COMPONENTS.find((x) => x.id === layout) : undefined;
   const role = c && designOf(c, scale).roles?.[e.name];
-  if (role) return role === "label" || (role === "caption" && !/^caption/.test(e.name)) ? "label" : role === "caption" ? "caption" : "read";
-  if (FURNITURE.has(e.name) || LABEL_NAME.test(e.name) || SOURCE_TEXT.test(paragraphsToText(paras(e)).trim())) return "label";
+  if (role) return role === "caption" && /^caption/.test(e.name) ? "caption" : readingOfRole(role);
+  if (FURNITURE.has(e.name) || LABEL_NAME.test(e.name) || SOURCE_TEXT.test(paragraphsToText(paras(e)).trim())) return "small";
+  if (KICKER_NAME.test(e.name)) return "kicker";
   return /^caption(-\d+)?$/.test(e.name) ? "caption" : "read";
 }
-/** Shown decks: text a viewer reads under the recipe's type.body.min. A caption that is the slide's only reading text is
- * read, not glanced at, so it takes the body minimum too. */
+const READING_KEY: Record<Reading, string> = { support: "type.support.min", kicker: "type.kicker.min", read: "type.body.min", small: "type.caption.min" };
+const READING_WHAT: Record<Reading, string> = { support: "a supporting line (under a statement or a number)", kicker: "a kicker or label the audience reads", read: "text the audience reads (a label that explains a number included)", small: "small text" };
+/** Shown and talk decks: a text under its reading floor (kb readingFloor). A caption that is the slide's only reading
+ * text is read, not glanced at, so it takes the body minimum too. */
 function readingSize(recipe: string | undefined, els: Element[], layoutOf: (id: string) => string | undefined): [string, string][] {
   if (!recipe || scaleOf(recipe) === "read") return [];
   const min = num("type.body.min", recipe), scale = scaleOf(recipe);
   const texts = els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e) && !isSeq(e));
   const roles = texts.map((e) => readingRole(e, layoutOf(e.id), scale));
   return texts.flatMap((e, i) => {
-    if (roles[i] === "label" || maxSize(e) >= min) return [];
-    const alone = roles[i] === "caption";
+    const r = roles[i], reading: Reading = r === "caption" ? "read" : r, floor = readingFloor(recipe, reading);
+    // Small text answers to the caption minimum (the tiny check in composition); a caption beside reading text likewise.
+    if (reading === "small" || maxSize(e) >= floor) return [];
+    const alone = r === "caption";
     if (alone && texts.some((o, k) => k !== i && roles[k] === "read" && maxSize(o) >= min)) return [];
-    return [[e.id, `${q(e)} is ${fmt(maxSize(e))}px${alone ? " and the only words on the slide besides labels and credits, so it is read, not glanced at" : ""}; ${an(recipe)} deck sets text the audience reads at ${min}px or more (type.body.min): set it larger or move it to notes (labels, credits and sources may stay down to ${num("type.caption.min")}px)`]];
+    return [[e.id, `${q(e)} is ${fmt(maxSize(e))}px${alone ? " and the only words on the slide besides labels and credits, so it is read, not glanced at" : ""}; ${an(recipe)} deck sets ${READING_WHAT[reading]} at ${floor}px or more (${READING_KEY[reading]}): set it larger or move it to notes (furniture, credits, sources and units may stay down to ${num("type.caption.min")}px)`]];
   });
 }
 
@@ -320,7 +332,7 @@ const STATEMENT_SLOTS = new Set(["claim", "line", "name"]);
 // Slide composition: where the content sits, whether type has a middle level, how big the main text is.
 // The title is the text with the largest type (topmost on a tie). Boxes, not laid-out text, mark where content ends.
 // ponytail: a tall text box with short text counts as reaching its box bottom; measure text height if that misleads.
-function composition(els: Element[], recipe: string | undefined, theme: Theme, centred = false, drawn = els): [RuleId, string, string?][] {
+function composition(els: Element[], recipe: string | undefined, theme: Theme, centred = false, drawn = els, floorOf: (e: Element) => number = () => 0): [RuleId, string, string?][] {
   const texts = els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));
   if (!texts.length) return [];
   const title = texts.reduce((a, b) => (maxSize(b) > maxSize(a) || (maxSize(b) === maxSize(a) && b.y < a.y) ? b : a));
@@ -361,13 +373,18 @@ function composition(els: Element[], recipe: string | undefined, theme: Theme, c
     // Peers at the focal size (a row of numbers, a grid of names) share the focus.
     // A section number ("01") is a label however large; when the focal text is not the slide's title (a number, a date
     // row), the title is not what it has to out-size.
-    const seq = (e: Element) => /^\s*\d{1,2}\s*$/.test(paragraphsToText(paras(e)));
+    // A section number ("01") or a mark with no letter or figure (a quote's “, a ●) is not the focal text however large.
+    const seq = (e: Element) => /^\s*\d{1,2}\s*$/.test(paragraphsToText(paras(e))) || !/[\p{L}\p{N}]/u.test(paragraphsToText(paras(e)));
     const focal = texts.filter((e) => !seq(e)).reduce<Element | undefined>((a, b) => (!a || maxSize(b) > maxSize(a) ? b : a), undefined) ?? title;
     const slideTitle = (e: Element) => e !== focal && e.y < 140 && e.x < 160 && maxSize(e) >= 36 && maxSize(e) <= 64;
     // A list's items (three or more of one family) are its content, not a level under the focal text (round r1 C9, C21).
     const list = peers(texts);
-    const top = maxSize(focal), next = Math.max(0, ...texts.filter((e) => e !== focal && !furnitureBand(e) && !seq(e) && !slideTitle(e) && !list.has(e)).map(maxSize).filter((s) => s < top)), ratio = num("type.focalRatio.min", recipe);
-    if (!rich && next > 0 && top / next < ratio)
+    const below = texts.filter((e) => e !== focal && !furnitureBand(e) && !seq(e) && !slideTitle(e) && !list.has(e) && maxSize(e) < maxSize(focal));
+    const top = maxSize(focal), next = Math.max(0, ...below.map(maxSize)), ratio = num("type.focalRatio.min", recipe);
+    // A next text at its own reading floor (kb readingFloor: a supporting line at type.support.min, body text at
+    // type.body.min) cannot step down further: the floor wins over the ratio (type.focal.min keeps the focal text large).
+    const atFloor = below.filter((e) => maxSize(e) === next).every((e) => next <= floorOf(e));
+    if (!rich && next > 0 && top / next < ratio && !atFloor)
       out.push(["weak-hierarchy", `${q(focal)} is ${fmt(top)}px and the next text ${fmt(next)}px (${fmt(top / next)}×); ${an(recipe)} slide needs its focal text ${ratio}× the next: enlarge it, shrink the rest, or move the rest to notes`, focal.id]);
     // A figure on a shown slide is its focal element: one that comes within a quarter of the title's size without
     // out-sizing it competes with the title (bars count: a bar comparison's values are its point).
@@ -571,11 +588,14 @@ function titledBody(s: Slide): boolean {
   return top.x < 160 && top.y < 140 && size >= 36 && size <= 64 && els.some((e) => e !== top && e.y > 180 && (e.type === "chart" || ((e.type === "text" || e.type === "shape") && hasText(e))));
 }
 const THANKS = /^(감사합니다|고맙습니다|감사드립니다|thank you|thanks|q\s*&\s*a|questions\??|질문|질의응답|질문 있으신가요\??)[.!]?$/i;
+const NEUTRALS = ["bg", "surface", "text", "muted"];
 /** The non-neutral hues a deck paints with (theme tokens resolved, 30° bins), for accent-hues. */
 function deckHues(deck: Deck): string[] {
   const used = new Set<string>();
-  // A theme's own gradients (gradient.hero) are its palette, not extra accents.
-  const add = (c: Paint | undefined) => { if (typeof c === "string" && c.startsWith("gradient.")) return; for (const h of (c && paintHexes(deck.theme, c, "#ffffff")) || []) used.add(h.slice(0, 7).toLowerCase()); };
+  // The theme's neutrals (bg, surface, text, muted) are its paper and ink, however tinted (paper's surface #e9e1d2),
+  // and its own gradients (gradient.hero) its palette: neither is an extra accent.
+  const neutral = new Set(NEUTRALS.map((t) => resolveColor(deck.theme, t).slice(0, 7).toLowerCase()));
+  const add = (c: Paint | undefined) => { if (typeof c === "string" && c.startsWith("gradient.")) return; for (const h of (c && paintHexes(deck.theme, c, "#ffffff")) || []) if (!neutral.has(h.slice(0, 7).toLowerCase())) used.add(h.slice(0, 7).toLowerCase()); };
   for (const s of deck.slides) for (const e of leaves(s)) {
     for (const p of paras(e)) for (const r of p.runs) if (r.text.trim()) add(r.color);
     if (e.type === "shape") { add(e.fill); add(e.stroke?.color); }
@@ -621,7 +641,8 @@ function doubleRules(els: Element[]): [string, string][] {
 // One element's type checks: display line height, last-line orphans are measured (ko-orphan) in measure.ts.
 function displayLeading(el: Element, recipe: string | undefined): string | undefined {
   if (el.type === "table") return; // cells are lines of their own
-  if (recipe && /^(metric-\d+|number|figure)$/.test(el.name)) return; // a number with its unit is one line
+  // A number with its unit is one line: a number slot, or a value or price slot that holds a figure ("250개", "39,000원").
+  if (recipe && (/^(metric-\d+|number|figure)$/.test(el.name) || (/^(value|price)-\d+$/.test(el.name) && KEY_NUMBER.test(paragraphsToText(paras(el)).trim())))) return;
   for (const p of paras(el)) {
     const t = paragraphsToText([p]), size = Math.max(0, ...p.runs.filter((r) => r.text.trim()).map((r) => r.size ?? RUN_SIZE)), lh = p.lineHeight ?? 1.2;
     if (!t.trim()) continue;
@@ -881,12 +902,13 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     }
     slideRules(deck, slide, els, push);
     const centred = CENTRED.has(layoutOf(slide) ?? "") || texts.every((e) => paras(e).every((p) => p.align === "center"));
-    const behind = new Set(slide.elements.filter((e) => e.type === "group" && /^previous(-\d+)?$/.test(e.name)).flatMap((g) => leaves({ elements: [g] }).map((l) => l.id)));
-    for (const [rule, message, element] of composition(els, deck.recipe, theme, centred, leaves(slide).filter((e) => !behind.has(e.id)))) push(rule, message, element);
-    push("furniture-mismatch", furnitureMismatch(deck, slide));
-    for (const [element, message] of doubleRules(els)) push("double-rule", message, element);
     // The component a leaf came in (its top-level group's built-in id), for slot roles and row families.
     const layoutAt = (id: string) => { const g = slide.elements.find((e) => e.id === top.get(id)); return g?.type === "group" ? componentId(g.name) : undefined; };
+    const behind = new Set(slide.elements.filter((e) => e.type === "group" && /^previous(-\d+)?$/.test(e.name)).flatMap((g) => leaves({ elements: [g] }).map((l) => l.id)));
+    const floorOf = (e: Element) => { const r = readingRole(e, layoutAt(e.id), scaleOf(deck.recipe)); return readingFloor(deck.recipe, r === "caption" ? "read" : r); };
+    for (const [rule, message, element] of composition(els, deck.recipe, theme, centred, leaves(slide).filter((e) => !behind.has(e.id)), floorOf)) push(rule, message, element);
+    push("furniture-mismatch", furnitureMismatch(deck, slide));
+    for (const [element, message] of doubleRules(els)) push("double-rule", message, element);
     for (const [element, message] of placeholders(els)) push("placeholder-text", message, element);
     for (const [element, message] of readingSize(deck.recipe, els, layoutAt)) push("small-text", message, element);
     for (const [element, message] of siblingSizes(els, (id) => (top.get(id) === id ? "" : top.get(id) ?? ""))) push("sibling-size", message, element);

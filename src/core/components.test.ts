@@ -315,7 +315,7 @@ describe("filling slots", () => {
     const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "metric-grid" }]).deck);
     expect((named(g, "metric-1") as TextEl).paragraphs[0].runs.map((r) => [r.text, r.size])).toEqual([["38", 112], ["%", 56]]);
     const filled = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { "metric-1": "38%", "metric-2": "+2.3%p", "metric-3": "1,284억" } }]).deck);
-    expect((named(filled, "metric-1") as TextEl).paragraphs[0].runs.map((r) => [r.text, r.size])).toEqual([["38", 80], ["%", 40]]); // as large as "1,284억" allows
+    expect((named(filled, "metric-1") as TextEl).paragraphs[0].runs.map((r) => [r.text, r.size])).toEqual([["38", 80], ["%", 40]]); // as large as "1,284억" allows (r1b: the row fills under 0.6 of the room, but at 96 "1,284억" is too wide)
     for (const [old, now] of [["section-title", "section-panel"], ["chart-takeaway", "chart-focus"], ["steps", "process"], ["timeline", "timeline-years"]]) {
       const n = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: old }]).deck);
       expect(n.name, old).toBe(now);
@@ -362,7 +362,10 @@ describe("layouts that adapt to what is filled in", () => {
     void lines; // uneven lines are left only when no size of the body role evens them out
     // one long item among short ones still takes the larger size when the next one down would not even them out
     const two = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "timeline-years", text: { "year-1": "2026", "event-1": "출시", "year-2": "2027", "event-2": "두 줄 정도로 길게 쓴 설명이 들어가도 넘치지 않는지 보는 문장" } }]).deck);
-    expect((walk(two.children).find((n) => n.el.name === "event-1")!.el as TextEl).paragraphs[0].runs[0].size).toBe(24);
+    // r1b: two items fill under 0.6 of the room at the body role's 24, so the events step on up the lead role to its
+    // largest, 32 (the long one in three lines), one size for both.
+    const ev = (n: string) => (walk(two.children).find((x) => x.el.name === n)!.el as TextEl).paragraphs[0].runs[0].size;
+    expect([ev("event-1"), ev("event-2")]).toEqual([32, 32]);
   });
   it("sets short text larger and long text in the standard sizes", () => {
     const size = (d: Deck, slot: string) => (walk(group(d).children).find((n) => n.el.name === slot)!.el as TextEl).paragraphs[0].runs[0].size;

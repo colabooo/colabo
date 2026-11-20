@@ -57,3 +57,17 @@ export function roleLadder(role: string, scale: ScaleId, hangul: boolean): numbe
 /** The Hangul line-height band of text at `size` px (rules.json ko.lineHeight.min): display from 72px, statement
  * 56–71, title 32–55, body below. */
 export const koBand = (size: number): "display" | "statement" | "title" | "body" => (size >= 72 ? "display" : size >= 56 ? "statement" : size >= 32 ? "title" : "body");
+
+/** How a text is read in a shown or talk deck: a supporting line (under a statement or a hero number), a kicker (a
+ * label over a heading, a cover's label, a URL), other reading text, or small by design (furniture, credits, sources,
+ * units, axis text). */
+export type Reading = "support" | "kicker" | "read" | "small";
+/** A type role's reading: the lead role is the supporting line, the label role a kicker, caption and data small. */
+export const readingOfRole = (role: string): Reading => (role === "lead" ? "support" : role === "label" ? "kicker" : role === "caption" || role === "data" ? "small" : "read");
+/** The smallest size (px) a text may take in `recipe` (rules.json type.support.min, type.kicker.min, type.body.min, and
+ * type.caption.min for small text); 0 in read decks and decks without a recipe, which keep their dense scale. The
+ * components' fitter and lint small-text both take it from here. */
+export function readingFloor(recipe: string | undefined, reading: Reading): number {
+  if (!recipe || scaleOf(recipe) === "read") return 0;
+  return num(reading === "support" ? "type.support.min" : reading === "kicker" ? "type.kicker.min" : reading === "read" ? "type.body.min" : "type.caption.min", recipe);
+}

@@ -477,15 +477,16 @@ describe("lint by recipe (src/kb/rules.json)", () => {
   });
 
   it("weak-hierarchy: a shown deck's focal text must out-size the next by type.focalRatio.min; a read deck's barely", () => {
-    const slide = [text("t", 80, 64, 1120, 80, [p("Title", { size: 56 })]), text("b", 80, 300, 1120, 60, [p("Body line", { size: 28 })])];
-    expect(only(withRecipe("keynote", slide), "weak-hierarchy")[0]?.message).toMatch(/2×\); a keynote slide needs its focal text 2.5× the next/);
+    // 56 over 32: 1.75×, under keynote's 2.5 with the 32px line above its 28px floor (type.body.min.keynote).
+    const slide = [text("t", 80, 64, 1120, 80, [p("Title", { size: 56 })]), text("b", 80, 300, 1120, 60, [p("Body line", { size: 32 })])];
+    expect(only(withRecipe("keynote", slide), "weak-hierarchy")[0]?.message).toMatch(/1.75×\); a keynote slide needs its focal text 2.5× the next/);
     expect(only(withRecipe("report", slide), "weak-hierarchy")).toEqual([]);
   });
 
   it("small-text: the floor is type.body.min for the recipe; nothing under type.caption.min anywhere", () => {
     const slide = [text("t", 80, 64, 1120, 80, [p("Title", { size: 88 })]), text("b", 80, 300, 1120, 200, [p(words(12), { size: 24 })])];
     // Shown decks check each text the audience reads: 24px under keynote's 28 is named; pitch's 22 passes it.
-    expect(only(withRecipe("keynote", slide), "small-text")[0]?.message).toMatch(/^"b" is 24px; a keynote deck sets text the audience reads at 28px or more/);
+    expect(only(withRecipe("keynote", slide), "small-text")[0]?.message).toMatch(/^"b" is 24px; a keynote deck sets text the audience reads \(a label that explains a number included\) at 28px or more/);
     expect(only(withRecipe("pitch", slide), "small-text")).toEqual([]);
     // Read decks keep the word count: 12 of 12 words at 17px under report's 18.
     const read = [slide[0], text("b", 80, 300, 1120, 200, [p(words(12), { size: 17 })])];

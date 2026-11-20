@@ -33,7 +33,7 @@ import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
 import { BUILTIN_COMPONENTS, NAME_RULE, SQUEEZE_MAX, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, splitUnit, withText, type Component } from "./components";
-import { face as kbFace, mode as kbMode, num as kbNum, roleLadder, scaleOf } from "../kb";
+import { face as kbFace, mode as kbMode, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
 
@@ -439,7 +439,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         const roleSteps = role && !sized && !design.build ? roleLadder(role, ts, /[가-힯]/.test(given[slot] ?? "")) : undefined;
         const ladder = roleSteps ? [...roleSteps, ...(design.fit?.[slot] ?? []).filter((x) => x < roleSteps.at(-1)!)] : design.fit?.[slot];
         if ((ladder || squeeze) && given[slot]?.trim())
-          fillIn(slot, (el) => fitSlot(el, ladder ?? [], deck.theme, squeeze, !!deck.recipe));
+          fillIn(slot, (el) => fitSlot(el, ladder ?? [], deck.theme, squeeze, !!deck.recipe, readingFloor(deck.recipe, role ? readingOfRole(role) : "read")));
       }
       // A built-in with text is finished as a whole: unfilled slots go, a photo goes behind, rows even out, the block centres.
       if (BUILTIN_IDS.has(c.id)) {

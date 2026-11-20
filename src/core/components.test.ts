@@ -387,7 +387,6 @@ describe("layouts that adapt to what is filled in", () => {
     expect(new Set(walk(four(TWO).children).filter((n) => n.el.name.startsWith("rule-")).map((n) => n.el.y)).size).toBe(2);
   });
   // Lint agrees with the layouts' own output: every count, short and long Korean text, under a title, light and dark.
-  const FEWEST: Record<string, number> = { agenda: 3, "bar-compare": 2, comparison: 2, "feature-matrix": 3, "image-grid": 2, "label-list": 2, "metric-grid": 2, "metric-grid-2": 2, "metric-grid-4": 4, process: 2, "recap-grid": 3, "spec-list": 3, team: 2, "timeline-years": 2 };
   // Known: report-page or table-clean with a one-row table (this test's one-cell fill) stops high; a bento tile holds
   // about two lines, so 89 characters a tile cannot fit four tiles above the foot band (its sweep limit too); a quote
   // with an 89-character attribution under four lines of quote reaches the source line.

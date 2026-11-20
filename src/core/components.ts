@@ -12,7 +12,7 @@ import { CELL_RUN_SIZE, RUN_SIZE } from "./textLayout";
 import { GENERIC_ADVANCES, runAdvances, runType, textAdvance, type Advances } from "../fonts/registry";
 import { keepGrid } from "./table";
 import { normalize, walk } from "./tree";
-import { LADDER, covers, face, koBand, mode as kbMode, num as kbNum, roleLadder, scaleOf, type ScaleId } from "../kb";
+import { LADDER, covers, face, koBand, mode as kbMode, num as kbNum, roleLadder, type ScaleId } from "../kb";
 
 /** Elements in slide coordinates; x·y·w·h is their union: the default place and the design size.
  * `colors` is the saving deck's palette, for tokens the inserting deck lacks. `use` is agent-facing (built-ins). */
@@ -59,7 +59,7 @@ export type Build = (fill: Fill, theme?: Theme, squeeze?: Squeeze, scale?: Scale
 export type Variant = { elements?: Element[]; build?: Build; fit?: Record<string, number[]>; roles?: Record<string, Role>; slots?: string[] };
 export type Role = "hero" | "display" | "statement" | "title" | "lead" | "body" | "label" | "caption" | "data";
 /** An insert's text by slot (paragraph values as their lines). */
-export type Fill = Record<string, string>;
+type Fill = Record<string, string>;
 /** Steps an insert takes its text down by, per slot family (`family`): each step estimates that family's text 15% wider,
  * so the variant and size chosen are the next denser ones. The app's measuring pass (ai/fit.ts) sets it from real layout. */
 export type Squeeze = Record<string, number>;
@@ -68,7 +68,7 @@ export const family = (slot: string) => slot.replace(/\d+/g, "#");
 /** Most steps a family takes. */
 export const SQUEEZE_MAX = 6;
 /** How much wider a family's text is estimated after `steps` steps. */
-export const widen = (steps = 0) => 1 + 0.15 * steps;
+const widen = (steps = 0) => 1 + 0.15 * steps;
 const wideOf = (sq: Squeeze | undefined, ...fams: string[]) => widen(Math.max(...fams.map((f) => sq?.[f] ?? 0)));
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
@@ -143,7 +143,7 @@ export function setRole(el: Element, role: Role, scale: ScaleId, resize = true):
 /** The words of a statement as the centring rule counts them (Hangul 어절 alike). */
 const wordsOf = (t: string) => t.split(/\s+/).filter(Boolean).length;
 /** Whether a shown deck centres this text (rules.json align.centerMaxWords). */
-export const centres = (t: string) => wordsOf(t) <= kbNum("align.centerMaxWords", HANGUL.test(t) ? "hangul" : "latin");
+const centres = (t: string) => wordsOf(t) <= kbNum("align.centerMaxWords", HANGUL.test(t) ? "hangul" : "latin");
 type Line = { name: string; placeholder: string; role: Role; lines: number; style?: Style; gap?: number; fixed?: boolean;
   /** At most the first line's size divided by this (a shown deck's focal ratio, rules.json type.focalRatio.min). */
   under?: number };
@@ -252,7 +252,7 @@ const capOf = (f: Fill) => { const n = Number(f.size?.trim()); return Number.isF
 /** Air a row of text may take above and below its lines, as a multiple of the text size: past its own size on each side
  * a ruled row reads as an empty form field, not a row (r2: 1.5 × looked like one in the app's renders of tester B's
  * spec-list and comparison; 1 × still reads as a list). */
-export const ROW_AIR = 1;
+const ROW_AIR = 1;
 /** The pitch of n rows spread over `room` (insertComponent h, r2): their own pitch `min` at least, at most the text
  * (`textH`, at `size` px) with ROW_AIR of air above and below; without a room, `min`. */
 const rowPitch = (n: number, room: number | undefined, min: number, textH: number, size: number) =>
@@ -314,7 +314,7 @@ const EXAMPLES = ["38%", "1.2억", "4.6×", "12곳"];
 /** The foot line (colabo-design: y 664–692): every foot text (a source, a footnote, a contact, the slide number) in one
  * box at the scale's caption size and one line height, so one line fits its box at every scale (18px × 1.45 = 26.1px
  * in 28px; r3: 24px boxes overflowed with any Hangul source) and every foot line on a slide shares one baseline. */
-export const FOOT_LINE = { y: 664, h: 28, lh: 1.45 } as const;
+const FOOT_LINE = { y: 664, h: 28, lh: 1.45 } as const;
 const footLine = (name: string, x: number, w: number, placeholder: string, scale: ScaleId, value = "", more: Style = {}) =>
   text(name, x, FOOT_LINE.y, w, FOOT_LINE.h, placeholder, { ...roleStyle("caption", scale, hangulIn(value), { color: "muted" }), lh: FOOT_LINE.lh, ...more });
 /** A source line in the foot band, flush left (the slide number keeps the right). */
@@ -636,7 +636,7 @@ const payoff = (els: Element[], name: string) => els.map((e) => (e.name === name
   ? { ...e, paragraphs: e.paragraphs.map((p, i) => (i ? { ...p, runs: p.runs.map((r) => ({ ...r, color: "accent1" })) } : p)) } : e));
 /** `accent` on a statement (r3 B14): which line of the claim is the payoff in the accent ("1", "2"), or "0" / "none" for
  * none (a set-up line, a lead-in); left out, a two-line claim's second line. The other lines take the text colour. */
-export function accentLine(els: Element[], given: Fill, name = "claim"): Element[] {
+function accentLine(els: Element[], given: Fill, name = "claim"): Element[] {
   const v = given.accent?.trim();
   if (v === undefined || v === "") return els;
   const k = /^(0|none)$/i.test(v) ? 0 : Math.round(Number(v));
@@ -1696,7 +1696,6 @@ export const slotsOf = (c: Component, scale?: ScaleId) => {
 export const imageSlotsOf = (c: Component, scale?: ScaleId) => [...new Set([...walk(designOf(c, scale).elements).flatMap(({ el }) => (el.type === "image" ? [el.name] : [])), ...(c.imageSlots ?? [])])];
 
 // ---- finishing a built-in insert that has text (r1): what an agent inserts looks finished without hand repair ----
-const SMALL_ROLE = /^(label|caption)$/;
 /** The full-bleed photo and its scrim a photo layout draws behind its text: the scrim in the background colour, dense
  * where the text sits (`at`: centred text, or a title low on the left), clear toward the edges. */
 const photoBehind = (at: "centre" | "low"): Element[] => [
@@ -1744,7 +1743,8 @@ export function scrimStops(need: { y: number; a: number }[]): number[] {
  * less (by FLIP_GAIN), or about as much (within FLIP_TIE) on a photo whose overall tone favours the opposite, the words
  * are set the other way, as a designer flips white type onto a dark photo.
  * Null without a theme; `colours`: the colour tokens to swap on the words (and hairlines) for the opposite polarity. */
-export const FLIP_AT = 0.25, FLIP_GAIN = 0.15, FLIP_TIE = 0.1, ACCENT_COST = 0.1, SCRIM_BEND = 0.1, SPREAD_MAX = 0.75, SCRIM_MAX = 0.95;
+const FLIP_AT = 0.25, FLIP_GAIN = 0.15, FLIP_TIE = 0.1, ACCENT_COST = 0.1, SCRIM_MAX = 0.95;
+export const SCRIM_BEND = 0.1, SPREAD_MAX = 0.75;
 export function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: ImageEl, assetId: string | undefined): { fill: ShapeEl["fill"]; colours?: Record<string, string> } | null {
   if (!theme) return null;
   const hexOf = (c: string) => hex6(resolveColor(theme, c)), bg = hexOf("bg"), asset = assetId ? getAsset(assetId) : undefined, crop = asset && imageSourceRect(photo, asset);
@@ -1796,7 +1796,7 @@ const textures = (asset: Asset) => asset.texture ?? asset.spread?.map(([lo, hi])
  * spread's range. */
 const busyAt = (asset: Asset) => kbNum(asset.texture ? "photo.busy.edge" : "photo.busy.range");
 /** The texture of the photo's cell under slide point (x, y). */
-export function textureAt(asset: Asset, photo: ImageEl, x: number, y: number): number | undefined {
+function textureAt(asset: Asset, photo: ImageEl, x: number, y: number): number | undefined {
   const t = textures(asset);
   if (!t) return undefined;
   const c = imageSourceRect(photo, asset);
@@ -1818,7 +1818,7 @@ export function busyShare(texts: Element[], photo: ImageEl, asset: Asset, alpha:
   return n ? busy / n : 0;
 }
 /** The half of the photo (left, right, top or bottom) whose cells are calmest (least mean texture). */
-export function calmerSide(asset: Asset): "left" | "right" | "top" | "bottom" | undefined {
+function calmerSide(asset: Asset): "left" | "right" | "top" | "bottom" | undefined {
   const t = textures(asset);
   if (!t) return undefined;
   const mean = (f: (k: number) => boolean) => { const v = t.filter((_, k) => f(k)); return v.reduce((a, b) => a + b, 0) / v.length; };
@@ -2044,7 +2044,7 @@ function withCredit(els: Element[], scale: ScaleId, value: string, theme?: Theme
 /** A table slot's options given at insert (r2 B15): `table-emphasis` frames a column (1 = first), `table-columns`
  * sets relative column widths ("2,3,3,4", scaled to the table's width), `table-align` each column's alignment
  * ("left,right,right" or "l,r,r"). A list that does not match the table's columns is left out. */
-export function tableOptions(t: TableEl, given: Fill): TableEl {
+function tableOptions(t: TableEl, given: Fill): TableEl {
   const list = (slot: string) => (given[slot] ?? "").split(/[,\s]+/).filter(Boolean);
   const n = t.columns.length, out: TableEl = { ...t };
   const em = Number(given["table-emphasis"]?.trim());
@@ -2280,7 +2280,7 @@ export function snapshot(theme: Theme, els: Element[], name: string, id: string)
 // ---- one file per component: zip of component.json + assets/, like a .colabo ----
 const ID = /^my-[a-z0-9-]{1,60}$/;
 export const isUserComponentId = (id: unknown): id is string => typeof id === "string" && ID.test(id);
-export const MAX_COMPONENT = 64 * MB;
+const MAX_COMPONENT = 64 * MB;
 const ENTRY = /^(?:component\.json|assets\/img_[0-9a-f]{16}\.(?:png|jpeg|gif))$/;
 const FileSchema = z.strictObject({
   version: z.literal(1),

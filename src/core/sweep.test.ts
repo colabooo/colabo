@@ -12,7 +12,7 @@ import { BUILTIN_COMPONENTS, FILLABLE, TITLED, family, slotsOf, imageSlotsOf, de
 const ownsTitle = (c: Component, scale?: ScaleId) => TITLED.has(c.id) || takesTitle(c, scale);
 import { newDeck, type Deck, type Element, type GroupEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
-import { presetTheme, type ThemeId } from "./themes";
+import { type ThemeId } from "./themes";
 import { walk } from "./tree";
 import { lintDeck } from "../lint/rules";
 import { runAdvances, textAdvance } from "../fonts/registry";
@@ -609,7 +609,7 @@ describe("built-in sweep: titles are laid out for the lines they draw on", () =>
 // r4 (C3): every body layout takes a title; within one recipe every one of them (and a read deck's report page) sets it
 // at the same x, y, size, line height and face.
 describe("built-in sweep: a recipe's titles share one place and style", () => {
-  for (const { id: recipe, theme } of RECIPES) it(recipe, () => {
+  for (const { id: recipe } of RECIPES) it(recipe, () => {
     const scale = scaleOf(recipe), seen = new Map<string, string[]>();
     const key = (t: TextEl) => { const r = t.paragraphs[0].runs[0]; return `x ${t.x} y ${t.y} size ${r.size} lh ${t.paragraphs[0].lineHeight} font ${r.font ?? "body"}`; };
     for (const c of LAYOUTS.filter((x) => ownsTitle(x, scale))) {

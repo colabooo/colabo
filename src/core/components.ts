@@ -1423,8 +1423,10 @@ const SMALL_ROLE = /^(label|caption)$/;
 const photoBehind = (at: "centre" | "low"): Element[] => [
   image("image", 0, 0, 1280, 720),
   { ...((): ShapeEl => ({ ...rect("scrim", 0, 0, 1280, 720, "bg"), fill: at === "centre"
-    ? { kind: "radial", stops: [{ color: "bg", pos: 0, alpha: 0.85 }, { color: "bg", pos: 0.7, alpha: 0.76 }, { color: "bg", pos: 1, alpha: 0.72 }] }
-    : { kind: "linear", angle: 90, stops: [{ color: "bg", pos: 0, alpha: 0.9 }, { color: "bg", pos: 0.6, alpha: 0.78 }, { color: "bg", pos: 1, alpha: 0.7 }] } }))() },
+    // Dense at the top and foot bands (a kicker, a source: small text, 4.5:1), lighter through the middle where the
+    // large title needs only 3:1 and the photo shows (three stops: the model's most).
+    ? { kind: "linear", angle: 90, stops: [{ color: "bg", pos: 0, alpha: 0.84 }, { color: "bg", pos: 0.5, alpha: 0.6 }, { color: "bg", pos: 1, alpha: 0.84 }] }
+    : { kind: "linear", angle: 90, stops: [{ color: "bg", pos: 0, alpha: 0.86 }, { color: "bg", pos: 0.6, alpha: 0.62 }, { color: "bg", pos: 1, alpha: 0.8 }] } }))() },
 ];
 /** Rough ink of a text element: its lines at their size and line height, as wide as its widest line. */
 function inkOf(el: TextEl, theme?: Theme) {
@@ -1476,7 +1478,8 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   if (c.ties) out = out.filter((e) => !c.ties![e.name] || c.ties![e.name].some((t) => names.has(t)));
   if (c.foot && given.source?.trim() && !names.has("source")) out.push(text("source", 80, 666, 960, 24, given.source, roleStyle("caption", scale, HANGUL.test(given.source), { color: "muted" })));
   if (c.imageSlots?.includes("image") && images.includes("image") && !out.some((e) => e.type === "image" && e.name === "image"))
-    out = [...photoBehind(scale === "show" || c.id !== "cover" ? "centre" : "low"), ...out];
+    // On a photo muted text loses its contrast: every text there takes the text colour.
+    out = [...photoBehind(scale === "show" || c.id !== "cover" ? "centre" : "low"), ...out.map((e) => (e.type === "text" ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, runs: p.runs.map((r) => (r.color === "muted" ? { ...r, color: "text" } : r)) })) } : e))];
   out = out.map((e) => unmono(e));
   if (c.twoTone) out = out.map((e) => (e.type === "text" && c.twoTone!.test(e.name) && e.paragraphs.length > 1
     ? { ...e, paragraphs: e.paragraphs.map((p, i) => ({ ...p, runs: p.runs.map((r) => ({ ...r, color: i ? "muted" : "text", ...(i ? {} : { weight: Math.max(600, r.weight ?? 400) }) })) })) } : e));

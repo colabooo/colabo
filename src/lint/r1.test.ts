@@ -145,7 +145,11 @@ describe("missing-source: covers, key numbers and what counts as a source", () =
     expect(only(two(hero("2015")), "missing-source")).toEqual([]); // a year
   });
   it("a keynote (source when-data) notes it; a footnote that is not a source is no source (round r1 A21)", () => {
-    expect(msgs(two(hero("30%", 280, "미국 기준 근삿값")), "missing-source")[0]).toMatch(/^\(info\) a chart or key number with no source on the slide;.*"미국 기준 근삿값" is none of these$/);
+    expect(msgs(two(hero("30%", 280, "미국 기준 근삿값")), "missing-source")[0]).toMatch(/^\(info\) a chart or key number with no source on the slide;.*"미국 기준 근삿값" on the foot line is none of these$/);
+    // r3 A5: with no foot line the message quotes nothing (it used to quote "미국 기준 근삿값", a test's text, on every slide).
+    const bare = msgs(two(hero("30%", 280)), "missing-source")[0];
+    expect(bare).toMatch(/no line on this slide is one$/);
+    expect(bare).not.toContain("미국");
     for (const foot of ["출처: 세계 빛공해 지도(2016)", "자료 모루 베이커리", "현재 유류비 기준 루트온 추정", "2026년 10월 자체 분석", "Based on 310 decks", "Source: NASA", "1280×720 환산, 영상 프레임 측정"])
       expect(only(two(hero("30%", 280, foot)), "missing-source"), foot).toEqual([]);
   });

@@ -302,7 +302,7 @@ function slideRules(deck: Deck, slide: Slide, els: Element[], push: (rule: RuleI
   if (charts.length && covers("chart.unitLine", recipe) && flag("chart.unitLine", recipe)) {
     const words = [...t.map((e) => paragraphsToText(paras(e))), ...charts.flatMap((c) => [...c.categories, ...c.series.map((x) => x.name)])].join(" ");
     if (!leaves(slide).some((e) => e.name === "unit" && hasText(e)) && !UNIT.test(words))
-      push("unit-missing", `a chart with no unit on the slide; write it under the title or at the chart's top left ("단위: 억 원", "$ in billions", "% of respondents")`, charts[0].id);
+      push("unit-missing", `a chart with no unit on the slide; write it under the title or at the chart's top left (e.g. "단위: 억 원", "$ in billions", "% of respondents")`, charts[0].id);
   }
   for (const c of charts) if (c.kind !== "pie" && covers("chart.axis", recipe)) {
     const want = mode("chart.axis", recipe);
@@ -938,8 +938,10 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     const required = KB_RECIPES.find((r) => r.id === deck.recipe)?.furniture.source === "required";
     // The cover (a cover layout, or the first of several slides without a chart or table) is not an exhibit.
     const cover = NOT_EXHIBITS.has(layoutOf(slide) ?? "") || (si === 0 && deck.slides.length > 1 && !els.some((e) => e.type === "chart" || e.type === "table"));
+    // The slide's own foot-band words, quoted when none reads as a source (r3 A5: the message quoted a test leftover).
+    const footText = texts.filter((e) => e.y >= 620 && !FURNITURE.has(e.name)).map((e) => paragraphsToText(paras(e)).trim()).filter(Boolean);
     if (!cover && (els.some((e) => e.type === "chart") || numberText) && !sourced)
-      push("missing-source", `${required ? "" : "(info) "}a chart or key number with no source on the slide; add a small source line (who measured it, when)${required ? `; ${an(deck.recipe)} deck sources every figure` : ""}. Lint takes as a source a text named "source…", a line that starts "출처", "자료", "근거", "Source", "Sources", "Data" or "Based on", or one that says how the figure was made (조사, 분석, 추정, 집계, 통계, 결산, 공시, 보고서, 측정, survey, analysis, estimate, report, census, filings, measured); "미국 기준 근삿값" is none of these`);
+      push("missing-source", `${required ? "" : "(info) "}a chart or key number with no source on the slide; add a small source line (who measured it, when)${required ? `; ${an(deck.recipe)} deck sources every figure` : ""}. Lint takes as a source a text named "source…", a line that starts "출처", "자료", "근거", "Source", "Sources", "Data" or "Based on", or one that says how the figure was made (조사, 분석, 추정, 집계, 통계, 결산, 공시, 보고서, 측정, survey, analysis, estimate, report, census, filings, measured); ${footText.length ? `${footText.map((t) => `"${t}"`).join(", ")} on the foot line ${footText.length > 1 ? "are" : "is"} none of these` : "no line on this slide is one"}`);
     if (!sparse) {
       const accent = leaves(slide).filter((e) => e.type === "shape" && e.geometry !== "line" && e.fill === "accent1").reduce((a, e) => a + e.w * e.h, slide.background === "accent1" ? SLIDE_W * SLIDE_H : 0);
       if (accent > (num("color.accentArea.max") / 100) * SLIDE_W * SLIDE_H) push("accent-area", `accent1 fills ${Math.round((accent / (SLIDE_W * SLIDE_H)) * 100)}% of a content slide; keep large accent areas for covers and section slides and use the accent for one mark`);
@@ -950,7 +952,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         // A report page's title is its topic; its head message ("headline") carries the conclusion.
         const headline = leaves(slide).some((e) => (e.name === "headline" || e.name === "verdict") && hasText(e));
         if (scaleOf(deck.recipe) !== "show" && !headline && maxSize(title) >= 36 && maxSize(title) < 72 && !/\d/.test(t) && !verb && w <= (HANGUL.test(t) ? 2 : 3))
-          push("label-title", `(info) title ${q(title)} "${t}" is a label; write the slide's conclusion as a sentence ("매출이 두 배가 됐습니다", "Churn fell 18%")`, title.id);
+          push("label-title", `(info) title ${q(title)} "${t}" is a label; write the slide's conclusion as a sentence (e.g. "매출이 두 배가 됐습니다", "Churn fell 18%")`, title.id);
       }
     }
     slideRules(deck, slide, els, push);

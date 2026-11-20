@@ -1440,7 +1440,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     ];
   }, { required: ["heading"] }),
   adaptive("spec-list", "Key–value list", "three or four label–value rows", specList, { required: ["key-1", "value-1"], centre: "body", foot: true }),
-  adaptive("before-after", "Before and after", "two states, the after side on a panel: before and after each a number with its unit, then a line on it (\"2시간\\n팀장 두 분이 엑셀로 작성\"), or one short sentence; the after number in the accent", beforeAfter,
+  adaptive("before-after", "Before and after", "two states, the after side on a panel: before and after each a number with its unit, then a line on it (e.g. \"2시간\\n손으로 짜던 배차\"), or one short sentence; the after number in the accent", beforeAfter,
     { required: ["before", "after"], centre: "body", slots: ["before-note", "after-note"], aliases: { before: ["before", "before-note"], after: ["after", "after-note"] }, foot: true }),
   adaptive("agenda", "Agenda", "contents list of three to five numbered sections; focus: the section lit (1 = first, 0 = none)", (f, theme, sq, scale = "talk") => {
     const n = count(f, /^(?:number|item)-(\d+)/, 3, 5), on = lit(f, "focus", n);

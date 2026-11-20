@@ -396,3 +396,16 @@ describe("r4 C9: process on a meeting-room TV", () => {
     expect(b.y + b.h).toBeGreaterThanOrEqual(560);
   });
 });
+
+describe("r4 C2: the insert result says the size its display slot took, and another size of the same role", () => {
+  it("a second metric grid whose numbers set larger than the first: the note gives the size to pass", () => {
+    const g = (a: string, b: string) => ({ "metric-1": a, "label-1": "정시율", "metric-2": b, "label-2": "주행" });
+    const first = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { ...g("3,200건", "1,284억 원"), "metric-3": "64대", "label-3": "차량" } }]);
+    const size1 = Math.max(...runs(named(first.deck, "metric-1")).map((r) => r.size!));
+    expect(first.notes?.join(" ")).toContain(`"metric-#" ${size1}px`);
+    const second = ok(first.deck, [{ op: "addSlide" }, { op: "insertComponent", slide: 1, component: "metric-grid", text: g("2곳", "64대") }]);
+    const size2 = Math.max(...runs(named(second.deck, "metric-1", 1)).map((r) => r.size!));
+    expect(size2).toBeGreaterThan(size1);
+    expect(second.notes?.join(" ")).toContain(`"metric-#" ${size2}px, but ${size1}px on slide 1: one role, one size — pass "size":"${size1}" here`);
+  });
+});

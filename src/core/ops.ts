@@ -429,6 +429,34 @@ function numberSlides(d: Draft) {
   });
 }
 
+/** A layout's display slots (lint role-size's: its claim, number, name, title; a row of numbers is one). */
+const ROLE_SLOT = /^(claim|line|name|number|title|message|quote-text|takeaway|verdict|headline|metric-\d+)$/;
+/** The sizes a placed group's display slots took, by lint role-size's key ("metric-grid \"metric-#\"": 96). */
+function roleSizesOf(g: Element): Map<string, number> {
+  const id = g.type === "group" ? componentIdOf(g.name) : undefined, out = new Map<string, number>();
+  if (!id || g.type !== "group") return out;
+  const fam = id.replace(/^metric-grid(-\d)?$/, "metric-grid");
+  for (const { el } of walk(g.children)) if (ROLE_SLOT.test(el.name) && (el.type === "text" || el.type === "shape") && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim())) && !/^\s*\d{1,2}\s*$/.test((el.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join(""))) {
+    const key = `${fam} "${el.name.replace(/\d+/, "#")}"`, size = Math.round(Math.max(...(el.paragraphs ?? []).flatMap((p) => p.runs.map((r) => r.size ?? 0))));
+    out.set(key, Math.max(out.get(key) ?? 0, size));
+  }
+  return out;
+}
+/** The insert result's line on its display sizes (r3 C2: the size a component chose was known only from deck lint):
+ * the size each took and, where the same role stands at another size elsewhere in the deck, the size to pass. */
+function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined {
+  const mine = roleSizesOf(g);
+  if (!mine.size) return undefined;
+  const parts = [...mine].map(([key, size]) => {
+    const other = new Map<number, number[]>();
+    deck.slides.forEach((s, i) => { if (s === slide || s.stepOf) return; for (const e of s.elements) { const z = roleSizesOf(e).get(key); if (z !== undefined && z !== size) other.set(z, [...(other.get(z) ?? []), i + 1]); } });
+    const slot = key.slice(key.indexOf(" ") + 1);
+    if (!other.size) return `${slot} ${size}px`;
+    const least = Math.min(size, ...other.keys());
+    return `${slot} ${size}px, but ${[...other].map(([z, ss]) => `${z}px on slide${ss.length > 1 ? "s" : ""} ${ss.join(", ")}`).join(" and ")}: one role, one size — pass "size":"${least}" here${least < size ? "" : " and re-run the others with it (replace)"} (lint role-size)`;
+  });
+  return `insertComponent "${componentIdOf(g.name)}": ${parts.join("; ")}`;
+}
 /** The built-in a top-level group was inserted as, from its name ("metric-grid-2": itself, "process-2": process). */
 const componentIdOf = (name: string) => [name, name.replace(/-\d+$/, "")].find((n) => BUILTIN_IDS.has(n));
 /** A report page's bullets (its body) and a figures block (a body layout, or a chart) on one page share the body area
@@ -671,6 +699,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       slide.elements.splice(index, 0, el);
       created.push(el.id);
       const keptPhotos = Object.keys(imagesIn).filter((k) => !(op.images && k in op.images));
+      if (!nested) { const n = roleSizeNote(deck, slide, el); if (n) d.notes.push(n); }
       // A block placed by hand (y or h given) stays where it was put.
       if (!nested && (c.id === "report-page" || (op.y === undefined && op.h === undefined))) shareBody(d, deck.slides.indexOf(slide), saved);
       if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).filter((k) => !left.has(k)).map((k) => `"${k}"`).join(", ")}` : ""}${keptPhotos.length ? `; its photo${keptPhotos.length > 1 ? "s" : ""} ${keptPhotos.map((k) => `"${k}"`).join(", ")} kept with ${keptPhotos.length > 1 ? "their" : "its"} crop (images {"${keptPhotos[0]}":"none"} removes it)` : ""}${left.size ? `; left off ${[...left].map((k) => `"${k}"`).join(", ")}` : ""}`);

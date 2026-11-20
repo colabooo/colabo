@@ -44,7 +44,8 @@ describe("r3 B17: the crop puts the calmest part of the photo under the words", 
     const words = walk(r.deck.slides[0].elements).map((n) => n.el).filter((e): e is TextEl => e.type === "text").map((e) => ({ ...e, ...inkOf(e, r.deck.theme) }));
     expect(busyShare(words, img, getAsset(id)!)).toBe(0);
     expect(lintDeck(r.deck).filter((w) => w.rule === "text-on-image")).toEqual([]);
-    expect(r.notes ?? []).toEqual([]);
+    // No note about the photo (r4: the result also states the sizes its display slots took).
+    expect((r.notes ?? []).filter((n) => !/^insertComponent "statement-center": "claim" \d+px$/.test(n))).toEqual([]);
   });
   it("calm under the centred crop: the crop stays centred (no crop set)", async () => {
     const r = insert(await photo(3840, 1280, [0, 7]));

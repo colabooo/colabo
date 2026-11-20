@@ -736,7 +736,7 @@ export function Canvas() {
     }
     const at = findElement(getState().deck, id);
     const el = typeof at === "string" ? null : getAt(getState().deck.slides[at.slideIndex], at.path);
-    const ok = el?.id === id && (JSON.stringify(paragraphs) === JSON.stringify(el.paragraphs ?? []) || commit([{ op: "update", target: id, props: { paragraphs } }]).ok);
+    const ok = el?.id === id && (JSON.stringify(paragraphs) === JSON.stringify(el.paragraphs ?? []) || commit([{ op: "update", target: id, props: { paragraphs }, exact: true }]).ok);
     end();
     return ok;
   }

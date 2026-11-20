@@ -71,6 +71,32 @@ export function keepStyle(ps: Paragraph[], value: string | Paragraph[], unit = f
     });
   });
 }
+const PARA_KEYS = ["align", "lineHeight", "list"] as const;
+const RUN_STYLE = ["bold", "weight", "italic", "underline", "color", "size", "font", "tracking"] as const;
+/** `update` paragraphs given by an agent, completed from the element's own (r2 B5: runs that set only the weight lost
+ * the slot's size and line height). Paragraph i takes what it leaves unset (alignment, line height, list) from the
+ * element's paragraph i, its first past the end; run j from that paragraph's run j, its first (non-field) run past the
+ * end. A run that sets bold or weight takes neither (weight wins over bold). A key set to null is dropped, not taken.
+ * Anything not an array of objects is returned as given (the schema reports it). */
+export function inheritParagraphs(own: Paragraph[], given: unknown): unknown {
+  if (!own.length || !Array.isArray(given) || !given.every((p) => p && typeof p === "object" && Array.isArray(p.runs))) return given;
+  const fill = (base: object, keys: readonly string[], g: Record<string, unknown>) => {
+    const out: Record<string, unknown> = { ...g }, b = base as Record<string, unknown>;
+    for (const k of keys) if (!(k in out) && b[k] !== undefined) out[k] = b[k];
+    for (const k of Object.keys(out)) if (out[k] === null) delete out[k];
+    return out;
+  };
+  return given.map((p: Record<string, unknown> & { runs: unknown[] }, i) => {
+    const model = own[i] ?? own[0], runs0 = model.runs.filter((r) => !r.field), first = runs0[0] ?? (own[0].runs.find((r) => !r.field) as Run | undefined);
+    return { ...fill(model, PARA_KEYS, p), runs: p.runs.map((r, j) => {
+      if (!r || typeof r !== "object") return r;
+      const g = r as Record<string, unknown>, base = (model.runs[j] && !model.runs[j].field ? model.runs[j] : first) ?? {};
+      return fill(base, RUN_STYLE.filter((k) => !((k === "bold" || k === "weight") && ("bold" in g || "weight" in g))), g);
+    }) };
+  });
+}
+type Run = Paragraph["runs"][number];
+
 /** Elements a step run never dims: the slide's title and page furniture. */
 const KEEP_LIT = /^(title|section-label|deck-name|page-number|mark)(-\d+)?$/;
 export type SlideRef = z.infer<typeof SlideRef>;
@@ -117,7 +143,8 @@ export const OpSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("saveComponent"), target: z.string(), slide: SlideRef.optional(), name: z.string() }),
   z.strictObject({ op: z.literal("group"), targets: z.array(z.string()).min(1), slide: SlideRef.optional(), name: z.string().min(1).optional() }),
   z.strictObject({ op: z.literal("ungroup"), target: z.string(), slide: SlideRef.optional() }),
-  z.strictObject({ op: z.literal("update"), target: z.string(), slide: SlideRef.optional(), props: z.record(z.string(), z.unknown()) }),
+  // exact: props.paragraphs replace the element's as they are (the editor's commits); else what they leave unset is kept.
+  z.strictObject({ op: z.literal("update"), target: z.string(), slide: SlideRef.optional(), props: z.record(z.string(), z.unknown()), exact: z.literal(true).optional() }),
   z.strictObject({ op: z.literal("updateCell"), target: z.string(), slide: SlideRef.optional(), row: z.number().int().nonnegative(), col: z.number().int().nonnegative(), props: CellSchema.pick({ paragraphs: true, fill: true, verticalAlign: true }).partial() }),
   z.strictObject({ op: z.literal("delete"), target: z.string(), slide: SlideRef.optional() }),
   z.strictObject({ op: z.literal("reorder"), target: z.string(), slide: SlideRef.optional(), index: z.number().int() }),
@@ -495,8 +522,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       // (a new width scales the type with the box, as insertComponent w does).
       const { text: newText, style: runPatch, scaleText, ...rest } = op.props as Record<string, unknown> & { text?: unknown; style?: unknown; scaleText?: unknown };
       let props: Record<string, unknown> = op.props;
+      if (!op.exact && "paragraphs" in props && (el.type === "text" || el.type === "shape")) props = { ...props, paragraphs: inheritParagraphs(el.paragraphs ?? [], props.paragraphs) };
       if (newText !== undefined || runPatch !== undefined || scaleText !== undefined) {
-        props = { ...rest };
+        props = { ...rest, ...("paragraphs" in props && { paragraphs: props.paragraphs }) };
         if (newText !== undefined || runPatch !== undefined) {
           if (el.type !== "text" && el.type !== "shape") fail(`element '${op.target}': text and style apply to text and shapes (tables: updateCell)`);
           let ps = (el.paragraphs ?? []) as Paragraph[];

@@ -844,3 +844,47 @@ describe("stepRun (spec v3 M4)", () => {
     expect(r.deck.slides[2].stepOf).toBeUndefined();
   });
 });
+
+describe("r2: update paragraphs keep what they leave unset (B5)", () => {
+  // A report page's body slot as it was: 20px, line height 1.6, muted, one paragraph.
+  const body = () => ok(newDeck(), [{ op: "add", slide: 0, element: { type: "text", name: "body", paragraphs: [
+    { lineHeight: 1.6, align: "left", runs: [{ text: "첫 줄", size: 20, color: "muted", tracking: -10 }] },
+    { lineHeight: 1.4, runs: [{ text: "둘째 줄", size: 18, bold: true }, { text: " 꼬리", size: 16, italic: true }] },
+  ] } }]).deck;
+  const paras = (d: Deck) => (d.slides[0].elements[0] as { paragraphs: unknown }).paragraphs;
+
+  it("runs that set only text and weight keep the slot's size, colour and line height; past the end the first paragraph", () => {
+    const d = ok(body(), [{ op: "update", target: "body", props: { paragraphs: [
+      { list: "bullet", runs: [{ text: "성장 동력 ", weight: 700 }, { text: "신규 매장" }] },
+      { runs: [{ text: "과제" }, { text: " 원가", color: "accent1" }] },
+      { runs: [{ text: "셋째" }] },
+    ] } }]).deck;
+    expect(paras(d)).toEqual([
+      // paragraph 0: run 0 takes run 0's style (its weight given); run 1 has no run 1 to match: paragraph 0's first run.
+      { lineHeight: 1.6, align: "left", list: "bullet", runs: [{ text: "성장 동력 ", weight: 700, size: 20, color: "muted", tracking: -10 }, { text: "신규 매장", size: 20, color: "muted", tracking: -10 }] },
+      // paragraph 1: run by run (bold 18px, then italic 16px); its own colour on the second run wins.
+      { lineHeight: 1.4, runs: [{ text: "과제", size: 18, bold: true }, { text: " 원가", color: "accent1", size: 16, italic: true }] },
+      // paragraph 2 is past the element's two: the first paragraph's alignment, line height and first run.
+      { lineHeight: 1.6, align: "left", runs: [{ text: "셋째", size: 20, color: "muted", tracking: -10 }] },
+    ]);
+  });
+
+  it("a run that sets weight takes no bold, null drops a key, exact replaces as given", () => {
+    const d = ok(body(), [{ op: "update", target: "body", props: { paragraphs: [{ runs: [{ text: "a" }] }, { lineHeight: null, runs: [{ text: "b", weight: 400, size: null }] }] } }]).deck;
+    expect(paras(d)).toEqual([
+      { lineHeight: 1.6, align: "left", runs: [{ text: "a", size: 20, color: "muted", tracking: -10 }] },
+      { runs: [{ text: "b", weight: 400 }] },
+    ]);
+    const x = ok(body(), [{ op: "update", target: "body", exact: true, props: { paragraphs: [{ runs: [{ text: "그대로" }] }] } }]).deck;
+    expect(paras(x)).toEqual([{ runs: [{ text: "그대로" }] }]);
+  });
+
+  it("add keeps its meaning (no element to take from), and undo is one step: the input deck is untouched", () => {
+    const d0 = body();
+    const d = ok(d0, [{ op: "update", target: "body", props: { paragraphs: [{ runs: [{ text: "x" }] }] } }]).deck;
+    expect((paras(d0) as { runs: { text: string }[] }[])[0].runs[0].text).toBe("첫 줄");
+    expect((paras(d) as unknown[]).length).toBe(1);
+    const a = ok(newDeck(), [{ op: "add", slide: 0, element: { type: "text", name: "t", paragraphs: [{ runs: [{ text: "y" }] }] } }]).deck;
+    expect(paras(a)).toEqual([{ runs: [{ text: "y" }] }]);
+  });
+});

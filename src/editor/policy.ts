@@ -66,7 +66,8 @@ export function updateEach(els: readonly Element[], props: (el: Element) => Prop
     const ops = live(els).flatMap((el) => {
       const p = props(el);
       if (!p) throw new BadEntry();
-      return mayUpdate(el, p) ? [{ op: "update", target: el.id, props: p }] : [];
+      // The Inspector writes whole paragraphs (a key it removed stays removed).
+      return mayUpdate(el, p) ? [{ op: "update", target: el.id, props: p, ...("paragraphs" in p && { exact: true as const }) }] : [];
     });
     if (!ops.length) return false;
     const r = commit(ops, opts);

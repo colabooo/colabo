@@ -62,7 +62,7 @@ export function startScrub(els: readonly Element[], set: SetNum) {
       stop();
       if (!p) return;
       // Targets deleted meanwhile (by the user; the AI is refused on dragged ids) are left out.
-      const ops = live(start).flatMap((el) => p[el.id] && mayUpdate(el, p[el.id]) ? [{ op: "update", target: el.id, props: p[el.id] }] : []);
+      const ops = live(start).flatMap((el) => p[el.id] && mayUpdate(el, p[el.id]) ? [{ op: "update", target: el.id, props: p[el.id], ...("paragraphs" in p[el.id] && { exact: true as const }) }] : []);
       if (!ops.length) return;
       const r = commit(ops);
       if (!r.ok) console.error(r.message);

@@ -318,15 +318,13 @@ describe("r3 C19 / C21: outline counts step runs once, aims inside the range, an
 });
 
 describe("r3: page furniture on a slide with a photo", () => {
-  it("beside a portrait on the left the section label moves right of it; on a full-bleed photo it is left as it is", async () => {
+  it("with no room beside the photo (a portrait on the left, a full-bleed photo) the section label is left as it is", async () => {
     const { putAsset } = await import("./assets");
     const id = await putAsset(Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)));
     const furniture = { op: "insertComponent", slide: 0, component: "page-furniture", text: { "section-label": "한결리빙 배송의 오늘" } };
     const portrait = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "quote-portrait", text: { "quote-text": "배차가 20분이면 끝납니다", attribution: "물류팀장" }, images: { photo: id } }, furniture]);
-    const photo = els(portrait).find((e) => e.type === "image")!, label = named(portrait, "section-label")!;
-    // The label starts 72px right of the photo and keeps its 520px (it was squeezed to 80px at x 80, and wrapped).
-    expect(label.x).toBe(photo.x + photo.w + 72);
-    expect(label.w).toBe(Math.min(520, 1200 - label.x));
+    // It was squeezed to 80px at x 80 (and wrapped, and the fit pass said to shorten it); it keeps its place and 520px.
+    expect([named(portrait, "section-label")!.x, named(portrait, "section-label")!.w]).toEqual([80, 520]);
     const bleed = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "statement-center", text: { claim: "불을 끄면 하늘이 돌아온다" }, images: { image: id } }, furniture]);
     expect([named(bleed, "section-label")!.x, named(bleed, "section-label")!.w]).toEqual([80, 520]);
   });

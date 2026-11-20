@@ -10,7 +10,7 @@ import contract from "../shared/contract.json";
 import { commit, getState, select, setImagesBusy, setTool } from "./store";
 
 type Point = {x:number;y:number};
-export const IMAGE_EXTENSIONS = contract.imageExtensions;
+const IMAGE_EXTENSIONS = contract.imageExtensions;
 const absolute = (path:string) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path);
 // \\host\share, \\?\, \\.\ (and their slash spellings) reach the network or raw devices; Windows reads both slashes alike.
 // Only agent-supplied paths refuse them (src/ai/images.ts, src/ai/bridge.ts): the user may drop an image from a network share.
@@ -59,7 +59,7 @@ const editable = () => {
 
 /** The topmost element under `p` when it is an unlocked empty image slot: a drop there fills it.
  * ponytail: unrotated boxes; a rotated slot is hit by its box, not its drawn outline. */
-export function slotAt(slide: Slide, p: Point): string | undefined {
+function slotAt(slide: Slide, p: Point): string | undefined {
   const top = walk(slide.elements).map((n) => n.el).filter((e) => e.type !== "group" && p.x >= e.x && p.x <= e.x + e.w && p.y >= e.y && p.y <= e.y + e.h).at(-1);
   return top?.type === "image" && !top.assetId && !chainOf(slide, top.id).some((c) => c.locked) ? top.id : undefined;
 }

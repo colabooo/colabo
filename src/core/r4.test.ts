@@ -235,3 +235,57 @@ describe("r4 B4/B7/B15: kpi-verdict's note column", () => {
     expect(n.paragraphs[0].runs.map((r) => r.text).join("")).toBe("전년 동기 대비 +16.7억 원\n(+12.7%)");
   });
 });
+
+describe("r4 B1/B14/B17: a read-deck summary carries figures and bullets on one page", () => {
+  const head = { "section-label": "요약", title: "3분기 요약", headline: "매출 12.7%, 영업이익 29.3% 늘어 영업이익률 8.0%", source: "자료: 회사 내부 집계(2026년 3분기)" };
+  const bullets = "성장 요인: 매장 순증 5곳, 객단가 6.6% 상승\n과제: 원재료비율 1.4%p 상승, 경기 북부 2개점 적자\n결정 요청: 인천 2곳 출점 승인, 의정부역점 폐점 기준 합의";
+  const grid = { "metric-1": "148.2억 원", "label-1": "매출\n전년 131.5억 원, +12.7%", "metric-2": "11.9억 원", "label-2": "영업이익\n전년 9.2억 원, +29.3%", "metric-3": "8.0%", "label-3": "영업이익률\n전년 7.0%, +1.0%p", focus: "2" };
+  const check = (d: Deck) => {
+    const all = els(d), body = named(d, "body")!, block = all.filter((e) => /^(rule|metric|label)-\d$/.test(e.name));
+    const top = Math.min(...block.map((e) => e.y)), end = Math.max(...block.map((e) => e.y + e.h));
+    expect(top).toBe(244);
+    expect(body.y).toBeGreaterThanOrEqual(end + 16);
+    expect(body.y + body.h).toBeLessThanOrEqual(632);
+    expect(body.paragraphs.map((p) => p.list)).toEqual(["bullet", "bullet", "bullet"]);
+    // No rule under the head message beside the grid's own rules; nothing lint finds about balance, overlap or rules.
+    expect(all.filter((e) => e.name === "rule")).toEqual([]);
+    expect(lintDeck(d).filter((w) => /^(vertical-balance|text-overlap|double-rule|text-overflow)$/.test(w.rule)).map((w) => w.message)).toEqual([]);
+    return { body, end };
+  };
+  it("page with bullets first, then the metric grid (no y, no h)", () => {
+    check(ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "report-page", text: { ...head, body: bullets } }, { op: "insertComponent", slide: 0, component: "metric-grid", text: grid }]).deck);
+  });
+  it("the metric grid first (the page without a body), then the page's bullets by replace", () => {
+    const r = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "report-page", text: head }, { op: "insertComponent", slide: 0, component: "metric-grid", text: grid },
+      { op: "insertComponent", slide: 0, component: "report-page", replace: "report-page", text: { body: bullets } }]);
+    check(r.deck);
+    expect(r.notes?.join(" ")).toMatch(/share the body area/);
+    // The grid keeps its words and units through the re-lay.
+    expect(runs(named(r.deck, "metric-1")).map((x) => x.text)).toEqual(["148.2", "억 원"]);
+  });
+  it("a chart added with no y or h shares the area the same way", () => {
+    const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "report-page", text: { ...head, body: bullets } },
+      { op: "add", slide: 0, element: { type: "chart", kind: "bar", categories: ["2Q", "3Q"], series: [{ name: "매출", values: [141, 148.2] }] } }]).deck;
+    const c = els(d).find((e) => e.type === "chart")!, body = named(d, "body")!;
+    expect([c.x, c.y, c.w]).toEqual([80, 244, 1120]);
+    expect(body.y).toBeGreaterThanOrEqual(c.y + c.h + 16);
+  });
+  it("a bullets-only body opens its line spacing toward its room (to 1.8 at most)", () => {
+    const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "report-page", text: { ...head, body: bullets } }]).deck;
+    expect(named(d, "body")!.paragraphs[0].lineHeight).toBe(1.8);
+    const long = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "report-page", text: { ...head, body: Array(12).fill("성장 요인: 매장 순증 5곳, 객단가 6.6% 상승").join("\n") } }]).deck;
+    expect(named(long, "body")!.paragraphs[0].lineHeight).toBe(1.6);
+  });
+  it("lint's advice for a page that stops high names the pattern", () => {
+    const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "report-page", text: head }, { op: "insertComponent", slide: 0, component: "metric-grid-2", y: 244, h: 200, text: { "metric-1": "2개점", "label-1": "적자 지속 매장", "metric-2": "+18%", "label-2": "버터 단가" } }]).deck;
+    expect(lintDeck(d).find((w) => w.rule === "vertical-balance")?.message).toMatch(/report page's bullets .*share the body area/);
+  });
+});
+
+describe("r4 B9: a block laid out in the body area by the balance advice passes the balance rule", () => {
+  it("metric-grid y 244 h 388 on a report page ends at or past 77% of the height", () => {
+    const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "report-page", text: { title: "3분기에 드러난 과제", headline: "경기 북부 2개점 적자 지속, 버터 단가 18% 상승" } },
+      { op: "insertComponent", slide: 0, component: "metric-grid", y: 244, h: 388, text: { "metric-1": "2개점", "label-1": "적자 지속 매장(경기 북부)", "metric-2": "+18%", "label-2": "버터 단가 상승률(전년 대비)", "metric-3": "7.5개월", "label-3": "신규점 손익분기 도달 평균" } }]).deck;
+    expect(lintDeck(d).filter((w) => w.rule === "vertical-balance")).toEqual([]);
+  });
+});

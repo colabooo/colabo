@@ -24,6 +24,7 @@ import {
   type Deck,
   type Element,
   type ImageEl,
+  type TextEl,
   type From,
   type GroupEl,
   type Paragraph,
@@ -33,7 +34,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, type Component } from "./components";
+import { BUILTIN_COMPONENTS, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, type Component } from "./components";
 import { num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
@@ -427,7 +428,47 @@ function numberSlides(d: Draft) {
   });
 }
 
-function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
+/** The built-in a top-level group was inserted as, from its name ("metric-grid-2": itself, "process-2": process). */
+const componentIdOf = (name: string) => [name, name.replace(/-\d+$/, "")].find((n) => BUILTIN_IDS.has(n));
+/** A report page's bullets (its body) and a figures block (a body layout, or a chart) on one page share the body area
+ * (r3 B1, B14, B17: tester B's summary, a head message, three figures and three bullets, took four tries by hand): the
+ * block on top, re-laid into the share the bullets leave, the bullets under it with their spacing opened to fill the
+ * rest. Either insert order; nothing to set by hand. One block only (two charts lay themselves out). */
+function shareBody(d: Draft, si: number, saved: Component[]) {
+  const slide = d.deck.slides[si];
+  const page = slide.elements.find((e): e is GroupEl => e.type === "group" && /^report-page(-\d+)?$/.test(e.name));
+  const body = page?.children.find((e): e is TextEl => e.type === "text" && e.name === "body" && e.paragraphs.some((p) => p.runs.some((r) => r.text.trim())));
+  if (!page || !body) return;
+  const top = pageBodyTop(page), area = 632 - top;
+  const blocks = slide.elements.filter((e) => e !== page && e.y >= top - 24 && e.y < 632 && (e.type === "chart" || (e.type === "group" && FILLABLE.has(componentIdOf(e.name) ?? "") && componentIdOf(e.name) !== "closing")));
+  if (blocks.length !== 1) return;
+  const block = blocks[0], size = Math.max(...body.paragraphs.flatMap((p) => p.runs.map((r) => r.size ?? 20)));
+  const lines = Math.max(1, Math.round(inkOf({ ...body, paragraphs: body.paragraphs.map((p) => ({ ...p, lineHeight: 1 })) }, d.deck.theme).h / size));
+  const lh0 = body.paragraphs[0]?.lineHeight ?? 1.6, need = Math.ceil(lines * size * lh0) + 4;
+  // The figures take what the bullets leave, between 40% and 62% of the area.
+  const h = Math.round(Math.min(0.62 * area, Math.max(0.4 * area, area - 24 - need)));
+  if (block.type === "chart") Object.assign(block, { y: top, h });
+  else {
+    const before = d.notes.length;
+    apply(d, { op: "insertComponent", slide: si, component: componentIdOf(block.name)!, replace: block.id, y: top, h } as Op, [], saved, true);
+    d.notes.splice(before);
+  }
+  const s2 = d.deck.slides[si];
+  // A block shorter than its share was centred in it: it goes to the top, the bullets follow it.
+  const g0 = s2.elements.find((e) => e.id === block.id) ?? block, lift = g0.type === "group" ? top - Math.min(...walk(g0.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e)).map((e) => e.y)) : 0;
+  const g = lift < 0 && g0.type === "group" ? { ...g0, y: g0.y + lift, children: g0.children.map((e) => (inBand(e) ? e : { ...e, y: e.y + lift })) } : g0;
+  if (g !== g0) s2.elements = s2.elements.map((e) => (e.id === g.id ? normalize([g])[0] : e));
+  const parts = g.type === "group" ? walk(g.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e)) : [g];
+  const end = Math.max(...parts.map((e) => e.y + e.h)), y = Math.ceil((end + 24) / 8) * 8, room = Math.max(size * 2, 632 - y);
+  const lh = Math.min(BULLET_LH_MAX, Math.max(lh0, Math.floor(((room - 4) / (lines * size)) * 100) / 100));
+  const pg = s2.elements.find((e) => e.id === page.id) as GroupEl;
+  // The page's rule under its head goes when a body layout brings its own top rule (r1 B8: two rules read as one doubled).
+  pg.children = pg.children.filter((e) => !(e.name === "rule" && g.type === "group")).map((e) => (e.id === body.id ? { ...e, y, h: room, paragraphs: (e as TextEl).paragraphs.map((p) => ({ ...p, lineHeight: lh })) } as TextEl : e));
+  s2.elements = s2.elements.map((e) => (e.id === pg.id ? normalize([{ ...pg }])[0] : e));
+  d.notes.push(`report page: the bullets and "${block.name}" share the body area (y ${top}–632): ${block.name} y ${Math.round(top)}–${Math.round(end)}, the bullets from y ${y} at line height ${lh}`);
+}
+
+function apply(d: Draft, op: Op, created: string[], saved: Component[], nested = false) {
   const deck = d.deck;
   switch (op.op) {
     case "add": {
@@ -443,6 +484,11 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       checkIndex(index, elements.length);
       elements.splice(index, 0, el);
       created.push(el.id);
+      // A chart added to a report page with bullets, placed by neither y nor h, shares the body area with them.
+      if (el.type === "chart" && op.parent === undefined && op.element.y === undefined && op.element.h === undefined) {
+        const page = slide.elements.find((e): e is GroupEl => e.type === "group" && /^report-page(-\d+)?$/.test(e.name));
+        if (page) { Object.assign(el, { x: 80, y: pageBodyTop(page), w: 1120 }); shareBody(d, deck.slides.indexOf(slide), saved); }
+      }
       break;
     }
     case "insertComponent": {
@@ -600,8 +646,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       if (box && el.type === "group") {
         const parts = walk(el.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e) && !(e.w >= 1200 && e.h >= 600));
         const top = Math.min(...parts.map((e) => e.y)), bottom = Math.max(...parts.map((e) => e.y + e.h)), y0 = box.top ?? top, h = box.h * k;
+        const lowered = (top + bottom) / 2 > y0 + h / 2 + 8;
         if (parts.length && bottom - top < FILL_SHARE * h)
-          d.notes.push(`insertComponent "${c.id}": the block is ${Math.round(bottom - top)}px of the ${Math.round(h)}px box (y ${Math.round(y0)}–${Math.round(y0 + h)}), centred in it: its type is already as large as the deck's scale and its widest item allow. A smaller h sets it tighter; to fill the room give each item a second line (a label's context, a step's description) or use fewer, larger items`);
+          d.notes.push(`insertComponent "${c.id}": the block is ${Math.round(bottom - top)}px of the ${Math.round(h)}px box (y ${Math.round(y0)}–${Math.round(y0 + h)}), ${lowered ? `set low in it to end at y ${Math.round(bottom)} (the page's balance line, lint vertical-balance)` : "centred in it"}: its type is already as large as the deck's scale and its widest item allow. A smaller h sets it tighter; to fill the room give each item a second line (a label's context, a step's description) or use fewer, larger items`);
         if (parts.length && bottom > y0 + h + 1)
           d.notes.push(`insertComponent "${c.id}": the block needs ${Math.round(bottom - top)}px and runs past the ${Math.round(h)}px box to y ${Math.round(bottom)}; give it a larger h or shorten its text`);
       }
@@ -612,6 +659,8 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       slide.elements.splice(index, 0, el);
       created.push(el.id);
       const keptPhotos = Object.keys(imagesIn).filter((k) => !(op.images && k in op.images));
+      // A block placed by hand (y or h given) stays where it was put.
+      if (!nested && (c.id === "report-page" || (op.y === undefined && op.h === undefined))) shareBody(d, deck.slides.indexOf(slide), saved);
       if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).filter((k) => !left.has(k)).map((k) => `"${k}"`).join(", ")}` : ""}${keptPhotos.length ? `; its photo${keptPhotos.length > 1 ? "s" : ""} ${keptPhotos.map((k) => `"${k}"`).join(", ")} kept with ${keptPhotos.length > 1 ? "their" : "its"} crop (images {"${keptPhotos[0]}":"none"} removes it)` : ""}${left.size ? `; left off ${[...left].map((k) => `"${k}"`).join(", ")}` : ""}`);
       else if (left.size) d.notes.push(`insertComponent "${c.id}": left off ${[...left].map((k) => `"${k}"`).join(", ")}`);
       if (op.over === "previous") {

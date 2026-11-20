@@ -1177,6 +1177,14 @@ const closingPage: Build = (f, theme, sq, scale = "talk", recipe, room) => {
 /** A Korean report page: the page head (section label, topic title, head message in the text colour), a rule and the
  * body (larger when a few short findings), or a ruled table in the body's place, or nothing there (a body layout
  * inserted at y 244 brings its own top rule: the page's would double it, r1 B8); the source in the foot band. */
+/** Most a report page's bullets open their line spacing to (r3 B1: a bullets-only body stopped at 58% of the page). */
+export const BULLET_LH_MAX = 1.8;
+/** A report page's body line height: 1.6, opened toward its room up to BULLET_LH_MAX (bullets at a 32px indent). */
+const bodyLh = (value: string | undefined, room: number, st: Style, theme?: Theme) => {
+  if (!value?.trim()) return 1.6;
+  const lines = value.split("\n").reduce((n, l) => n + textLines(l, st.size!, (1120 - 32) * 0.94, faceOf(theme, st)), 0);
+  return Math.min(BULLET_LH_MAX, Math.max(1.6, Math.floor(((room - 4) / (lines * st.size!)) * 100) / 100));
+};
 const reportPage: Build = (f, theme, sq, scale = "read") => {
   // The body in the body role (r2 B3: a few short findings in the lead role read as loud as the head message); several
   // lines become 개조식 bullets when the insert is finished (finishInsert).
@@ -1188,7 +1196,7 @@ const reportPage: Build = (f, theme, sq, scale = "read") => {
     ...head.els,
     ...(table ? [{ ...ruledTable(), y: ruleY + 24 }] : body ? [
       line("rule", 80, ruleY, 1120, 0, "text", 2),
-      text("body", 80, ruleY + 24, 1120, 632 - ruleY - 24, "First finding, in a line\nSecond finding, with its figure\nThird finding", { ...bs, lh: 1.6 }),
+      text("body", 80, ruleY + 24, 1120, 632 - ruleY - 24, "First finding, in a line\nSecond finding, with its figure\nThird finding", { ...bs, lh: bodyLh(f.body, 632 - ruleY - 24, bs, theme) }),
     ] : []),
     footSource("read", f.source),
   ];
@@ -1338,7 +1346,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   // The body area starts at y 244 (table-clean's default place); a few short findings take larger type. Filled with a
   // table (tab-separated), the ruled table takes the body's place and the rule under the head message goes: the table's
   // own 2px header rule would sit just below it and read as a double line.
-  adaptive("report-page", "Report page", "Korean report/IR page: section label, optional deck-name, topic title, head message, body (several lines are set as 개조식 bullets, one as prose), or fill \"table\" with tab-separated rows for a ruled table there (table-emphasis: the column framed, 1 = first; table-columns: relative widths \"2,3,3,4\"; table-align: \"left,right,right\"); source, page number. The body area is x 80, y 244 (36px under a two-line head), w 1120, h 388 (to y 632). Leave body and table out and the page draws no rule under its head: a spec-list, comparison, metric-grid, table-clean, process or timeline inserted next fills the body area by itself and its own top rule is the page's (pass y 244 and h 388 to place it yourself; a chart: x 80, y 244, w 1120, h 388). A page whose body was filled keeps its rule: deleting the body leaves it — delete \"rule\" too", reportPage,
+  adaptive("report-page", "Report page", "Korean report/IR page: section label, optional deck-name, topic title, head message, body (several lines are set as 개조식 bullets, one as prose), or fill \"table\" with tab-separated rows for a ruled table there (table-emphasis: the column framed, 1 = first; table-columns: relative widths \"2,3,3,4\"; table-align: \"left,right,right\"); source, page number. The body area is x 80, y 244 (36px under a two-line head), w 1120, h 388 (to y 632). Leave body and table out and the page draws no rule under its head: a spec-list, comparison, metric-grid, table-clean, process or timeline inserted next fills the body area by itself and its own top rule is the page's (pass y 244 and h 388 to place it yourself; a chart: x 80, y 244, w 1120, h 388). With body filled, a metric-grid (or row layout, or a chart added with no y or h) shares the body area with the bullets: figures on top, bullets under them, in either order (the summary page: head message, figures, bullets). A page whose body was filled keeps its rule: deleting the body leaves it — delete \"rule\" too", reportPage,
     { kind: "slide", slots: ["table", ...TABLE_OPTS], required: ["title"] }),
   def("screenshot", "Screenshot", "a real product screen large on a surface band, cropped at the foot", [
     text("title", 80, 56, 760, 120, "What this screen lets you do", title(44, { lh: 1.1 })),
@@ -1822,12 +1830,14 @@ export const reachOf = (recipe: string | undefined) => Math.ceil((kbNum("layout.
  * steps its type up inside the deck's scale, the block is centred in the box when it still falls short. */
 export const FILLABLE = new Set(["spec-list", "comparison", "metric-grid", "metric-grid-2", "metric-grid-4", "table-clean", "closing", "process", "timeline-years"]);
 /** The children moved so their block (furniture and full-bleed parts aside) starts at `top`, centred in `h` when shorter
- * (h 0: at the top). */
-function placeBlock(children: Element[], top: number, h: number): Element[] {
+ * (h 0: at the top), and low enough to reach `reach` (lint vertical-balance) when the box reaches it (r3 B9: a metric
+ * row centred in the body area the balance advice names, y 244 h 388, ended 2px short of a read page's 77%). */
+function placeBlock(children: Element[], top: number, h: number, reach = 0): Element[] {
   const parts = children.filter((e) => !FOOT.test(e.name) && !(e.w >= 1200 && e.h >= 600));
   if (!parts.length) return children;
   const y0 = Math.min(...parts.map((e) => e.y)), bh = Math.max(...parts.map((e) => e.y + e.h)) - y0;
-  const dy = top + Math.max(0, Math.floor((h - bh) / 2 / 8) * 8) - y0;
+  const low = h && top + h >= reach ? Math.min(top + h - bh, Math.ceil((reach - bh) / 8) * 8) : -Infinity;
+  const dy = Math.max(top + Math.max(0, Math.floor((h - bh) / 2 / 8) * 8), low) - y0;
   return dy ? children.map((e) => (parts.includes(e) ? { ...e, y: e.y + dy } : e)) : children;
 }
 /** A built-in insert with text, finished: required slots checked (an error message when one is missing), unfilled
@@ -1874,7 +1884,7 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   const titleEnd = c.centre === "body" ? Math.max(0, ...slide.filter((e): e is TextEl => e.type === "text" && e.y >= 40 && e.y < 176).map((e) => { const k = inkOf(e, theme); return Math.ceil(k.y + k.h) + 32; })) : 0;
   // Given a box (insertComponent h), the block was laid out for its height: it goes there, centred when it is shorter.
   // A table hangs from the top of its box, as from a page's head.
-  if (box) out = placeBlock(out, box.top ?? (c.kind === "slide" ? 72 : Math.max(176, titleEnd)), c.id === "table-clean" ? 0 : box.h);
+  if (box) out = placeBlock(out, box.top ?? (c.kind === "slide" ? 72 : Math.max(176, titleEnd)), c.id === "table-clean" ? 0 : box.h, c.kind ? 0 : reachOf(recipe));
   // A single row of steps, dates or numbers in a shown or talk deck sits low, reaching 78% of the height (LOW_ROW): under
   // a title, a short row centred high left the lower third empty (r3 B11, A26–28, C5, C8, C14, C19).
   else if (c.centre) out = centreBlock(out, c.centre, c.heads ?? [], theme, titleEnd, ROW_LOW.has(c.id) && scale !== "read" ? LOW_ROW : reachOf(recipe));

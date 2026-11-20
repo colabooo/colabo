@@ -422,6 +422,26 @@ describe("built-in sweep: composition with report-page and the foot band", () =>
       expect(bad).toEqual([]);
     });
   }
+  // r4 (B9): lint vertical-balance's advice for a page that stops high is to give its body layout the body area (y 244,
+  // h 388); a block laid out that way passes the rule it was given by, in every recipe, for every layout the advice names.
+  it("a body layout given the body area (y 244, h 388) passes lint vertical-balance, in every recipe", () => {
+    const bad: string[] = [];
+    for (const { id: recipe, theme } of RECIPES) for (const id of FILLABLE) for (const len of ["short", "typical"] as Len[]) {
+      const c = BUILTIN_COMPONENTS.find((x) => x.id === id)!;
+      if (c.kind) continue;
+      const read = scaleOf(recipe) === "read", d0 = applyOps(newDeck(), [{ op: "setTheme", preset: theme, recipe }]);
+      if (!d0.ok) throw new Error(d0.message);
+      const head = read ? { op: "insertComponent", slide: 0, component: "report-page", text: { "section-label": "1. 3분기 실적", title: "핵심 실적", headline: "매출과 영업이익이 모두 두 자릿수로 늘었습니다", source: SOURCE.typical } }
+        : { op: "add", slide: 0, element: { type: "text", name: "slide-title", x: 80, y: 64, w: 1120, h: 72, paragraphs: [{ lineHeight: 1.3, runs: [{ text: HEAD_ALL.short, size: TITLE_SIZE(recipe), font: "heading" }] }] } };
+      const text: Record<string, string> = {};
+      for (const s of slotsOf(c, scaleOf(recipe))) if (isCore(c, s) && s !== "source") { const v = contentFor(id, s, len); if (v !== undefined) text[s] = v; }
+      const r = applyOps(d0.deck, [head, { op: "insertComponent", slide: 0, component: id, y: 244, h: 388, text }]);
+      if (!r.ok) { bad.push(`${recipe} ${id}: ${r.message}`); continue; }
+      for (const w of lintDeck(r.deck).filter((x) => x.rule === "vertical-balance")) bad.push(`${recipe} ${id}/${len}: ${w.message.slice(0, 90)}`);
+    }
+    record(bad.map((b) => ({ component: "body-area", violation: b })));
+    expect(bad).toEqual([]);
+  });
   it("kpi-verdict and report-page share one page head (same sizes, same y)", () => {
     const bad: string[] = [];
     for (const recipe of ["report", "ir", "review"]) {
@@ -498,8 +518,10 @@ describe("built-in sweep: insertComponent y and h", () => {
         const over = bottom > b.y + b.h + 1 || top < b.y - 1;
         if (over && !notes.some((n) => n.includes("runs past"))) bad.push(`${c.id}/${len} ${JSON.stringify(b)}: block ${top}–${bottom} outside the box, unsaid`);
         if (!over && bottom - top < FILL_MIN * b.h) {
-          const mid = (top + bottom) / 2, want = b.y + b.h / 2;
-          if (Math.abs(mid - want) > 8) bad.push(`${c.id}/${len} ${JSON.stringify(b)}: short block ${top}–${bottom} not centred in the box`);
+          // Centred in the box, or (r4, B9) lowered inside it just enough to reach the balance line lint holds a page to.
+          const mid = (top + bottom) / 2, want = b.y + b.h / 2, reach = Math.ceil((kbNum("layout.balance.min", recipe) / 100) * 720);
+          const lowered = mid > want && bottom >= reach && bottom - reach < 8 && bottom <= b.y + b.h;
+          if (Math.abs(mid - want) > 8 && !lowered) bad.push(`${c.id}/${len} ${JSON.stringify(b)}: short block ${top}–${bottom} not centred in the box`);
           if (!notes.some((n) => n.includes("of the") && n.includes("box"))) bad.push(`${c.id}/${len} ${JSON.stringify(b)}: short block ${top}–${bottom} (${Math.round((bottom - top) / b.h * 100)}%), unsaid`);
         }
       }

@@ -364,7 +364,7 @@ function composition(els: Element[], recipe: string | undefined, theme: Theme, c
     const min = num("layout.balance.min", read || scaleOf(recipe) !== "read" ? recipe : undefined);
     if (bottom < (min / 100) * SLIDE_H && !mid)
       out.push(["vertical-balance", `content ends at y=${fmt(bottom)} (${Math.round((bottom / SLIDE_H) * 100)}% of the height), leaving the bottom ${fmt(SLIDE_H - bottom)}px empty; ${read
-        ? `a read page carries enough to fill it (to ${min}%, y ${Math.round((min / 100) * SLIDE_H)}): give the body layout the body area (insertComponent with "y":244,"h":388 — it runs to y 632 — and the rows open up to fill it), add a second block under it (the two or three lines that explain the figure), or merge this page with its neighbour`
+        ? `a read page carries enough to fill it (to ${min}%, y ${Math.round((min / 100) * SLIDE_H)}): put the two or three lines that explain its figures on it as the report page's bullets (insertComponent report-page with "replace" and text.body — a metric grid or chart and the bullets then share the body area, figures on top, bullets under them, nothing to place by hand), give a body layout the whole body area (insertComponent with "y":244,"h":388: the rows open up to fill it), or merge this page with its neighbour`
         : "centre the content in the space under the title, anchor it to the bottom, or give the slide one larger focal element"}`]);
   }
   // A left-aligned block of three texts or more whose lines all end in the left part of the slide leaves the rest empty.

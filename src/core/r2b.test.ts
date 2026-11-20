@@ -103,7 +103,7 @@ describe("r2 B17, B18: lint on read pages", () => {
     // A block (a box, e.g. a table) ending at 536: under 554.4 (B10's two numbers). Ending at 560: passes.
     const box = (h: number) => ({ id: "b", name: "b", type: "shape", geometry: "rect", fill: "surface", x: 80, y: 300, w: 1120, h }) as Element;
     const at536 = hits(deckWith(...head, box(236)), "vertical-balance").filter((w) => /content ends/.test(w.message));
-    expect(at536[0]?.message).toMatch(/content ends at y=536 .*"h":388.*add a second block.*merge this page/);
+    expect(at536[0]?.message).toMatch(/content ends at y=536 .*report page.s bullets.*share the body area.*"h":388.*merge this page/);
     expect(hits(deckWith(...head, box(260)), "vertical-balance").filter((w) => /content ends/.test(w.message))).toEqual([]);
     // Three short lines in a box to y 632 (B3): 3 × 20 × 1.2 = 72 → ink ends at 300 + 72 = 372, far above 554.
     const ps = ["첫째", "둘째", "셋째"].map((x) => ({ runs: [{ text: x, size: 20 }] }));

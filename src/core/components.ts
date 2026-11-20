@@ -1111,7 +1111,7 @@ const QUOTE_PREVIEW = [
 ];
 /** A text's width in em by the plain estimate lint uses to call it wrapping (a Hangul syllable 0.95, anything else 0.55). */
 const plainEm = (t: string) => [...t].reduce((w, ch) => w + (HANGUL.test(ch) ? 0.95 : 0.55), 0);
-const METRIC_OPTS: DefOpts = { slots: ["focus"], twoTone: /^label-\d+$/, required: ["metric-1"] };
+const METRIC_OPTS: DefOpts = { slots: ["focus"], twoTone: /^label-\d+$/, required: ["metric-1"], centre: "body" };
 export const BUILTIN_COMPONENTS: Component[] = [
   // ---- whole-slide layouts: the deck's skeleton (open, turn, prove, close) ----
   def("cover", "Cover", "title set large and low, subtitle, hairline, meta lines; image: a photo behind it all, under a scrim", [
@@ -1172,14 +1172,14 @@ export const BUILTIN_COMPONENTS: Component[] = [
   adaptive("chart-focus", "Chart with takeaway", "bar chart with one highlighted category beside its takeaway: fill \"chart\" with tab-separated rows (header: label, series names; then category and values) and focus (the category lit, its name or number; default the last); note and source optional", chartFocus,
     { required: ["takeaway", "chart"], slots: ["chart", "focus"],
       variants: { show: { build: chartFocusShow, slots: ["unit", "chart", "focus"], roles: { takeaway: "title", unit: "caption", source: "caption" } } } }),
-  adaptive("bento", "Bento", "feature or results summary: a hero tile and four tiles, one in the accent", bento, { required: ["hero-title"] }),
-  adaptive("label-list", "Label and list", "heading left, two to four parallel points right", labelList, { fit: { heading: [56, 48, 44, 40, 36, 32] }, required: ["heading"] }),
+  adaptive("bento", "Bento", "feature or results summary: a hero tile and four tiles, one in the accent", bento, { required: ["hero-title"], centre: "body" }),
+  adaptive("label-list", "Label and list", "heading left, two to four parallel points right", labelList, { fit: { heading: [56, 48, 44, 40, 36, 32] }, required: ["heading"], centre: "body" }),
   // Step and year numbers at display size above the track (64px only in the tighter short-text variant), the row a
   // little below the middle of the space under the title.
   adaptive("process", "Steps", "two to four steps in order, numbered; focus: the step lit in the accent (1 = first, 0 = none); step-N-body optional", processLayout,
-    { slots: ["focus"], keep: /^num-\d+$/, required: ["step-1"], foot: true }),
+    { slots: ["focus"], keep: /^num-\d+$/, required: ["step-1"], foot: true, centre: "body" }),
   adaptive("timeline-years", "Timeline", "two to five years, dates or quarters (\"26 Q3\") on an axis, the current span marked (current: its item, 1 = first, 0 = none), or with now (its label, e.g. 지금) and now-at (the item it follows) a now marker between two", timelineLayout,
-    { slots: ["now", "now-at", "current"], aliases: Object.fromEntries(n4.map((i) => [`date-${i + 1}`, [`year-${i + 1}`]])), required: ["year-1"], foot: true }),
+    { slots: ["now", "now-at", "current"], aliases: Object.fromEntries(n4.map((i) => [`date-${i + 1}`, [`year-${i + 1}`]])), required: ["year-1"], foot: true, centre: "body" }),
   // Two to four people: a column each; with fewer, taller photos.
   adaptive("team", "Team", "two to four people: photo, name, role", (f, theme, sq, scale = "talk") => {
     const n = count(f, /^(?:photo|name|role)-(\d+)/, 2, 4), { xs, w } = columns(n, 32), ph = n === 4 ? 256 : 288, y = n === 4 ? 192 : 184;
@@ -1193,7 +1193,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
       text(`name-${i + 1}`, x, y + pic + 16, w, nh, "Name Surname", { ...ns, size: nz }),
       text(`role-${i + 1}`, x, y + pic + 16 + nh + 8, w, rh, "Role, one line", { ...rs, size: rz }),
     ]);
-  }, { required: ["name-1"] }),
+  }, { required: ["name-1"], centre: "body" }),
   // Names and credentials, no photos (pitch: "use photos or a names-and-credentials list"): two to six people in two
   // columns, the name in the lead role over its credentials in the body role, on hairlines.
   adaptive("team-list", "Team list", "two to six people without photos: name-N (name and role) over credential-N lines (track record); two columns on hairlines", teamList,
@@ -1367,7 +1367,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   adaptive("availability", "Availability", "when and where: a small kicker, the date or 'Today' large, the line-up or screens under it", availability,
     { kind: "slide", limits: { kicker: [10, 20], when: [12, 20, 1] }, roles: { kicker: "lead", when: "display" } }),
   adaptive("pricing", "Pricing", "two or three tiers side by side: tier-N its name, price-N the figure (unit at half size), includes-N what it includes (a line each); recommended: the tier framed (its number), its price in the accent", pricing,
-    { required: ["tier-1", "price-1"], slots: ["recommended"], foot: true, limits: { "tier-1..3": [10, 20], "includes-n": [20, 40] } }),
+    { required: ["tier-1", "price-1"], slots: ["recommended"], foot: true, centre: "body", limits: { "tier-1..3": [10, 20], "includes-n": [20, 40] } }),
   // ---- page furniture: the same small text in the same place on every content slide ----
   def("page-furniture", "Page furniture", "section name, deck name, slide number", [
     text("section-label", 80, 30, 520, 24, "Section name", label(14)),
@@ -1444,18 +1444,21 @@ function inkOf(el: TextEl, theme?: Theme) {
 const FOOT = /^(source|footnote|contact|page-number|section-label|deck-name|credit|scrim|image|panel|stage|band|bloom)$/;
 /** The children moved so their content block (everything but `heads`, the foot band and full-bleed panels and photos)
  * is centred in the content area below the heads, on the 8px grid. */
-function centreBlock(children: Element[], area: "slide" | "body", heads: string[], theme?: Theme): Element[] {
+function centreBlock(children: Element[], area: "slide" | "body", heads: string[], theme?: Theme, below = 0): Element[] {
   const head = children.filter((e) => heads.includes(e.name) && e.type === "text");
   const parts = children.filter((e) => !heads.includes(e.name) && !FOOT.test(e.name) && !(e.w >= 1200 && e.h >= 600));
   if (!parts.length) return children;
   const boxes = parts.map((e) => (e.type === "text" ? inkOf(e, theme) : e));
   const top = Math.min(...boxes.map((b) => b.y)), bottom = Math.max(...boxes.map((b) => b.y + b.h)), boxBottom = Math.max(...parts.map((e) => e.y + e.h));
   const [a0, a1] = area === "slide" ? [64, 656] : [176, 624];
-  const from = head.length ? Math.max(a0, ...head.map((e) => { const k = inkOf(e as TextEl, theme); return k.y + k.h + 32; })) : a0;
+  const from = Math.max(below, head.length ? Math.max(a0, ...head.map((e) => { const k = inkOf(e as TextEl, theme); return k.y + k.h + 32; })) : a0);
   // Under a title a short block still reaches 70% of the height (y 504, lint vertical-balance), as a low-centred row.
   // Boxes, not ink, for the bounds: lint measures the reach and the foot band by them.
   const want = (from + a1) / 2 - (top + bottom) / 2, reach = area === "body" ? 504 - boxBottom : -Infinity;
-  const dy = Math.max(Math.min(Math.max(snap(want), Math.ceil(Math.min(reach, a1 - boxBottom) / 8) * 8), Math.floor((656 - boxBottom) / 8) * 8), Math.ceil((from - top) / 8) * 8);
+  // Never above the room's top, never within 8px of the foot band (y 656); with no room for both, the gap under the title
+  // narrows from 32 to 8 before the block reaches the foot band.
+  const lo = Math.ceil((from - top) / 8) * 8, hi = Math.floor((648 - boxBottom) / 8) * 8;
+  const dy = Math.min(Math.max(Math.min(Math.max(snap(want), Math.ceil(Math.min(reach, a1 - boxBottom) / 8) * 8), hi), lo), Math.max(hi, lo - 24));
   if (!dy) return children;
   return children.map((e) => (parts.includes(e) ? { ...e, y: e.y + dy } : e));
 }
@@ -1463,7 +1466,7 @@ function centreBlock(children: Element[], area: "slide" | "body", heads: string[
  * text slots not drawn, a photo given to a photo layout put behind its text, Hangul labels out of the mono face (its
  * Latin space reads as a double gap), each row family at one size (the smallest any member took), the block centred.
  * With no text at all (the editor's insert) it is the design's preview, unchanged. */
-export function finishInsert(c: Component, children: Element[], given: Fill, images: string[], scale: ScaleId, theme?: Theme, recipe?: string): Element[] | string {
+export function finishInsert(c: Component, children: Element[], given: Fill, images: string[], scale: ScaleId, theme?: Theme, recipe?: string, slide: Element[] = []): Element[] | string {
   if (!filled(given)) return children;
   const missing = (c.required ?? []).filter((s) => !given[s]?.trim());
   if (missing.length) return `insertComponent: component '${c.id}' needs ${missing.map((s) => `'${s}'`).join(", ")} filled`;
@@ -1490,7 +1493,9 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   // panel; the others invert to the text colour).
   if (c.id === "section-panel" && recipe === "pitch") out = out.map((e) => (e.name === "panel" && e.type === "shape" ? { ...e, fill: "accent1" } : e));
   out = evenFamilies(out);
-  if (c.centre) out = centreBlock(out, c.centre, c.heads ?? [], theme);
+  // A body layout starts under the slide's title as it is set (a two-line title ends lower than the usual y 176).
+  const titleEnd = c.centre === "body" ? Math.max(0, ...slide.filter((e): e is TextEl => e.type === "text" && e.y >= 40 && e.y < 176).map((e) => { const k = inkOf(e, theme); return Math.ceil(k.y + k.h) + 32; })) : 0;
+  if (c.centre) out = centreBlock(out, c.centre, c.heads ?? [], theme, titleEnd);
   return out;
 }
 /** Furniture inserted on a slide with a photo keeps off it (r1 C19: the slide number on a white façade): text that would

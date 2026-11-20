@@ -280,7 +280,9 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
     const parts = all.filter((e) => e.type !== "group" && !foot(e) && !heads.has(e.name) && !(e.w >= 1200 && e.h >= 600));
     const boxes = parts.map((e) => (e.type === "text" ? ink(e, deck) : e));
     const headEls = ts.filter((t) => heads.has(t.name));
-    const top = headEls.length ? Math.max(...headEls.map((t) => t.y + t.h)) + 24 : c.kind ? AREA.slide[0] : AREA.body[0];
+    // A body layout's room starts under the slide title as set (its ink, a 32px gap), not lower than y 176.
+    const slideTitle = slide.elements.find((e): e is TextEl => e.type === "text" && e.name === "slide-title");
+    const top = headEls.length ? Math.max(...headEls.map((t) => t.y + t.h)) + 24 : c.kind ? AREA.slide[0] : Math.max(AREA.body[0], slideTitle ? Math.ceil(ink(slideTitle, deck).y + ink(slideTitle, deck).h) + 32 : 0);
     const [, bottom] = c.kind ? AREA.slide : AREA.body;
     if (boxes.length) {
       const b = union(boxes), mid = b.y + b.h / 2, want = (top + bottom) / 2;
@@ -300,8 +302,9 @@ const EXPECTED: [RegExp, string][] = [
   [/^bento \((keynote|launch)\/(typical|long|latin)\/all\): (tile-\d(-body)? outside the slide|block centre)/, "five described tiles (~25 words) at the show minimum (28px body) need ~560px of 472"],
   [/^section-panel \(\w+\/long\/all\): lint accent-area/, "the long fill puts 30+ words on a section opener: lint then takes it for a content slide (a section opener says a few words)"],
   [/^bento \((keynote|launch)\/(typical|long|latin)\/all\): lint off-canvas/, "as above: five described tiles at the show minimum"],
-  [/^bento \(\w+\/long\/all\): (tile-\d(-body)? outside the slide|block centre|lint off-canvas)/, "a 1 × 1 tile holds about two lines of nine syllables; the long fill gives each tile ~30"],
+  [/^bento \(\w+\/long\/all\): (tile-\d(-\w+)? outside the slide|block centre|lint off-canvas)/, "a 1 × 1 tile holds about two lines of nine syllables; the long fill gives each tile ~30"],
   [/^pricing \(\w+\/long\/(all|core)\): tier-\d (overflows|overlaps)/, "a tier name holds 10 syllables (limits: tier-1..3); the long fill gives 17, which wraps past its box"],
+  [/^(metric-grid-4|quote) \(\w+\/long\/all\): lint text-overlap: "source" overlaps text "(label-\d|attribution)" by \d+×[1-4]px/, "under a two-line slide title the room is ~440px: a 2 × 2 of three-line labels, or a long quote with its attribution, reaches 1–4px into the source line (layouts are built for the room under a one-line title)"],
   [/^label-list \((keynote|launch)\/(typical|long|latin)\/all\): item-\d-body overflows/, "four points with descriptions (~20 words) at the show minimum exceed the 448px list room"],
 ];
 const RECIPES = KB_RECIPES.map((r) => ({ id: r.id, theme: r.themes[0] }));

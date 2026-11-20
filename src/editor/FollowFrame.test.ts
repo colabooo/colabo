@@ -32,7 +32,7 @@ it("frames the canvas while following a running batch", () => {
 
 it("shows for 5s after the cursor moved without a job", () => {
   mount(createElement(FollowFrame));
-  act(() => setAi({ cursor: { x: 0, y: 0, slide: "s", label: "", at: Date.now() } }));
+  act(() => setAi({ cursor: { x: 0, y: 0, slide: "s", at: Date.now() } }));
   expect(tag()).not.toBeNull();
   act(() => { vi.advanceTimersByTime(5000); });
   expect(tag()).toBeNull();
@@ -52,7 +52,7 @@ it("marks the slide the agent works on unless it is the current one", () => {
 it("names the cursor after the agent without the label bubble", () => {
   const deck = newDeck(); setDeck(deck, null);
   mount(createElement(AiCursor, { view: { x: 0, y: 0, zoom: 1 }, grid: false }));
-  act(() => setAi({ cursor: { x: 1, y: 2, slide: getState().deck.slides[0].id, label: "Restyling", at: Date.now() } }));
+  act(() => setAi({ cursor: { x: 1, y: 2, slide: getState().deck.slides[0].id, at: Date.now() } }));
   expect(host.querySelector(".ai-name")!.textContent).toBe("Claude");
   expect(host.textContent).not.toContain("Restyling");
 });

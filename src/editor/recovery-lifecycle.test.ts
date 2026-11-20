@@ -39,7 +39,7 @@ afterEach(async () => {
 });
 
 it("debounces only committed deck/path/dirty changes for 500 ms", async () => {
-  select([]); setAi({cursor:{x:1,y:2,slide:"s",label:"AI",at:0}}); setView({x:10,y:10,zoom:1});
+  select([]); setAi({cursor:{x:1,y:2,slide:"s",at:0}}); setView({x:10,y:10,zoom:1});
   await vi.advanceTimersByTimeAsync(1000);
   expect(calls("recovery_write")).toHaveLength(0);
   add(); await vi.advanceTimersByTimeAsync(499); expect(calls("recovery_write")).toHaveLength(0);

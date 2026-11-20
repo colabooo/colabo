@@ -19,7 +19,7 @@ export type AiState = {
   follow: boolean;
   // Slide coordinates; `at` is Date.now() of the last move.
   // `slide` is a slide id, so inserting or moving slides keeps the cursor on its slide.
-  cursor: { space?: "viewport"; x: number; y: number; slide: string; label: string; at: number } | null;
+  cursor: { space?: "viewport"; x: number; y: number; slide: string; at: number } | null;
   selection: string[];
   // Display name from the MCP client ("Claude", "Codex", "AI"); null until a client names itself.
   agent: { name: string | null };
@@ -27,7 +27,7 @@ export type AiState = {
   job: { label: string; slide: number; done: number; total: number } | null;
   // How the last batch that changed anything ended. `history` is the history right after it, so the UI
   // can tell whether its undo step is still the latest; `changes` counts the ops applied.
-  lastJob: { label: string; changes: number; outcome: JobOutcome; history: unknown; at: number } | null;
+  lastJob: { changes: number; outcome: JobOutcome; history: unknown; at: number } | null;
 };
 export type JobOutcome = "done" | "interrupted" | "paused" | "editing" | "failed";
 export type TableCell = {id:string;row:number;col:number;endRow:number;endCol:number};

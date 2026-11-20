@@ -45,7 +45,7 @@ describe("play", () => {
     expect(r.created).toHaveLength(2);
     expect(getState().history.past).toHaveLength(1);
     const { ai } = getState();
-    expect(ai.cursor).toMatchObject({ x: 500, y: 125, slide: getState().deck.slides[0].id, label: "label" });
+    expect(ai.cursor).toMatchObject({ x: 500, y: 125, slide: getState().deck.slides[0].id });
     expect(ai.selection).toEqual([r.created[1]]);
     undo();
     expect(getState().deck).toBe(d0);
@@ -211,7 +211,7 @@ describe("play", () => {
       expect(seen).toEqual([0, 1, 2, 3]);
       const { ai, history } = getState();
       expect(ai.job).toBeNull();
-      expect(ai.lastJob).toMatchObject({ label: "label", changes: 3, outcome: "done" });
+      expect(ai.lastJob).toMatchObject({ changes: 3, outcome: "done" });
       expect(ai.lastJob!.history).toBe(history);
     });
 
@@ -252,11 +252,11 @@ describe("play", () => {
       await play(batch, "label");
       off();
       expect(jobs).toEqual([]);
-      expect(getState().ai.lastJob).toMatchObject({ label: "label", changes: batch.length, outcome: "done", history: getState().history });
+      expect(getState().ai.lastJob).toMatchObject({ changes: batch.length, outcome: "done", history: getState().history });
     });
 
     it("a refused batch leaves lastJob alone", async () => {
-      const last = { label: "old", changes: 1, outcome: "done" as const, history: null, at: 1 };
+      const last = { changes: 1, outcome: "done" as const, history: null, at: 1 };
       setAi({ paused: true, lastJob: last });
       await run(batch);
       expect(getState().ai.lastJob).toBe(last);

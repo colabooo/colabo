@@ -88,7 +88,7 @@ const context = () => {
 function remember(target: VirtualText | void) {
   caret = target ? { target, text: target.read(), start: 0, end: target.read().length, generation: getState().documentGeneration, context: context(), deck: getState().deck } : null;
 }
-const cursor = (p: Point) => setAi({ cursor: { ...p, space: "viewport", slide: "", label: "", at: Date.now() } });
+const cursor = (p: Point) => setAi({ cursor: { ...p, space: "viewport", slide: "", at: Date.now() } });
 
 export async function pointer(input: unknown): Promise<void> {
   const parsed = PointerSchema.safeParse(input);

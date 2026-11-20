@@ -101,12 +101,12 @@ function follow(i: number) {
 }
 
 // Glide the cursor to element `id` (if it exists) and wait one step.
-async function point(id: string, label: string, ms: number) {
+async function point(id: string, ms: number) {
   const hit = locate(id);
   if (!hit) return;
   const { el } = hit;
   const slide = getState().deck.slides[hit.slide].id;
-  setAi({ cursor: { x: el.x + el.w / 2, y: el.y + el.h / 2, slide, label, at: Date.now() }, selection: [el.id] });
+  setAi({ cursor: { x: el.x + el.w / 2, y: el.y + el.h / 2, slide, at: Date.now() }, selection: [el.id] });
   await pause(ms);
 }
 
@@ -145,7 +145,7 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
       const el = last && adds(last) ? r.created.at(-1) : last && targetsOf(last).length ? touched.at(-1) : undefined;
       const withEl = r.deck.slides.findIndex((s) => walk(s.elements).some((n) => n.el.id === el));
       if (last) follow(landedOn(last) ?? (el ? withEl : last.op === "updateSlide" ? slideAt(last.slide) : -1));
-      finished(label, ops.length, "done", history);
+      finished(ops.length, "done", history);
     }
     return r;
   }
@@ -170,9 +170,9 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
       // Resolve names to ids up front: an update may rename the element.
       // A group op glides over each target, then lands on the new group.
       const ids = targetsOf(op).map((t) => locate(t, slideRef(op))?.el.id);
-      for (const t of ids.slice(0, -1)) if (t) await point(t, label, ms / 2);
+      for (const t of ids.slice(0, -1)) if (t) await point(t, ms / 2);
       let id = ids.at(-1);
-      if (id) await point(id, label, ms);
+      if (id) await point(id, ms);
       const s = getState();
       // Re-resolved in the live deck: the user may have changed it (without an undo step) during the glide.
       const live = [touches(s.deck, op)];
@@ -185,7 +185,7 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
       if (saveOnly(op)) {
         done++;
         progress();
-        if (id) await point(id, label, ms);
+        if (id) await point(id, ms);
         continue;
       }
       const r = commit([op], { history: false });
@@ -202,18 +202,18 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
       progress(landed);
       if (landed !== undefined) follow(landed);
       if (adds(op)) id = r.created[0];
-      if (id) await point(id, label, ms);
+      if (id) await point(id, ms);
     }
     outcome = "done";
     return { ok: true, deck: getState().deck, created };
   } finally {
     // Once a commit pushed it, `history` is the batch's own undo step; a later user commit makes it differ.
-    finished(label, done, outcome, pushed ? history : null);
+    finished(done, outcome, pushed ? history : null);
   }
 }
 
-function finished(label: string, changes: number, outcome: JobOutcome, history: unknown) {
-  setAi({ job: null, lastJob: { label, changes, outcome, history, at: Date.now() } });
+function finished(changes: number, outcome: JobOutcome, history: unknown) {
+  setAi({ job: null, lastJob: { changes, outcome, history, at: Date.now() } });
 }
 
 const saveOnly = (op: Op) => op.op === "saveComponent";

@@ -100,6 +100,7 @@ fn main() {
             bridge::ai_recycle,
             bridge::ai_resume,
             bridge::web_footprint,
+            bridge::web_restart,
             set_menu_lang
         ])
         .build(tauri::generate_context!())

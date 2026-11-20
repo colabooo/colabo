@@ -1194,14 +1194,17 @@ describe("a call that arrives when the page is past the limit (r2)", () => {
     try { await startBridge(); } finally { delete (window as any).__TAURI_INTERNALS__; }
     const handler = vi.mocked(listen).mock.calls.at(-1)![1] as (e: { payload: unknown }) => Promise<void>;
     let mb = RECYCLE_MB - 1;
-    vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "web_footprint" ? mb : cmd === "ai_recycle" ? true : cmd === "ai_start" ? true : undefined));
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "web_footprint" ? mb : cmd === "ai_recycle" || cmd === "web_restart" || cmd === "ai_start" ? true : undefined));
     await handler({ payload: { rid: "small", tool: "outline", args: {} } });
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("ai_respond", expect.objectContaining({ rid: "small" })));
     expect(reload).not.toHaveBeenCalled();
     mb = RECYCLE_MB;
     await handler({ payload: { rid: "big", tool: "outline", args: {} } });
-    expect(reload).toHaveBeenCalledTimes(1);
+    // The app ends the web process (a reload alone would keep it and its memory); the page reloads itself only when
+    // the app cannot.
     expect(invoke).toHaveBeenCalledWith("ai_recycle", expect.any(Uint8Array));
+    expect(invoke).toHaveBeenCalledWith("web_restart");
+    expect(reload).not.toHaveBeenCalled();
     // Nothing more starts on the page that is going (the app sends this call to the new page).
     await handler({ payload: { rid: "after", tool: "outline", args: {} } });
     expect(invoke).not.toHaveBeenCalledWith("ai_start", { rid: "big" });
@@ -1209,4 +1212,20 @@ describe("a call that arrives when the page is past the limit (r2)", () => {
     vi.mocked(invoke).mockReset();
     reload.mockRestore();
   });
+});
+
+it("a footprint reading that never comes back holds no call: it counts as none after 3 s (r2)", async () => {
+  const { invoke } = await import("@tauri-apps/api/core");
+  vi.useFakeTimers();
+  try {
+    vi.mocked(invoke).mockImplementation((cmd: string) => (cmd === "web_footprint" ? new Promise(() => {}) : Promise.resolve(undefined)) as never);
+    const reload = vi.fn();
+    const r = recycleIfLarge(reload);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await r).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    vi.mocked(invoke).mockReset();
+  }
 });

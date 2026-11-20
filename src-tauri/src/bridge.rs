@@ -69,6 +69,7 @@ impl Bridge {
     /// The web process ended (wry would only reload the page, leaving the call in flight to wait out its two minutes):
     /// the calls it was running fail now, new ones are told the app is starting until the reloaded page listens.
     pub fn terminated(&self) {
+        eprintln!("colabo: the page's web process ended; reloading the page");
         let mut pending = self.pending.lock().unwrap();
         self.ready.store(false, Ordering::SeqCst);
         self.crashed.store(true, Ordering::SeqCst);
@@ -84,13 +85,18 @@ impl Bridge {
             return false;
         }
         self.ready.store(false, Ordering::SeqCst);
+        eprintln!("colabo: the page hands over its state ({} KB) to be reloaded", carried.len() / 1024);
         *self.carried.lock().unwrap() = Some(carried);
         true
     }
 
     fn resume(&self) -> Resume {
         match self.carried.lock().unwrap().take() {
-            Some(bytes) => Resume::Carried(bytes),
+            // A recycle ends the process on purpose: the page comes back with its state, not as after a crash.
+            Some(bytes) => {
+                self.crashed.store(false, Ordering::SeqCst);
+                Resume::Carried(bytes)
+            }
             None if self.crashed.swap(false, Ordering::SeqCst) => Resume::Crashed,
             None => Resume::Nothing,
         }
@@ -355,7 +361,9 @@ pub fn ai_ready(app: AppHandle, bridge: State<Bridge>) {
     bridge.carried.lock().unwrap().take(); // a reload that did not happen (the editor changed meanwhile), or one taken
     bridge.ready.store(true, Ordering::SeqCst);
     // Calls the old page never started (it reloaded first) run here.
-    for payload in bridge.unstarted() {
+    let waiting = bridge.unstarted();
+    eprintln!("colabo: the page listens; {} waiting call(s) sent to it", waiting.len());
+    for payload in waiting {
         if let Err(e) = app.emit("ai-request", payload) {
             eprintln!("colabo: could not send a waiting call to the page: {e}");
         }
@@ -381,25 +389,31 @@ pub fn ai_resume(bridge: State<Bridge>) -> IpcResponse {
     }
 }
 
+/// The page's web process (its pid), from the WKWebView; None where unknown.
+#[cfg(target_os = "macos")]
+fn web_pid(webview: &tauri::Webview) -> Option<i32> {
+    let (tx, rx) = channel();
+    webview
+        .with_webview(move |w| {
+            use objc2::{msg_send, runtime::AnyObject, sel};
+            let view = w.inner() as *mut AnyObject;
+            // SAFETY: `inner` is the live WKWebView on the main thread; the private selector is checked first.
+            let pid: i32 = unsafe {
+                let known: bool = msg_send![view, respondsToSelector: sel!(_webProcessIdentifier)];
+                if known { msg_send![view, _webProcessIdentifier] } else { 0 }
+            };
+            let _ = tx.send(pid);
+        })
+        .ok()?;
+    rx.recv_timeout(Duration::from_secs(2)).ok().filter(|p| *p > 0)
+}
+
 /// The page's web process footprint in MB (what WebKit's own memory limit goes by); None where unknown.
 #[tauri::command]
 pub async fn web_footprint(webview: tauri::Webview) -> Option<u64> {
     #[cfg(target_os = "macos")]
     {
-        let (tx, rx) = channel();
-        webview
-            .with_webview(move |w| {
-                use objc2::{msg_send, runtime::AnyObject, sel};
-                let view = w.inner() as *mut AnyObject;
-                // SAFETY: `inner` is the live WKWebView on the main thread; the private selector is checked first.
-                let pid: i32 = unsafe {
-                    let known: bool = msg_send![view, respondsToSelector: sel!(_webProcessIdentifier)];
-                    if known { msg_send![view, _webProcessIdentifier] } else { 0 }
-                };
-                let _ = tx.send(pid);
-            })
-            .ok()?;
-        let pid = rx.recv_timeout(Duration::from_secs(2)).ok().filter(|p| *p > 0)?;
+        let pid = web_pid(&webview)?;
         let mut info: libc::rusage_info_v0 = unsafe { std::mem::zeroed() };
         // SAFETY: a v0 buffer for the v0 flavour.
         let ok = unsafe { libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V0, &mut info as *mut _ as *mut libc::rusage_info_t) } == 0;
@@ -409,6 +423,25 @@ pub async fn web_footprint(webview: tauri::Webview) -> Option<u64> {
     {
         let _ = webview;
         None
+    }
+}
+
+/// Ends the page's web process once the page has handed its state over (`ai_recycle`): a reload alone keeps the same
+/// process and what WebKit holds in it. The termination handler then loads the page in a new one. False: no process
+/// to end (the page reloads itself instead).
+#[tauri::command]
+pub async fn web_restart(webview: tauri::Webview) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let Some(pid) = web_pid(&webview) else { return false };
+        eprintln!("colabo: ending web process {pid} to free its memory (the page's state is carried over)");
+        // SAFETY: a plain signal to the page's own web content process.
+        unsafe { libc::kill(pid, libc::SIGKILL) == 0 }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = webview;
+        false
     }
 }
 
@@ -529,7 +562,9 @@ mod tests {
         bridge.pending.lock().unwrap().get_mut("r1").unwrap().started = false;
         assert!(bridge.recycle(vec![7, 8]), "a call not started yet goes to the new page");
         assert_eq!(bridge.unavailable(), Some(("app_starting", "app_starting")));
+        bridge.terminated(); // the recycle ends the process on purpose
         assert_eq!(bridge.resume(), Resume::Carried(vec![7, 8]));
+        assert!(!bridge.crashed.load(Ordering::SeqCst), "the next page load is not taken for a crash");
         assert_eq!(bridge.resume(), Resume::Nothing);
     }
 

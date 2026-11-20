@@ -25,6 +25,7 @@ import { prefersReducedMotion } from "../motion/play";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { pointer } from "./pointer";
 import { captureSlide, captureTransition, toBytes } from "../render/capture";
+import { withTimeout } from "../render/offscreen";
 import { captureViewport } from "./capture";
 import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
 import { remember, rememberApplied, staleError } from "./seen";
@@ -402,17 +403,20 @@ export function enqueue(tool: string, args: unknown, start = async () => true): 
  * the new page, and answers new calls meanwhile app_starting, which `colabo mcp` retries. */
 export const RECYCLE_MB = 1536;
 let recycling = false; // the state is handed over and the page is going: start nothing more here
-export async function recycleIfLarge(reload = () => location.reload()): Promise<boolean> {
+// A reload alone keeps the web process and what WebKit holds in it: the app ends the process and loads the page anew.
+const restart = async () => { if (!(await invoke<boolean>("web_restart").catch(() => false))) location.reload(); };
+export async function recycleIfLarge(reload = restart): Promise<boolean> {
   const idle = (s = getState()) => !calls && !s.editing && !s.interaction && !s.imagesBusy && !s.presenting && !s.previewing && !s.ai.job;
   if (!idle()) return false;
-  const mb = await invoke<number | null>("web_footprint").catch(() => null);
+  // Never a reason to hold a call: a reading that does not come back in 3 s counts as none.
+  const mb = await withTimeout(invoke<number | null>("web_footprint"), 3000, "footprint").catch(() => null);
   if (mb == null || mb < RECYCLE_MB || !idle()) return false;
   const before = getState(), bytes = encodeCarried();
   if (!(await invoke<boolean>("ai_recycle", bytes).catch(() => false))) return false;
   // Anything that happened while the state was handed over (a user edit, a call) would be lost with the page.
   if (getState() !== before || !idle()) { await invoke("ai_ready").catch(console.error); return false; }
   recycling = true;
-  reload();
+  void reload();
   return true;
 }
 

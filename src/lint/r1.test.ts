@@ -65,8 +65,11 @@ describe("small-text: what the audience reads in a shown deck is at least type.b
     expect(only(deckOf("keynote", [photo, caption(28), credit]), "small-text")).toEqual([]);
     // With a 64px title on the slide the same 18px caption is a caption.
     expect(only(deckOf("keynote", [photo, title, caption(18), credit]), "small-text")).toEqual([]);
-    // A credit by its words, whatever its name ("사진 …", "출처: …"), at 16px: no finding.
-    expect(only(deckOf("keynote", [title, text("note", 80, 600, 600, 30, [p("사진 NASA 지구관측소", { size: 16 })])]), "small-text")).toEqual([]);
+    // A credit by its words, whatever its name ("사진 …", "출처: …"), at 16px: no finding; the same 16px line that is
+    // not a credit is reading text.
+    expect(only(deckOf("keynote", [title, text("line", 80, 600, 600, 30, [p("사진 NASA 지구관측소", { size: 16 })])]), "small-text")).toEqual([]);
+    expect(only(deckOf("keynote", [title, text("line", 80, 600, 600, 30, [p("출처: 세계 빛공해 지도", { size: 16 })])]), "small-text")).toEqual([]);
+    expect(only(deckOf("keynote", [title, text("line", 80, 600, 600, 30, [p("빛이 바꾸는 것들", { size: 16 })])]), "small-text")).toHaveLength(1);
   });
   it("read decks keep the word count (a short 17px line in a report is not named)", () => {
     expect(only(deckOf("report", [title, text("body", 80, 300, 600, 80, [p("짧은 본문 한 줄", { size: 17 })])]), "small-text")).toEqual([]);
@@ -126,7 +129,8 @@ describe("vertical-balance: a block set in the middle, and the right side", () =
     expect(reach(deckOf("keynote", centred))).toEqual([]);
     expect(reach(deckOf("keynote", [...block(623), { id: "img", name: "image", type: "image", fit: "cover", x: 760, y: 100, w: 400, h: 400 } as Element]))).toEqual([]);
     // The dimmed copy of the slide before (over previous) is not this slide's block.
-    expect(reach(deckOf("keynote", [group("previous", block(623), { opacity: 0.2 }), text("number", 80, 200, 1120, 300, [p("38%", { size: 200, font: "heading" }, { align: "center" })])]))).toEqual([]);
+    // Its own number, left and short, is one text: no block of three; the copy's three lines would make one.
+    expect(reach(deckOf("keynote", [group("previous", block(623), { opacity: 0.2 }), text("number", 80, 200, 400, 300, [p("38%", { size: 200, font: "heading" })])]))).toEqual([]);
   });
 });
 

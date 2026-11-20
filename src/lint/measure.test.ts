@@ -32,6 +32,10 @@ describe("lastWordAlone (ko-orphan)", () => {
     const b = "오늘 말씀드릴 네\n가지";
     expect(lastWordAlone(laid(b, on(b, [10])))).toBe(false);
     // After the author's break the last line wrapped again and left "가지" alone: an orphan.
+    // The last line has no space of its own: wrapped mid-word ("가나다라 / 마바사", overflow-wrap), it holds no 어절
+    // alone; the space before the author's break does not count.
+    const d = "오늘 말씀드릴\n가나다라마바사";
+    expect(lastWordAlone(laid(d, on(d, [8, 12])))).toBe(false);
     const c = "제목\n오늘 말씀드릴 가지";
     expect(lastWordAlone(laid(c, on(c, [3, 11])))).toBe(true);
   });

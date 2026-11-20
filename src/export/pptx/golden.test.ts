@@ -396,6 +396,32 @@ function v3Deck(): Deck {
   return DeckSchema.parse(d);
 }
 
+// Round r1: list paragraphs (bullets, dashes, numbers) in a text box and a shape, and value-label formats (decimals,
+// a signed percent with the real minus, a prefix, every series labelled) beside the same chart unformatted.
+function r1Deck(): Deck {
+  const quarters = ["1Q", "2Q", "3Q"];
+  const c = (x: number, y: number, name: string, over: Partial<Element & { type: "chart" }>): Element => ({ id: `e${++n}`, name, x, y, ...newChart(), w: 560, h: 280, categories: quarters, series: [{ name: "Revenue", values: [131.5, 141, 128.4] }], labels: true, ...over } as Element);
+  const charts = { ...newSlide(), id: "formats", elements: [
+    c(60, 60, "As typed", {}),
+    c(660, 60, "One decimal", { format: { decimals: 1, suffix: "억" } }),
+    c(60, 380, "Signed percent", { series: [{ name: "Growth", values: [6.6, 4.1, -1.4] }], format: { decimals: 1, suffix: "%", sign: true } }),
+    c(660, 380, "Every series", { series: [{ name: "2025", values: [12, 18, 15] }, { name: "2026", values: [14, 21, 19] }], highlight: ["2026"], labels: "all", format: { prefix: "$", decimals: 0 } }),
+  ] };
+  const r = applyOps({ ...newDeck(), slides: [charts] }, [
+    { op: "addSlide" },
+    { op: "add", slide: 1, element: { type: "text", name: "Bullets", x: 80, y: 80, w: 540, h: 300, paragraphs: [
+      { list: "bullet", lineHeight: 1.6, runs: [{ text: "원재료비 비중이 2.3%p 올라 영업이익률 하락의 대부분을 설명함", size: 24 }] },
+      { list: "bullet", lineHeight: 1.6, runs: [{ text: "Labour cost fell by the same amount", size: 24 }] },
+      { list: "dash", lineHeight: 1.6, runs: [{ text: "대시 항목", size: 24, color: "muted" }] }] } },
+    { op: "add", slide: 1, element: { type: "text", name: "Numbers", x: 680, y: 80, w: 520, h: 300, paragraphs: [
+      { list: "number", runs: [{ text: "예산 승인", size: 28 }] }, { list: "number", runs: [{ text: "공동구매 계약", size: 28 }] }, { list: "number", runs: [{ text: "Review", size: 28 }] }] } },
+    { op: "add", slide: 1, element: { type: "shape", name: "Listed shape", geometry: "rect", x: 80, y: 440, w: 1120, h: 200, fill: "surface", verticalAlign: "top", paragraphs: [
+      { list: "bullet", align: "left", runs: [{ text: "Inside a shape, with its inset", size: 24 }] }, { list: "number", align: "left", runs: [{ text: "첫째", size: 24 }] }] } },
+  ]);
+  if (!r.ok) throw new Error(r.message);
+  return DeckSchema.parse(r.deck);
+}
+
 // Design system v3 depth: gradients on a background, shapes (linear three-stop, radial with alpha) and a text run;
 // a greyscale picture with a shadow beside the same picture plain, and a scrim over a picture under text.
 async function depthDeck(): Promise<Deck> {
@@ -446,7 +472,7 @@ function expected(deck: Deck) {
 describe.skipIf(process.env.COLABO_EXPORT_CHECK !== "1")("golden PPTX decks", () => {
   it("writes golden decks", async () => {
     mkdirSync(OUT, { recursive: true });
-    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()], ["chart-layout", chartLayoutDeck()], ["media", await mediaDeck()], ["design-noir", designDeck("noir")], ["design-paper", designDeck("paper")], ["design-v3", v3Deck()], ["depth", await depthDeck()]] as const) {
+    for (const [name, deck] of [["text", textDeck()], ["type", typeDeck()], ["shapes", shapeDeck()], ["motion", motionDeck()], ["images", await imageDeck()], ["tables", tableDeck()], ["charts", chartDeck()], ["chart-layout", chartLayoutDeck()], ["media", await mediaDeck()], ["design-noir", designDeck("noir")], ["design-paper", designDeck("paper")], ["design-v3", v3Deck()], ["depth", await depthDeck()], ["r1", r1Deck()]] as const) {
       writeFileSync(`${OUT}/${name}.pptx`, exportPptx(deck));
       writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ ...deck, expect: expected(deck) }, null, 2));
       deck.slides.forEach((slide, i) => {

@@ -61,8 +61,14 @@ export function keepStyle(ps: Paragraph[], value: string | Paragraph[], unit = f
     const { runs: _r, ...para } = model;
     // A unit run (a number slot's second, smaller run) is the template's own: the line is redone from its first run.
     const out = withText([{ ...para, runs: [model.runs.find((r) => !r.field) ?? model.runs[0] ?? { text: "" }] }], typeof value === "string" ? given.runs[0].text : unit ? unitRuns([given], model.runs[0]?.size) : [given], { unit });
-    // Text that was Korean already has its Korean line height: keep it as it is.
-    return out.map((p) => { if (!was) return p; const { lineHeight: _x, ...q } = p; return model.lineHeight === undefined ? q : { ...q, lineHeight: model.lineHeight }; });
+    // Text that was Korean already has its Korean line height: keep it as it is. withText keeps alignment and line
+    // height; the list comes back here.
+    return out.map((p): Paragraph => {
+      const listed = { ...p, ...(model.list && { list: model.list }) };
+      if (!was) return listed;
+      const { lineHeight: _x, ...q } = listed;
+      return model.lineHeight === undefined ? q : { ...q, lineHeight: model.lineHeight };
+    });
   });
 }
 /** Elements a step run never dims: the slide's title and page furniture. */

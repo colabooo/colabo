@@ -21,13 +21,13 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `report`
 ## Words
 - **Budget** → `rules.json#words.max.report`, target `words.target.report`.
 - **Every evidence page has a head message.** That is a verdict line, or an action title (`verdict.required`).
-- **Bullets.** 개조식: end in ~함, ~임 or a noun. One level only.
+- **Bullets.** 개조식: end in ~함, ~임 or a noun. One level only, as `list: "bullet"` paragraphs.
 
 ## Layouts by beat
 | Beat | Layouts | Why |
 |---|---|---|
-| summary | `report-page`, `metric-grid` | Korean reports put the conclusion first (first study §3.9) |
-| section-body | `report-page`, `kpi-verdict`, `exhibit`, `table-clean`, `chart-focus` | Label + head message + evidence + unit + source (study §5.5) |
+| summary | `report-page`, `metric-grid` | Korean reports put the conclusion first |
+| section-body | `report-page`, `kpi-verdict`, `exhibit`, `table-clean`, `chart-focus` | Label + head message + evidence + unit + source |
 | close | `closing` | Owner, item, date |
 
 ## Themes

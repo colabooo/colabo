@@ -21,7 +21,7 @@
       "status": "existing",
       "source": "study §7.1 (K1–K3 1–6 words, H2–H5 2–7 어절, R1–R3 27–110 words, R4–R6 60–230 어절)",
       "confidence": "estimated",
-      "note": "Words outside the furniture bands (lint text-density warns past this). Hangul counts 어절 as words. A deck without a recipe keeps 40."
+      "note": "Words outside the furniture bands (lint text-density warns past this): what lies between spaces, so Hangul counts 어절; table cells and a component's step numerals are not counted. A deck without a recipe keeps 40."
     },
     "words.target": {
       "value": {

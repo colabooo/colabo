@@ -60,6 +60,7 @@ const run = (r: R, theme: Deck["theme"]) => ({
 const paragraphs = (r: R, theme: Deck["theme"]) => Array.from({ length: r.int(0, 3) }, () => ({
   ...(r.chance(0.6) && { lineHeight: r.pick([0.8, 0.9, 1, 1.05, 1.15, 1.2, 1.25, 1.4, 1.8, 2.5]) }),
   ...(r.chance(0.3) && { align: r.pick(["left", "center", "right"]) }),
+  ...(r.chance(0.3) && { list: r.pick(["bullet", "dash", "number"]) }),
   runs: Array.from({ length: r.int(0, 3) }, () => run(r, theme)),
 }));
 function element(r: R, theme: Deck["theme"], photo: string) {
@@ -72,7 +73,8 @@ function element(r: R, theme: Deck["theme"], photo: string) {
     case 3: {
       const kind = r.pick(["bar", "line", "pie"]), n = r.int(1, 5), cats = Array.from({ length: n }, (_, i) => `C${i}`);
       return { ...box, w: Math.max(box.w, 40), h: Math.max(box.h, 40), type: "chart", kind, categories: cats, series: kind === "pie" ? [{ name: "s", values: cats.map(() => r.int(1, 100)) }] : Array.from({ length: r.int(1, 3) }, (_, j) => ({ name: `S${j}`, values: cats.map(() => r.pick([0, -5, 1e6, r.next() * 100])) })),
-        ...(r.chance(0.5) && { labels: r.pick([true, false, "ends", "focus"]) }), ...(kind !== "pie" && r.chance(0.5) && { axis: r.pick(["full", "minimal", "none"]) }), ...(r.chance(0.5) && { fontSize: r.int(10, 48) }), ...(kind !== "pie" && r.chance(0.4) && { highlight: [cats[0]] }), ...(kind === "bar" && r.chance(0.3) && { horizontal: true }) };
+        ...(r.chance(0.5) && { labels: r.pick([true, false, "all", "ends", "focus"]) }),
+        ...(r.chance(0.4) && { format: { ...(r.chance(0.6) && { decimals: r.int(0, 6) }), ...(r.chance(0.4) && { prefix: r.pick(["$", "₩", "약 "]) }), ...(r.chance(0.5) && { suffix: r.pick(["%", "억", "%p", " pts"]) }), ...(r.chance(0.5) && { sign: true }) } }), ...(kind !== "pie" && r.chance(0.5) && { axis: r.pick(["full", "minimal", "none"]) }), ...(r.chance(0.5) && { fontSize: r.int(10, 48) }), ...(kind !== "pie" && r.chance(0.4) && { highlight: [cats[0]] }), ...(kind === "bar" && r.chance(0.3) && { horizontal: true }) };
     }
     default: return { ...box, type: "table", ...(r.chance(0.3) && { emphasisColumn: { index: 0, fill: color(r) } }) };
   }
@@ -88,7 +90,8 @@ function op(r: R, d: Deck, photo: string): unknown {
     case 7: return names.length ? { op: "stepRun", slide: si, steps: Array.from({ length: r.int(1, 4) }, () => ({ focus: [r.pick(names)] })), ...(r.chance(0.5) && { dim: r.next() }), ...(r.chance(0.5) && { transition: r.pick(["none", "morph"]) }) } : { op: "addSlide" };
     case 8: return { op: "duplicateSlide", slide: si };
     case 9: return d.slides.length > 1 ? { op: "deleteSlide", slide: si } : { op: "addSlide" };
-    case 10: return names.length ? { op: "update", target: r.pick(names), slide: si, props: r.pick([{ x: r.int(-100, 1300) }, { opacity: r.next() }, { paragraphs: paragraphs(r, d.theme) }, { fill: paint(r, d.theme) }, { grayscale: true }, { w: 0, h: 0 }]) } : { op: "addSlide" };
+    case 10: return names.length ? { op: "update", target: r.pick(names), slide: si, props: r.pick([{ x: r.int(-100, 1300) }, { opacity: r.next() }, { paragraphs: paragraphs(r, d.theme) }, { fill: paint(r, d.theme) }, { grayscale: true }, { w: 0, h: 0 },
+      { text: r.pick(TEXTS) }, { text: paragraphs(r, d.theme) }, { style: { color: color(r), ...(r.chance(0.5) && { list: r.pick(["bullet", "number", null]) }) } }, { w: r.int(1, 1400), scaleText: true }]) } : { op: "addSlide" };
     default: return names.length ? { op: "delete", target: r.pick(names), slide: si } : { op: "addSlide" };
   }
 }

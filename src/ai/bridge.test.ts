@@ -52,6 +52,22 @@ describe("handleTool", () => {
     expect(r).toEqual({ ok: true, text: expect.stringContaining("Slide 1 [") });
   });
 
+  it("outline ends with where the deck is saved and whether it changed since (round r1 A22)", async () => {
+    const last = async () => ((await handleTool("outline", {})) as { text: string }).text.split("\n").at(-1);
+    expect(await last()).toBe("File: not saved yet (deck_save with a path)");
+    setDeck(newDeck(), "/docs/mine.colabo");
+    expect(await last()).toBe("File: /docs/mine.colabo; saved");
+    addText();
+    expect(await last()).toBe("File: /docs/mine.colabo; unsaved changes");
+  });
+
+  it("apply names new slides with their index; a step run's copies too (round r1 A20)", async () => {
+    commit([{ op: "addSlide" }, { op: "add", slide: 1, element: { type: "text", name: "item-1" } }, { op: "add", slide: 1, element: { type: "text", name: "item-2" } }]);
+    const r = await handleTool("apply", { label: "Steps", ops: [{ op: "stepRun", slide: 1, steps: [{ focus: ["item-1"] }, { focus: ["item-2"] }] }] }) as { ok: true; text: string };
+    const id = getState().deck.slides[2].id;
+    expect(r.text).toContain(`Created: ${id} (slide index 2)`);
+  });
+
   it("outline starts with what the user is viewing, selecting and editing", async () => {
     commit([{ op: "addSlide" }]);
     commit([{ op: "add", slide: 1, element: { type: "text", name: "title" } }, { op: "add", slide: 1, element: { type: "text", name: "body" } }]);

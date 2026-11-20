@@ -183,6 +183,10 @@ describe("text-on-image", () => {
     // At opacity 0.4 (above the dimmed-context 0.35): under = 5 × 0.4 + 240 × 0.6 = 146; L 0.2874 → 0.9445 / 0.3374 = 2.8.
     expect(lint(photo(bright), scrim(up([[0, 1], [1, 1]]), { opacity: 0.4 }), quote(80, 500, 900, 80))[0]).toMatch(/ is 2\.7:1 through its scrim/);
     expect(lint(photo(bright), scrim(up([[0, 1], [1, 1]])), quote(80, 500, 900, 80))).toEqual([]);
+    // A hand-made scrim grouped with its photo, the group at opacity 0.4: the same 0.4 thins it (round r1 A16), so the
+    // same 2.7:1; the group's opacity is not lost by reading its leaves.
+    const grouped = [photo(bright), scrim(up([[0, 1], [1, 1]])), { op: "group", targets: ["photo", "scrim"], name: "backdrop" }, { op: "update", target: "backdrop", props: { opacity: 0.4 } }];
+    expect(lint(...grouped, quote(80, 500, 900, 80))[0]).toMatch(/ is 2\.7:1 through its scrim/);
     const d = ok(newDeck(), [{ op: "setTheme", preset: "night", recipe: "keynote" }, photo(bright), { op: "add", slide: 0, element: { type: "shape", name: "panel", x: 60, y: 480, w: 940, h: 120, fill: "#ffffff" } }, quote(80, 500, 900, 80)]);
     expect(only(d, "text-on-image")).toEqual([]);
     expect(only(d, "contrast")).toHaveLength(1);

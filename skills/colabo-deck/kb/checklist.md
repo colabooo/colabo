@@ -3,7 +3,7 @@
 Run this on a finished deck, after `lint` (deck-wide) and after rendering every slide.
 
 - **Format.** Every line is a yes/no question. "Yes" is the pass.
-- **Lint column.** It names the rule that checks the line automatically. marks a rule proposed in spec v3 §4.5. "—" means a person or the agent judges it by looking at the render.
+- **Lint column.** It names the rule that checks the line automatically. "—" means a person or the agent judges it by looking at the render. Lint reads the deck's data, not the picture, so every line is also checked by eye in the renders.
 - **Numbers.** They come from [`rules.json`](../../colabo-design/kb/numbers.md) and [`recipes.json`](../../colabo-design/kb/numbers.md) by key, for the deck's recipe.
 
 ## Deck level
@@ -22,7 +22,7 @@ Run this on a finished deck, after `lint` (deck-wide) and after rendering every 
 | D10 | All photos share one treatment (all colour or all black-and-white)? | `photo-treatment` |
 | D11 | Only theme fonts are used? | `font-count`, `font-unknown` |
 | D12 | Reading just the titles and verdict lines in order tells the story? | — |
-| D13 | Transitions follow `recipes.json#<id>.motion`, and the deck uses at most two transition types? | — |
+| D13 | Transitions follow `recipes.json#<id>.motion`, and the deck uses at most `motion.transitionTypes.max` kinds, the cut included (step runs cut)? | `transition-types` |
 | D14 | Nothing imitates a company's identity (logos, characters, signature gradients, typefaces, exact compositions)? | — |
 
 ## Slide level
@@ -31,16 +31,16 @@ Run this on a finished deck, after `lint` (deck-wide) and after rendering every 
 |---|---|---|
 | S1 | The slide has exactly one focal element, clearly the largest? | `weak-hierarchy` |
 | S2 | Shown decks: the focal text is at least `type.focal.min` and at least `type.focalRatio.min` × the next text? | `focal-size`, `weak-hierarchy` |
-| S3 | Words are within `words.max` for the recipe (furniture excluded)? | `text-density` |
+| S3 | Words are within `words.max` for the recipe (furniture, table cells and step numerals excluded; a Korean 어절 is a word)? | `text-density` |
 | S4 | A statement is within `words.statement.max`, and centred in shown decks when within `align.centerMaxWords`? | `text-density`, — |
 | S5 | Evidence slides state their conclusion: an action title, or a label title with a verdict or headline? | `label-title`, `kpi-verdict` |
-| S6 | Main text is at least `type.body.min`, and captions at least `type.caption.min`? | `small-text` |
+| S6 | Text the audience reads is at least `type.body.min` (a caption that is the slide's only words included), and labels, credits and sources at least `type.caption.min`? | `small-text` |
 | S7 | Korean lines break by meaning, titles have two lines at most, and no lone 어절 sits on the last line? | `ko-orphan` |
 | S8 | Korean line height is the `type-scale.json` value for the role (fitter-set, not overridden) and never below `ko.lineHeight.min`? | `display-leading` |
-| S9 | The accent is used in one place, and that place is the point of the slide? | `accent-area`, — |
+| S9 | The accent marks one thing (`color.accentUsesPerSlide.max`), and that thing is the point of the slide? | `accent-uses`, `accent-area` |
 | S10 | Emphasis uses colour, dimming or size only? No boxes, underlines, shadows or exclamation marks for emphasis | — |
 | S11 | There is at most one gradient, it sits on an allowed layout, it is not on data, and it has no purple-band stops? | `gradient-use`, `ai-palette` |
-| S12 | Text on a photo or gradient passes `contrast.text.min` against what is behind it (a scrim or band)? | `text-on-image` |
+| S12 | Text on a photo or gradient passes `contrast.text.min` against what is behind it (a scrim or band), and no page furniture sits on a photo? | `text-on-image` |
 | S13 | Every chart highlights one category or series, has no legend for a single series, and follows `chart.axis` and `chart.valueLabels`? | `chart-legend`, `chart-axis` |
 | S14 | Read decks: every chart has a unit line, and every chart or key number has a source? | `unit-missing`, `missing-source` |
 | S15 | The chart has no more than `chart.categories.max` categories, and a pie no more than `chart.pie.maxSlices` slices? | `chart-series`, `pie-slices` |
@@ -48,6 +48,8 @@ Run this on a finished deck, after `lint` (deck-wide) and after rendering every 
 | S17 | Images are real (supplied or captured), none upscaled past `image.upscale.max`, and no empty slots remain? | `image-upscale`, `image-slot` |
 | S18 | Screens are not inside drawn device frames, and a zoom shows its context? | — |
 | S19 | Nothing overflows, overlaps or leaves the canvas? | `text-overflow`, `text-overlap`, `off-canvas` |
-| S20 | Lower content is balanced: no dead band where the content ran out? | `vertical-balance` |
+| S20 | The content fills the slide: no dead band at the bottom or on the right where it ran out? | `vertical-balance` |
+| S23 | No component sample text is left ("Source: name, date", "What this step involves")? | `placeholder-text` |
+| S24 | The items of one row or list are one size, and one role (every statement, every hero number) is one size across the deck? | `sibling-size`, `role-size` |
 | S21 | Builds use only add or focus (`dim`), in speaking order, within `motion.clickBudget` per click? | — |
 | S22 | No figures, quotes, customers or logos have been invented? | — |

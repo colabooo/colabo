@@ -42,8 +42,11 @@ describe("focal-size, kpi-line, unit-missing, chart-axis", () => {
   it("focal-size: exactly type.focal.min passes; a list layout marks its focus by contrast and is exempt", () => {
     expect(only(deckOf("keynote", [text("t", 80, 200, 1120, 80, [p("A claim", { size: 64 })])]), "focal-size")).toEqual([]);
     const items = [1, 2, 3].map((n) => text(`item-${n}`, 120, 100 + n * 120, 1040, 80, [p(`Item ${n}`, { size: 48 })]));
-    expect(only(deckOf("keynote", items), "focal-size")).toHaveLength(1); // the same text, not a list layout
-    expect(only(deckOf("keynote", [group("focus-list", items)]), "focal-size")).toEqual([]);
+    // Three items of one family are a list however they were made (round r1 C9: agenda, spec-list and process could not
+    // pass): exempt. Two are not a list: the largest text, 48px, is under keynote's 64.
+    expect(only(deckOf("keynote", items), "focal-size")).toEqual([]);
+    expect(only(deckOf("keynote", items.slice(0, 2)), "focal-size")).toHaveLength(1);
+    expect(only(deckOf("keynote", [group("focus-list", items.slice(0, 2))]), "focal-size")).toEqual([]);
   });
   it("kpi-line: an action title of exactly words.actionTitle's lower bound with a figure, a Hangul sentence ending, or a takeaway line", () => {
     const page = (title: string, extra: Element[] = []) => deckOf("ir", [text("title", 80, 64, 1120, 60, [p(title, { size: 36 })]), chart(), text("source", 80, 664, 800, 24, [p("출처: 회사 자료, 단위: 억 원", { size: 14 })]), ...extra]);
@@ -176,14 +179,17 @@ describe("text-on-image", () => {
     expect(long).toHaveLength(1);
     expect(lint(photo(bright), scrim(white("#fffe")), quote(80, 500, 900, 80))).toEqual(long);
   });
-  it("a scrim's own opacity thins it; a solid panel is the contrast rule's, not this one's; page furniture is exempt", () => {
+  it("a scrim's own opacity thins it; a solid panel is the contrast rule's, not this one's; page furniture is read against the photo", () => {
     // At opacity 0.4 (above the dimmed-context 0.35): under = 5 × 0.4 + 240 × 0.6 = 146; L 0.2874 → 0.9445 / 0.3374 = 2.8.
     expect(lint(photo(bright), scrim(up([[0, 1], [1, 1]]), { opacity: 0.4 }), quote(80, 500, 900, 80))[0]).toMatch(/ is 2\.7:1 through its scrim/);
     expect(lint(photo(bright), scrim(up([[0, 1], [1, 1]])), quote(80, 500, 900, 80))).toEqual([]);
     const d = ok(newDeck(), [{ op: "setTheme", preset: "night", recipe: "keynote" }, photo(bright), { op: "add", slide: 0, element: { type: "shape", name: "panel", x: 60, y: 480, w: 940, h: 120, fill: "#ffffff" } }, quote(80, 500, 900, 80)]);
     expect(only(d, "text-on-image")).toEqual([]);
     expect(only(d, "contrast")).toHaveLength(1);
-    expect(lint(photo(bright), quote(1120, 666, 80, 24, "page-number"))).toEqual([]);
+    // Furniture with nothing under it is not told to get a scrim, but it must read on the photo (round r1 C19): night's
+    // light text on #f0f0f0 is about 1:1 (needs 3.0 at 48px); on #101010 it is well over 3.
+    expect(lint(photo(bright), quote(1120, 666, 80, 24, "page-number"))[0]).toMatch(/^page furniture "page-number" sits on the photo "photo" at 1(\.\d)?:1 \(needs 3\.0:1\); a full-bleed photo slide carries no furniture/);
+    expect(lint(photo(Array(64).fill("#101010ff")), quote(1120, 666, 80, 24, "page-number"))).toEqual([]);
   });
 });
 

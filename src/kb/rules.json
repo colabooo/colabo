@@ -243,12 +243,12 @@
       "value": 1,
       "unit": "count",
       "enforcedBy": [
-        "skill"
+        "lint:accent-uses"
       ],
       "status": "existing",
       "source": "study §7.2 item 2 (K1, K5, K11, R1, R4, R5, H1–H3)",
       "confidence": "measured",
-      "note": "One place on the slide carries the accent. A chart highlight and the title word that names it count as one."
+      "note": "One place on the slide carries the accent. A chart highlight and the title word that names it count as one; so do the items of one row (a value and its bar) and two charts highlighting the same names."
     },
     "color.accentHues.max": {
       "value": {
@@ -386,6 +386,28 @@
       "source": "first study §3.4 (content that stops high reads unfinished)",
       "confidence": "convention",
       "note": "Where the lowest content box should reach on a content slide; covers, sections and full images are exempt."
+    },
+    "layout.reach.min": {
+      "value": 55,
+      "unit": "percent-of-width",
+      "enforcedBy": [
+        "lint:vertical-balance"
+      ],
+      "status": "existing",
+      "source": "round r1 blind test (a list block on the left with the right 60% empty read as unfinished)",
+      "confidence": "convention",
+      "note": "How far right the content of a left-aligned text slide (three texts or more, no picture, chart or table) should reach; centred blocks, covers and sections are exempt."
+    },
+    "layout.doubleRule.gap": {
+      "value": 32,
+      "unit": "px",
+      "enforcedBy": [
+        "lint:double-rule"
+      ],
+      "status": "existing",
+      "source": "round r1 blind test (a body block's top rule 24px under a report page's rule read as a doubled line)",
+      "confidence": "convention",
+      "note": "Two horizontal rules over the same stretch this close, with no text between them, read as one doubled line."
     },
     "pace.secondsPerSlide": {
       "value": {
@@ -650,6 +672,17 @@
       "source": "study §3.1 motion (caption ≈200ms after the number)",
       "confidence": "measured",
       "note": "A supporting line after its focal element, withPrevious + delay."
+    },
+    "motion.transitionTypes.max": {
+      "value": 2,
+      "unit": "count",
+      "enforcedBy": [
+        "lint:transition-types"
+      ],
+      "status": "existing",
+      "source": "study §3.1 motion (keynotes cut and fade), checklist D13",
+      "confidence": "convention",
+      "note": "Kinds of transition between slides in one deck, the cut (none) included: a cut and one more (fade into sections). Step runs cut by default."
     },
     "motion.clickBudget": {
       "value": 1500,

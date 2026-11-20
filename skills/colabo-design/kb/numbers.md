@@ -45,6 +45,8 @@ Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.jso
 | `deck.stepRun.max` | 6 | count |
 | `deck.sectionEvery` | 4–8 | count |
 | `layout.balance.min` | 70 | percent-of-height |
+| `layout.reach.min` | 55 | percent-of-width |
+| `layout.doubleRule.gap` | 32 | px |
 | `chart.pie.maxSlices` | 6 | count |
 | `chart.series.max` | 4 | count |
 | `table.rows.max` | 8 | count |
@@ -56,6 +58,7 @@ Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.jso
 | `glow.perSlide.max` | 1 | count |
 | `motion.entrance.duration` | 300–500 | ms |
 | `motion.followDelay` | 150–250 | ms |
+| `motion.transitionTypes.max` | 2 | count |
 | `motion.clickBudget` | 1500 | ms |
 | `ko.lineHeight.min` | display 1.15, statement 1.3, title 1.25, body 1.4, none 1.2 | line-height |
 

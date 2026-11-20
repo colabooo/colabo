@@ -312,8 +312,9 @@ describe("r3 C19 / C21: outline counts step runs once, aims inside the range, an
       { op: "insertComponent", slide: 4, component: "section", text: { title: "둘" } },
       { op: "insertComponent", slide: 5, component: "hero-stat", text: { number: "30%", caption: "버려지는 조명" } },
       { op: "insertComponent", slide: 6, component: "closing-line", text: { line: "불 하나를 꺼 보세요" } }]);
-    // Slides 2–6 counted (5): statement 3 (0.60), evidence 1 (0.20), breather 1 (0.20); keynote aims 0.45 / 0.3 / 0.25.
-    expect(mixLine(d)).toBe("Mix of 5 slides (cover and close aside, step runs once; ±0.15 is fine): statement 0.60 (aim 0.45): statement-center, hero-stat ×2; evidence 0.20 (aim 0.3): chart-focus; breather 0.20 (aim 0.25): section");
+    // Slides 2–6 counted (5): statement 1 (0.20), evidence 3 (0.60), breather 1 (0.20); keynote aims 0.45 / 0.3 / 0.25.
+    // r4 (A10): a hero number is evidence, as the metric grid it is the twin of (r3 counted it a statement).
+    expect(mixLine(d)).toBe("Mix of 5 slides (cover and close aside, step runs once; ±0.15 is fine): statement 0.20 (aim 0.45): statement-center; evidence 0.60 (aim 0.3): hero-stat ×2, chart-focus; breather 0.20 (aim 0.25): section");
   });
 });
 

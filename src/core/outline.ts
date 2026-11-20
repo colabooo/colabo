@@ -64,6 +64,9 @@ export function styleLine(deck: Deck, preset: string | undefined): string {
 }
 
 const minutes = (s: number) => String(Math.round(s / 30) / 2);
+/** A time range in words: seconds under a minute and a half (r3 A2: "about 0.5–0.5 minutes" for one slide), else
+ * minutes to the half; one figure when both ends round alike. */
+const span = (lo: number, hi: number) => hi < 90 ? (lo === hi ? `${lo} seconds` : `${lo}–${hi} seconds`) : minutes(lo) === minutes(hi) ? `${minutes(lo)} minutes` : `${minutes(lo)}–${minutes(hi)} minutes`;
 /** Slides as the recipe's rhythm counts them: a step run's copies (stepOf) count once with their first slide. */
 export const countedSlides = (deck: Deck) => deck.slides.filter((s) => !s.stepOf || !deck.slides.some((f) => f.id === s.stepOf));
 /** How long the deck runs at the recipe's pace (step runs counted once, r3 C19: the time estimate counted their copies),
@@ -71,7 +74,7 @@ export const countedSlides = (deck: Deck) => deck.slides.filter((s) => !s.stepOf
 export function paceLine(deck: Deck, [lo, hi]: [number, number], aim?: number): string {
   const all = deck.slides.length, n = countedSlides(deck).length;
   const count = n === all ? `${all} slide${all === 1 ? "" : "s"}` : `${all} slides, ${n} counting each step run once`;
-  const now = `${count}; at ${lo}–${hi} s a slide about ${minutes(n * lo)}–${minutes(n * hi)} minutes`;
+  const now = `${count}; at ${lo}–${hi} s a slide about ${span(n * lo, n * hi)}`;
   if (!deck.minutes) return now;
   const s = deck.minutes * 60;
   return `${now}; ≈ ${Math.ceil(s / hi)}–${Math.floor(s / lo)} slides for ${deck.minutes} minutes${aim ? `, aim ${Math.round(s / aim)} (${aim} s a slide; for an audience that needs a slower pace, ${Math.ceil(s / hi)})` : ""}, step runs counted once`;
@@ -84,7 +87,11 @@ export function mixLine(deck: Deck): string {
   if (!r || slides.length < 2) return "";
   const kinds = { statement: new Map<string, number>(), evidence: new Map<string, number>(), breather: new Map<string, number>() }, none: number[] = [];
   for (const s of slides) {
-    const id = s.elements.flatMap((e) => (e.type === "group" ? [[e.name, e.name.replace(/-\d+$/, "")].find((n) => BUILTIN.has(n) && n !== "page-furniture" && n !== "deck-mark" && n !== "agenda-tracker")] : [])).find(Boolean);
+    // A report page is classed by what its body holds (r3 B16: "report-page ×7" hid a table, a metric grid, a spec list):
+    // the body layout on it, its table, a chart on it; else its prose.
+    const ids = s.elements.flatMap((e) => (e.type === "group" ? [[e.name, e.name.replace(/-\d+$/, "")].find((n) => BUILTIN.has(n) && n !== "page-furniture" && n !== "deck-mark" && n !== "agenda-tracker")] : [])).filter((x): x is string => !!x);
+    const page = ids[0] === "report-page", all = walk(s.elements).map((n) => n.el);
+    const id = page ? ids.find((x) => x !== "report-page") ?? (all.some((e) => e.type === "chart") ? "report-page chart" : all.some((e) => e.type === "table") ? "report-page table" : "report-page") : ids[0];
     if (!id) { none.push(deck.slides.indexOf(s) + 1); continue; }
     const m = kinds[MIX_CLASS[id] ?? "evidence"];
     m.set(id, (m.get(id) ?? 0) + 1);

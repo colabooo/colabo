@@ -157,3 +157,81 @@ describe("r4 A3/C8: every layout that takes a photo takes its credit, on the foo
     expect(named(d, "credit")).toBeUndefined();
   });
 });
+
+describe("r4 A2: the pace line of a short deck", () => {
+  it("one slide reads in seconds, not 0.5–0.5 minutes; a long deck in minutes", async () => {
+    const { paceLine } = await import("./outline");
+    const one = deckFor("noir", "keynote");
+    expect(paceLine(one, [15, 30])).toBe("1 slide; at 15–30 s a slide about 15–30 seconds");
+    const many = ok(one, Array.from({ length: 9 }, () => ({ op: "addSlide" }))).deck;
+    expect(paceLine(many, [15, 30])).toBe("10 slides; at 15–30 s a slide about 2.5–5 minutes");
+  });
+});
+
+describe("r4 A10/B16: the mix classes twins alike and a report page by its body", () => {
+  it("keynote: feature-name is a breather as section is; hero-stat evidence as metric-grid", async () => {
+    const { mixLine } = await import("./outline");
+    const d = ok(deckFor("night", "keynote"), [...Array.from({ length: 5 }, () => ({ op: "addSlide" })),
+      { op: "insertComponent", slide: 0, component: "cover", text: { title: "사라지는 밤" } },
+      { op: "insertComponent", slide: 1, component: "feature-name", text: { kicker: "첫 번째 이야기", name: "밝아진 밤" } },
+      { op: "insertComponent", slide: 2, component: "hero-stat", text: { number: "83%", caption: "빛공해 하늘 아래 사는 인구" } },
+      { op: "insertComponent", slide: 3, component: "statement-center", text: { claim: "별은 그대로인데\n눈에서 사라집니다" } },
+      { op: "insertComponent", slide: 4, component: "metric-grid", text: { "metric-1": "250개", "label-1": "지금", "metric-2": "100개", "label-2": "18년 뒤" } },
+      { op: "insertComponent", slide: 5, component: "closing-line", text: { line: "불 하나 끄고" } }]).deck;
+    expect(mixLine(d)).toBe("Mix of 4 slides (cover and close aside, step runs once; ±0.15 is fine): statement 0.25 (aim 0.45): statement-center; evidence 0.50 (aim 0.3): hero-stat, metric-grid; breather 0.25 (aim 0.25): feature-name");
+  });
+  it("report: a page with a metric grid is the metric grid; with a table slot a table; prose alone report-page", async () => {
+    const { mixLine } = await import("./outline");
+    const page = (slide: number, text: Record<string, string>) => ({ op: "insertComponent", slide, component: "report-page", text: { title: "핵심 실적", headline: "매출 12.7% 증가", ...text } });
+    const d = ok(deckFor("ledger", "report"), [...Array.from({ length: 4 }, () => ({ op: "addSlide" })),
+      { op: "insertComponent", slide: 0, component: "cover", text: { title: "3분기 실적" } }, page(1, {}),
+      { op: "insertComponent", slide: 1, component: "metric-grid", text: { "metric-1": "148.2억", "label-1": "매출", "metric-2": "11.9억", "label-2": "영업이익" } },
+      page(2, { table: "항목\t실적\n매출\t148.2" }), page(3, { body: "첫째\n둘째" }), { op: "insertComponent", slide: 4, component: "closing", text: { message: "결정해 주십시오" } }]).deck;
+    expect(mixLine(d)).toContain("evidence 1.00 (aim 0.8): metric-grid, report-page table, report-page");
+  });
+});
+
+describe("r4 B3: a kpi-verdict's verdict is its head message", () => {
+  it("no text-density 'without a head message' on a filled verdict; still on a report page without a headline", () => {
+    const words = "매출 성장은 매장 순증 5곳과 객단가 6.6% 상승에서 나왔고 방문객은 1.4% 줄었으며 원재료비는 늘었지만 인건비와 임차료가 줄었습니다";
+    const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "kpi-verdict", text: { "metric-label": "분기 매출 추이", verdict: "3분기 매출 148.2억 원, 최근 5개 분기 중 최대", chart: "분기\t매출\n25년 3Q\t131.5\n26년 3Q\t148.2", note: `${words}\n${words}`, source: "자료: 회사 내부 집계" } }]).deck;
+    expect(lintDeck(d).filter((w) => /without a head message/.test(w.message))).toEqual([]);
+    const p = ok(deckFor("ledger", "report"), [{ op: "add", slide: 0, element: { type: "text", name: "body", x: 80, y: 244, w: 1120, h: 300, paragraphs: [{ runs: [{ text: `${words} ${words} ${words}` }] }] } }]).deck;
+    expect(lintDeck(p).filter((w) => /without a head message/.test(w.message))).toHaveLength(1);
+  });
+});
+
+describe("r4 B6: a chart of several series lights a series", () => {
+  const chart = "항목\t2025년 3분기\t2026년 3분기\n원재료비\t32.8\t34.2\n인건비\t28.9\t27.5\n임차료\t10.1\t9.8";
+  const chartOf = (d: Deck) => els(d).find((e) => e.type === "chart") as Extract<Element, { type: "chart" }>;
+  it("by default the last series (the current period), in the accent; no category lit", () => {
+    const c = chartOf(ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "kpi-verdict", text: { verdict: "원재료비율 1.4%p 상승", chart } }]).deck);
+    expect(c.highlight).toEqual(["2026년 3분기"]);
+    expect(c.series.map((s) => s.color ?? null)).toEqual([null, "accent1"]);
+  });
+  it("focus names a series; a category still lights a category", () => {
+    const by = (focus: string) => chartOf(ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "chart-focus", text: { takeaway: "원재료비만 올랐습니다", chart, focus } }]).deck);
+    expect(by("2025년 3분기").highlight).toEqual(["2025년 3분기"]);
+    expect(by("원재료비").highlight).toEqual(["원재료비"]);
+    expect(by("none").highlight).toEqual([]);
+  });
+});
+
+describe("r4 B4/B7/B15: kpi-verdict's note column", () => {
+  const note = "세 항목 합계 71.5%(전년 71.8%)\n4분기 목표: 원재료비율 33%대\n수단: 버터 연간 계약 전환";
+  it("the note is a 368px column of bullets beside a 704px chart, its block centred on the chart's height, its lines opened", () => {
+    const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "kpi-verdict", text: { "metric-label": "비용 구조", verdict: "원재료비율 34.2%로 1.4%p 상승", unit: "단위: 매출 대비 %", chart: "항목\t비율\n원재료비\t34.2\n인건비\t27.5", note } }]).deck;
+    const n = named(d, "note")!, c = els(d).find((e) => e.type === "chart")!;
+    expect([n.x, n.w, c.w]).toEqual([832, 368, 704]);
+    expect(n.paragraphs.map((p) => p.list)).toEqual(["bullet", "bullet", "bullet"]);
+    expect(Math.abs(n.y + n.h / 2 - (c.y + c.h / 2))).toBeLessThanOrEqual(8);
+    // Three one-line bullets: their spacing opens to its cap (line height 2) rather than leaving them packed at the top.
+    expect(n.paragraphs.map((p) => p.lineHeight)).toEqual([2, 2, 2]);
+  });
+  it("U+2028 breaks a line inside one bullet (one paragraph, one marker)", () => {
+    const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "kpi-verdict", text: { verdict: "매출 +12.7%", chart: "분기\t매출\n2Q\t141\n3Q\t148.2", note: "전년 동기 대비 +16.7억 원 (+12.7%)\n2개 분기 연속 증가" } }]).deck;
+    const n = named(d, "note")!;
+    expect(n.paragraphs).toHaveLength(2);
+    expect(n.paragraphs[0].runs.map((r) => r.text).join("")).toBe("전년 동기 대비 +16.7억 원\n(+12.7%)");
+  });
+});

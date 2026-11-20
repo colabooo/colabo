@@ -183,7 +183,7 @@ describe("styleLine", () => {
     expect(line).toMatch(/^Style: theme noir; recipe keynote \(conference talks.*; show type scale; themes night\/noir\/daylight\/graphite; ≤ 12 words a slide, aim 6;/);
     expect(line).toContain("open cover/cover-image → premise statement");
     expect(line).toContain("no page numbers or section labels");
-    expect(line).toContain("1 slide; at 15–30 s a slide about 0.5–0.5 minutes");
+    expect(line).toContain("1 slide; at 15–30 s a slide about 15–30 seconds");
     d.minutes = 15;
     expect(styleLine(d, "noir")).toContain("≈ 30–60 slides for 15 minutes");
     d.recipe = "ir";

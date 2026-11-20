@@ -205,7 +205,7 @@ const faceOf = (theme: Theme | undefined, style: Style, k = 1): Face =>
 /** Lines `text` takes at `size` px in `width` px, words kept whole (as keep-all) unless one is wider than the line. */
 export function textLines(text: string, size: number, width: number, face: Face = generic): number {
   const a = face(size);
-  return text.split("\n").reduce((n, para) => {
+  return text.split(/\n|\u2028/).reduce((n, para) => {
     let lines = 1, x = 0;
     for (const word of para.split(" ")) {
       const w = textAdvance(word, a) * size, sp = x ? a.space * size : 0;
@@ -843,18 +843,26 @@ function pageHead(f: Fill, topic: string, message: string, scale: ScaleId, theme
     text(message, 80, my, 1120, mh, placeholders[1], { ...ms, size: mz }),
   ] };
 }
+/** kpi-verdict's note column (x 832–1200) and the most its lines open to. */
+const NOTE_W = 368, NOTE_LH = 2;
 /** An IR figure on a read page: the metric as the page's topic, the verdict as its head message (report-page's head),
  * the unit line, the chart (fill "chart"; the recipe's value labels and axis), a note beside it, the source. */
 const kpiVerdict: Build = (f, theme, sq, scale = "read") => {
   const head = pageHead(f, "metric-label", "verdict", scale, theme, sq, ["Total revenue", "Up 18% YoY"]);
   const unit = f.unit?.trim() || !filled(f), note = f.note?.trim() || !filled(f);
-  const top = Math.max(244, head.end + 32), ct = top + (unit ? 32 : 0), cw = note ? 760 : 1120;
+  // r3 B4, B7, B15: the note column was 320px (Korean lines left a word alone) and two thirds of it stayed empty. The
+  // chart takes 704px, the note 368px beside it; its lines are bullets (finishInsert), their spacing opened (to a line
+  // height of NOTE_LH at most) toward half the column, the block centred on the chart's height.
+  const top = Math.max(244, head.end + 32), ct = top + (unit ? 32 : 0), cw = note ? 704 : 1120;
+  const nv = valueOf(f, "note", "What moved the number, in two or three short lines"), ns = roleStyle("body", scale, hangulIn(nv)), nfc = faceOf(theme, ns, wideOf(sq, "note"));
+  const nlines = nv.split("\n").reduce((n, l) => n + textLines(l, ns.size!, NOTE_W * 0.94 - 24, nfc), 0), lh0 = koLh([nv], ns.lh ?? 1.4);
+  const nlh = Math.min(NOTE_LH, Math.max(lh0, (0.5 * (640 - ct)) / (nlines * ns.size!))), nh = Math.min(640 - ct, Math.ceil(nlines * ns.size! * nlh) + 4);
   return [
     ...readFurniture(scale),
     ...head.els,
     ...(unit ? [text("unit", 80, top, 760, 24, "$ in billions", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" }))] : []),
     quarterChart(80, ct, cw, 640 - ct, { axis: "minimal", labels: "ends", ...chartData(f, { categories: ["3Q25", "4Q25", "1Q26", "2Q26", "3Q26"], highlight: ["3Q26"], series: [{ name: "Placeholder", values: [79, 81, 80, 86, 93], color: "accent1" }] }) }),
-    ...(note ? [text("note", 880, ct, 320, 640 - ct, "What moved the number, in two or three short lines", roleStyle("body", scale, hangulIn(f.note)))] : []),
+    ...(note ? [text("note", 832, ct + snap((640 - ct - nh) / 2), NOTE_W, nh, "What moved the number, in two or three short lines", { ...ns, lh: Math.round(nlh * 100) / 100 })] : []),
     ...(f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []),
   ];
 };
@@ -1061,18 +1069,24 @@ function beforeAfter(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "tal
 export const isFigure = (t: string) => /\d/.test(t) && [...t.trim()].length <= 10 && !/\s\S+\s/.test(t.trim());
 /** A chart's data from an insert's `chart` slot: tab-separated rows, the first the header (the category label, then each
  * series' name), then a category and its values per row ("1,284", "38%", "−2.5" read as numbers); `focus` names the
- * category lit (its name or 1-based number; default the last). Without it, `placeholder` (the preview's data). */
+ * category lit (its name or 1-based number; default the last) or, with several series, the series lit (default the
+ * last). Without it, `placeholder` (the preview's data). */
 export function chartData(f: Fill, placeholder: { categories: string[]; series: { name: string; values: number[]; color?: string }[]; highlight: string[] }): { categories: string[]; series: { name: string; values: number[]; color?: string }[]; highlight: string[]; format?: { decimals?: number; suffix?: string } } {
   const rows = (f.chart ?? "").split("\n").map((r) => r.split("\t").map((c) => c.trim())).filter((r) => r.some(Boolean));
   if (rows.length < 2) return placeholder;
   const [head, ...body] = rows, categories = body.map((r) => r[0] ?? "");
   const value = (c: string | undefined) => { const v = Number((c ?? "").replace(/[,\s%]/g, "").replace(/[−–]/g, "-").replace(/[^\d.+-]/g, "")); return Number.isFinite(v) ? v : 0; };
-  const series = head.slice(1).map((name, j) => ({ name: name || `Series ${j + 1}`, values: body.map((r) => value(r[j + 1])), ...(j === 0 && { color: "accent1" }) }));
-  const k = f.focus?.trim(), i = k && /^\d+$/.test(k) ? Number(k) - 1 : k ? categories.indexOf(k) : categories.length - 1;
+  // Several series are periods or groups set side by side: the one lit is a series (r3 B6: the last category was lit and
+  // the earlier period drawn darker than the current) — the series `focus` names, else the last (the current period),
+  // in the accent; the others recede. `focus` naming a category (or its number) lights that category instead.
+  const names = head.slice(1).map((name, j) => name || `Series ${j + 1}`), k = f.focus?.trim();
+  const off = /^(0|none)$/i.test(k ?? ""), bySeries = names.length > 1 && !off && (k ? names.includes(k) : true), lit = bySeries ? (k && names.includes(k) ? k : names.at(-1)!) : undefined;
+  const series = names.map((name, j) => ({ name, values: body.map((r) => value(r[j + 1])), ...((lit ? name === lit : j === 0) && { color: "accent1" }) }));
+  const i = k && /^\d+$/.test(k) ? Number(k) - 1 : k ? categories.indexOf(k) : categories.length - 1;
   // Labels written as the figures were typed: their most decimals ("141.0" beside "131.5"), "%" when every figure has it.
   const cells = body.flatMap((r) => r.slice(1, head.length)).filter(Boolean), decimals = Math.max(0, ...cells.map((c) => /\.(\d+)/.exec(c.replace(/[^\d.]/g, ""))?.[1].length ?? 0));
   const pct = cells.length > 0 && cells.every((c) => /%\s*$/.test(c)), format = { ...(decimals && { decimals: Math.min(6, decimals) }), ...(pct && { suffix: "%" }) };
-  return { categories, series: series.length ? series : [{ name: "", values: body.map(() => 0) }], highlight: i >= 0 && i < categories.length && !/^(0|none)$/i.test(k ?? "") ? [categories[i]] : [], ...(Object.keys(format).length && { format }) };
+  return { categories, series: series.length ? series : [{ name: "", values: body.map(() => 0) }], highlight: lit ? [lit] : i >= 0 && i < categories.length && !off ? [categories[i]] : [], ...(Object.keys(format).length && { format }) };
 }
 /** A talk or read deck's chart beside its takeaway: the chart left, the takeaway (lead role, bold) and a note (body) right,
  * the pair centred under the slide title; the source in the foot band. */
@@ -1341,7 +1355,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   adaptive("table-clean", "Table", "a ruled table for figures: fill \"table\" with tab-separated rows (first row the header; a last row starting 합계/Total is set as a total); columns as wide as their text needs, or table-columns (relative widths \"2,3,3,4\"); table-emphasis frames a column (1 = first: the current period); table-align \"left,right,right\"; h opens the rows to fill that height (up to 88px a row); source in the foot band; on a report page use its own table slot instead", (f, _t, _s, scale = "talk") => [
     ruledTable(), ...(f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []),
   ], { required: ["table"], slots: TABLE_OPTS }),
-  adaptive("chart-focus", "Chart with takeaway", "bar chart with one highlighted category beside its takeaway: fill \"chart\" with tab-separated rows (header: label, series names; then category and values) and focus (the category lit, its name or number; default the last); note and source optional", chartFocus,
+  adaptive("chart-focus", "Chart with takeaway", "bar chart with one highlighted category beside its takeaway: fill \"chart\" with tab-separated rows (header: label, series names; then category and values) and focus (the category lit, its name or number, default the last; with several series the series lit, its name, default the last: the current period); note and source optional", chartFocus,
     { required: ["takeaway", "chart"], slots: ["chart", "focus"],
       variants: { show: { build: chartFocusShow, slots: ["unit", "chart", "focus"], roles: { takeaway: "title", unit: "caption", source: "caption" } } } }),
   adaptive("bento", "Bento", "feature or results summary: a hero tile and four tiles, one in the accent", bento, { required: ["hero-title"], centre: "body" }),
@@ -1528,7 +1542,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     { kind: "slide", limits: { "item-1..7": [18, 36, 1] }, slots: ["current", "title", ...range(7).map((i) => `page-${i + 1}`)], roles: { title: "label" } }),
   adaptive("closing-line", "Closing line", "the end of a shown deck: the line to remember, what is available where, a URL; no thank-you", closingLine,
     { kind: "slide", limits: { line: [28, 56, 2], availability: [20, 40] }, roles: { line: "statement", availability: "lead", url: "label" }, imageSlots: ["image"], required: ["line"] }),
-  adaptive("kpi-verdict", "KPI and verdict", "IR figure on report-page's head: section label, optional deck-name, metric label (the topic), the verdict in figures (the head message), unit line (y 244), the chart from under it to y 640 (760 wide, a 320px note right; no note: 1120 wide) (fill \"chart\" with tab-separated rows; labelled as the recipe says: every bar in report and review, the ends in IR), a note, source", kpiVerdict,
+  adaptive("kpi-verdict", "KPI and verdict", "IR figure on report-page's head: section label, optional deck-name, metric label (the topic), the verdict in figures (the head message), unit line (y 244), the chart from under it to y 640 (704 wide, a 368px note right whose lines are bullets — U+2028 breaks a line inside one; no note: 1120 wide) (fill \"chart\" with tab-separated rows; labelled as the recipe says: every bar in report and review, the ends in IR), a note, source", kpiVerdict,
     { kind: "slide", required: ["verdict", "chart"], slots: ["chart", "focus"], limits: { "metric-label": [16, 32], verdict: [30, 50, 2] } }),
   adaptive("exhibit", "Exhibit", "consulting exhibit: figure label, action title (the conclusion as a sentence), metric and unit, the chart or table (replace the data), notes, source", exhibit,
     { kind: "slide", required: ["title", "chart"], keep: /^exhibit-label$/, slots: ["chart", "focus"], limits: { "exhibit-label": [10, 16], "chart-title": [30, 60] }, roles: { "exhibit-label": "label", title: "title", "chart-title": "lead", unit: "caption", notes: "caption", source: "caption" } }),
@@ -1849,8 +1863,9 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   // A section panel in the recipe's section colour (recipes.json background: a pitch deck opens sections on an accent
   // panel; the others invert to the text colour).
   if (c.id === "section-panel" && recipe === "pitch") out = out.map((e) => (e.name === "panel" && e.type === "shape" ? { ...e, fill: "accent1" } : e));
-  // A report page's body of several lines is 개조식: bullets (a marker typed at a line's start goes); one stays prose.
-  if (c.id === "report-page") out = out.map((e) => (e.name === "body" && e.type === "text" && e.paragraphs.length > 1
+  // A report page's body of several lines is 개조식: bullets (a marker typed at a line's start goes); one stays prose. So
+  // is a kpi-verdict's note (r3 B7).
+  if (c.id === "report-page" || c.id === "kpi-verdict") out = out.map((e) => ((e.name === "body" || e.name === "note") && e.type === "text" && e.paragraphs.length > 1
     ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, list: "bullet" as const, runs: p.runs.map((r, i) => (i ? r : { ...r, text: r.text.replace(/^\s*[·•\-–*]\s*/, "") })) })) } : e));
   out = out.map((e) => (e.type === "table" && e.name === "table" ? tableOptions(e, given) : e));
   out = evenFamilies(out).map(holdLine);
@@ -2050,7 +2065,9 @@ export function withText(ps: Paragraph[], value: string | Paragraph[], opts: { u
     return { style, base: { ...(align && { align }), ...(lineHeight !== undefined && { lineHeight }) }, half: style.size === undefined ? undefined : Math.round(style.size * 5) / 10 };
   };
   const lines: Paragraph[] = typeof value === "string"
-    ? value.split("\n").map((t, i) => {
+    ? value.split("\n").map((t0, i) => {
+      // U+2028 (a line separator) breaks the line inside the paragraph: a bullet keeps one marker over two lines (r3 B4).
+      const t = t0.replace(/\u2028/g, "\n");
       const { style, base, half } = styleOf(i), u = opts.unit && half ? figureParts(t) : null;
       return { ...base, runs: u ? u.map((k) => ({ ...style, text: t.slice(k.from, k.to), ...(k.half && { size: half }) })) : [{ ...style, text: t }] };
     })

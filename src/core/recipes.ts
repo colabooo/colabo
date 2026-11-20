@@ -24,10 +24,13 @@ export const RECIPES: Recipe[] = KB_RECIPES.filter((r) => (RECIPE_IDS as readonl
 }));
 
 /** How the recipe's mix (statement / evidence / breather) classes a layout (colabo-deck SKILL.md names the same
- * classes; kb.test checks it): a claim, number or name; a picture, a quote or an opener; everything else is evidence. */
+ * classes; kb.test checks it): a claim; a picture, a quote or a section opener; everything else (a figure included) is
+ * evidence. Twins share a class (r4, A10 and B16: keynote's section opener feature-name counted as a statement beside
+ * section and section-panel as breathers, and its number slide hero-stat as a statement beside metric-grid as evidence,
+ * so a keynote built by its own beats could not reach its mix). */
 export const MIX_CLASS: Record<string, "statement" | "breather"> = {
-  statement: "statement", "statement-center": "statement", "hero-stat": "statement", quote: "statement", callout: "statement", "feature-name": "statement", "closing-line": "statement",
-  "image-full": "breather", "split-image": "breather", "quote-on-image": "breather", "quote-portrait": "breather", "image-grid": "breather", section: "breather", "section-panel": "breather", "agenda-progress": "breather",
+  statement: "statement", "statement-center": "statement", callout: "statement", "closing-line": "statement",
+  "image-full": "breather", "split-image": "breather", quote: "breather", "quote-on-image": "breather", "quote-portrait": "breather", "image-grid": "breather", section: "breather", "section-panel": "breather", "feature-name": "breather", "agenda-progress": "breather",
 };
 
 export const recipeOf = (id: string | undefined) => RECIPES.find((r) => r.id === id);

@@ -955,7 +955,8 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       const t = paragraphsToText(paras(e)), w = wordCount(t), most = num("words.statement.max", HANGUL.test(t) ? "hangul" : "latin");
       if (w > most) push("text-density", `${q(e)} is a ${w}-word statement; keep it to ${most} (split it over two slides or move the rest to notes)`, e.id);
     }
-    if (report && n > 40 && !leaves(slide).some((e) => e.name === "headline"))
+    // kpi-verdict's verdict is its head message (r3 B3: its page was told to add a "headline" it has no slot for).
+    if (report && n > 40 && !leaves(slide).some((e) => (e.name === "headline" || e.name === "verdict") && hasText(e)))
       push("text-density", `a ${n}-word report page without a head message; add a "headline" text under the title that states the page's conclusion`);
     const sparse = sparseSlide(slide), si = deck.slides.indexOf(slide);
     const texts = els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));

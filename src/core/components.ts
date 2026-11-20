@@ -505,7 +505,7 @@ const focusList: Build = (f, theme, sq, scale = "talk") => {
   const n = count(f, /^item-(\d+)$/, 2, 11), at = lit(f, "focus", n);
   const figure = !!f.figure?.trim();
   const items = range(n).map((i) => valueOf(f, `item-${i + 1}`, FOCUS_ITEMS[i % 5]));
-  const gap = n > 7 ? 8 : scale === "show" ? 16 : 12, room = figure ? 800 : 1120, hg = hangulIn(...items);
+  const gap = n > 7 ? 8 : scale === "show" ? 16 : 12, room = figure ? 760 : 1120, hg = hangulIn(...items);
   // The items are the slide's focal text: the statement role while every one keeps to a line and the list to the
   // content area (y 72–648), else the title role, else the lead role.
   const options = (["statement", "title", "lead"] as Role[]).flatMap((role) => { const st = roleStyle(role, scale, hg); return roleLadder(role, scale, hg).map((size) => ({ st, size })); })
@@ -525,7 +525,11 @@ const focusList: Build = (f, theme, sq, scale = "talk") => {
   const figW = figure ? Math.min(280, Math.ceil(numberWidth(f.figure!, fs, hfc) / 0.94) + 8) : 0;
   let figX = Math.max(80, snap(640 - (figW + 48 + inkW) / 2));
   while (Math.abs(figX + figW / 2 - 560) <= 6 || Math.abs(figX + figW / 2 - 640) <= 6) figX += 8; // clear of the source's and the slide's centre
-  const x = figure ? figX + figW + 48 : filled(f) ? Math.max(80, snap(640 - inkW / 2)) : 160, w = 1200 - x;
+  // The list box keeps 6% over its longest item (as the estimate does), so real layout never wraps it: a wrap would make
+  // the measuring pass squeeze the items far down.
+  const roomFor = Math.min(Math.ceil(inkW / 0.94) + 8, 1120 - (figure ? figW + 48 : 0));
+  if (figure && figX + figW + 48 + roomFor > 1200) figX = Math.max(80, 1200 - roomFor - 48 - figW);
+  const x = figure ? Math.min(figX + figW + 48, 1200 - roomFor) : filled(f) ? Math.max(80, Math.min(snap(640 - inkW / 2), 1200 - roomFor)) : 160, w = 1200 - x;
   return [
     ...(figure ? [text("figure", figX, top + Math.max(0, Math.round((block - fs * 1.2) / 2)), Math.min(280, figW), Math.ceil(fs * 1.2), "70%", { ...hs, color: "muted", size: fs, lh: 1 })] : []),
     // Short items (the longest under 480px) centred on the slide: a few words left-aligned in the middle look stranded.

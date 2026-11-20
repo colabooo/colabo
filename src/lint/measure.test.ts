@@ -2,7 +2,7 @@
 // ko-orphan's layout reading (lastWordAlone) with each character's line given by hand: happy-dom lays nothing out, so
 // a range's top is read from the line we say the character is on (32px a line).
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { lastWordAlone } from "./measure";
+import { lastWordAlone, shortTailAlone } from "./measure";
 
 /** A paragraph of `text` whose character i sits on line `lines[i]`. */
 function laid(text: string, lines: number[]): HTMLElement {
@@ -56,5 +56,35 @@ describe("lastWordAlone (ko-orphan)", () => {
     const b = on(a, [8, 10]);
     vi.restoreAllMocks();
     expect(lastWordAlone(laid(a, b))).toBe(true);
+  });
+});
+
+describe("shortTailAlone (ko-orphan in notes and bullets, r2 B10)", () => {
+  afterEach(() => vi.restoreAllMocks());
+  it("a bullet that wrapped a short figure alone onto its second line is an orphan", () => {
+    // "원재료비 +1.4%p(버터 단가 +18%)": wrapped before "+18%)" (index 18): 5 characters under 15.
+    const t = "원재료비 +1.4%p(버터 단가 +18%)";
+    expect(shortTailAlone(laid(t, on(t, [18])))).toBe(true);
+    // "4분기 목표: 원재료비율 33%대 목표" wrapped before "33%" (index 14): "33%대목표" is 6 characters, the most a
+    // tail holds (TAIL_MAX), under 11 (at least 1.5 × 6 = 9).
+    const u = "4분기 목표: 원재료비율 33%대 목표";
+    expect(shortTailAlone(laid(u, on(u, [14])))).toBe(true);
+  });
+  it("passes a long last line, one line, four lines, a mid-word wrap, Latin and an author's break", () => {
+    const t = "원재료비 +1.4%p(버터 단가 +18%)";
+    // Wrapped before "단가 +18%)": 7 characters spaces aside, one past TAIL_MAX.
+    expect(shortTailAlone(laid(t, on(t, [15])))).toBe(false);
+    expect(shortTailAlone(laid(t, on(t, [])))).toBe(false);
+    expect(shortTailAlone(laid(t, on(t, [5, 10, 15, 18])))).toBe(false);
+    // Wrapped inside "+1.4%p" (index 8): not at a space.
+    expect(shortTailAlone(laid(t, on(t, [8])))).toBe(false);
+    const l = "Raw materials up 1.4pp on butter +18%";
+    expect(shortTailAlone(laid(l, on(l, [33])))).toBe(false);
+    // The author's own "\n" before the tail: one line after it, no wrap.
+    const a = "원재료비 +1.4%p(버터 단가\n+18%)";
+    expect(shortTailAlone(laid(a, on(a, [15])))).toBe(false);
+    // The line above must be 1.5 × the tail: "가나 다" over "라마바" (3 against 4.5) is a balanced wrap, not an orphan.
+    const s = "가나 다 라마바";
+    expect(shortTailAlone(laid(s, on(s, [5])))).toBe(false);
   });
 });

@@ -77,12 +77,35 @@ const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
  * have been carried down by the wrap from a line that starts after that break. Titles and statements only (Hangul, 32px
  * and up). */
 export function lastWordAlone(p: HTMLElement): boolean {
+  const { text, top } = laidOut(p);
+  const start = text.lastIndexOf("\n") + 1, space = text.lastIndexOf(" ");
+  if (space <= start || !HANGUL.test(text.slice(start))) return false;
+  const last = top(text.length - 1), before = top(space - 1);
+  return Math.abs(last - before) > 2 && Math.abs(top(start) - last) > 2;
+}
+/** Most characters (spaces aside) a short paragraph's last line may hold and still be an orphan: one short 어절 or
+ * figure ("+18%", "늘었음"; r2 B10 also "33%대 목표"). */
+export const TAIL_MAX = 6;
+/** Whether a short paragraph (notes, bullets, labels, captions: two or three laid-out lines after the author's last
+ * "\n") wrapped at a space and left TAIL_MAX characters or fewer alone on its last line, under a line at least 1.5
+ * times as long (r2 B10: "+18%" alone under a bullet in a 320px note column). Hangul text only. */
+export function shortTailAlone(p: HTMLElement): boolean {
+  const { text, top } = laidOut(p);
+  const start = text.lastIndexOf("\n") + 1, seg = text.slice(start);
+  if (!HANGUL.test(seg) || !seg.trim()) return false;
+  // Line starts: where a character's top differs from the one before it (by more than 2px).
+  const starts = [start];
+  for (let i = start + 1; i < text.length; i++) if (Math.abs(top(i) - top(i - 1)) > 2) starts.push(i);
+  if (starts.length < 2 || starts.length > 3) return false;
+  const at = starts.at(-1)!, tail = text.slice(at).replace(/\s/g, ""), prev = text.slice(starts.at(-2)!, at).replace(/\s/g, "");
+  return text[at - 1] === " " && [...tail].length <= TAIL_MAX && [...prev].length >= 1.5 * [...tail].length;
+}
+/** A paragraph's text and each character's line top, read as lastWordAlone reads them. */
+function laidOut(p: HTMLElement) {
   const nodes: Text[] = [];
   const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n as Text);
   const text = nodes.map((n) => n.data).join("").trimEnd();
-  const start = text.lastIndexOf("\n") + 1, space = text.lastIndexOf(" ");
-  if (space <= start || !HANGUL.test(text.slice(start))) return false;
   const top = (i: number) => {
     let k = i;
     for (const n of nodes) {
@@ -98,21 +121,26 @@ export function lastWordAlone(p: HTMLElement): boolean {
     }
     return NaN;
   };
-  const last = top(text.length - 1), before = top(space - 1);
-  return Math.abs(last - before) > 2 && Math.abs(top(start) - last) > 2;
+  return { text, top };
 }
 
-// Ids among `els` of display text (32px and up) whose laid-out paragraphs end in one Korean word alone (ko-orphan).
-const orphansIn = (root: HTMLElement, els: Element[]) => els.filter((el) => (el.type === "text" || el.type === "shape") && (el.paragraphs ?? []).some((p) => p.runs.some((r) => (r.size ?? 24) >= 32)))
-  .filter((el) => [...(root.querySelector(`[data-text-for="${CSS.escape(el.id)}"]`)?.children ?? [])].some((p) => lastWordAlone(p as HTMLElement)))
+// Ids among `els` of display text (32px and up) whose laid-out paragraphs end in one Korean word alone (ko-orphan); with
+// `short`, also smaller text whose short paragraphs end in a short tail alone (shortTailAlone).
+const orphansIn = (root: HTMLElement, els: Element[], short = false) => els.filter((el) => el.type === "text" || el.type === "shape")
+  .filter((el) => {
+    const display = (el.paragraphs ?? []).some((p) => p.runs.some((r) => (r.size ?? 24) >= 32));
+    if (!display && !short) return false;
+    return [...(root.querySelector(`[data-text-for="${CSS.escape(el.id)}"]`)?.children ?? [])].some((p) => (display ? lastWordAlone : shortTailAlone)(p as HTMLElement));
+  })
   .map((el) => el.id);
 
-/** Overflowing text (by element or cell key) and Korean titles whose last line is one word (ko-orphan). */
+/** Overflowing text (by element or cell key), Korean titles whose last line is one word and short Korean paragraphs whose
+ * last line is a short tail alone (ko-orphan). The insert's measuring pass (measureFit) steps display text only. */
 export const measureText = (slide: Slide, theme: Theme): Promise<{ overflow: string[]; orphans: string[] }> => {
   return withTimeout(
     withOffscreenSlide(upright(slide), theme, async (root) => {
       const overflow = overflowIn(root, leaves(slide));
-      const orphans = orphansIn(root, leaves(slide));
+      const orphans = orphansIn(root, leaves(slide), true);
       return { overflow, orphans };
     }),
     10_000,

@@ -12,10 +12,12 @@ use tauri::ipc::{InvokeBody, Request as IpcRequest, Response as IpcResponse};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tiny_http::{Header, Request, Response, Server};
 
-/// A call the bridge waits on; `started` once the editor took it from its queue.
+/// A call the bridge waits on; `started` once the editor took it from its queue. `payload`: the event that asked the
+/// page for it, sent again to a reloaded page while the call has not started (it never ran, so it can run there).
 struct Pending {
     tx: Sender<Value>,
     started: bool,
+    payload: Value,
 }
 
 #[derive(Default)]
@@ -53,26 +55,32 @@ impl Bridge {
         }
     }
 
-    /// A (re)loading webview has lost its listener, so calls still waiting would only time out.
+    /// A (re)loading webview has lost its listener: calls it had started fail now (they would only time out); calls it
+    /// had not started wait for the new page (`unstarted`).
     fn drain(&self) {
-        drain_with(&mut self.pending.lock().unwrap(), "app_reloaded: the app reloaded; retry the call");
+        fail_started(&mut self.pending.lock().unwrap(), "app_reloaded: the app reloaded; retry the call");
+    }
+
+    /// The events of the calls waiting that no page has started, for a page that just started listening.
+    fn unstarted(&self) -> Vec<Value> {
+        self.pending.lock().unwrap().values().filter(|p| !p.started).map(|p| p.payload.clone()).collect()
     }
 
     /// The web process ended (wry would only reload the page, leaving the call in flight to wait out its two minutes):
-    /// calls fail now, new ones are told the app is starting until the reloaded page listens.
+    /// the calls it was running fail now, new ones are told the app is starting until the reloaded page listens.
     pub fn terminated(&self) {
         let mut pending = self.pending.lock().unwrap();
         self.ready.store(false, Ordering::SeqCst);
         self.crashed.store(true, Ordering::SeqCst);
-        drain_with(&mut pending, WEB_PROCESS_GONE);
+        fail_started(&mut pending, WEB_PROCESS_GONE);
     }
 
-    /// The editor reloads its page between calls (`carried`: its state for the new page). Refused while any call is
-    /// waiting; once accepted, calls are told the app is starting (`colabo mcp` retries) until the new page listens.
-    /// Checked and set under the lock `route` registers calls under, so no call slips in between.
+    /// The editor reloads its page (`carried`: its state for the new page). Refused while a call is running; calls
+    /// waiting that it has not started go to the new page, and new ones are told the app is starting (`colabo mcp`
+    /// retries) until it listens. Checked and set under the lock `route` registers calls under.
     fn recycle(&self, carried: Vec<u8>) -> bool {
         let pending = self.pending.lock().unwrap();
-        if !pending.is_empty() || !self.ready.load(Ordering::SeqCst) {
+        if pending.values().any(|p| p.started) || !self.ready.load(Ordering::SeqCst) {
             return false;
         }
         self.ready.store(false, Ordering::SeqCst);
@@ -88,9 +96,10 @@ impl Bridge {
         }
     }
 
-    /// The editor may run the call only while the bridge still waits for it; a call given up on never runs late.
+    /// The editor may run the call only while the bridge still waits for it and no page started it already (one sent
+    /// again to a reloaded page arrives twice when the reload is called off); a call given up on never runs late.
     fn start(&self, rid: &str) -> bool {
-        self.pending.lock().unwrap().get_mut(rid).map(|p| p.started = true).is_some()
+        self.pending.lock().unwrap().get_mut(rid).is_some_and(|p| !std::mem::replace(&mut p.started, true))
     }
 
     /// Stops waiting for a call: its result if it came just now, else the timeout error saying whether it ran.
@@ -103,10 +112,13 @@ impl Bridge {
     }
 }
 
-fn drain_with(pending: &mut HashMap<String, Pending>, error: &str) {
-    for (_, p) in pending.drain() {
-        let _ = p.tx.send(json!({ "ok": false, "error": error }));
-    }
+fn fail_started(pending: &mut HashMap<String, Pending>, error: &str) {
+    pending.retain(|_, p| {
+        if p.started {
+            let _ = p.tx.send(json!({ "ok": false, "error": error }));
+        }
+        !p.started
+    });
 }
 
 /// Agents go by the app_timeout prefix; the rest says whether the call can still change the deck.
@@ -313,10 +325,10 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
         if let Some((code, error)) = bridge.unavailable() {
             return refuse(code, error);
         }
-        pending.insert(rid.clone(), Pending { tx, started: false });
+        payload["rid"] = json!(rid);
+        pending.insert(rid.clone(), Pending { tx, started: false, payload: payload.clone() });
     }
     let _awake = awake();
-    payload["rid"] = json!(rid);
     let result = match app.emit("ai-request", payload) {
         Err(e) => fail(500, format!("emit failed: {e}")),
         Ok(()) => match rx.recv_timeout(Duration::from_secs(CONTRACT.bridge_timeout_secs)) {
@@ -338,10 +350,16 @@ fn request_payload(tool: &str, args: Value, client: Option<&Value>) -> Value {
 }
 
 #[tauri::command]
-pub fn ai_ready(bridge: State<Bridge>) {
+pub fn ai_ready(app: AppHandle, bridge: State<Bridge>) {
     bridge.drain();
     bridge.carried.lock().unwrap().take(); // a reload that did not happen (the editor changed meanwhile), or one taken
     bridge.ready.store(true, Ordering::SeqCst);
+    // Calls the old page never started (it reloaded first) run here.
+    for payload in bridge.unstarted() {
+        if let Err(e) = app.emit("ai-request", payload) {
+            eprintln!("colabo: could not send a waiting call to the page: {e}");
+        }
+    }
 }
 
 /// The editor asks to reload its page between calls, handing over its state (raw bytes); false: a call is waiting.
@@ -442,13 +460,19 @@ mod tests {
     }
 
     #[test]
-    fn drain_answers_every_pending_call() {
+    fn a_reload_fails_the_calls_it_was_running_and_keeps_the_others_for_the_new_page() {
         let bridge = Bridge::default();
         let (tx, rx) = channel();
-        bridge.pending.lock().unwrap().insert("r1".into(), Pending { tx, started: false });
+        let (tx2, rx2) = channel();
+        bridge.pending.lock().unwrap().insert("r1".into(), Pending { tx, started: true, payload: json!({"rid": "r1"}) });
+        bridge.pending.lock().unwrap().insert("r2".into(), Pending { tx: tx2, started: false, payload: json!({"rid": "r2", "tool": "render"}) });
         bridge.drain();
         assert_eq!(rx.recv().unwrap()["error"], "app_reloaded: the app reloaded; retry the call");
-        assert!(bridge.pending.lock().unwrap().is_empty());
+        assert!(rx2.try_recv().is_err(), "a call no page started is not failed");
+        assert_eq!(bridge.unstarted(), vec![json!({"rid": "r2", "tool": "render"})]);
+        assert!(bridge.start("r2"));
+        assert!(bridge.unstarted().is_empty(), "once started it is not sent again");
+        assert!(!bridge.start("r2"), "nor run twice");
     }
 
     #[test]
@@ -456,7 +480,7 @@ mod tests {
         let bridge = Bridge::default();
         let wait = |rid: &str| {
             let (tx, rx) = channel();
-            bridge.pending.lock().unwrap().insert(rid.into(), Pending { tx, started: false });
+            bridge.pending.lock().unwrap().insert(rid.into(), Pending { tx, started: false, payload: json!({}) });
             rx
         };
         let queued = wait("queued");
@@ -482,26 +506,28 @@ mod tests {
         let bridge = Bridge::default();
         bridge.ready.store(true, Ordering::SeqCst);
         let (tx, rx) = channel();
-        bridge.pending.lock().unwrap().insert("r1".into(), Pending { tx, started: true });
+        bridge.pending.lock().unwrap().insert("r1".into(), Pending { tx, started: true, payload: json!({}) });
+        let (tx2, _rx2) = channel();
+        bridge.pending.lock().unwrap().insert("r2".into(), Pending { tx: tx2, started: false, payload: json!({"rid": "r2"}) });
         bridge.terminated();
         assert_eq!(rx.recv_timeout(Duration::from_millis(10)).unwrap()["error"], WEB_PROCESS_GONE);
-        assert!(bridge.pending.lock().unwrap().is_empty());
+        assert_eq!(bridge.unstarted(), vec![json!({"rid": "r2"})], "the queued call runs on the reloaded page");
         assert_eq!(bridge.unavailable(), Some(("app_starting", "app_starting")), "new calls are retried by colabo mcp, not sent to a dead page");
         assert_eq!(bridge.resume(), Resume::Crashed);
         assert_eq!(bridge.resume(), Resume::Nothing, "taken once");
     }
 
     #[test]
-    fn a_recycle_waits_for_no_call_and_hands_its_state_to_the_next_page_once() {
+    fn a_recycle_waits_for_no_running_call_and_hands_its_state_to_the_next_page_once() {
         let bridge = Bridge::default();
         assert!(!bridge.recycle(vec![1]), "not while the page is not listening");
         bridge.ready.store(true, Ordering::SeqCst);
         let (tx, _rx) = channel();
-        bridge.pending.lock().unwrap().insert("r1".into(), Pending { tx, started: false });
-        assert!(!bridge.recycle(vec![1]), "a call is waiting: it would be lost with the page");
+        bridge.pending.lock().unwrap().insert("r1".into(), Pending { tx, started: true, payload: json!({}) });
+        assert!(!bridge.recycle(vec![1]), "a call is running: it would be lost with the page");
         assert!(bridge.ready.load(Ordering::SeqCst));
-        bridge.pending.lock().unwrap().clear();
-        assert!(bridge.recycle(vec![7, 8]));
+        bridge.pending.lock().unwrap().get_mut("r1").unwrap().started = false;
+        assert!(bridge.recycle(vec![7, 8]), "a call not started yet goes to the new page");
         assert_eq!(bridge.unavailable(), Some(("app_starting", "app_starting")));
         assert_eq!(bridge.resume(), Resume::Carried(vec![7, 8]));
         assert_eq!(bridge.resume(), Resume::Nothing);

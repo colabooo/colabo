@@ -397,9 +397,11 @@ export function enqueue(tool: string, args: unknown, start = async () => true): 
 
 /** WebKit keeps every distinct SVG a capture draws (each carries the embedded fonts, megabytes; measured r2: about
  * 25 MB per new photo slide rendered, nothing the page can free), and ends the web process once its footprint is
- * past its limit, losing the call in flight. So between calls, past RECYCLE_MB, the page is reloaded with its whole
- * state carried over (editor/carry); calls meanwhile are answered app_starting, which `colabo mcp` retries. */
+ * past its limit, losing the call in flight. So when a call arrives with the page idle and past RECYCLE_MB, the page
+ * is reloaded first with its whole state carried over (editor/carry); the app sends the call (never started here) to
+ * the new page, and answers new calls meanwhile app_starting, which `colabo mcp` retries. */
 export const RECYCLE_MB = 1536;
+let recycling = false; // the state is handed over and the page is going: start nothing more here
 export async function recycleIfLarge(reload = () => location.reload()): Promise<boolean> {
   const idle = (s = getState()) => !calls && !s.editing && !s.interaction && !s.imagesBusy && !s.presenting && !s.previewing && !s.ai.job;
   if (!idle()) return false;
@@ -409,6 +411,7 @@ export async function recycleIfLarge(reload = () => location.reload()): Promise<
   if (!(await invoke<boolean>("ai_recycle", bytes).catch(() => false))) return false;
   // Anything that happened while the state was handed over (a user edit, a call) would be lost with the page.
   if (getState() !== before || !idle()) { await invoke("ai_ready").catch(console.error); return false; }
+  recycling = true;
   reload();
   return true;
 }
@@ -422,12 +425,16 @@ export function agentName(client: string | undefined): string | null {
 
 export async function startBridge() {
   if (!("__TAURI_INTERNALS__" in window)) return;
-  await listen<{ rid: string; tool: string; args: unknown; client?: string }>("ai-request", ({ payload: { rid, tool, args, client } }) => {
+  let check: Promise<boolean> | null = null;
+  recycling = false;
+  await listen<{ rid: string; tool: string; args: unknown; client?: string }>("ai-request", async ({ payload: { rid, tool, args, client } }) => {
     const name = agentName(client);
     if (name && name !== getState().ai.agent.name) setAi({ agent: { name } });
+    // Calls arriving together share one check; when the page reloads, the app sends them to the new page.
+    if (recycling || (await (check ??= recycleIfLarge().catch(() => false).finally(() => (check = null))))) return;
     enqueue(tool, args, () => invoke<boolean>("ai_start", { rid }))
       .then(async (result) => {
-        if (!result || (await invoke<boolean>("ai_respond", { rid, result })) !== false) return void recycleIfLarge().catch(console.error);
+        if (!result || (await invoke<boolean>("ai_respond", { rid, result })) !== false) return;
         const text = result.ok ? `ok: ${result.text?.split("\n")[0] ?? ""}` : `failed: ${result.error}`;
         late.push(`${tool} ${text}`);
       })

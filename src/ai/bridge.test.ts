@@ -1185,3 +1185,28 @@ describe("recycling the page between calls (r2: WebKit keeps every distinct SVG 
     expect(reload).not.toHaveBeenCalled();
   });
 });
+
+describe("a call that arrives when the page is past the limit (r2)", () => {
+  it("reloads the page first and leaves the call unstarted, for the app to send to the new page", async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    (window as any).__TAURI_INTERNALS__ = {};
+    try { await startBridge(); } finally { delete (window as any).__TAURI_INTERNALS__; }
+    const handler = vi.mocked(listen).mock.calls.at(-1)![1] as (e: { payload: unknown }) => Promise<void>;
+    let mb = RECYCLE_MB - 1;
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "web_footprint" ? mb : cmd === "ai_recycle" ? true : cmd === "ai_start" ? true : undefined));
+    await handler({ payload: { rid: "small", tool: "outline", args: {} } });
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("ai_respond", expect.objectContaining({ rid: "small" })));
+    expect(reload).not.toHaveBeenCalled();
+    mb = RECYCLE_MB;
+    await handler({ payload: { rid: "big", tool: "outline", args: {} } });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith("ai_recycle", expect.any(Uint8Array));
+    // Nothing more starts on the page that is going (the app sends this call to the new page).
+    await handler({ payload: { rid: "after", tool: "outline", args: {} } });
+    expect(invoke).not.toHaveBeenCalledWith("ai_start", { rid: "big" });
+    expect(invoke).not.toHaveBeenCalledWith("ai_start", { rid: "after" });
+    vi.mocked(invoke).mockReset();
+    reload.mockRestore();
+  });
+});

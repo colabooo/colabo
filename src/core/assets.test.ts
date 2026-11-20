@@ -46,3 +46,14 @@ it("rejects images over 100 megapixels before anything decodes them", async () =
   expect(inspectImage(gif)).toEqual({ mime: "image/gif", width: 12000, height: 8000 });
 });
 const strBytes = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+
+// r3 A4: tester A's 3200 × 1534 photo ended "FF D9 0D 0A" (a CRLF after the end-of-image marker) and was refused as
+// "damaged header or dimensions"; its Exif says 11462 × 5495 (the camera's), the frame 3200 × 1534. The frame's size is
+// the image's, bytes after the end marker are not part of it, and a scan cut short (no end marker after the scan's start) still fails.
+it("reads a JPEG by its frame, with bytes after its end marker, and still refuses a cut-off scan", () => {
+  const crlf = new Uint8Array([...WIDE_JPEG, 0x0d, 0x0a]);
+  expect(inspectImage(crlf)).toEqual({ mime: "image/jpeg", width: 160, height: 80 });
+  expect(() => inspectImage(WIDE_JPEG.slice(0, WIDE_JPEG.length - 2))).toThrow(/invalid image/);
+  expect(() => inspectImage(new Uint8Array([...WIDE_JPEG.slice(0, WIDE_JPEG.length - 2), 0x0d, 0x0a]))).toThrow(/invalid image/);
+  expect(inspectImage(new Uint8Array([...WIDE_PNG, 0x0d, 0x0a]))).toEqual({ mime: "image/png", width: 160, height: 80 });
+});

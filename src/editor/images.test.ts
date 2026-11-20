@@ -120,10 +120,18 @@ it("rejects genuine decoded-size mismatches and malformed orientation metadata b
   vi.mocked(createImageBitmap).mockResolvedValueOnce({ width: 80, height: 80, close: vi.fn() } as unknown as ImageBitmap);
   await expect(importImage(orientedJpeg(6))).rejects.toThrow(/dimensions do not match/);
   expect(drawImage).not.toHaveBeenCalled();
+});
+// r3: Exif the app cannot read is not the image. Its orientation is unknown: the frame is trusted, the decoder's pixels
+// are baked into a PNG (so app and PowerPoint agree), either way round accepted; a size matching neither is still refused.
+it("imports a JPEG whose Exif is malformed, baking the decoded pixels", async () => {
   const broken = orientedJpeg(6); new DataView(broken.buffer).setUint32(16, 0xfffffff0, true);
-  vi.mocked(createImageBitmap).mockClear();
-  await expect(importImage(broken)).rejects.toThrow(/invalid image:.*EXIF/);
-  expect(createImageBitmap).not.toHaveBeenCalled();
+  const { drawImage } = pngCanvas(TALL_PNG);
+  vi.mocked(createImageBitmap).mockResolvedValueOnce({ width: 160, height: 80, close: vi.fn() } as unknown as ImageBitmap);
+  const id = await importImage(broken);
+  expect(drawImage).toHaveBeenCalledOnce();
+  expect(getAsset(id)).toMatchObject({ mime: "image/png" });
+  vi.mocked(createImageBitmap).mockResolvedValueOnce({ width: 80, height: 80, close: vi.fn() } as unknown as ImageBitmap);
+  await expect(importImage(broken)).rejects.toThrow(/dimensions do not match/);
 });
 it("a drop on an empty image slot fills that slot (one undo step); elsewhere, or on a locked slot, it adds images", async () => {
   const r=commit([{op:"add",slide:0,element:{type:"group",name:"card",children:[

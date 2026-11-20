@@ -96,7 +96,8 @@ export function inspectImage(bytes: Uint8Array): Omit<Asset, "bytes"> {
       if (crc32(bytes.subarray(at + 4, at + 8 + n)) !== view.getUint32(at + 8 + n)) return bad();
       if (kind === "IDAT") data = true;
       at += 12 + n;
-      if (kind === "IEND") { end = n === 0 && at === bytes.length; break; }
+      // Bytes after IEND (an exporter's padding, a CRLF) are not the image's; decoders ignore them (r3).
+      if (kind === "IEND") { end = n === 0; break; }
     }
     if (!data || !end) return bad();
     width = view.getUint32(16); height = view.getUint32(20);
@@ -104,23 +105,30 @@ export function inspectImage(bytes: Uint8Array): Omit<Asset, "bytes"> {
     if (bytes.length < 14 || bytes.at(-1) !== 59) return bad();
     width = view.getUint16(6, true); height = view.getUint16(8, true);
   } else if (mime === "image/jpeg") {
-    if (bytes.at(-2) !== 255 || bytes.at(-1) !== 217) return bad();
-    let at = 2;
+    // The size is the frame's (SOF), never Exif's (a downscaled export keeps the camera's 11462 × 5495 there, r3 A9).
+    // The scan must be complete: an end-of-image marker after the start of scan, bytes after it allowed (r3: a valid
+    // photo ending in FF D9 0D 0A was refused as damaged). In entropy-coded data FF is always followed by 00 or a
+    // restart marker, so an FF D9 after the scan's start is its end.
+    let at = 2, sos = 0;
     while (at + 4 <= bytes.length) {
       if (bytes[at++] !== 255) return bad();
       while (bytes[at] === 255) at++;
       const marker = bytes[at++];
-      if (marker === 218 || marker === 217) break;
+      if (marker === 218) { sos = at; break; }
+      if (marker === 217) break;
       if (marker === 1 || (marker >= 208 && marker <= 215)) continue;
       if (at + 2 > bytes.length) return bad();
       const n = view.getUint16(at);
       if (n < 2 || at + n > bytes.length) return bad();
       if ([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)) {
         if (n < 8) return bad();
-        height = view.getUint16(at + 3); width = view.getUint16(at + 5); break;
+        height = view.getUint16(at + 3); width = view.getUint16(at + 5);
       }
       at += n;
     }
+    let eoi = bytes.length - 2;
+    while (eoi > sos && !(bytes[eoi] === 255 && bytes[eoi + 1] === 217)) eoi--;
+    if (!sos || eoi <= sos) return bad();
   } else return bad(); // WebP is converted to PNG by the DOM importer.
   if (!width || !height || width > 65535 || height > 65535) return bad();
   // A few KB can declare a huge canvas; decoding it (render, capture, export) would take 4 bytes per pixel.

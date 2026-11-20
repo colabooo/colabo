@@ -32,12 +32,15 @@ export async function readImagePath(path: string): Promise<Uint8Array> {
 export async function importImage(bytes: Uint8Array): Promise<string> {
   const mime = imageMime(bytes);
   const meta = mime !== "image/webp" ? inspectImage(bytes) : null;
-  const orientation = mime === "image/jpeg" ? jpegOrientation(bytes) : 1;
-  const expected = meta && (orientation >= 5 ? { width: meta.height, height: meta.width } : meta);
+  // Exif we cannot read (a bad orientation entry, offsets outside its segment) is not the image: the frame and the
+  // decoder are trusted, the picture baked as decoded so the app and PowerPoint show the same pixels (r3). 0: unknown.
+  const orientation = mime === "image/jpeg" ? (() => { try { return jpegOrientation(bytes); } catch { return 0; } })() : 1;
+  const turned = meta && { width: meta.height, height: meta.width };
+  const expected = meta && (orientation >= 5 ? [turned!] : orientation ? [meta] : [meta, turned!]);
   // WHATWG ImageBitmap uses from-image; the historical none value did not disable EXIF orientation.
   const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], {type:mime}), {imageOrientation:"from-image"});
   try {
-    if (!bitmap.width || !bitmap.height || (expected && (expected.width !== bitmap.width || expected.height !== bitmap.height))) throw invalidImage("dimensions do not match decoded pixels");
+    if (!bitmap.width || !bitmap.height || (expected && !expected.some((e) => e.width === bitmap.width && e.height === bitmap.height))) throw invalidImage("dimensions do not match decoded pixels");
     if (mime === "image/webp" || orientation !== 1) {
       const canvas=document.createElement("canvas"); canvas.width=bitmap.width; canvas.height=bitmap.height;
       const ctx=canvas.getContext("2d"); if (!ctx) throw new Error("image conversion unavailable");

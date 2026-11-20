@@ -9,7 +9,7 @@ const Phase = z.string().regex(/^V\d+-\d+$/).describe("The spec v3 phase that sh
 export const RuleSchema = z.strictObject({
   value: z.union([z.number(), z.boolean(), Pair, z.record(z.string(), Leaf)])
     .describe("A number, a flag, a [min, max] pair, or an object keyed by recipe or band. \"none\" is a deck without a recipe."),
-  unit: z.enum(["px", "words", "count", "ratio", "opacity", "percent-of-height", "percent-of-width", "percent-of-area", "contrast", "em/1000", "line-height", "ms", "seconds", "flag", "mode"]),
+  unit: z.enum(["px", "words", "count", "ratio", "opacity", "percent-of-height", "percent-of-width", "percent-of-area", "contrast", "em/1000", "line-height", "ms", "seconds", "flag", "mode", "luminance"]),
   enforcedBy: z.array(z.string().regex(/^(lint:[a-z-]+|fitter|recipes|skill|themes-test)$/)).min(1)
     .describe("lint:<rule id>, fitter (component sizing), recipes (outline guidance), skill (agent guidance only), themes-test"),
   status: z.enum(["existing", "changed", "proposed"]).describe("existing: the app uses exactly this value; changed: it uses another today (note says which); proposed: not in the app yet"),

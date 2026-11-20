@@ -516,7 +516,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       }
       // A built-in with text is finished as a whole: unfilled slots go, a photo goes behind, rows even out, the block centres.
       if (BUILTIN_IDS.has(c.id)) {
-        const done = finishInsert(c, children, given, op.images ?? {}, ts, deck.theme, deck.recipe, slide.elements, box);
+        const done = finishInsert(c, children, given, op.images ?? {}, ts, deck.theme, deck.recipe, slide.elements, box, d.notes);
         children = typeof done === "string" ? fail(done) : done;
         if (c.kind === "furniture") children = clearOfImages(children, slide.elements);
       }

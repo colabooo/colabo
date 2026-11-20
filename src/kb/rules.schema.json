@@ -90,7 +90,8 @@
               "ms",
               "seconds",
               "flag",
-              "mode"
+              "mode",
+              "luminance"
             ]
           },
           "enforcedBy": {

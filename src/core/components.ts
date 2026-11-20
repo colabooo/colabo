@@ -1682,6 +1682,62 @@ export function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: Image
   const favours = whole !== null && contrastRatio(bg, whole) > contrastRatio(dark, whole), other = peak(colours);
   return other <= ownTone - FLIP_GAIN || (favours && other <= ownTone + FLIP_TIE) ? { fill: fill("text", scrimStops(needs(dark, (c) => colours[c] ?? c))), colours } : { fill: fill("bg", own) };
 }
+// ---- words over a busy photo (r3 B17): texture is a cell's light-to-dark range, as it shows through the scrim ----
+const lumOf = (hex: string) => 0.2126 * parseInt(hex.slice(1, 3), 16) + 0.7152 * parseInt(hex.slice(3, 5), 16) + 0.0722 * parseInt(hex.slice(5, 7), 16);
+/** The luminance range (0–255) of the photo's cell under slide point (x, y): its spread's ends (assets: p2 and p98). */
+export function textureAt(asset: Asset, photo: ImageEl, x: number, y: number): number | undefined {
+  if (!asset.spread) return undefined;
+  const c = imageSourceRect(photo, asset);
+  const u = c.l + ((x - photo.x) / (photo.w || 1)) * (1 - c.l - c.r), v = c.t + ((y - photo.y) / (photo.h || 1)) * (1 - c.t - c.b);
+  const [lo, hi] = asset.spread[Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))];
+  return lumOf(hi) - lumOf(lo);
+}
+/** The share of `texts`' sample points (5 × 5 over each box) where the photo's texture shows through the scrim (`alpha`
+ * at a point) at rules.json photo.busy.range or more; undefined when the photo's texture is unknown. */
+export function busyShare(texts: Element[], photo: ImageEl, asset: Asset, alpha: (x: number, y: number) => number = () => 0): number | undefined {
+  if (!asset.spread) return undefined;
+  const range = kbNum("photo.busy.range");
+  let n = 0, busy = 0;
+  for (const el of texts) for (let k = 0; k < 25; k++) {
+    const x = Math.max(photo.x, Math.min(photo.x + photo.w, el.x + (el.w * (k % 5)) / 4)), y = Math.max(photo.y, Math.min(photo.y + photo.h, el.y + (el.h * Math.floor(k / 5)) / 4));
+    n++;
+    if ((textureAt(asset, photo, x, y) ?? 0) * (1 - alpha(x, y)) >= range) busy++;
+  }
+  return n ? busy / n : 0;
+}
+/** The half of the photo (left, right, top or bottom) whose cells are calmest (least mean texture). */
+export function calmerSide(asset: Asset): "left" | "right" | "top" | "bottom" | undefined {
+  if (!asset.spread) return undefined;
+  const t = asset.spread.map(([lo, hi]) => lumOf(hi) - lumOf(lo)), mean = (f: (k: number) => boolean) => { const v = t.filter((_, k) => f(k)); return v.reduce((a, b) => a + b, 0) / v.length; };
+  const sides = { left: mean((k) => k % 8 < 4), right: mean((k) => k % 8 >= 4), top: mean((k) => k < 32), bottom: mean((k) => k >= 32) };
+  const order = (Object.entries(sides) as [keyof typeof sides, number][]).sort((a, b) => a[1] - b[1]);
+  // A photo busy all over has no calmer side (within 10 levels of luminance range).
+  return order.at(-1)![1] - order[0][1] < 10 ? undefined : order[0][0];
+}
+/** The advice for words on a busy part of a photo: its calmer side, or that it has none. */
+export const calmAdvice = (asset: Asset) => { const side = calmerSide(asset); return side ? `its calmer side is the ${side}: crop the photo there (update the image's crop), move the words onto a calm area, or use split-image` : "no part of it is calmer: use a calmer photo, or split-image (the photo beside the words)"; };
+/** A cover-cropped photo's crop moved along its slack (the overflowing axis, in eighths) to put the calmest region under
+ * `texts` (busyShare, then the mean texture); the centred crop unless another is calmer. */
+export function calmCrop(texts: Element[], photo: ImageEl, asset: Asset): ImageEl["crop"] | undefined {
+  if (photo.fit !== "cover" || photo.crop || !asset.spread) return undefined;
+  const c = imageSourceRect(photo, asset), across = c.l > 0.005 ? "x" : c.t > 0.005 ? "y" : undefined;
+  if (!across) return undefined;
+  const slack = across === "x" ? c.l + c.r : c.t + c.b;
+  const crop = (f: number) => (across === "x" ? { l: slack * f, r: slack * (1 - f), t: 0, b: 0 } : { l: 0, r: 0, t: slack * f, b: slack * (1 - f) });
+  const meanTex = (p: ImageEl) => { let s = 0, n = 0; for (const el of texts) for (let k = 0; k < 25; k++) { s += textureAt(asset, p, el.x + (el.w * (k % 5)) / 4, el.y + (el.h * Math.floor(k / 5)) / 4) ?? 0; n++; } return n ? s / n : 0; };
+  const score = (f: number) => { const p = { ...photo, crop: crop(f) }; return [busyShare(texts, p, asset) ?? 0, meanTex(p)]; };
+  const order = [4, 3, 5, 2, 6, 1, 7, 0, 8].map((i) => i / 8), best = order.reduce((a, f) => { const [s, m] = score(f), [bs, bm] = score(a); return s < bs - 1e-9 || (Math.abs(s - bs) < 1e-9 && m < bm - 4) ? f : a; }, 0.5);
+  return best === 0.5 ? undefined : crop(best);
+}
+/** The alpha of a vertical scrim fill (linear, angle 270: its stops top to bottom) at slide height `y` over `photo`. */
+const scrimAlpha = (fill: ShapeEl["fill"], photo: ImageEl, y: number) => {
+  if (!fill || typeof fill !== "object" || fill.kind !== "linear") return 0;
+  const t = Math.max(0, Math.min(1, (y - photo.y) / (photo.h || 1))), s = [...fill.stops].sort((a, b) => a.pos - b.pos);
+  const j = s.findIndex((p) => p.pos >= t), b = s[j < 0 ? s.length - 1 : j], a = s[j < 0 ? s.length - 1 : Math.max(0, j - 1)];
+  const f = b.pos === a.pos ? 0 : (t - a.pos) / (b.pos - a.pos);
+  return (a.alpha ?? 1) * (1 - f) + (b.alpha ?? 1) * f;
+};
+
 /** Rough ink of a text element: its lines at their size and line height, as wide as its widest line. */
 export function inkOf(el: TextEl, theme?: Theme) {
   let h = 0, w = 0;
@@ -1739,7 +1795,7 @@ function placeBlock(children: Element[], top: number, h: number): Element[] {
  * text slots not drawn, a photo given to a photo layout put behind its text, Hangul labels out of the mono face (its
  * Latin space reads as a double gap), each row family at one size (the smallest any member took), the block centred.
  * With no text at all (the editor's insert) it is the design's preview, unchanged. */
-export function finishInsert(c: Component, children: Element[], given: Fill, images: Record<string, string>, scale: ScaleId, theme?: Theme, recipe?: string, slide: Element[] = [], box?: { top?: number; h: number }): Element[] | string {
+export function finishInsert(c: Component, children: Element[], given: Fill, images: Record<string, string>, scale: ScaleId, theme?: Theme, recipe?: string, slide: Element[] = [], box?: { top?: number; h: number }, notes?: string[]): Element[] | string {
   if (!filled(given)) return children;
   const missing = (c.required ?? []).filter((s) => !given[s]?.trim());
   if (missing.length) return `insertComponent: component '${c.id}' needs ${missing.map((s) => `'${s}'`).join(", ")} filled`;
@@ -1787,9 +1843,20 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
     const top = Math.max(16, Math.floor((inkOf(title, theme).y - label.h - 8) / 8) * 8), below = top + label.h;
     out = out.map((e) => (e === label ? { ...label, y: top } : e === title && title.y < below ? { ...title, y: below, h: title.y + title.h - below } : e));
   }
-  // The scrim over a photo, once the words are where they will stay: as light as they allow.
+  // The scrim over a photo, once the words are where they will stay: as light as they allow. First the photo's crop slides
+  // along its slack to put its calmest part under the words (r3 B17: a tree's crown ran through a centred statement).
+  if (photo) {
+    const asset = getAsset(images.image), words = out.filter((e): e is TextEl => e.type === "text" && !inBand(e));
+    const calm = asset && calmCrop(words, out.find((e): e is ImageEl => e.type === "image" && e.name === "image")!, asset);
+    if (calm) out = out.map((e) => (e.type === "image" && e.name === "image" ? { ...e, crop: calm } : e));
+  }
   if (photo) {
     const img = out.find((e): e is ImageEl => e.type === "image" && e.name === "image")!, scrim = scrimFor(theme, out.filter((e): e is TextEl => e.type === "text"), img, images.image);
+    const asset = getAsset(images.image), words = out.filter((e): e is TextEl => e.type === "text" && !inBand(e));
+    const share = asset && busyShare(words, img, asset, (_x, y) => scrimAlpha(scrim?.fill, img, y));
+    if (share !== undefined && share >= kbNum("photo.busy.share")) {
+      notes?.push(`insertComponent "${c.id}": the words still sit on a busy part of the photo (strong light and dark under ${Math.round(share * 100)}% of them${img.crop ? ", after moving the crop to its calmest offset" : ""}); ${calmAdvice(asset!)}`);
+    }
     // The opposite polarity is plain data: the words' (and hairlines') colour tokens swapped, the scrim in the text colour.
     const swap = (c: string) => scrim?.colours?.[c] ?? c;
     if (scrim) out = out.map((e): Element => e.name === "scrim" && e.type === "shape" ? { ...e, fill: scrim.fill }

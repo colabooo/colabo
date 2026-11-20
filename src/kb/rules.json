@@ -637,6 +637,30 @@
       "source": "first study §3.6",
       "confidence": "convention"
     },
+    "photo.busy.range": {
+      "value": 80,
+      "unit": "luminance",
+      "enforcedBy": [
+        "lint:text-on-image",
+        "fitter"
+      ],
+      "status": "existing",
+      "source": "r3 B17: tester A's statement over a Joshua tree's crown (cells under the words ranging 12–129 and 13–129 in luminance, p2 to p98) read as busy though every letter passed contrast; the calm sky the tester cropped to ranges 28–63 (stars included)",
+      "confidence": "convention",
+      "note": "How far a photo's light and dark may lie apart (luminance 0–255, a cell's darkest and lightest few pixels) behind words, as it shows through the scrim, before the words read as crossing a texture (branches, lit windows, a crowd) rather than a calm area."
+    },
+    "photo.busy.share": {
+      "value": 0.2,
+      "unit": "ratio",
+      "enforcedBy": [
+        "lint:text-on-image",
+        "fitter"
+      ],
+      "status": "existing",
+      "source": "r3 B17: the tree's crown lay under about 30% of the statement's sample points; the tester's calm crop under none",
+      "confidence": "convention",
+      "note": "The share of a text's sample points (5 × 5 over its box) over such a texture at which lint text-on-image says the photo is busy behind the words and an insert names the calmer side."
+    },
     "radius.max": {
       "value": {
         "shape": 8,

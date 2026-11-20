@@ -10,7 +10,7 @@ import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 import { cellColours, getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
-import { BUILTIN_COMPONENTS, LAYOUT_IDS, chartLook, designOf, family, inkOf } from "../core/components";
+import { BUILTIN_COMPONENTS, LAYOUT_IDS, busyShare, calmAdvice, chartLook, designOf, family, inkOf } from "../core/components";
 import { recipeOf } from "../core/recipes";
 import { KB_RECIPES, RULES, covers, flag, koBand, mode, num, pair, readingFloor, readingOfRole, rule as kbRule, scaleOf, type Reading, type ScaleId } from "../kb";
 
@@ -832,6 +832,13 @@ function textOnImage(theme: Theme, slide: Slide, els: Element[], strict: boolean
         });
       }
     }
+    // Texture (r3 B17): letters that pass contrast can still cross a tree's crown or lit windows. The share of the words'
+    // points over a cell whose light-to-dark range shows through the scrims at photo.busy.range or more.
+    const share = asset && !FURNITURE.has(el.name) && !(worst && busy) ? busyShare([el], img, asset, (x, y) => 1 - scrims.reduce((k, s) => {
+      const g = gradientOf(theme, s.fill), hex = hexOf(theme, typeof s.fill === "string" ? s.fill : "") ?? "#000000";
+      return k * (1 - (g ? gradientAt(theme, g, s, x, y).alpha : alphaOf(hex)) * opacity(s));
+    }, 1)) : undefined;
+    if (share !== undefined && share >= num("photo.busy.share") && !worst) out.push([el.id, `${q(el)} on the photo ${q(img)} crosses a busy part of it (strong light and dark under ${Math.round(share * 100)}% of the words: branches, lit windows, a crowd), though every letter passes contrast; ${calmAdvice(asset!)}`]);
     if (worst && busy && scrims.length) out.push([el.id, `${q(el)} on the photo ${q(img)} crosses light and dark spots (lit windows, lights, birds, branches): ${Math.floor(worst.ratio * 10) / 10}:1 at the worst of them through its scrim (needs ${worst.need === 3 ? "3.0" : worst.need}:1); the photo is too busy behind the words — move them to a calm, even area of the photo, or use split-image (the photo beside the words)`]);
     else if (worst) out.push([el.id, scrims.length ? `${q(el)} on the photo ${q(img)} is ${Math.floor(worst.ratio * 10) / 10}:1 through its scrim at its weakest point; needs ${worst.need === 3 ? "3.0" : worst.need}:1 — make the scrim more opaque where the text sits, move the text onto its dense end, or pick a calmer part of the photo`
       : `page furniture ${q(el)} sits on the photo ${q(img)} at ${Math.floor(worst.ratio * 10) / 10}:1 (needs ${worst.need === 3 ? "3.0" : worst.need}:1); a full-bleed photo slide carries no furniture: delete it here, or keep the photo inside the margins`]);

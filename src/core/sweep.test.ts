@@ -69,7 +69,7 @@ const TABLE = "항목\t기준\t금액\n이용료\t차량당 월 39,000원 × 64�
 const CHART = "구분\t건수\n현재\t416\n도입 후\t192";
 
 // Slots an agent sets as parameters, not words.
-const CONTROL = /^(focus|current|now-at|gradient|bar-\d+|spec-\d+-at|recommend|recommended|table|chart|image|accent|page-number|form|variant)$/;
+const CONTROL = /^(focus|current|now-at|gradient|bar-\d+|spec-\d+-at|recommend|recommended|table(-emphasis|-columns|-align)?|chart|image|accent|page-number|form|variant)$/;
 const n = (slot: string) => Number(/(\d+)/.exec(slot)?.[1] ?? 1) - 1;
 /** What an agent puts in `slot` of component `c`. */
 function contentFor(c: string, slot: string, len: Len, show = false): string | undefined {
@@ -318,8 +318,9 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
     }
     if (boxes.length) {
       const b = union(boxes), mid = b.y + b.h / 2, want = (top + bottom) / 2;
-      // A short block may sit lower, as a low-centred row reaching 70% of the height (y 504, lint vertical-balance).
-      const low = c.kind ? want : Math.max(want, 504 - b.h / 2);
+      // A short block may sit lower, as a low-centred row reaching 70% of the height (y 504, lint vertical-balance); in a
+      // read deck 77% (rules.json layout.balance.min: 0.77 × 720 = 554.4, so a block reaches y 555).
+      const reach = scale === "read" ? 555 : 504, low = c.kind ? want : Math.max(want, reach - b.h / 2);
       if (mid < want - BAND * (bottom - top) || mid > low + BAND * (bottom - top)) out.push(`block centre y ${Math.round(mid)} vs ${Math.round(want)} (±${Math.round(BAND * (bottom - top))})`);
       if (b.x + b.w < 0.4 * 1280) out.push(`block ends at x ${Math.round(b.x + b.w)}: the right 60% is empty`);
     }

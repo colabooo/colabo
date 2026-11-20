@@ -32,8 +32,10 @@ describe("furniture-mismatch", () => {
     expect(only(deckOf("keynote", body(), [...body(), label], body()), "furniture-mismatch")).toEqual(["a keynote deck shows no section label (one small deck-mark at most); delete it"]);
   });
   it("the first and the last slide are not content pages, however full", () => {
-    // Slide 1 and 3 have 32 words and no number: still no warning (they open and close the deck).
-    expect(only(deckOf("report", body(), [...body(), num], body()), "furniture-mismatch")).toEqual([]);
+    // Slide 1 and 3 have 32 words and no number: still no warning (they open and close the deck). Slide 2 carries both
+    // pieces a read page needs (r2: section label and page number).
+    const label = text("section-label", 80, 30, 600, 24, [p("1. 실적", { size: 14 })]);
+    expect(only(deckOf("report", body(), [...body(), num, label], body()), "furniture-mismatch")).toEqual([]);
   });
 });
 

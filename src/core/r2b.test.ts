@@ -1,0 +1,109 @@
+// Round r2, tester B (a quarterly results review, recipe report, theme ledger): read pages that fill the page, the
+// report page's details, hierarchy under the head message. Expected values are worked out by hand in the comments from
+// type-scale.json (read: lead Hangul 24–28 at line height 1.4 → 1.55 for Hangul (KO_LINE), body Hangul 18–20 at 1.6,
+// hero 64–96) and rules.json (layout.balance.min report 77).
+import { describe, expect, it } from "vitest";
+import { newDeck, type Deck, type Element, type TableEl, type TextEl } from "./model";
+import { applyOps } from "./ops";
+import { walk } from "./tree";
+import { lintDeck } from "../lint/rules";
+
+const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r.deck; };
+const report = () => ok(newDeck(), [{ op: "setTheme", preset: "ledger", recipe: "report" }]);
+const els = (d: Deck) => walk(d.slides[0].elements).map((n) => n.el);
+const named = (d: Deck, name: string) => els(d).find((e) => e.name === name)!;
+const page = (more: Record<string, string> = {}) => ({ op: "insertComponent", slide: 0, component: "report-page", text: { "section-label": "과제와 4분기 계획", title: "4분기 계획", headline: "크리스마스 케이크 예약 4.2만 개, 신규 3개점이 목표", source: "자료: 모루 베이커리 4분기 계획", ...more } });
+const SPEC = { "key-1": "케이크 예약", "value-1": "4.2만 개 목표", "key-2": "신규 출점", "value-2": "3개점", "key-3": "원재료비율", "value-3": "33%대로 낮춤", "key-4": "의정부역점", "value-4": "12월 말 판단" };
+const rows = (d: Deck) => ["top-rule", "rule-1", "rule-2", "rule-3", "rule-4"].map((n) => named(d, n).y);
+
+describe("r2 B11/B18: h lays a row layout out over a height", () => {
+  it("spec-list with h 388 from y 244: four rows 97 apart, the last rule on y 632; values 24px at weight 500", () => {
+    // Values on one line in the read lead role's smallest (24), Hangul line height 1.4 → 1.55: 24 × 1.55 = 37.2 → 38;
+    // a row is 66 (38 + 28). Spread: 388 / 4 = 97, under the cap 38 + 2 × 1.5 × 24 = 110: pitch 97, 4 × 97 = 388.
+    const d = ok(report(), [{ op: "insertComponent", slide: 0, component: "spec-list", y: 244, h: 388, text: SPEC }]);
+    expect(rows(d)).toEqual([244, 341, 438, 535, 632]);
+    const v = named(d, "value-1") as TextEl;
+    expect([v.h, v.paragraphs[0].runs[0].size, v.paragraphs[0].runs[0].weight]).toEqual([97, 24, 500]);
+  });
+  it("the cap: rows stop at 1.5 × their size of air above and below, the block centred in what is left", () => {
+    // h 600: 600 / 4 = 150 is past the cap 110, so 110 a row, 440 in all; (600 − 440) / 2 = 80 → top 244 + 80 = 324.
+    const d = ok(report(), [{ op: "insertComponent", slide: 0, component: "spec-list", y: 244, h: 600, text: SPEC }]);
+    expect(rows(d)).toEqual([324, 434, 544, 654, 764]);
+  });
+  it("on a report page whose body was left out, the natural call (x 80, y 244) fills the body area to y 632", () => {
+    const d = ok(report(), [page(), { op: "insertComponent", slide: 0, component: "spec-list", x: 80, y: 244, text: SPEC }]);
+    expect(rows(d)).toEqual([244, 341, 438, 535, 632]);
+    // No rule under the head message: the list's top rule is the page's.
+    expect(els(d).some((e) => e.name === "rule")).toBe(false);
+  });
+  it("comparison: rows open up, each column title stays 12px over its rule (B11's stretched group opened 45px)", () => {
+    // Rows of one line, 20px at 1.6: 32 + 16 = 48; titles 20px bold: 32 + 4 = 36. Room for rows 388 − 36 − 28 = 324,
+    // 324 / 3 = 108, capped at 32 + 2 × 1.5 × 20 = 92 (a row's box 92 − 16 = 76). Block: title 36, 12 to the rule, 16 to
+    // the first row, two pitches and the last row's box: 36 + 12 + 16 + 2 × 92 + 76 = 324; (388 − 324) / 2 = 32 → y 276.
+    const d = ok(report(), [{ op: "insertComponent", slide: 0, component: "comparison", y: 244, h: 388, text: { "left-title": "① 인천 출점 승인", "left-1": "투자 11억 원", "left-2": "인천 5개점", "left-3": "손익분기 7.5개월", "right-title": "② 폐점 기준 합의", "right-1": "경기 북부 적자", "right-2": "12월 말 판단", "right-3": "지표와 기준선" } }]);
+    const t = named(d, "left-title"), rule = named(d, "left-rule");
+    expect([t.y, t.h, rule.y]).toEqual([276, 36, 324]);
+    expect(["left-1", "left-2", "left-3"].map((n) => [named(d, n).y, named(d, n).h])).toEqual([[340, 76], [432, 76], [524, 76]]);
+    // Hairlines halfway in the 16px between rows: 340 + 92 − 8 = 424, 516.
+    expect(["left-rule-1", "left-rule-2"].map((n) => named(d, n).y)).toEqual([424, 516]);
+  });
+  it("a report page's table slot opens its rows to the body area's end (y 632), at most 88px a row", () => {
+    // Six rows: (388 − 48) / 5 = 68 a body row → 48 + 5 × 68 = 388. Three rows: 340 / 2 = 170, capped at 88.
+    const six = ok(report(), [page({ table: "구분\t전기\t당기\n매출\t131.5\t148.2\n매장\t42\t47\n객단가\t9,240\t9,850\n방문객\t418\t412\n기존점\t–\t+4.1%" })]);
+    expect((named(six, "table") as TableEl).rows).toEqual([48, 68, 68, 68, 68, 68]);
+    const three = ok(report(), [page({ table: "구분\t전기\t당기\n매출\t131.5\t148.2\n매장\t42\t47" })]);
+    expect((named(three, "table") as TableEl).rows).toEqual([48, 88, 88]);
+  });
+  it("a read deck's numbers stay in its scale (B10: 160px), and h is refused where it lays nothing out", () => {
+    // read hero 64–96: two numbers that fit at 160 take 96.
+    const d = ok(report(), [{ op: "insertComponent", slide: 0, component: "metric-grid-2", text: { "metric-1": "31만 개", "label-1": "판매량", "metric-2": "26%", "label-2": "앱 주문 비중" } }]);
+    expect((named(d, "metric-1") as TextEl).paragraphs[0].runs[0].size).toBe(96);
+    const r = applyOps(report(), [{ op: "insertComponent", slide: 0, component: "quote", h: 300, text: { "quote-text": "말" } }]);
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe("r2 B3/B4/B8/B15: report-page details", () => {
+  it("several body lines are 개조식 bullets at the body role (a typed marker goes); one line stays prose", () => {
+    const d = ok(report(), [page({ body: "· 성장 동력: 신규 매장 5개 순증\n과제: 원재료비율 +1.4%p\n결정 요청 두 건" })]);
+    const b = named(d, "body") as TextEl;
+    expect(b.paragraphs.map((p) => [p.list, p.runs[0].text, p.runs[0].size])).toEqual([["bullet", "성장 동력: 신규 매장 5개 순증", 20], ["bullet", "과제: 원재료비율 +1.4%p", 20], ["bullet", "결정 요청 두 건", 20]]);
+    const one = named(ok(report(), [page({ body: "매출과 이익이 모두 늘었습니다." })]), "body") as TextEl;
+    expect(one.paragraphs.map((p) => p.list)).toEqual([undefined]);
+  });
+  it("the table slot takes its options at insert: the framed column, widths and alignment", () => {
+    // Widths 2:1:1 of 1120: 560, 280, 280.
+    const t = named(ok(report(), [page({ table: "구분\t전기\t당기\n매출\t131.5\t148.2", "table-emphasis": "3", "table-columns": "2,1,1", "table-align": "l,r,r" })]), "table") as TableEl;
+    expect([t.emphasisColumn, t.columns, t.columnAlign]).toEqual([{ index: 2 }, [560, 280, 280], ["left", "right", "right"]]);
+  });
+  it("an optional deck name in the head band, clear of the section label; page-furniture on top is flagged", () => {
+    const d = ok(report(), [{ op: "addSlide" }, { op: "addSlide" }, { ...page({ "deck-name": "3분기 실적 리뷰" }), slide: 1 }]);
+    const s1 = d.slides[1].elements, all = walk(s1).map((n) => n.el), dn = all.find((e) => e.name === "deck-name")!, sl = all.find((e) => e.name === "section-label")!;
+    expect([dn.x, dn.y, dn.x + dn.w]).toEqual([860, 30, 1200]);
+    expect(sl.x + sl.w).toBeLessThanOrEqual(dn.x);
+    const twice = ok(d, [{ op: "insertComponent", slide: 1, component: "page-furniture", text: { "section-label": "실적" } }]);
+    expect(lintDeck(twice).filter((w) => w.rule === "furniture-mismatch" && w.slide === d.slides[1].id).map((w) => w.message)[0]).toMatch(/twice .*delete the page-furniture group/);
+  });
+});
+
+describe("r2 B17, B18: lint on read pages", () => {
+  const deckWith = (...e: Element[]) => { const d = report(); return { ...d, slides: [d.slides[0], { ...d.slides[0], id: "s2", elements: e }, d.slides[0]] }; };
+  const t = (name: string, y: number, h: number, size: number, more: object = {}, text = "크리스마스 케이크 예약 4.2만 개 목표") => ({ id: name, name, type: "text", x: 80, y, w: 1120, h, paragraphs: [{ runs: [{ text, size, ...more }] }] }) as Element;
+  // With 22 more words: not a sparse cover-like page (lint takes 20 words or fewer, no chart, as one).
+  const head = [t("title", 60, 56, 40, { font: "heading" }, "4분기 계획"), t("headline", 132, 48, 28, { weight: 700 }, "케이크 예약 4.2만 개가 목표"), t("intro", 190, 40, 18, {}, "가 ".repeat(22).trim())];
+  const hits = (d: Deck, rule: string) => lintDeck(d).filter((w) => w.rule === rule && w.slide === "s2");
+  it("weak-hierarchy: a row as large and as heavy as the head message (28px, 700) is flagged; 24px at 500 is not", () => {
+    expect(hits(deckWith(...head, t("value-1", 300, 300, 28, { weight: 700 })), "weak-hierarchy").map((w) => w.element)).toEqual(["value-1"]);
+    expect(hits(deckWith(...head, t("value-1", 300, 300, 24, { weight: 500 })), "weak-hierarchy")).toEqual([]);
+  });
+  it("vertical-balance: a read page ends at 77% (y 554.4); a tall box counts by its lines; the remedy is named", () => {
+    // A block (a box, e.g. a table) ending at 536: under 554.4 (B10's two numbers). Ending at 560: passes.
+    const box = (h: number) => ({ id: "b", name: "b", type: "shape", geometry: "rect", fill: "surface", x: 80, y: 300, w: 1120, h }) as Element;
+    const at536 = hits(deckWith(...head, box(236)), "vertical-balance").filter((w) => /content ends/.test(w.message));
+    expect(at536[0]?.message).toMatch(/content ends at y=536 .*"h":388.*add a second block.*merge this page/);
+    expect(hits(deckWith(...head, box(260)), "vertical-balance").filter((w) => /content ends/.test(w.message))).toEqual([]);
+    // Three short lines in a box to y 632 (B3): 3 × 20 × 1.2 = 72 → ink ends at 300 + 72 = 372, far above 554.
+    const ps = ["첫째", "둘째", "셋째"].map((x) => ({ runs: [{ text: x, size: 20 }] }));
+    expect(hits(deckWith(...head, { ...t("b", 300, 332, 20), paragraphs: ps } as Element), "vertical-balance").filter((w) => /content ends at y=372/.test(w.message))).toHaveLength(1);
+  });
+});

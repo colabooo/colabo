@@ -27,8 +27,10 @@ describe("a short row grows to carry the slide (FILL 0.6 of 448 = 268.8px)", () 
     expect(size(els, "step-1")).toBe(72);
     expect(size(els, "num-1")).toBe(112);
   });
-  it("the same steps in a report deck keep the title role's 40px: read decks do not grow", () => {
-    expect(size(insert("report", "process", { "step-1": "진단", "step-2": "시범", "step-3": "확대" }), "step-1")).toBe(40);
+  it("the same steps in a report deck stay at the read lead role's smallest, 24px: read decks do not grow", () => {
+    // r2 B17: under a report page's head message (lead role, 24–28 at 700), the steps take the lead role's 24 at 600
+    // (they were the title role's 40, louder than the head message).
+    expect(size(insert("report", "process", { "step-1": "진단", "step-2": "시범", "step-3": "확대" }), "step-1")).toBe(24);
   });
   it("metric-grid-2, two short numbers in a pitch deck: 160 → 176px, labels at the lead role's 32", () => {
     // Columns (1120 − 48) / 2 = 536px. Standard: the widest of 160/144/120/96 that fits, 160; labels one short line, the

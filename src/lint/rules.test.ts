@@ -432,7 +432,10 @@ describe("double-rule", () => {
     d = applyOk(d, [{ op: "delete", target: body }, tableClean()]);
     const ws = rules(d);
     expect(ws).toHaveLength(1);
-    expect(ws[0].message).toMatch(/"rule" and "table" header rule .*double line; on a report page fill its "table" slot/);
+    // r2 B4: the message names the line to delete (the page's rule, above the table) and the warning sits on it.
+    const rule = walk(d.slides[0].elements).find((n) => n.el.name === "rule")!.el.id;
+    expect(ws[0].message).toMatch(new RegExp(`"rule" and "table" header rule .*double line; delete "rule" \\[${rule}\\], or on a report page fill its "table" slot`));
+    expect(ws[0].element).toBe(rule);
   });
   it("passes the report page's own table slot, a lone table, and rules apart or of other widths", () => {
     expect(rules(applyOk(newDeck(), [{ op: "insertComponent", slide: 0, component: "report-page", text: { title: "손익", table: "구분\t실적\n매출\t1,284" } }]))).toEqual([]);
@@ -509,7 +512,10 @@ describe("lint by recipe (src/kb/rules.json)", () => {
     const cover = [text("c", 80, 200, 1120, 200, [p("Cover", { size: 96 })])];
     expect(only(withRecipe("keynote", cover, [...body, num], cover), "furniture-mismatch")[0]?.message).toMatch(/a keynote deck shows no page number/);
     expect(only(withRecipe("report", cover, body, cover), "furniture-mismatch")[0]?.message).toMatch(/a report deck numbers every content page/);
-    expect(only(withRecipe("report", cover, [...body, num], cover), "furniture-mismatch")).toEqual([]);
+    // r2: one rule for read pages — the section label and the page number; a deck name is optional.
+    const label = text("section-label", 80, 30, 600, 24, [p("1. 실적", { size: 14 })]);
+    expect(only(withRecipe("report", cover, [...body, num], cover), "furniture-mismatch")[0]?.message).toMatch(/puts the section label on every content page/);
+    expect(only(withRecipe("report", cover, [...body, num, label], cover), "furniture-mismatch")).toEqual([]);
     expect(only(deck(cover, [...body, num], cover), "furniture-mismatch")).toEqual([]);
   });
 

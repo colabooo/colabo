@@ -32,7 +32,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, NAME_RULE, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, splitUnit, withText, type Component } from "./components";
+import { BUILTIN_COMPONENTS, FILLABLE, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, splitUnit, withText, type Component } from "./components";
 import { num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
@@ -97,6 +97,11 @@ export function inheritParagraphs(own: Paragraph[], given: unknown): unknown {
 }
 type Run = Paragraph["runs"][number];
 
+/** Where a report page's body area starts: 36px under its head message (y 244 under a one-line head), never above 244. */
+const pageBodyTop = (page: GroupEl) => {
+  const head = walk([page]).map((n) => n.el).filter((e) => e.name === "headline" || e.name === "title");
+  return Math.max(244, ...head.map((e) => Math.ceil(e.y + e.h) + 36));
+};
 /** Elements a step run never dims: the slide's title and page furniture. */
 const KEEP_LIT = /^(title|section-label|deck-name|page-number|mark)(-\d+)?$/;
 export type SlideRef = z.infer<typeof SlideRef>;
@@ -129,6 +134,7 @@ export const OpSchema = z.discriminatedUnion("op", [
     x: z.number().optional(),
     y: z.number().optional(),
     w: z.number().positive().optional(), // scales the component, keeping its aspect; type scales with it
+    h: z.number().positive().optional(), // a row layout's block fills this height from y (components FILLABLE)
     name: z.string().min(1).optional(),
     // slot (child name) → its new text (lines are paragraphs), or paragraphs whose runs override the slot's style
     text: z.record(z.string(), z.union([z.string(), z.array(ParagraphSchema)])).optional(),
@@ -432,6 +438,16 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       const slide = own(d, slideIndex(deck, op.slide));
       // The deck's recipe picks the type scale, and with it the component's show or read design where it has one.
       const ts = scaleOf(deck.recipe), design = designOf(c, ts);
+      // The box a row layout fills (r2): the h given, or on a report page whose body was left out the body area (from
+      // under the head message to y 632, the content's end over the source line).
+      const page = c.kind === undefined ? slide.elements.find((e): e is GroupEl => e.type === "group" && /^report-page(-\d+)?$/.test(e.name) && !walk([e]).some((n) => n.el.name === "body" || n.el.name === "table")) : undefined;
+      if (op.h !== undefined && !FILLABLE.has(c.id)) fail(`insertComponent: h lays out the rows of ${[...FILLABLE].join(", ")}; '${c.id}' takes w`);
+      const box = FILLABLE.has(c.id) && (op.h !== undefined || page) ? (() => {
+        const top = op.y ?? (page ? pageBodyTop(page) : undefined);
+        return { top, h: op.h ?? 632 - (top ?? 0) };
+      })() : undefined;
+      // ponytail: the room is the box over the design's 1120px width when w scales it too; a narrower design would need its own width.
+      const room = box ? box.h / (op.w ? op.w / 1120 : 1) : undefined;
       const slots = slotsOf(c, ts);
       // An older slot name spreads its lines over the slots that replaced it.
       const fills = Object.entries(op.text ?? {}).flatMap(([slot, value]): [string, string | Paragraph[]][] => {
@@ -442,7 +458,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       });
       // A built-in that adapts draws itself for what is filled in: items left out go, short text sets larger.
       const given = Object.fromEntries(fills.map(([slot, v]) => [slot, typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")]));
-      let children = structuredClone(design.build ? design.build(given, deck.theme, op.fit, ts, deck.recipe) : design.elements);
+      let children = structuredClone(design.build ? design.build(given, deck.theme, op.fit, ts, deck.recipe, room) : design.elements);
       const fillIn = (slot: string, f: (el: Element) => Element | null) => {
         const fill = (el: Element): Element => (el.name === slot && f(el)) || (el.type === "group" ? { ...el, children: el.children.map(fill) } : el);
         children = children.map(fill);
@@ -453,8 +469,10 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
         const unit = (/^(metric-\d+|price-\d+|number|figure)$/.test(slot) || (c.id === "bar-compare" && /^value-\d+$/.test(slot)) || (c.id === "before-after" && /^(before|after)$/.test(slot) && typeof value === "string" && isFigure(value))) && design.roles?.[slot] !== "label"; // a small kicker keeps its unit whole
         fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], unit && typeof value !== "string" ? unitRuns(value, el.paragraphs?.[0]?.runs[0]?.size) : value, { unit }) }
           // A table slot takes tab-separated rows, staying above the foot band (y 624).
-          // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504).
-          : el.type === "table" && typeof value === "string" ? fillTable(el, value, 624 - el.y, el.rules ? 504 - el.y : 0) : null));
+          // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504); in a box its height,
+          // on a report page the body area's end (y 632, r2).
+          : el.type === "table" && typeof value === "string" ? (room ? fillTable(el, value, room, el.rules ? room : 0)
+            : c.id === "report-page" ? fillTable(el, value, 632 - el.y, el.rules ? 632 - el.y : 0) : fillTable(el, value, 624 - el.y, el.rules ? reachOf(deck.recipe) - el.y : 0)) : null));
         // A slot with a type role takes the role's type for its text (given run sizes stay as given).
         const role = design.roles?.[slot], sized = typeof value !== "string" && value.some((p) => p.runs.some((r) => r.size !== undefined));
         if (role && given[slot]?.trim() && !sized) fillIn(slot, (el) => setRole(el, role, ts, !design.build));
@@ -469,7 +487,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       }
       // A built-in with text is finished as a whole: unfilled slots go, a photo goes behind, rows even out, the block centres.
       if (BUILTIN_IDS.has(c.id)) {
-        const done = finishInsert(c, children, given, op.images ?? {}, ts, deck.theme, deck.recipe, slide.elements);
+        const done = finishInsert(c, children, given, op.images ?? {}, ts, deck.theme, deck.recipe, slide.elements, box);
         children = typeof done === "string" ? fail(done) : done;
         if (c.kind === "furniture") children = clearOfImages(children, slide.elements);
       }
@@ -488,7 +506,8 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       const built = normalize([build(deck, { type: "group", name, children }, names, true)])[0];
       const w = op.w ?? built.w, k = built.w ? w / built.w : 1;
       // A component at another width is the same design at another size, type included (resizing a group keeps it).
-      const el = scaleType(scale(built, built, { x: op.x ?? built.x, y: op.y ?? built.y, w: built.w * k, h: built.h * k }), k);
+      // A block laid out in a box is in place already (its top at y).
+      const el = scaleType(scale(built, built, { x: op.x ?? built.x, y: box ? built.y : op.y ?? built.y, w: built.w * k, h: built.h * k }), k);
       const index = op.index ?? slide.elements.length;
       checkIndex(index, slide.elements.length);
       slide.elements.splice(index, 0, el);

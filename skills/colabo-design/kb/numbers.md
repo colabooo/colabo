@@ -19,6 +19,7 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `type.kicker.min` | 28 | 28 | 22 | 22 | 22 | – | – | – | px |
 | `color.accentHues.max` | 1 | 1 | 1 | 1 | 2 | 2 | 5 | 2 | count |
 | `deck.compositionRun.max` | 3 | 3 | 3 | 3 | 4 | – | – | – | count |
+| `layout.balance.min` | – | – | – | – | – | 77 | 77 | 77 | percent-of-height |
 | `pace.secondsPerSlide` | 15–30 | 15–30 | 30–90 | 40–90 | 60–120 | 60–180 | 60–180 | 60–180 | seconds |
 | `chart.axis` | none | none | minimal | minimal | full | minimal | none | full | mode |
 | `chart.valueLabels` | focus | focus | all | all | all | all | ends | all | mode |
@@ -48,7 +49,6 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `deck.layoutRepeat.max` | 1 | count |
 | `deck.stepRun.max` | 6 | count |
 | `deck.sectionEvery` | 4–8 | count |
-| `layout.balance.min` | 70 | percent-of-height |
 | `layout.reach.min` | 55 | percent-of-width |
 | `layout.doubleRule.gap` | 32 | px |
 | `chart.pie.maxSlices` | 6 | count |
@@ -66,7 +66,7 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `motion.clickBudget` | 1500 | ms |
 | `ko.lineHeight.min` | display 1.15, statement 1.3, title 1.25, body 1.4, none 1.2 | line-height |
 
-Decks without a recipe: `words.max` 40, `words.target` 30, `type.body.min` 19.
+Decks without a recipe: `words.max` 40, `words.target` 30, `type.body.min` 19, `layout.balance.min` 70.
 
 ## Type scales
 

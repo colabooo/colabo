@@ -411,15 +411,20 @@
       "note": "Content slides between section openers. Step runs count once."
     },
     "layout.balance.min": {
-      "value": 70,
+      "value": {
+        "none": 70,
+        "report": 77,
+        "ir": 77,
+        "review": 77
+      },
       "unit": "percent-of-height",
       "enforcedBy": [
         "lint:vertical-balance"
       ],
       "status": "existing",
-      "source": "first study §3.4 (content that stops high reads unfinished)",
+      "source": "first study §3.4 (content that stops high reads unfinished); r2 B18: read pages ending just past 70% (two numbers over an empty third, rows stopping at 77%) read as fragments",
       "confidence": "convention",
-      "note": "Where the lowest content box should reach on a content slide; covers, sections and full images are exempt."
+      "note": "Where the lowest content box should reach on a content slide (in a read deck, text by its estimated lines, not its box); covers, sections, statements, closings and full images are exempt. Read decks: 77% of the height (y 554) is 80% of a report page's body area (y 244–632)."
     },
     "layout.reach.min": {
       "value": 55,

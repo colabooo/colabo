@@ -10,7 +10,7 @@ import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 import { cellColours, getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
-import { BUILTIN_COMPONENTS, LAYOUT_IDS, designOf, family } from "../core/components";
+import { BUILTIN_COMPONENTS, LAYOUT_IDS, designOf, family, inkOf } from "../core/components";
 import { recipeOf } from "../core/recipes";
 import { KB_RECIPES, RULES, covers, flag, koBand, mode, num, pair, readingFloor, readingOfRole, rule as kbRule, scaleOf, type Reading, type ScaleId } from "../kb";
 
@@ -332,7 +332,7 @@ const STATEMENT_SLOTS = new Set(["claim", "line", "name"]);
 // Slide composition: where the content sits, whether type has a middle level, how big the main text is.
 // The title is the text with the largest type (topmost on a tie). Boxes, not laid-out text, mark where content ends.
 // ponytail: a tall text box with short text counts as reaching its box bottom; measure text height if that misleads.
-function composition(els: Element[], recipe: string | undefined, theme: Theme, centred = false, drawn = els, floorOf: (e: Element) => number = () => 0): [RuleId, string, string?][] {
+function composition(els: Element[], recipe: string | undefined, theme: Theme, centred = false, drawn = els, floorOf: (e: Element) => number = () => 0, opener = false): [RuleId, string, string?][] {
   const texts = els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));
   if (!texts.length) return [];
   const title = texts.reduce((a, b) => (maxSize(b) > maxSize(a) || (maxSize(b) === maxSize(a) && b.y < a.y) ? b : a));
@@ -347,12 +347,20 @@ function composition(els: Element[], recipe: string | undefined, theme: Theme, c
   const content = els.filter((e) => e !== title && !fullSlide(e) && !furnitureBand(e) && !FURNITURE.has(e.name));
   // A block centred on purpose (a statement, a name, a list in focus) leaves the bottom empty by design.
   if (!cover && !centred && content.length && !els.some((e) => e.type === "image" && fullSlide(e))) {
-    const bottom = Math.max(...content.map((e) => e.y + e.h));
+    // A read page's text ends where its lines do (r2 B3: three bullets in a box to y 632 passed as a full page).
+    const read = scaleOf(recipe) === "read" && !opener;
+    // A box that runs a line or more (32px) past its estimated lines ends where they do; else the box (layouts set
+    // boxes a few px past their lines).
+    const end = (e: Element) => { const box = e.y + e.h; if (!read || e.type !== "text" || (e.verticalAlign ?? "top") !== "top") return box; const ink = (({ y, h }) => y + h)(inkOf(e, theme)); return ink < box - 32 ? ink : box; };
+    const bottom = Math.max(...content.map(end));
     // A block set in the middle on purpose (its title inside it, as much room above as below, a little less above) is
     // composed, not stopped short: the top gap at least 0.6 of the bottom one, in the content area y 64–640.
     const top = Math.min(...[title, ...content].filter((e) => !furnitureBand(e)).map((e) => e.y)), mid = top - 64 >= 0.6 * (640 - bottom);
-    if (bottom < (num("layout.balance.min") / 100) * SLIDE_H && !mid)
-      out.push(["vertical-balance", `content ends at y=${fmt(bottom)} (${Math.round((bottom / SLIDE_H) * 100)}% of the height), leaving the bottom ${fmt(SLIDE_H - bottom)}px empty; centre the content in the space under the title, anchor it to the bottom, or give the slide one larger focal element`]);
+    const min = num("layout.balance.min", read ? recipe : undefined);
+    if (bottom < (min / 100) * SLIDE_H && !mid)
+      out.push(["vertical-balance", `content ends at y=${fmt(bottom)} (${Math.round((bottom / SLIDE_H) * 100)}% of the height), leaving the bottom ${fmt(SLIDE_H - bottom)}px empty; ${read
+        ? `a read page carries enough to fill it (to ${min}%, y ${Math.round((min / 100) * SLIDE_H)}): give the body layout the body area (insertComponent with "y":244,"h":388 — it runs to y 632 — and the rows open up to fill it), add a second block under it (the two or three lines that explain the figure), or merge this page with its neighbour`
+        : "centre the content in the space under the title, anchor it to the bottom, or give the slide one larger focal element"}`]);
   }
   // A left-aligned block of three texts or more whose lines all end in the left part of the slide leaves the rest empty.
   // Dimmed items of a list in focus take their place too (`drawn`: every leaf but a dimmed copy of the slide before).
@@ -571,7 +579,11 @@ function furnitureMismatch(deck: Deck, slide: Slide): string | undefined {
   // A photo that runs under the page number's corner (1120,666) makes the slide a picture slide, not a page.
   const bleed = leaves(slide).some((e) => e.type === "image" && e.x + e.w >= 1200 && e.y + e.h >= 690);
   const i = deck.slides.indexOf(slide), content = i > 0 && i < deck.slides.length - 1 && !OPENERS.has(layoutOf(slide) ?? "") && !sparseSlide(slide) && !bleed;
+  // One rule (r2 B8): a content page carries the section label and the page number, once; a deck name is optional.
+  const twice = (["section-label", "page-number"] as const).find((n) => leaves(slide).filter((e) => e.name === n || (n === "page-number" && paras(e).some((p) => p.runs.some((r) => r.field === "slideNumber")))).length > 1);
+  if (twice) return `this page draws its ${twice} twice (a page layout's own and page-furniture's): report-page and kpi-verdict carry the section label, the page number and an optional deck name (their deck-name slot); delete the page-furniture group`;
   if (f.pageNumber && content && !number) return `${an(deck.recipe)} deck numbers every content page; insert page-furniture (or a page-number run with field slideNumber) at the same place as on the other pages (a slide whose photo bleeds to the bottom right corner is a picture slide and needs none)`;
+  if (f.pageNumber && f.sectionLabel && content && !label) return `${an(deck.recipe)} deck puts the section label on every content page (with the page number; a deck name is optional); fill section-label (report-page, kpi-verdict) or insert page-furniture with it`;
 }
 
 // A read deck's running pages, repeated on purpose (rules.json deck.layoutRepeat.max note).
@@ -615,7 +627,7 @@ function rulesOf(el: Element): Rule[] {
   if (!el.rules) return [at("top edge", el.y)];
   return [el.rules.top && at("top rule", el.y), el.rules.header && el.header && at("header rule", el.y + el.rows[0], true), el.rules.bottom && at("bottom rule", el.y + el.h)].filter((r): r is Rule => !!r);
 }
-const DOUBLE_HINT = `on a report page fill its "table" slot instead (insertComponent report-page with text.table, tab-separated rows: the page drops its own rule), or delete the line`;
+const DOUBLE_HINT = `on a report page fill its "table" slot instead (insertComponent report-page with text.table, tab-separated rows: the page drops its own rule)`;
 /** Two rules that read as one doubled line: two horizontal rules (any widths) over the same stretch, at most
  * layout.doubleRule.gap apart with no text between them (a body block under a page's rule that brings its own top rule);
  * or a line just above a ruled table of the same width (32px or less, no top rule of its own) whose header rule repeats
@@ -632,12 +644,27 @@ function doubleRules(els: Element[]): [string, string][] {
     // Two strokes a pixel or two apart draw as one line, not two.
     const near = shared && lo.y - hi.y > 2 && lo.y - hi.y <= gap && !between;
     const overTable = Math.abs(a.x0 - b.x0) <= 8 && Math.abs(a.x1 - b.x1) <= 8 && lo.header && lo.el.type === "table" && hi.el.type === "shape" && lo.el.y - hi.y >= 0 && lo.el.y - hi.y <= 32 && !lo.el.rules?.top;
-    if (overTable) out.push([lo.el.id, `${hi.what} and ${lo.what} run the same width ${fmt(lo.y - hi.y)}px apart with only the header row between and read as a double line; ${DOUBLE_HINT}`]);
-    else if (near) out.push([lo.el.id, `${hi.what} and ${lo.what} are two rules ${fmt(lo.y - hi.y)}px apart with nothing between them and read as a double line; delete one (a block placed under a page's rule needs no top rule of its own), or ${DOUBLE_HINT}`]);
+    // The one to delete (r2 B4): the upper line (a page's rule over a block that brings its own), else the line of the two.
+    const del = hi.el.type === "shape" ? hi.el : lo.el;
+    if (overTable) out.push([del.id, `${hi.what} and ${lo.what} run the same width ${fmt(lo.y - hi.y)}px apart with only the header row between and read as a double line; delete ${q(del)} [${del.id}], or ${DOUBLE_HINT}`]);
+    else if (near) out.push([del.id, `${hi.what} and ${lo.what} are two rules ${fmt(lo.y - hi.y)}px apart with nothing between them and read as a double line; delete ${q(del)} [${del.id}] (the block under it brings its own top rule), or ${DOUBLE_HINT}`]);
   }));
   return out;
 }
 
+/** A read page's body rows as heavy as its head message (r2 B17: a spec-list's 28px bold values beside a 28px bold head
+ * message): a text below the head message, no key figure and no furniture, at its size or more and its weight or more. */
+function heavyRows(els: Element[], theme: Theme): [string, string][] {
+  const head = els.find((e) => (e.name === "headline" || e.name === "verdict") && hasText(e));
+  if (!head) return [];
+  const top = (e: Element) => paras(e).flatMap((p) => p.runs).filter((r) => r.text.trim()).reduce<{ size: number; weight: number }>((m, r) => {
+    const s = r.size ?? RUN_SIZE, w = (r.text.match(/[가-힯]/) ? runType(r, theme).eaWeight : runType(r, theme).weight);
+    return s > m.size || (s === m.size && w > m.weight) ? { size: s, weight: w } : m;
+  }, { size: 0, weight: 0 });
+  const h = top(head);
+  return els.filter((e) => e !== head && (e.type === "text" || e.type === "shape") && hasText(e) && e.y >= head.y + head.h - 1 && !furnitureBand(e) && !FURNITURE.has(e.name) && !KEY_NUMBER.test(paragraphsToText(paras(e)).trim()))
+    .flatMap((e) => { const r = top(e); return r.size >= h.size && r.weight >= h.weight ? [[e.id, `${q(e)} is ${fmt(r.size)}px at weight ${r.weight}, as heavy as the head message ${q(head)} (${fmt(h.size)}px, ${h.weight}); a read page's rows sit under it: set them in the body role (\`type.body.min\` up, at most the lead role's smallest) or a lighter weight`] as [string, string]] : []; });
+}
 /** Two bar or line charts on one slide that show one kind of value (the same format prefix and suffix, or neither with
  * overlapping data) on different value axes: equal values draw at different lengths (r2 B7: 46% longer than 61%). */
 function chartScales(els: Element[]): [string, string][] {
@@ -857,7 +884,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       const emoji = paras(el).filter((p) => /^(\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)/u.test(paragraphsToText([p]).trimStart())).length;
       if (emoji) push("emoji-bullet", `${q(el)} starts ${emoji} paragraph(s) with an emoji; drop it or use a plain bullet`, el.id);
       if (overflowed.has(el.id)) push("text-overflow", `${q(el)} text overflows its box; shorten it, lower the font size or enlarge the box`, el.id);
-      if (orphaned.has(el.id)) push("ko-orphan", `${q(el)} ends with one word alone on its last line; break the line yourself ("\\n" between phrases) or change the width`, el.id);
+      if (orphaned.has(el.id)) push("ko-orphan", `${q(el)} ends with one word alone on its last line (a short 어절 or figure under a longer line); break the line yourself ("\\n" between phrases), shorten it or change the width`, el.id);
       push("display-leading", displayLeading(el, deck.recipe), el.id);
       if (el.type === "image" && el.assetId) {
         const a = getAsset(el.assetId);
@@ -932,10 +959,11 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     const layoutAt = (id: string) => { const g = slide.elements.find((e) => e.id === top.get(id)); return g?.type === "group" ? componentId(g.name) : undefined; };
     const behind = new Set(slide.elements.filter((e) => e.type === "group" && /^previous(-\d+)?$/.test(e.name)).flatMap((g) => leaves({ elements: [g] }).map((l) => l.id)));
     const floorOf = (e: Element) => { const r = readingRole(e, layoutAt(e.id), scaleOf(deck.recipe)); return readingFloor(deck.recipe, r === "caption" ? "read" : r); };
-    for (const [rule, message, element] of composition(els, deck.recipe, theme, centred, leaves(slide).filter((e) => !behind.has(e.id)), floorOf)) push(rule, message, element);
+    for (const [rule, message, element] of composition(els, deck.recipe, theme, centred, leaves(slide).filter((e) => !behind.has(e.id)), floorOf, OPENERS.has(layoutOf(slide) ?? ""))) push(rule, message, element);
     push("furniture-mismatch", furnitureMismatch(deck, slide));
     for (const [element, message] of doubleRules(els)) push("double-rule", message, element);
     for (const [element, message] of chartScales(els)) push("chart-scale", message, element);
+    if (scaleOf(deck.recipe) === "read") for (const [element, message] of heavyRows(els, theme)) push("weak-hierarchy", message, element);
     for (const [element, message] of placeholders(els)) push("placeholder-text", message, element);
     for (const [element, message] of readingSize(deck.recipe, els, layoutAt)) push("small-text", message, element);
     for (const [element, message] of siblingSizes(els, (id) => (top.get(id) === id ? "" : top.get(id) ?? ""))) push("sibling-size", message, element);

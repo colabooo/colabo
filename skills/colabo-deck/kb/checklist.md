@@ -11,14 +11,14 @@ Run this on a finished deck, after `lint` (deck-wide) and after rendering every 
 | # | Check | Lint |
 |---|---|---|
 | D1 | The deck has a recipe, and it matches how the deck will be used ("shown" or "read")? | — |
-| D2 | The slide count fits the talk length (`pace.secondsPerSlide`), if a length was given? | — (outline shows the estimate) |
+| D2 | The slide count fits the talk length (`pace.secondsPerSlide`), if a length was given; a read deck nobody presents has one page per finding and no two thin pages side by side? | — (outline shows the estimate) |
 | D3 | The first slide is a cover and the last is a closing that asks for something or says what happens next? | `closing-empty` |
 | D4 | No layout is used twice in a row, except inside a step run? | `layout-repeat`, `step-run` |
 | D5 | Shown decks: no composition repeats more than `deck.compositionRun.max` times in a row? | `composition-run` |
 | D6 | A section opener (or the lit agenda) appears every `deck.sectionEvery` content slides? | `deck-rhythm` |
 | D7 | The deck uses no more than `deck.backgroundStates.max` backgrounds, and more than one? | `deck-rhythm` |
 | D8 | The accent means one thing across the whole deck, and the deck uses no more than `color.accentHues.max` hues? | `accent-hues` |
-| D9 | Furniture follows the recipe? Page numbers and section labels only where `recipes.json#<id>.furniture` says, and at the same coordinates on every slide | `furniture-mismatch`, `furniture-drift` |
+| D9 | Furniture follows the recipe? Page numbers and section labels only where `recipes.json#<id>.furniture` says, both on every content page of a read deck (a deck name optional), once each, and at the same coordinates on every slide | `furniture-mismatch`, `furniture-drift` |
 | D10 | All photos share one treatment (all colour or all black-and-white)? | `photo-treatment` |
 | D11 | Only theme fonts are used? | `font-count`, `font-unknown` |
 | D12 | Reading just the titles and verdict lines in order tells the story? | — |
@@ -48,8 +48,8 @@ Run this on a finished deck, after `lint` (deck-wide) and after rendering every 
 | S17 | Images are real (supplied or captured), none upscaled past `image.upscale.max`, and no empty slots remain? | `image-upscale`, `image-slot` |
 | S18 | Screens are not inside drawn device frames, and a zoom shows its context? | — |
 | S19 | Nothing overflows, overlaps or leaves the canvas? | `text-overflow`, `text-overlap`, `off-canvas` |
-| S20 | The content fills the slide: no dead band at the bottom or on the right where it ran out? | `vertical-balance` |
+| S20 | The content fills the slide: no dead band at the bottom or on the right where it ran out (a read page reaches `layout.balance.min` with a figure and its explanation, or two blocks)? | `vertical-balance` |
 | S23 | No component sample text is left ("Source: name, date", "What this step involves")? | `placeholder-text` |
 | S24 | The items of one row or list are one size, and one role (every statement, every hero number) is one size across the deck? | `sibling-size`, `role-size` |
 | S21 | Builds use only add or focus (`dim`), in speaking order, within `motion.clickBudget` per click? | — |
-| S22 | No figures, quotes, customers or logos have been invented? | — |
+| S22 | No figures, quotes, customers or logos have been invented, and the hand-over names every figure you derived, every label you supplied (sources, cover date, presenter) and every assumption? | — |

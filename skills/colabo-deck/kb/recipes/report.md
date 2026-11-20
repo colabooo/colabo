@@ -17,11 +17,13 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `report`
 - **Time per slide** → `rules.json#pace.secondsPerSlide.report`.
 - **Mix** → `recipes.json#report.mix`. Evidence dominates.
 - **Repeats.** Repeating `report-page` is expected (`deck.compositionRun.max` does not apply).
+- **How many pages.** Nobody presents this deck, so do not size it by minutes: size it by findings — one page per finding (a figure with its verdict), plus the cover, the summary, a section opener per section and the close. Typically a monthly report 6–10 pages, a quarterly results review for a management meeting 10–16, a half-year or annual review 16–24. Tell the user the count with the outline.
 
 ## Words
 - **Budget** → `rules.json#words.max.report`, target `words.target.report`.
 - **Every evidence page has a head message.** That is a verdict line, or an action title (`verdict.required`).
-- **Bullets.** 개조식: end in ~함, ~임 or a noun. One level only, as `list: "bullet"` paragraphs.
+- **Bullets.** 개조식: end in ~함, ~임 or a noun. One level only, as `list: "bullet"` paragraphs (`report-page` sets several `body` lines as bullets for you).
+- **A page carries enough to fill it.** A read page holds a figure block and the two or three lines that explain it, or two related blocks (a table and the chart of its key row, a metric row and its reasons); a lone pair of numbers or three bullets is half a page. Put a body layout in the report page's body area (x 80, y 244, w 1120, h 388: to y 632) — `report-page` without `body` fills it for you, `insertComponent` with `h` anywhere else — and merge two thin neighbouring pages into one (lint `vertical-balance` stops read pages short of 77% of the height).
 
 ## Layouts by beat
 | Beat | Layouts | Why |
@@ -34,8 +36,9 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `report`
 - **Choice.** `report`, `ledger`, `forest`, `harbor`.
 
 ## Open and close
-- **Open.** A cover with the organisation and the date.
-- **Close.** The decisions requested, each with an owner and a due date.
+- **Open.** A cover with the organisation and the date. No date given: the month the deck is made ("2026년 11월"), or the meeting it is for when the user named it; no presenter: the organisation or team alone. Say what you put there in the hand-over.
+- **Close.** The decisions requested, each with an owner and a due date. No owner or date given: do not invent them — write what kind of decision it is (승인 요청, 합의 요청) and when it will be taken as the user said it ("다음 주 경영회의"), and tell the user what is missing.
+- **Sources of the user's own data.** When the figures are the user's own and no document was named, a plain label is right ("자료: 회사 내부 집계", "자료: 4분기 계획"); tell the user which labels you supplied.
 
 ## Motion
 - **Transitions and builds.** None (`recipes.json#report.motion`).

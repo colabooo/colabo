@@ -16,10 +16,13 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `review`
 ## Pacing and mix
 - **Time per slide** → `rules.json#pace.secondsPerSlide.review`.
 - **Mix** → `recipes.json#review.mix`.
+- **How many pages.** Nobody presents this deck, so do not size it by minutes: size it by findings — one page per finding (a figure with its verdict), plus the cover, the verdict and the close. Typically a weekly status 4–6 pages, a monthly business review 6–10, a post-mortem 8–12. Tell the user the count with the outline.
 
 ## Words
 - **Budget** → `rules.json#words.max.review`, target `words.target.review`.
 - **Head messages.** Every chart or table slide has a verdict (`verdict.required.review`).
+- **A page carries enough to fill it.** A read page holds a figure block and the two or three lines that explain it, or two related blocks (a table and the chart of its key row, a metric row and its reasons); a lone pair of numbers or three bullets is half a page. Put a body layout in the report page's body area (x 80, y 244, w 1120, h 388: to y 632) — `report-page` without `body` fills it for you, `insertComponent` with `h` anywhere else — and merge two thin neighbouring pages into one (lint `vertical-balance` stops read pages short of 77% of the height).
+- **Sources of the user's own data.** When the figures are the user's own and no document was named, a plain label is right ("자료: 회사 내부 집계", "자료: 4분기 계획"); tell the user which labels you supplied.
 
 ## Layouts by beat
 | Beat | Layouts | Why |
@@ -33,7 +36,7 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `review`
 
 ## Open and close
 - **Open.** The cover names the period and the team.
-- **Close.** Close on decisions needed, each with an owner and a date.
+- **Close.** Close on decisions needed, each with an owner and a date. No owner or date given: write what kind of decision it is (승인 요청, 합의 요청) and when, as the user said it; tell the user what is missing.
 
 ## Motion
 - **Transitions and builds.** None.

@@ -56,7 +56,7 @@ describe("r3 B17: the crop puts the calmest part of the photo under the words", 
     // and bottom alike, so no side is calmer.
     const r = insert(await photo(1920, 1080, [1, 2, 3, 4, 5, 6]));
     expect(image(r).crop).toBeUndefined();
-    expect(r.notes?.[0]).toMatch(/^insertComponent "statement-center": the words still sit on a busy part of the photo \(strong light and dark under \d+% of them\); no part of it is calmer/);
+    expect(r.notes?.[0]).toMatch(/^insertComponent "statement-center": the words still sit on a busy part of the photo \(edges as large as their strokes under \d+% of them\); no part of it is calmer/);
     expect(lintDeck(r.deck).filter((w) => w.rule === "text-on-image").map((w) => w.message)[0]).toMatch(/crosses a busy part of it/);
     // Busy in its left half only: the right is named.
     const half = insert(await photo(1920, 1080, [0, 1, 2, 3]));

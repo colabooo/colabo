@@ -429,3 +429,38 @@ describe("r4 B12: two charts on one page draw a unit at one length", () => {
     expect(lintDeck(d).find((w) => w.rule === "chart-scale")?.message).toMatch(/draw a unit at .* chart-pair/);
   });
 });
+
+describe("r4 A4/A12: busy means edges as large as a letter's strokes, not points of light", () => {
+  const N = 512; // as the app reads a photo: 8 × 8 cells of 64 × 64 pixels
+  const img = (f: (x: number, y: number) => number) => { const d = new Uint8ClampedArray(N * N * 4); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const v = f(x, y), i = 4 * (y * N + x); d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; } return d; };
+  it("cellTexture: a star field and a horizon stay calm; stripes as wide as a few pixels are busy", async () => {
+    const { cellTexture } = await import("./assets");
+    const stars = cellTexture(img((x, y) => ((x * 7 + y * 13) % 29 === 0 ? 255 : 20)), N);
+    const ridge = cellTexture(img((x, y) => (y < 290 + Math.round(20 * Math.sin(x / 40)) ? 60 : 10)), N);
+    const branches = cellTexture(img((x) => (Math.floor(x / 3) % 2 ? 150 : 20)), N);
+    expect(Math.max(...stars)).toBeLessThan(12);
+    expect(Math.max(...ridge)).toBeLessThan(12);
+    expect(Math.min(...branches)).toBeGreaterThanOrEqual(12);
+  });
+  const deckWith = async (texture: number[], crop?: object) => {
+    const id = await putAsset(PX), a = getAsset(id)!;
+    Object.assign(a, { width: 4800, height: 2000, grid: Array(64).fill("#101820ff"), spread: Array(64).fill(["#000000ff", "#ffffffff"]), texture });
+    return ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "cover", text: { title: "사라지는 밤", subtitle: "빛공해 이야기", label: "시립도서관 시민 과학 강연" }, images: { image: id } },
+      ...(crop ? [{ op: "update", target: "image", props: { crop } }] : [])]).deck;
+  };
+  it("a cover over stars (spread wide, edges low) is not busy; edges at the busy level are, and the message names no thing it did not see", async () => {
+    const calm = await deckWith(Array(64).fill(3));
+    expect(lintDeck(calm).filter((w) => w.rule === "text-on-image" && /busy/.test(w.message))).toEqual([]);
+    const busy = await deckWith(Array.from({ length: 64 }, (_, k) => (k < 32 ? 40 : 2)));
+    const m = lintDeck(busy).find((w) => w.rule === "text-on-image" && /busy/.test(w.message))?.message ?? "";
+    expect(m).toMatch(/edges as large as its strokes/);
+    expect(m).not.toMatch(/branches|windows|crowd/);
+  });
+  it("a panorama shown at full height is not told to crop toward its top", async () => {
+    // 4800 × 2000 in 1280 × 720: the cover fit has slack only across; the calmer side is the bottom.
+    const d = await deckWith(Array.from({ length: 64 }, (_, k) => (k < 32 ? 40 : 2)));
+    const m = lintDeck(d).find((w) => w.rule === "text-on-image" && /busy/.test(w.message))?.message ?? "";
+    expect(m).toMatch(/calmer side is the bottom, which its box already shows in full/);
+    expect(m).not.toMatch(/crop the photo there/);
+  });
+});

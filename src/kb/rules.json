@@ -669,6 +669,18 @@
       "confidence": "convention",
       "note": "How far a photo's light and dark may lie apart (luminance 0–255, a cell's darkest and lightest few pixels) behind words, as it shows through the scrim, before the words read as crossing a texture (branches, lit windows, a crowd) rather than a calm area."
     },
+    "photo.busy.edge": {
+      "value": 12,
+      "unit": "luminance",
+      "enforcedBy": [
+        "lint:text-on-image",
+        "fitter"
+      ],
+      "status": "existing",
+      "source": "r4 A4, A12: calibrated on round 3 tester A's slides 1 (a label over stars), 27, 30 (photo credits over trees and a ridge) and 31 (a line over the Milky Way), all legible and now clear (busy under 0–13% of the words), against round 2's photo 09 (the Joshua tree's crown under a centred statement: 27%), a facade of lit apartment windows (89%) and a flock of birds at dusk (71%), each through a 0.34 scrim (rounds/r4/fix/tools/cases.py)",
+      "confidence": "convention",
+      "note": "How strong a photo's edges may be behind words (luminance change across 2 of 512 pixels, the 90th percentile over a cell, after a 5 × 5 median removes stars and specks), as they show through the scrim, before the words read as crossing a texture rather than a calm area."
+    },
     "photo.busy.share": {
       "value": 0.2,
       "unit": "ratio",

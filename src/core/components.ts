@@ -1787,21 +1787,27 @@ export function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: Image
   const favours = whole !== null && contrastRatio(bg, whole) > contrastRatio(dark, whole), other = peak(colours);
   return other <= ownTone - FLIP_GAIN || (favours && other <= ownTone + FLIP_TIE) ? { fill: fill("text", scrimStops(needs(dark, (c) => colours[c] ?? c))), colours } : { fill: fill("bg", own) };
 }
-// ---- words over a busy photo (r3 B17): texture is a cell's light-to-dark range, as it shows through the scrim ----
+// ---- words over a busy photo (r3 B17, r4 A4/A12): texture is a cell's edges, as they show through the scrim ----
 const lumOf = (hex: string) => 0.2126 * parseInt(hex.slice(1, 3), 16) + 0.7152 * parseInt(hex.slice(3, 5), 16) + 0.0722 * parseInt(hex.slice(5, 7), 16);
-/** The luminance range (0–255) of the photo's cell under slide point (x, y): its spread's ends (assets: p2 and p98). */
+/** Each cell's texture: its edge texture (assets cellTexture) where the photo was read so, else (an asset made without
+ * a decoder) the luminance range of its spread's ends (p2 to p98), as before r4. */
+const textures = (asset: Asset) => asset.texture ?? asset.spread?.map(([lo, hi]) => lumOf(hi) - lumOf(lo));
+/** The texture at which words over a cell read as crossing it: rules.json photo.busy.edge, or photo.busy.range for a
+ * spread's range. */
+const busyAt = (asset: Asset) => kbNum(asset.texture ? "photo.busy.edge" : "photo.busy.range");
+/** The texture of the photo's cell under slide point (x, y). */
 export function textureAt(asset: Asset, photo: ImageEl, x: number, y: number): number | undefined {
-  if (!asset.spread) return undefined;
+  const t = textures(asset);
+  if (!t) return undefined;
   const c = imageSourceRect(photo, asset);
   const u = c.l + ((x - photo.x) / (photo.w || 1)) * (1 - c.l - c.r), v = c.t + ((y - photo.y) / (photo.h || 1)) * (1 - c.t - c.b);
-  const [lo, hi] = asset.spread[Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))];
-  return lumOf(hi) - lumOf(lo);
+  return t[Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))];
 }
 /** The share of `texts`' sample points (9 × 5 over each box) where the photo's texture shows through the scrim (`alpha`
- * at a point) at rules.json photo.busy.range or more; undefined when the photo's texture is unknown. */
+ * at a point) at the busy level (busyAt) or more; undefined when the photo's texture is unknown. */
 export function busyShare(texts: Element[], photo: ImageEl, asset: Asset, alpha: (x: number, y: number) => number = () => 0): number | undefined {
-  if (!asset.spread) return undefined;
-  const range = kbNum("photo.busy.range");
+  if (!textures(asset)) return undefined;
+  const range = busyAt(asset);
   let n = 0, busy = 0;
   // 9 across × 5 down: a wide line of words crosses a tree's trunk between five samples.
   for (const el of texts) for (let k = 0; k < 45; k++) {
@@ -1813,19 +1819,27 @@ export function busyShare(texts: Element[], photo: ImageEl, asset: Asset, alpha:
 }
 /** The half of the photo (left, right, top or bottom) whose cells are calmest (least mean texture). */
 export function calmerSide(asset: Asset): "left" | "right" | "top" | "bottom" | undefined {
-  if (!asset.spread) return undefined;
-  const t = asset.spread.map(([lo, hi]) => lumOf(hi) - lumOf(lo)), mean = (f: (k: number) => boolean) => { const v = t.filter((_, k) => f(k)); return v.reduce((a, b) => a + b, 0) / v.length; };
+  const t = textures(asset);
+  if (!t) return undefined;
+  const mean = (f: (k: number) => boolean) => { const v = t.filter((_, k) => f(k)); return v.reduce((a, b) => a + b, 0) / v.length; };
   const sides = { left: mean((k) => k % 8 < 4), right: mean((k) => k % 8 >= 4), top: mean((k) => k < 32), bottom: mean((k) => k >= 32) };
   const order = (Object.entries(sides) as [keyof typeof sides, number][]).sort((a, b) => a[1] - b[1]);
-  // A photo busy all over has no calmer side (within 10 levels of luminance range).
-  return order.at(-1)![1] - order[0][1] < 10 ? undefined : order[0][0];
+  // A photo busy all over has no calmer side (within a sixth of the busy level).
+  return order.at(-1)![1] - order[0][1] < busyAt(asset) / 6 ? undefined : order[0][0];
 }
-/** The advice for words on a busy part of a photo: its calmer side, or that it has none. */
-export const calmAdvice = (asset: Asset) => { const side = calmerSide(asset); return side ? `its calmer side is the ${side}: crop the photo there (update the image's crop), move the words onto a calm area, or use split-image` : "no part of it is calmer: use a calmer photo, or split-image (the photo beside the words)"; };
+/** The advice for words on a busy part of a photo: its calmer side, or that it has none. A crop is offered only toward a
+ * side the photo has slack on (r3 A4: a 2.4:1 panorama shown at full height was told to crop to its top). */
+export const calmAdvice = (asset: Asset, photo?: ImageEl) => {
+  const side = calmerSide(asset), c = photo && imageSourceRect({ ...photo, crop: undefined }, asset);
+  const slack = !c || (side === "left" || side === "right" ? c.l + c.r > 0.01 : c.t + c.b > 0.01);
+  return !side ? "no part of it is calmer: use a calmer photo, or split-image (the photo beside the words)"
+    : slack ? `its calmer side is the ${side}: crop the photo there ("anchor":"${side}" on insert, or update the image's crop), move the words onto a calm area, or use split-image`
+    : `its calmer side is the ${side}, which its box already shows in full (no crop moves it there): move the words onto a calm area, use a calmer photo, or split-image`;
+};
 /** A cover-cropped photo's crop moved along its slack (the overflowing axis, in eighths) to put the calmest region under
  * `texts` (busyShare, then the mean texture); the centred crop unless another is calmer. */
 export function calmCrop(texts: Element[], photo: ImageEl, asset: Asset): ImageEl["crop"] | undefined {
-  if (photo.fit !== "cover" || photo.crop || !asset.spread) return undefined;
+  if (photo.fit !== "cover" || photo.crop || !textures(asset)) return undefined;
   const c = imageSourceRect(photo, asset), across = c.l > 0.005 ? "x" : c.t > 0.005 ? "y" : undefined;
   if (!across) return undefined;
   const slack = across === "x" ? c.l + c.r : c.t + c.b;
@@ -1986,7 +2000,7 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
     const asset = getAsset(images.image), words = out.filter((e): e is TextEl => e.type === "text" && !inBand(e)).map((e) => ({ ...e, ...inkOf(e, theme) }));
     const share = asset && busyShare(words, img, asset, (_x, y) => scrimAlpha(scrim?.fill, img, y));
     if (share !== undefined && share >= kbNum("photo.busy.share")) {
-      notes?.push(`insertComponent "${c.id}": the words still sit on a busy part of the photo (strong light and dark under ${Math.round(share * 100)}% of them${img.crop ? ", after moving the crop to its calmest offset" : ""}); ${calmAdvice(asset!)}`);
+      notes?.push(`insertComponent "${c.id}": the words still sit on a busy part of the photo (edges as large as their strokes under ${Math.round(share * 100)}% of them${img.crop ? ", after moving the crop to its calmest offset" : ""}); ${calmAdvice(asset!, img)}`);
     }
     // The opposite polarity is plain data: the words' (and hairlines') colour tokens swapped, the scrim in the text colour.
     const swap = (c: string) => scrim?.colours?.[c] ?? c;

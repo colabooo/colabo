@@ -9,7 +9,10 @@ export type ImageMime = "image/png" | "image/jpeg" | "image/gif";
 /** `grid`: the picture's mean colours in 8 × 8 cells, row by row (#rrggbbaa), where the platform can decode it (lint
  * text-on-image reads what lies under text from it). `spread`: each cell's darkest and lightest few pixels ([p2, p98] by
  * luminance, #rrggbbaa): a lit window or a bird in a calm cell, which its mean averages away. */
-export type Asset = { bytes: Uint8Array; mime: ImageMime; width: number; height: number; grid?: string[]; spread?: [string, string][] };
+export type Asset = { bytes: Uint8Array; mime: ImageMime; width: number; height: number; grid?: string[]; spread?: [string, string][];
+  /** Each cell's edge texture (cellTexture): how strongly structure larger than a point (branches, window frames,
+   * birds) crosses it, stars and grain aside. */
+  texture?: number[] };
 export const GRID = 8;
 /** The colours text over cell `k` of `a` (row by row) is checked against: the mean, and the spread's two ends. */
 export const cellColours = (a: Asset, k: number): string[] => [a.grid![k], ...(a.spread?.[k] ?? [])];
@@ -26,9 +29,34 @@ export function cellSpread(d: Uint8ClampedArray, n: number): [string, string][] 
     return [at(0.02), at(0.98)];
   });
 }
+/** Each cell's edge texture (r4 A4, A12: the spread's range took a star field, and a photo credit over a dark ridge,
+ * for a busy texture): the luminance drawn at `n` × `n` is median-filtered over 5 × 5 pixels, which removes points
+ * (stars, specks) and keeps shapes as wide as a few pixels; the texture is the 90th percentile, over the cell, of the
+ * change across 2 pixels (sideways plus down). A single edge (a horizon, a ridge) moves under a tenth of a cell's
+ * pixels and stays low; branches, lit windows and a flock move many. */
+export function cellTexture(d: Uint8ClampedArray, n: number): number[] {
+  const L = new Float32Array(n * n), M = new Float32Array(n * n), w: number[] = [];
+  for (let i = 0; i < n * n; i++) L[i] = 0.2126 * d[4 * i] + 0.7152 * d[4 * i + 1] + 0.0722 * d[4 * i + 2];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    w.length = 0;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) w.push(L[Math.min(n - 1, Math.max(0, y + dy)) * n + Math.min(n - 1, Math.max(0, x + dx))]);
+    w.sort((a, b) => a - b);
+    M[y * n + x] = w[w.length >> 1];
+  }
+  const m = n / GRID;
+  return Array.from({ length: GRID * GRID }, (_, k) => {
+    const g: number[] = [], cx = (k % GRID) * m, cy = Math.floor(k / GRID) * m;
+    for (let y = cy; y < cy + m; y++) for (let x = cx; x < cx + m; x++) {
+      const at = M[y * n + x];
+      g.push(Math.abs(M[y * n + Math.min(n - 1, x + 2)] - at) + Math.abs(M[Math.min(n - 1, y + 2) * n + x] - at));
+    }
+    g.sort((a, b) => a - b);
+    return Math.round(g[Math.min(g.length - 1, Math.floor(0.9 * g.length))] * 10) / 10;
+  });
+}
 /** The 8 × 8 cell means of an image, drawn at 64 × 64 first, and their spread (drawn at 512 × 512: a cell's 4096
  * pixels, so a lit window still shows); undefined without a DOM that decodes images. */
-async function colourGrid(bytes: Uint8Array, mime: ImageMime): Promise<{ grid: string[]; spread: [string, string][] } | undefined> {
+async function colourGrid(bytes: Uint8Array, mime: ImageMime): Promise<{ grid: string[]; spread: [string, string][]; texture: number[] } | undefined> {
   if (typeof document === "undefined" || typeof Image !== "function" || typeof URL.createObjectURL !== "function") return undefined;
   const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mime }));
   try {
@@ -48,13 +76,13 @@ async function colourGrid(bytes: Uint8Array, mime: ImageMime): Promise<{ grid: s
     if (!fx) return undefined;
     fx.imageSmoothingQuality = "high";
     fx.drawImage(img, 0, 0, N, N);
-    const spread = cellSpread(fx.getImageData(0, 0, N, N).data, N);
+    const fine512 = fx.getImageData(0, 0, N, N).data, spread = cellSpread(fine512, N), texture = cellTexture(fine512, N);
     const grid = Array.from({ length: GRID * GRID }, (_, k) => {
       const sum = [0, 0, 0, 0], cx = (k % GRID) * 8, cy = Math.floor(k / GRID) * 8;
       for (let y = cy; y < cy + 8; y++) for (let x = cx; x < cx + 8; x++) { const i = (y * n + x) * 4, a = d[i + 3]; sum[0] += d[i] * a; sum[1] += d[i + 1] * a; sum[2] += d[i + 2] * a; sum[3] += a; }
       return sum[3] ? `#${hex(sum[0] / sum[3])}${hex(sum[1] / sum[3])}${hex(sum[2] / sum[3])}${hex(sum[3] / 64)}` : "#00000000";
     });
-    return { grid, spread };
+    return { grid, spread, texture };
   } catch { return undefined; } finally { URL.revokeObjectURL(url); }
 }
 const assets = new Map<string, Asset>();
@@ -145,7 +173,7 @@ export async function putAssets(inputs: { bytes: Uint8Array; id?: string }[]): P
     const actual = "img_" + Array.from(digest.subarray(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
     if (id !== undefined && id !== actual) throw new Error(`invalid deck: asset hash mismatch ${id}`);
     const known = assets.get(actual);
-    const colours = known ? (known.grid && { grid: known.grid, ...(known.spread && { spread: known.spread }) }) : await colourGrid(copy, meta.mime);
+    const colours = known ? (known.grid && { grid: known.grid, ...(known.spread && { spread: known.spread }), ...(known.texture && { texture: known.texture }) }) : await colourGrid(copy, meta.mime);
     return { id: actual, asset: { bytes: copy, ...meta, ...colours } };
   }));
   const pending = new Map<string, Asset>();

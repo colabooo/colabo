@@ -58,6 +58,7 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `table.rows.max` | 8 | count |
 | `image.upscale.max` | 1.5 | ratio |
 | `photo.busy.range` | 60 | luminance |
+| `photo.busy.edge` | 12 | luminance |
 | `photo.busy.share` | 0.2 | ratio |
 | `radius.max` | shape 8, image 12, stage 24 | px |
 | `gradient.perSlide.max` | 1 | count |

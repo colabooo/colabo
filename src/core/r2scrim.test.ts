@@ -73,7 +73,7 @@ describe("a busy photo: the words are checked against each cell's spread, not on
     for (let k = 0; k <= 4; k++) expect(at(line.y + (line.h * k) / 4)).toBeGreaterThanOrEqual(0.48 - 1e-9);
     // Contrast is met; the texture is not (r3 B17): black and white specks in every cell show through 1 − 0.48 of the
     // scrim at 255 × 0.52 = 133 levels, past photo.busy.range (80), under every point of the line, and no side is calmer.
-    expect(lintDeck(busy.deck).filter((w) => w.rule === "text-on-image").map((w) => w.message)).toEqual([expect.stringMatching(/^"line" on the photo "image" crosses a busy part of it \(strong light and dark under 100% of the words.*no part of it is calmer: use a calmer photo, or split-image/)]);
+    expect(lintDeck(busy.deck).filter((w) => w.rule === "text-on-image").map((w) => w.message)).toEqual([expect.stringMatching(/^"line" on the photo "image" crosses a busy part of it \(edges as large as its strokes under 100% of the words.*no part of it is calmer: use a calmer photo, or split-image/)]);
   });
   it("lint says the photo is too busy when the words read on the cell means but not on their light spots", async () => {
     const { deck, els } = insert("night", "keynote", "closing-line", LINE, await photo("#303030ff", ["#000000ff", "#ffffffff"]));

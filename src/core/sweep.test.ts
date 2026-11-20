@@ -5,9 +5,11 @@
 // SWEEP_OUT=<file> writes every violation as a JSON line (the before/after lists of the r1 fix).
 import { appendFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { KB_RECIPES, num as kbNum, scaleOf } from "../kb";
+import { KB_RECIPES, num as kbNum, scaleOf, type ScaleId } from "../kb";
 import { putAsset } from "./assets";
-import { BUILTIN_COMPONENTS, FILLABLE, TITLED, family, slotsOf, imageSlotsOf, designOf, textLines, type Component } from "./components";
+import { BUILTIN_COMPONENTS, FILLABLE, TITLED, family, slotsOf, imageSlotsOf, designOf, takesTitle, textLines, type Component } from "./components";
+/** A body layout that draws its own content title when given `title` (r3 B11 the row layouts, r4 C3 every other one). */
+const ownsTitle = (c: Component, scale?: ScaleId) => TITLED.has(c.id) || takesTitle(c, scale);
 import { newDeck, type Deck, type Element, type GroupEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { presetTheme, type ThemeId } from "./themes";
@@ -188,7 +190,7 @@ type Mode = "all" | "core";
 const COUNT: Record<Len, number> = { short: 3, typical: 4, long: 5, latin: 4 };
 /** The core of a component: the slots without which it says nothing (first heading-like slot, numbered items). */
 // A row layout's own title (r3 B11) is not core: core fills test it under the slide's title, full fills with its own.
-const isCore = (c: Component, slot: string) => !(slot === "title" && TITLED.has(c.id)) && ((c.required ?? []).includes(slot) || /-\d+$/.test(slot) && !/^(sub|page|who|when|head|plan-\d+-label)/.test(slot) || /^(title|claim|message|line|name|number|quote-text|takeaway|verdict|when|table|chart|caption|headline|before|after)$/.test(slot));
+const isCore = (c: Component, slot: string) => !(slot === "title" && ownsTitle(c)) && ((c.required ?? []).includes(slot) || /-\d+$/.test(slot) && !/^(sub|page|who|when|head|plan-\d+-label)/.test(slot) || /^(title|claim|message|line|name|number|quote-text|takeaway|verdict|when|table|chart|caption|headline|before|after)$/.test(slot));
 
 /** The slide title set over a body layout: one size inside the title role of every scale but read (type-scale.json
  * title, Hangul: show 44–52, talk 44–56 both hold 48; read 32–40 holds 40). Layouts are built for the room under one
@@ -213,7 +215,7 @@ function insert(c: Component, recipe: string, theme: string, len: Len, mode: Mod
   const images = Object.fromEntries(imageSlotsOf(c, scale).filter((s) => s !== "image" || !(c.imageSlots ?? []).includes(s) || mode === "all").map((s) => [s, asset]));
   const title = { op: "add", slide: 0, element: { type: "text", name: "slide-title", x: 80, y: 64, w: 1120, h: 72, paragraphs: [{ lineHeight: 1.3, runs: [{ text: HEAD_ALL[len], size: TITLE_SIZE(recipe), font: "heading" }] }] } };
   // A shown deck's chart-focus carries its takeaway as the slide's title.
-  const own = c.kind || (c.id === "chart-focus" && scale === "show") || (TITLED.has(c.id) && text.title !== undefined);
+  const own = c.kind || (c.id === "chart-focus" && scale === "show") || (ownsTitle(c, scale) && text.title !== undefined);
   const r = applyOps(setup.deck, [...(own ? [] : [title]), { op: "insertComponent", slide: 0, component: c.id, text, images }]);
   return { r, text, slots };
 }
@@ -313,7 +315,7 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
   // 6. Composition: the block centred in its area (unless placed by design) and reaching across the slide.
   if (!OFF_CENTRE[c.id] && c.kind !== "furniture") {
     // A shown deck's chart-focus heads the page with its takeaway (the talk design sets it beside the chart).
-    const heads = new Set(HEADS[c.id] ?? (c.id === "chart-focus" && scale === "show" ? ["takeaway", "unit"] : TITLED.has(c.id) ? ["title"] : []));
+    const heads = new Set(HEADS[c.id] ?? (c.id === "chart-focus" && scale === "show" ? ["takeaway", "unit"] : ownsTitle(c, scale) ? ["title"] : []));
     // Furniture: the foot band's source lines and anything in the head band (y + h ≤ 64, as lint takes it).
     const foot = (e: Element) => /^(source|footnote|contact|page-number|section-label|deck-name|credit)$/.test(e.name) || e.y + e.h <= 64;
     const parts = all.filter((e) => e.type !== "group" && !foot(e) && !heads.has(e.name) && !(e.w >= 1200 && e.h >= 600));
@@ -322,7 +324,7 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
     // A body layout's room starts under the slide title as set (its ink, a 32px gap), not lower than y 176.
     const slideTitle = slide.elements.find((e): e is TextEl => e.type === "text" && e.name === "slide-title");
     // An own title (r3) is a slide title: the room starts 32px under its ink, as under the slide's.
-    const top = headEls.length ? (TITLED.has(c.id) ? Math.ceil(Math.max(...headEls.map((t) => ink(t, deck).y + ink(t, deck).h))) + 32 : Math.max(...headEls.map((t) => t.y + t.h)) + 24) : c.kind ? AREA.slide[0] : Math.max(AREA.body[0], slideTitle ? Math.ceil(ink(slideTitle, deck).y + ink(slideTitle, deck).h) + 32 : 0);
+    const top = headEls.length ? (ownsTitle(c, scale) ? Math.ceil(Math.max(...headEls.map((t) => ink(t, deck).y + ink(t, deck).h))) + 32 : Math.max(...headEls.map((t) => t.y + t.h)) + 24) : c.kind ? AREA.slide[0] : Math.max(AREA.body[0], slideTitle ? Math.ceil(ink(slideTitle, deck).y + ink(slideTitle, deck).h) + 32 : 0);
     const [, bottom] = c.kind ? AREA.slide : AREA.body;
     // 9. Short content carries the slide (r1b): a row of numbers, steps or dates fills at least half the room under the
     // title in ink (FILL_MIN of it in boxes) in shown and talk decks; a read deck keeps its dense scale.
@@ -353,13 +355,13 @@ const EXPECTED: [RegExp, string][] = [
   [/^bento \((keynote|launch)\/(typical|long|latin)\/all\): lint off-canvas/, "as above: five described tiles at the show minimum"],
   [/^bento \(\w+\/long\/all\): (tile-\d(-\w+)? outside the slide|block centre|lint off-canvas)/, "a 1 × 1 tile holds about two lines of nine syllables; the long fill gives each tile ~30"],
   [/^pricing \(\w+\/long\/(all|core)\): tier-\d (overflows|overlaps)/, "a tier name holds 10 syllables (limits: tier-1..3); the long fill gives 17, which wraps past its box"],
-  [/^(metric-grid-4|quote) \(\w+\/long\/all\): lint text-overlap: "source" overlaps text "(label-\d|attribution)" by \d+×[1-6]px/, "under a two-line slide title the room is ~440px: a 2 × 2 of three-line labels, or a long quote with its attribution, reaches 1–6px into the source line (its box from y 664) (layouts are built for the room under a one-line title)"],
   [/^label-list \((keynote|launch)\/(typical|long|latin)\/all\): (item-\d-body overflows|item-\d-body: its box \(\d+px\) is shorter than one line|lint text-overflow: "item-\d-body")/, "four points with descriptions (~20 words) at the show minimum exceed the 448px list room: the rows close up and each description's box ends under its line (the text is too long for the layout)"],
   [/^bento \((keynote|launch)\/long\/all\): tile-2-title (overflows|overlaps tile-2-body)/, "a 1 × 1 tile's title holds 12 syllables (limits: tile-n-title); the long fill's 17 wrap three lines at the show lead role's smallest (36px, type.support.min)"],
   [/^bar-compare \((keynote|launch)\/long\/all\): (sub-\d overflows|title overlaps sub-1|sub-\d overlaps sub-\d)/, "a sub-name holds 12 syllables (limits: sub-1..4); the long fill's 17 wrap at the reading floor (28px, type.kicker.min) where 18px captions once fitted"],
   [/^bento \((keynote|launch)\/\w+\/all\): lint weak-hierarchy/, "a bento under a slide title has four levels (slide title, hero title, tile titles, bodies): in a shown deck they cannot each step 2.5× apart; keynote and launch name bento for the recap, where it is the slide (put no title over it) or recap-grid serves"],
   [/^timeline-years \((keynote|launch|pitch|editorial|lesson)\/short\/core\): fills (252|246)px of the 448px room/, "two-character dates and events at their roles' largest still fill under 0.6: talk dates 112 (display, Hangul) → 140 + 20 + 32 + events 32 (lead) × 1.55 + 4 = 54 → 246px; show 104 → 130 + 52 + 44 × 1.5 + 4 = 70 → 252px. Larger would leave the scale"],
   [/^cover-image \(\w+\/long\/all\): credit overflows/, "a half-width cover's text column (x 80–696) shares its foot line with the presenter line: a credit there holds about 24 syllables; the long fill's 37 wrap (the photo half and the head band's label leave no other place)"],
+  [/^pricing \((pitch|lesson)\/(typical|long)\/all\): lint weak-hierarchy: the figure "price-\d" is 56px, no larger than the title/, "three tiers' prices with a unit (\"39,000원\") fill a 293px column at 56px, the size the deck's own title takes in a talk deck (r4: titles share one size): lint calls them competing — two tiers, or a shorter price (\"3.9만 원\"), clear it"],
   [/^product-stage \((keynote|launch)\/long\/(all|core)\): kicker (overflows|overlaps label)/, "a kicker holds 12 syllables (limits: kicker); the long fill's 17 wrap at the show lead role's smallest (36px)"],
 ];
 const RECIPES = KB_RECIPES.map((r) => ({ id: r.id, theme: r.themes[0] }));
@@ -600,6 +602,29 @@ describe("built-in sweep: titles are laid out for the lines they draw on", () =>
     }
     record(bad.map((b) => ({ component: "lines", violation: `${recipe}: ${b}` })));
     expect(bad).toEqual([]);
+  });
+});
+
+// r4 (C3): every body layout takes a title; within one recipe every one of them (and a read deck's report page) sets it
+// at the same x, y, size, line height and face.
+describe("built-in sweep: a recipe's titles share one place and style", () => {
+  for (const { id: recipe, theme } of RECIPES) it(recipe, () => {
+    const scale = scaleOf(recipe), seen = new Map<string, string[]>();
+    const key = (t: TextEl) => { const r = t.paragraphs[0].runs[0]; return `x ${t.x} y ${t.y} size ${r.size} lh ${t.paragraphs[0].lineHeight} font ${r.font ?? "body"}`; };
+    for (const c of LAYOUTS.filter((x) => ownsTitle(x, scale))) {
+      const text: Record<string, string> = { title: HEAD_ALL.typical };
+      for (const s of slotsOf(c, scale)) if (isCore(c, s) && s !== "title") { const v = contentFor(c.id, s, "typical", scale === "show"); if (v !== undefined) text[s] = v; }
+      const r = applyOps(deckFor(recipe), [{ op: "insertComponent", slide: 0, component: c.id, text, images: Object.fromEntries(imageSlotsOf(c, scale).map((k) => [k, asset])) }]);
+      if (!r.ok) { seen.set(`fails: ${r.message}`, [c.id]); continue; }
+      const t = texts(r.deck.slides[0].elements).find((e) => e.name === "title");
+      const k = t ? key(t) : "no title";
+      seen.set(k, [...(seen.get(k) ?? []), c.id]);
+    }
+    if (scale === "read") {
+      const r = applyOps(deckFor(recipe), [{ op: "insertComponent", slide: 0, component: "report-page", text: { title: HEAD_ALL.typical, headline: "매출과 영업이익이 모두 늘었습니다" } }]);
+      if (r.ok) { const t = texts(r.deck.slides[0].elements).find((e) => e.name === "title")!; seen.set(key(t), [...(seen.get(key(t)) ?? []), "report-page"]); }
+    }
+    expect([...seen].map(([k, ids]) => `${k}: ${ids.join(", ")}`).slice(1)).toEqual([]);
   });
 });
 

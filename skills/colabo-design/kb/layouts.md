@@ -6,6 +6,7 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 - **(required)** slots must be filled: an insert without one fails and names it. Every other text slot you leave out is **not drawn** (no sample text is left behind). Fill every item in one insert: layouts with repeated items draw only the items you give.
 - **Options** are slots that take a value, not words: `focus` / `current` (the lit item's number, 1 = first; `0` lights none — pick it on purpose, the default lights the first or last), `recommend` / `recommended` (the option or tier set apart), `variant` (`inset`), `gradient` (a theme gradient's name), `bar-n` (a bar's relative length), `now-at`, `spec-n-at` ("x,y", fractions of the picture).
 - **`chart`** takes tab-separated rows: a header (the category label, then each series' name), then a category and its values per row (`"구분\t건수\n현재\t416\n도입 후\t192"`). **`table`** takes tab-separated rows likewise (first row the header).
+- **`title`** on a body layout draws the slide's title over it in the recipe's title style (y 64, or 60 in a read deck where a report page's topic sits; the title role, up to two lines), the same place, size and face on every layout of the deck, and lays the block out under it: no hand-built title text.
 - **`source`** draws a small source line on the foot line (y 664–692, flush left at x 80, the slide number's baseline: every component puts it in the same place); give every data layout one (e.g. "자료: 물류팀 현황(2026년 10월)").
 - **Placing**: `x`, `y` and `w` place the body. Page furniture a component draws in the head and foot bands (`source`, `footnote`, `page-number`, `section-label`) stays in its band, and when you later move or resize the group with `update` (the result says what stayed; `"bands":"move"` on the op takes it along). A layout that fills the slide (a full-bleed photo or panel) takes no `x`, `y` or `w`.
 - **`image`** on `cover`, `statement-center` and `closing-line` puts the photo full-bleed behind the words under a scrim the app sets as light as the words allow; do not hand-build a scrim or a panel.
@@ -37,10 +38,10 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 | One number that matters | `hero-stat` (absorbs `big-number`) | `number` 8 / 8 · `caption` 28 / 48, 1 · `footnote` 60 / 100 (its source; `source` is accepted too) · `size` (the most px the number takes) | Two numbers on one hero slide; no footnote for a claim |
 | A number as the result of the diagram before it | `hero-stat` inserted with `"over":"previous"`: the previous slide's elements are copied underneath, dimmed (`emphasis.dimOpacity`) | same | Dimming to 50% so the diagram competes |
 | Two to four numbers | `metric-grid-2`, `metric-grid`, `metric-grid-4` | `metric-1..4` (`metric-1` required) · `label-1..4` (what each measures; a second line is its context, muted) · `focus` · `size` (the most px the numbers take: hold them at one size across slides) · `title` (the slide's title, laid out with the row under it) · `source` | Four numbers on a keynote slide (use a hero-stat per number) |
-| A quotation | `quote` | `quote-text` (required) · `attribution` · `mark` (the quotation mark, drawn for you) · `source` | Invented quote, or one without a name |
+| A quotation | `quote` | `quote-text` (required) · `attribution` · `mark` (the quotation mark, drawn for you) · `source` · `title` (the slide's title, in the recipe's title style) | Invented quote, or one without a name |
 | A quotation with a person's photo | `quote-portrait` | `quote-text` (required) · `attribution` · image `photo` · `credit` | Colour photo in a black-and-white deck |
 | A quotation over a place or scene | `quote-on-image` | `quote-text` 40 / 80, 3 · `attribution` 20 / 40 · image `image` (the scrim is part of it) · `credit` · `anchor` | Text on a busy photo without a scrim |
-| A point not to miss | `callout` | `heading` (required) · `body` | Used as decoration on every slide |
+| A point not to miss | `callout` | `heading` (required) · `body` · `title` (the slide's title, in the recipe's title style) | Used as decoration on every slide |
 
 ## Product, screen, image
 
@@ -53,18 +54,18 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 | One part of a screen | `screen-zoom` | `label` 16 / 32 · `title` · image `image` (full) · image `zoom` (same picture; crop it to the part) | Zoom without the context screen; two zooms |
 | A person, place or product photo with a little text | `split-image` | `title` (required) · `label` · `body` · `variant` (`inset`: the photo inside the margins, so page furniture stays readable) · image `image` · `credit` · `anchor` | Text half longer than the image half deserves |
 | Atmosphere, a place | `image-full` | `caption` (required) · `label` (the credit) · image `image` · `anchor` · `credit` (fills `label`) | Caption over the photo without the band |
-| Two or three cases | `image-grid` | `caption-1..3` (`caption-1` required) · `sub-1..3` · image `image-1..3` · `credit` | Mixed photo treatments |
-| The team | `team` | `name-1..4` (`name-1` required) · `role-1..4` · image `photo-1..4` · `credit` | Initial tiles in place of photos in a finished deck |
-| The team without photos | `team-list` | `name-1..6` (`name-1` required) · `credential-1..6` | Initials or icons in place of the photos you do not have |
+| Two or three cases | `image-grid` | `caption-1..3` (`caption-1` required) · `sub-1..3` · image `image-1..3` · `credit` · `title` (the slide's title, in the recipe's title style) | Mixed photo treatments |
+| The team | `team` | `name-1..4` (`name-1` required) · `role-1..4` · image `photo-1..4` · `credit` · `title` (the slide's title, in the recipe's title style) | Initial tiles in place of photos in a finished deck |
+| The team without photos | `team-list` | `name-1..6` (`name-1` required) · `credential-1..6` · `title` (the slide's title, in the recipe's title style) | Initials or icons in place of the photos you do not have |
 
 ## Several items
 
 | Content shape | Layout | Slots (limit KO / EN, lines) | Common misuse |
 |---|---|---|---|
 | Everything we announced (recap) | `recap-grid` | `item-1..18` 14 / 28, 1 · `title` | Adding descriptions; using it mid-deck |
-| Four to six features, each with a short line | `bento` | `hero-title` (required) · `hero-body` · `tile-1..4-title` · `tile-1..4-body` | Text-only tiles on every summary (reads as a dashboard of cards) |
+| Four to six features, each with a short line | `bento` | `hero-title` (required) · `hero-body` · `tile-1..4-title` · `tile-1..4-body` · `title` (the slide's title, in the recipe's title style) | Text-only tiles on every summary (reads as a dashboard of cards) |
 | A list where one item is being discussed | `focus-list` | `item-1..11` 24 / 48, 1 · `focus` · `figure` (a number, left) · `title` (the slide's title; the list takes the room under it) · `source` | All items at full strength; a focus-list with three items (use `label-list`) |
-| Three or four principles or points | `label-list` | `heading` (required) · `item-1..4` · `item-n-body` | Five or more items |
+| Three or four principles or points | `label-list` | `heading` (required) · `item-1..4` · `item-n-body` · `title` (the slide's title, in the recipe's title style) | Five or more items |
 | An order of steps | `process` | `step-1..4` (`step-1` required) · `step-n-body` · `num-n` (the numerals, drawn for you) · `focus` · `title` (the slide's title, laid out with the row under it) · `source` | Six steps (split, or use a step run) |
 | Years or quarters | `timeline-years` | `year-1..5` (`year-1` required; `date-n` is accepted too) · `event-1..5` · `current` · `now` (a marker's label) with `now-at` (the item it follows) · `title` (the slide's title, laid out with the row under it) · `source` | Equal weight on every year with no current span or "now" |
 | A diagram explained step by step | the `stepRun` op on its slide: a copy per step, the part in `focus` lit and the rest dimmed (`dim` 0 for an add build) | — | More than `deck.stepRun.max` copies; changing the layout between steps |
@@ -73,19 +74,19 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 
 | Content shape | Layout | Slots (limit KO / EN, lines) | Common misuse |
 |---|---|---|---|
-| Two options | `comparison` | `left-1..3`, `right-1..3` (`left-1`, `right-1` required; `left-body` / `right-body` spread over the rows) · `left-title` · `right-title` · `recommend` (1 or 2: that option on a panel) | Five rows per side |
-| Before and after | `before-after` | `before`, `after` (both required: a figure with its unit, or a short sentence; a second line goes to the note) · `before-note` · `after-note` · `before-label` · `after-label` · `source` | The "after" not visibly stronger |
-| Us against alternatives, by feature | `feature-matrix` | `feature-1..4` (`feature-1` required) · `head-feature` · `head-1..3` · `mark-n-n` ("●" / "–") | Invented competitor names; check marks in colour everywhere |
+| Two options | `comparison` | `left-1..3`, `right-1..3` (`left-1`, `right-1` required; `left-body` / `right-body` spread over the rows) · `left-title` · `right-title` · `recommend` (1 or 2: that option on a panel) · `title` (the slide's title, in the recipe's title style) | Five rows per side |
+| Before and after | `before-after` | `before`, `after` (both required: a figure with its unit, or a short sentence; a second line goes to the note) · `before-note` · `after-note` · `before-label` · `after-label` · `source` · `title` (the slide's title, in the recipe's title style) | The "after" not visibly stronger |
+| Us against alternatives, by feature | `feature-matrix` | `feature-1..4` (`feature-1` required) · `head-feature` · `head-1..3` · `mark-n-n` ("●" / "–") · `title` (the slide's title, in the recipe's title style) | Invented competitor names; check marks in colour everywhere |
 | Generations or options on one measure (shown deck) | `bar-compare` | `title` 20 / 40 · `name-1..4` 16 / 32 · `sub-1..4` 12 / 20 · `value-1..4` 10 / 16 · `bar-n` · `focus` · `source` | Axis numbers; more than 4 rows |
-| A chart and its conclusion | `chart-focus`: in shown decks the takeaway is the title and the chart runs full width with no axis | `takeaway` (required) · `chart` (required) · `focus` · `note` · `unit` (shown decks) · `source` | A takeaway that restates the chart title |
+| A chart and its conclusion | `chart-focus`: in shown decks the takeaway is the title and the chart runs full width with no axis | `takeaway` (required) · `chart` (required) · `focus` · `note` · `unit` (shown decks) · `source` · `title` (the slide's title, in the recipe's title style) | A takeaway that restates the chart title |
 | An exhibit in a read deck (consulting style) | `exhibit` | `exhibit-label` 10 / 16 · `chart-title` 30 / 60 · `title` (required: the action title, `words.actionTitle`) · `chart` (required) · `focus` · `unit` · `notes` · `source` · `page-number` (drawn for you) | Label title; missing unit |
 | A KPI with its verdict (IR style) | `kpi-verdict` | `metric-label` 16 / 32 · `verdict` (required) 30 / 50, 2 · `chart` (required) · `focus` · `unit` · `note` · `source` · `section-label` · `deck-name` (optional) · `page-number` (drawn for you); the chart runs from under the unit line to y 640 beside a 320px note | Verdict that does not match the chart; `page-furniture` on top of it (its section label and number are drawn twice) |
-| Prices or plans | `pricing` | `tier-1..3` 10 / 20 · `includes-n` 20 / 40 · `price-n` (`tier-1`, `price-1` required; at most 8 characters) · `recommended` (the tier framed) · `source` | Accent-filled recommended tier (the frame is a rule) |
-| Figures to compare | `table-clean` (figure columns right-aligned; table `columnAlign` sets each column) | `table` (required: tab-separated, ≤ `table.rows.max` rows) · `table-emphasis` (the column framed, 1 = first: the current period) · `table-columns` (relative widths, "2,3,3,4") · `table-align` ("left,right,right") · `source` | Vertical rules; centred numbers |
-| Positioning | `matrix-2x2` | `x-label` · `y-label` · `q1..4` · `us-label` · `item-1..3-label` | Our dot is the only labelled one |
-| Key–value facts | `spec-list` | `key-1..4` · `value-1..4` (`key-1`, `value-1` required) · `source` | Sentences as values |
+| Prices or plans | `pricing` | `tier-1..3` 10 / 20 · `includes-n` 20 / 40 · `price-n` (`tier-1`, `price-1` required; at most 8 characters) · `recommended` (the tier framed) · `source` · `title` (the slide's title, in the recipe's title style) | Accent-filled recommended tier (the frame is a rule) |
+| Figures to compare | `table-clean` (figure columns right-aligned; table `columnAlign` sets each column) | `table` (required: tab-separated, ≤ `table.rows.max` rows) · `table-emphasis` (the column framed, 1 = first: the current period) · `table-columns` (relative widths, "2,3,3,4") · `table-align` ("left,right,right") · `source` · `title` (the slide's title, in the recipe's title style) | Vertical rules; centred numbers |
+| Positioning | `matrix-2x2` | `x-label` · `y-label` · `q1..4` · `us-label` · `item-1..3-label` · `title` (the slide's title, in the recipe's title style) | Our dot is the only labelled one |
+| Key–value facts | `spec-list` | `key-1..4` · `value-1..4` (`key-1`, `value-1` required) · `source` · `title` (the slide's title, in the recipe's title style) | Sentences as values |
 | A Korean report page | `report-page` | `title` (required) · `headline` · `body` (several lines: 개조식 bullets; one: prose) or `table` (tab-separated) with `table-emphasis` · `table-columns` · `table-align` as table-clean · `section-label` · `deck-name` (optional) · `source` · `page-number` (drawn for you). Body area: x 80, y 244 (36px under a two-line head), w 1120, to y 632 (h 388). With `body` filled, a metric grid (or another row layout, or a chart) inserted with no y or h shares the area: figures on top, bullets under them (the summary pattern; either order) | Headline missing; body over the read budget; `page-furniture` on top of it |
-| Contents of a talk or read deck | `agenda` | `item-1..5` (`item-1` required) · `number-n` (drawn for you) · `focus` | An agenda in a short shown deck |
+| Contents of a talk or read deck | `agenda` | `item-1..5` (`item-1` required) · `number-n` (drawn for you) · `focus` · `title` (the slide's title, in the recipe's title style) | An agenda in a short shown deck |
 
 ## Furniture
 

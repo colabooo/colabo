@@ -149,7 +149,8 @@ describe("r4 A3/C8: every layout that takes a photo takes its credit, on the foo
     const c = named(d, "credit")!;
     expect(c.y + c.h).toBeLessThanOrEqual(64);
     expect(c.paragraphs[0].align).toBe("right");
-    expect(named(d, "label")!.x + named(d, "label")!.w).toBeLessThanOrEqual(c.x);
+    const l = named(d, "label")!;
+    expect(l.y >= c.y + c.h || l.y + l.h <= c.y || l.x + l.w <= c.x, JSON.stringify([l.x, l.y, l.w, l.h])).toBe(true);
   });
   it("image-full's credit is its label (credit fills it)", () => {
     const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "image-full", text: { caption: "우주에서 본 한반도의 밤", credit: "사진: NASA" }, images: { image: wide } }]).deck;
@@ -344,5 +345,27 @@ describe("r4 B10/C6: a filled table row has air past the text on both sides", ()
     const x = slideXml(d.slides[0], d.theme);
     expect(x).toContain(`<a:off x="${Math.round((t.x - 12) * 9525)}"`);
     expect(x.indexOf("row fill 1")).toBeLessThan(x.indexOf("<a:tbl>"));
+  });
+});
+
+describe("r4 C3: every body layout takes the slide's title, in the recipe's one title style", () => {
+  const title = "정시 배송률은 87%에서\n94%로 오를 것으로 예상합니다";
+  const at = (component: string, text: Record<string, string>) => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component, text: { title, ...text } }]).deck;
+    const t = named(d, "title")!, r = t.paragraphs[0].runs[0];
+    const below = els(d).filter((e) => e !== t && e.type !== "group" && !/^(source|page-number)$/.test(e.name));
+    return { key: [t.x, t.y, r.size, r.font], gap: Math.min(...below.map((e) => e.y)) - (t.y + t.h), lint: lintDeck(d).filter((w) => /^(text-overlap|off-canvas)$/.test(w.rule)) };
+  };
+  it("before-after, table-clean and metric-grid set it alike, their blocks under it", () => {
+    const ba = at("before-after", { before: "87%\n100건 중 13건 지연", after: "94%\n100건 중 6건 지연" });
+    const tc = at("table-clean", { table: "선택지\t알려진 한계와 강점\nA사\t구축 6개월\n루트온\t2주 연동" });
+    const mg = at("metric-grid", { "metric-1": "87%", "label-1": "정시율", "metric-2": "142km", "label-2": "주행" });
+    expect(ba.key).toEqual(mg.key);
+    expect(tc.key).toEqual(mg.key);
+    for (const x of [ba, tc]) { expect(x.gap).toBeGreaterThanOrEqual(24); expect(x.lint).toEqual([]); }
+  });
+  it("every body layout's slot list names title", async () => {
+    const { BUILTIN_COMPONENTS, slotsOf } = await import("./components");
+    expect(BUILTIN_COMPONENTS.filter((c) => !c.kind && !slotsOf(c, "talk").includes("title")).map((c) => c.id)).toEqual([]);
   });
 });

@@ -600,18 +600,22 @@ const valueOf = (f: Fill, slot: string, placeholder: string) => (f[slot]?.trim()
 /** A row layout's own content title (r3 B11: a title over a row of steps, dates or numbers is the slide's structure,
  * not a competitor): drawn when `title` is filled, at y 64 in the title role, up to two lines; the layout lays its row
  * out in the room under it (heads: title). */
-function ownTitle(f: Fill, scale: ScaleId, theme?: Theme, sq?: Squeeze): TextEl[] {
+export function ownTitle(f: Fill, scale: ScaleId, theme?: Theme, sq?: Squeeze): TextEl[] {
   if (!f.title?.trim()) return [];
   const t = roleSize("title", scale, [f.title], 1120, 2, theme, wideOf(sq, "title"));
   const th = Math.ceil(Math.min(2, most([f.title], t.size, 1120, t.fc)) * t.size * koLh([f.title], t.st.lh ?? 1.3)) + 4;
-  return [text("title", 80, 64, 1120, th, "Title of the slide", { ...t.st, size: t.size })];
+  // A read deck's content title sits where its report page's topic does (pageHead, y 60): one place in the deck.
+  return [text("title", 80, scale === "read" ? 60 : 64, 1120, th, "Title of the slide", { ...t.st, size: t.size })];
 }
+/** Body layouts whose own design draws no `title`: an insert's `title` adds the recipe's content title over them
+ * (ownTitle), as every titled slide of the recipe has it (r3 C3: before-after and table-clean took a hand-built title). */
+export const takesTitle = (c: Component, scale?: ScaleId) => !c.kind && !isUserComponentId(c.id) && !TITLED.has(c.id) && !walk(designOf(c, scale).elements).some(({ el }) => el.name === "title") && !(c.id === "chart-focus" && scale === "show");
 /** Where the room under an own title starts (its end and a 32px gap), else under a slide title (y 176). */
 const underTitle = (head: TextEl[]) => (head.length ? head[0].y + head[0].h - 4 + 32 : 176);
 /** The room a row has under its own title (to y 624), when it has one and no box was given. */
 const roomUnder = (head: TextEl[], room?: number) => room ?? (head.length ? 624 - underTitle(head) : undefined);
 /** The display slots of the row layouts that take an own title. */
-export const TITLED = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2", "metric-grid-4", "focus-list"]);
+export const TITLED = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2", "metric-grid-4", "focus-list", "matrix-2x2"]);
 /** The 1-based item an index slot ("focus", "current") names, within 1…n (default `d`). */
 const indexOf = (f: Fill, slot: string, n: number, d = 1) => Math.min(n, Math.max(1, Math.round(Number(f[slot]) || d)));
 /** The item an author lights (an index slot, 1-based); "0" or "none" lights none (0); default `d`. */
@@ -1453,7 +1457,9 @@ export const BUILTIN_COMPONENTS: Component[] = [
       ...(subs[i] ? [text(`sub-${i + 1}`, x, 176 + ih + 16 + ch + 8, w, sh, "What it shows, one line", ss)] : []),
     ]);
   }, { required: ["caption-1"], centre: "body" }),
-  adaptive("matrix-2x2", "2 × 2 matrix", "positioning on two axes; ours a larger accent dot; up to three others (those left out go)", (f, theme, sq, scale = "talk", recipe) => {
+  adaptive("matrix-2x2", "2 × 2 matrix", "positioning on two axes; ours a larger accent dot; up to three others (those left out go); title: the slide's title over it", (f, theme, sq, scale = "talk", recipe) => {
+    // Its own content title (r4 C3): the axes then span the room under it, every label kept on its anchor.
+    const head = ownTitle(f, scale, theme, sq), top0 = head.length ? Math.max(168, underTitle(head)) : 168, Y = (y: number) => Math.round(top0 + ((y - 168) * (640 - top0)) / (640 - 168));
     // Quadrant and option labels in the body role (two lines where they need them).
     const bs = roleStyle("body", scale, true, { color: "muted" }), bz = bs.size!, line2 = Math.ceil(2 * bz * 1.55) + 4, line1 = Math.ceil(bz * 1.55) + 4;
     const qh = (t: string | undefined) => (t && !fits(t, bz, 240, 1, faceOf(theme, bs, wideOf(sq, "q#"))) ? line2 : line1);
@@ -1462,27 +1468,28 @@ export const BUILTIN_COMPONENTS: Component[] = [
     // old check wants one text over 24px under a title).
     const ut = f["us-label"] ?? "Us", usRole: Role = recipe ? "body" : "lead", usBase = roleStyle(usRole, scale, true, { weight: 700 });
     const uz = [...roleLadder(usRole, scale, true), ...roleLadder("body", scale, true)].find((z) => fits(ut, z, 300, 1, faceOf(theme, usBase))) ?? roleLadder("body", scale, true).at(-1)!;
-    const us = { ...usBase, size: uz }, ul = Math.min(2, most([ut], uz, 300, faceOf(theme, us))), uh0 = Math.ceil(ul * uz * 1.55) + 4, uy = ul > 1 ? 360 : 330;
+    const us = { ...usBase, size: uz }, ul = Math.min(2, most([ut], uz, 300, faceOf(theme, us))), uh0 = Math.ceil(ul * uz * 1.55) + 4, uy = Y(ul > 1 ? 360 : 330);
     // The label's top on the dot's when they would sit a few px apart (lint near-align).
     const uh = Math.abs(uh0 / 2 - 14) <= 6 ? 28 + Math.max(0, uh0 - 28) : uh0, ly = Math.abs(uy - Math.round(uh / 2) - (uy - 14)) <= 6 ? uy - 14 : uy - Math.round(uh / 2);
     return [
-      line("x-axis", 160, 404, 960, 0, "muted", 1),
-      line("y-axis", 640, 168, 0, 472, "muted", 1),
-      text("x-label", 880, 412, 240, 24, "Axis label →", label(16, { align: "right" })),
-      text("y-label", 656, 168, 200, 24, "↑ Axis label", label(16)),
+      ...head,
+      line("x-axis", 160, Y(404), 960, 0, "muted", 1),
+      line("y-axis", 640, top0, 0, 640 - top0, "muted", 1),
+      text("x-label", 880, Y(404) + 8, 240, 24, "Axis label →", label(16, { align: "right" })),
+      text("y-label", 656, top0, 200, 24, "↑ Axis label", label(16)),
       // The top two end where the "us" label starts; the bottom two end above the foot band.
       ...([[160, 184, "left"], [880, 184, "right"], [160, 640, "left"], [880, 640, "right"]] as const).map(([x, y, align], i) => {
         const h = qh(f[`q${i + 1}`]);
-        return text(`q${i + 1}`, x, i < 2 ? y : y - h, 240, h, ["Quadrant one", "Quadrant two", "Quadrant three", "Quadrant four"][i], { ...bs, align, ...(h === line2 && { lh: 1.2 }) });
+        return text(`q${i + 1}`, x, i < 2 ? Y(y) : y - h, 240, h, ["Quadrant one", "Quadrant two", "Quadrant three", "Quadrant four"][i], { ...bs, align, ...(h === line2 && { lh: 1.2 }) });
       }),
       dot("us", 796, uy - 14, 28, "accent1"),
       text("us-label", 836, ly, 300, uh, "Us", us, { verticalAlign: "middle" }),
-      ...([[320, uy + 64], [440, 548], [660, 480]] as const).slice(0, count(f, /^item-(\d+)/, 0, 3)).flatMap(([x, y], i) => [
+      ...([[320, uy + 64], [440, Y(548)], [660, Y(480)]] as const).slice(0, count(f, /^item-(\d+)/, 0, 3)).flatMap(([x, y], i) => [
         dot(`item-${i + 1}`, x, y, 16, "text"),
         text(`item-${i + 1}-label`, x + 32, y + 8 - Math.round(line2 / 2), 200, line2, `Option ${["A", "B", "C"][i]}`, { ...bs, color: "text" }, { verticalAlign: "middle" }),
       ]),
     ];
-  }),
+  }, { slots: ["title"] }),
   // Two to four features against one to three options, the rows centred under the title (taller with fewer).
   adaptive("feature-matrix", "Feature comparison", "two to four features against us and up to two alternatives (● / –)", (f, theme, sq, scale = "talk", recipe) => {
     const n = count(f, /^(?:feature|mark)-(\d+)/, 2, 4), m = count(f, /^(?:head-|mark-\d+-)(\d+)$/, 1, 3);
@@ -1642,7 +1649,7 @@ export const slotsOf = (c: Component, scale?: ScaleId) => {
   // Screens and product cut-outs (screenshot, screen-zoom, product-stage, availability, spec-callout) are the product's own.
   const photos = isUserComponentId(c.id) || /^(screenshot|screen-zoom|product-stage|availability|spec-callout)$/.test(c.id) ? [] : imageSlotsOf(c, scale);
   return [...new Set([...walk(d.elements).flatMap(({ el }) => (el.type === "text" || el.type === "table" || (el.type === "shape" && el.paragraphs?.length) ? [el.name] : [])), ...(d.slots ?? []), ...(c.foot ? ["source"] : []),
-    ...(photos.length && !c.aliases?.credit ? ["credit"] : []), ...(photos.includes("image") ? ["anchor"] : [])])];
+    ...(photos.length && !c.aliases?.credit ? ["credit"] : []), ...(photos.includes("image") ? ["anchor"] : []), ...(takesTitle(c, scale) ? ["title"] : [])])];
 };
 
 /** Names of the image children an insert can fill (`images`): empty slots and images alike. */
@@ -1893,7 +1900,6 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
     // On a photo muted text loses its contrast: every text there takes the text colour. A crop the call keeps (a
     // replace's, an anchor) is the photo's: the calm-crop search below leaves it.
     out = [...photoBehind(scale === "show" || c.id !== "cover" ? "centre" : "low").map((e) => (e.type === "image" && crops.image ? { ...e, crop: crops.image } : e)), ...out.map((e) => (e.type === "text" ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, runs: p.runs.map((r) => (r.color === "muted" ? { ...r, color: "text" } : r)) })) } : e))];
-  if (given.credit?.trim() && !names.has("credit")) out = withCredit(out, scale, given.credit);
   out = out.map((e) => unmono(e));
   if (c.twoTone) out = out.map((e) => (e.type === "text" && c.twoTone!.test(e.name) && e.paragraphs.length > 1
     ? { ...e, paragraphs: e.paragraphs.map((p, i) => ({ ...p, runs: p.runs.map((r) => ({ ...r, color: i ? "muted" : "text", ...(i ? {} : { weight: Math.max(600, r.weight ?? 400) }) })) })) } : e));
@@ -1925,6 +1931,8 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
     const top = Math.max(16, Math.floor((inkOf(title, theme).y - label.h - 8) / 8) * 8), below = top + label.h;
     out = out.map((e) => (e === label ? { ...label, y: top } : e === title && title.y < below ? { ...title, y: below, h: title.y + title.h - below } : e));
   }
+  // The photo's credit once the words are where they stay: on the foot line clear of them, else in the head band.
+  if (given.credit?.trim() && !names.has("credit")) out = withCredit(out, scale, given.credit, theme);
   // The scrim over a photo, once the words are where they will stay: as light as they allow. First the photo's crop slides
   // along its slack to put its calmest part under the words (r3 B17: a tree's crown ran through a centred statement).
   if (photo) {
@@ -1953,7 +1961,7 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
 /** A photo credit (r3 A3, C8) on the foot line at caption size, in the widest stretch of it no photo covers (a full-bleed
  * photo lies under a scrim and counts as free): beside a half-slide photo, never on it. Beside a source line it takes the
  * right half, right-aligned. */
-function withCredit(els: Element[], scale: ScaleId, value: string): Element[] {
+function withCredit(els: Element[], scale: ScaleId, value: string, theme?: Theme): Element[] {
   const foot = (e: Element) => e.y < FOOT_LINE.y + FOOT_LINE.h && e.y + e.h > FOOT_LINE.y;
   const photos = els.filter((e) => e.type === "image" && !(e.w >= 1200 && e.h >= 600));
   const hit = (a: Element, c: TextEl) => a.x < c.x + c.w && c.x < a.x + a.w && a.y < c.y + c.h && c.y < a.y + a.h;
@@ -1969,7 +1977,8 @@ function withCredit(els: Element[], scale: ScaleId, value: string): Element[] {
   const inkEnd = taken.length ? Math.max(...taken.map((e) => { const k = inkOf(e as TextEl); return k.x + k.w; })) : -Infinity;
   const x = taken.length ? Math.max(snap(inkEnd + 24), Math.min(snap((a + b) / 2), snap(b - need - 4))) : a;
   const onFoot = line(x, b - x, taken.length > 0), shrunk = els.map((e) => (taken.includes(e) ? { ...e, w: Math.min(e.w, x - 24 - e.x) } : e));
-  const clear = (c: TextEl, all: Element[]) => !all.some((e) => e !== c && !taken.includes(e) && (e.type === "text" || e.type === "image") && !(e.w >= 1200 && e.h >= 600) && hit(e, c));
+  // Clear of photos and of other text by its ink (a long role or caption runs past its box into the foot band).
+  const clear = (c: TextEl, all: Element[]) => !all.some((e) => e !== c && !taken.includes(e) && (e.type === "text" || e.type === "image") && !(e.w >= 1200 && e.h >= 600) && (hit(e, c) || (e.type === "text" && hit({ ...e, ...inkOf(e, theme) }, c))));
   const footOk = taken.every((e) => e.x < x - 24 && (e.paragraphs?.[0]?.align ?? "left") === "left") && clear(onFoot, els);
   if (footOk && b - x >= need) return [...shrunk, onFoot];
   // No room there (a cover's presenter and date, a portrait's attribution, a long source): the head band, right, beside

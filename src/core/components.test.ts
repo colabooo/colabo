@@ -8,7 +8,7 @@ import { getAsset, putAsset } from "./assets";
 import {
   BUILTIN_COMPONENTS, chartData, componentId, componentName, decodeComponent, dropUserComponent, encodeComponent, evenFamilies, getComponent,
   koreanType, listComponents, putUserComponent, slotsOf, snapshot, splitUnit, textLines, userComponents, withText, type Component,
-  TITLED,
+  TITLED, takesTitle,
 } from "./components";
 import { newDeck, type Deck, type Element, type GroupEl, type Paragraph, type ShapeEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
@@ -175,7 +175,7 @@ describe("insertComponent", () => {
   it("refuses an unknown component, slot, a taken name, a bad width and a bad index, listing what is valid", () => {
     expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "nope" }])).toMatch(/unknown component 'nope'; use one of cover, cover-image, statement, .*before-after/);
     expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", text: { author: "x" } }]))
-      .toBe("insertComponent: component 'quote' has no text slot 'author'; slots: mark, quote-text, attribution, source");
+      .toBe("insertComponent: component 'quote' has no text slot 'author'; slots: mark, quote-text, attribution, source, title");
     const d = ok(newDeck(), [{ op: "add", slide: 0, element: { type: "text", name: "kpi" } }]).deck;
     expect(fail(d, [{ op: "insertComponent", slide: 0, component: "quote", name: "kpi" }])).toBe("element name 'kpi' already exists on this slide");
     expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", w: 0 }])).toMatch(/^invalid op: w:/);
@@ -330,7 +330,7 @@ describe("layouts that adapt to what is filled in", () => {
   const SHORT = "짧은 항목", TWO = "두 줄 정도로 길게 쓴 설명이 들어가도 넘치지 않는지 보는 문장", FOUR = "네 줄 정도로 아주 길게 쓴 설명이 들어갔을 때도 상자를 넘치지 않고 아래 출처 줄과 겹치지 않는지, 글자 크기가 알맞게 줄어드는지 확인하는 아주 긴 문장입니다";
   const value = (slot: string, t: string) => /^(metric-\d+|number)$/.test(slot) ? (t === SHORT ? "38%" : "1,284억") : /^year-\d+$/.test(slot) ? (t === FOUR ? "2026년 1분기" : "2026") : /^num-\d+$/.test(slot) ? "01" : /^mark-/.test(slot) ? "●" : t;
   // A row layout's own title (r3) is left to the sweep: here the slide carries its title, as before.
-  const fill = (c: Component, t: string, n?: number) => Object.fromEntries(slotsOf(c).filter((s) => s !== "page-number" && !(s === "title" && TITLED.has(c.id)) && (n === undefined || !/-(\d+)/.test(s) || Number(/-(\d+)/.exec(s)![1]) <= n)).map((s) => [s, value(s, t)]));
+  const fill = (c: Component, t: string, n?: number) => Object.fromEntries(slotsOf(c).filter((s) => s !== "page-number" && !(s === "title" && (TITLED.has(c.id) || takesTitle(c))) && (n === undefined || !/-(\d+)/.test(s) || Number(/-(\d+)/.exec(s)![1]) <= n)).map((s) => [s, value(s, t)]));
   const names = (d: Deck) => walk(group(d, d.slides[0].elements.length - 1).children).map((n) => n.el.name);
   it("draws only the items given: three steps, three columns across the width", () => {
     const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "진단", "step-2": "시범", "step-3": "확대" } }]).deck);

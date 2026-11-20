@@ -34,7 +34,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, type Component } from "./components";
+import { BUILTIN_COMPONENTS, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, type Component } from "./components";
 import { num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
@@ -564,6 +564,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // A built-in that adapts draws itself for what is filled in: items left out go, short text sets larger.
       const given = Object.fromEntries(fills.map(([slot, v]) => [slot, typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")]));
       let children = structuredClone(design.build ? design.build(given, deck.theme, op.fit, ts, deck.recipe, room) : design.elements);
+      // A body layout given a title draws the recipe's content title over itself (r3 C3), its block laid out under it.
+      const titled = takesTitle(c, ts) && !!given.title?.trim();
+      if (titled) children = [...ownTitle(given, ts, deck.theme, op.fit), ...children];
       const fillIn = (slot: string, f: (el: Element) => Element | null) => {
         const fill = (el: Element): Element => (el.name === slot && f(el)) || (el.type === "group" ? { ...el, children: el.children.map(fill) } : el);
         children = children.map(fill);
@@ -598,8 +601,16 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // A built-in with text is finished as a whole: unfilled slots go, a photo goes behind, rows even out, the block centres.
       if (BUILTIN_IDS.has(c.id)) {
         const photo = imagesIn.image && anchor ? anchored({ ...walk(children).map((n) => n.el).find((e): e is ImageEl => e.type === "image" && e.name === "image") ?? { id: "", name: "image", type: "image", x: 0, y: 0, w: 1280, h: 720, fit: "cover" } }, imagesIn.image) : undefined;
-        const done = finishInsert(c, children, given, imagesIn, ts, deck.theme, deck.recipe, slide.elements, box, d.notes, { ...crops, ...(photo && { image: photo }) });
+        const done = finishInsert(titled ? { ...c, heads: [...(c.heads ?? []), "title"] } : c, children, given, imagesIn, ts, deck.theme, deck.recipe, slide.elements, box, d.notes, { ...crops, ...(photo && { image: photo }) });
         children = typeof done === "string" ? fail(done) : done;
+        // A layout that places its block itself (not centred under its heads) moves it down clear of its own title.
+        if (titled && !c.centre && !box) {
+          const head = children.find((e): e is TextEl => e.type === "text" && e.name === "title")!, end = Math.ceil(inkOf(head, deck.theme).y + inkOf(head, deck.theme).h) + 32;
+          const parts = children.filter((e) => e !== head && !inBand(e)), top = Math.min(...parts.map((e) => e.y));
+          // Down by as much as the room above the foot band allows.
+          const bottom = Math.max(...parts.map((e) => e.y + e.h)), dy = Math.min(Math.ceil((end - top) / 8) * 8, Math.max(0, Math.floor((648 - bottom) / 8) * 8));
+          if (parts.length && top < end && dy > 0) children = children.map((e) => (parts.includes(e) ? { ...e, y: e.y + dy } : e));
+        }
         if (c.kind === "furniture") children = clearOfImages(children, slide.elements);
       }
       const dropOff = (els: Element[]): Element[] => els.flatMap((e): Element[] => (off.has(e.name) ? [] : e.type === "group" ? [{ ...e, children: dropOff(e.children) }] : [e]));

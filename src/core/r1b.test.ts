@@ -6,6 +6,8 @@ import { KB_RECIPES } from "../kb";
 import { newDeck, type Element, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
+import { getAsset, putAsset } from "./assets";
+import { lintDeck } from "../lint/rules";
 
 const insert = (recipe: string, component: string, text: Record<string, string>) => {
   const d = applyOps(newDeck(), [{ op: "setTheme", preset: KB_RECIPES.find((r) => r.id === recipe)!.themes[0], recipe }]);
@@ -51,5 +53,44 @@ describe("reading floors in a keynote (type.support.min 36, type.kicker.min 28)"
     expect(size(insert("keynote", "hero-stat", { number: "9.6%", caption: "밤하늘이 해마다 밝아지는 정도" }), "caption")).toBe(44);
     expect(size(insert("keynote", "hero-stat", { number: "9곳", caption: "밤하늘이 해마다 밝아지는 곳" }), "caption")).toBe(40);
     expect(size(insert("keynote", "cover", { title: "사라지는 밤", label: "시민 과학 강연" }), "label")).toBe(32);
+  });
+});
+
+describe("a photo behind text: the scrim shades only as much as, and where, the words need", () => {
+  // A 1 × 1 PNG whose 8 × 8 colour grid each case sets (as lint's tests do), so the photo's brightness is known.
+  let id = "";
+  const photo = async (cell: string) => {
+    id ||= await putAsset(Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)));
+    getAsset(id)!.grid = Array(64).fill(cell);
+    return id;
+  };
+  const scrimOn = async (recipe: string, preset: string, cell: string) => {
+    const d = applyOps(newDeck(), [{ op: "setTheme", preset, recipe }]);
+    if (!d.ok) throw new Error(d.message);
+    const r = applyOps(d.deck, [{ op: "insertComponent", slide: 0, component: "statement-center", text: { claim: "밤에도 환하면\n잠이 얕아집니다", support: "빛이 멜라토닌 분비를 줄입니다" }, images: { image: await photo(cell) } }]);
+    if (!r.ok) throw new Error(r.message);
+    const scrim = walk(r.deck.slides[0].elements).map((x) => x.el).find((e) => e.name === "scrim") as { fill: { stops: { alpha: number }[] } };
+    return { alphas: scrim.fill.stops.map((s) => s.alpha), lint: lintDeck(r.deck).filter((w) => w.rule === "text-on-image" || w.rule === "contrast") };
+  };
+  it("night (text #f3f3f0 on bg #050506): over a dark photo (#14161a) the text already clears 3:1, so the scrim is clear", async () => {
+    // contrast(#f3f3f0, #14161a) ≈ 16:1 ≥ 3 × 1.05 everywhere: every point needs alpha 0.
+    const { alphas, lint } = await scrimOn("keynote", "night", "#14161aff");
+    expect(alphas).toEqual([0, 0, 0]);
+    expect(lint).toEqual([]);
+  });
+  it("night over a bright photo (#e8e8e8): dense where the words are (the middle), lighter at the top and foot", async () => {
+    // #f3f3f0 on #e8e8e8 is about 1.1:1; 3.15:1 needs the scrim at about 0.62 there (#050506 over #e8e8e8 at 0.62 ≈
+    // #5a5a5b, ≈ 3.2:1). The words sit in the middle third, so the middle stop carries it and the ends stay lighter.
+    const { alphas, lint } = await scrimOn("keynote", "night", "#e8e8e8ff");
+    expect(alphas[1]).toBeGreaterThanOrEqual(0.62);
+    expect(alphas[0]).toBeLessThan(alphas[1]);
+    expect(alphas[2]).toBeLessThan(alphas[1]);
+    expect(lint).toEqual([]);
+  });
+  it("daylight (text #121214): a bright photo needs nothing; a dark one (#14161a) a light scrim, and lint passes both", async () => {
+    expect((await scrimOn("launch", "daylight", "#e8e8e8ff")).alphas).toEqual([0, 0, 0]);
+    const dark = await scrimOn("launch", "daylight", "#14161aff");
+    expect(dark.alphas[1]).toBeGreaterThan(0.5);
+    expect(dark.lint).toEqual([]);
   });
 });

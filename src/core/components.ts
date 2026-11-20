@@ -2,11 +2,13 @@
 // folder (src/editor/library.ts) and is registered below once read. Inserted copies are ordinary groups.
 import { strFromU8, strToU8, zipSync, type Zippable } from "fflate";
 import { z } from "zod";
-import { imageExt, type Asset } from "./assets";
+import { getAsset, imageExt, type Asset } from "./assets";
+import { imageSourceRect } from "./image";
+import { contrastRatio } from "../lint/color";
 import { MB, readAssets, unzipCapped } from "./file";
-import { ElementSchema, HexColor, mapPaint, type Element, type ImageEl, type Paragraph, type Run, type ShapeEl, type TextEl, type Theme } from "./model";
+import { ElementSchema, HexColor, mapPaint, resolveColor, type Element, type ImageEl, type Paragraph, type Run, type ShapeEl, type TextEl, type Theme } from "./model";
 import { CELL_RUN_SIZE, RUN_SIZE } from "./textLayout";
-import { GENERIC_ADVANCES, runAdvances, textAdvance, type Advances } from "../fonts/registry";
+import { GENERIC_ADVANCES, runAdvances, runType, textAdvance, type Advances } from "../fonts/registry";
 import { keepGrid } from "./table";
 import { normalize, walk } from "./tree";
 import { LADDER, face, koBand, mode as kbMode, num as kbNum, roleLadder, type ScaleId } from "../kb";
@@ -1502,6 +1504,50 @@ const photoBehind = (at: "centre" | "low"): Element[] => [
     ? { kind: "linear", angle: 90, stops: [{ color: "bg", pos: 0, alpha: 0.84 }, { color: "bg", pos: 0.5, alpha: 0.42 }, { color: "bg", pos: 1, alpha: 0.84 }] }
     : { kind: "linear", angle: 90, stops: [{ color: "bg", pos: 0, alpha: 0.86 }, { color: "bg", pos: 0.6, alpha: 0.62 }, { color: "bg", pos: 1, alpha: 0.8 }] } }))() },
 ];
+const hex6 = (c: string) => (c.length <= 5 ? `#${[...c.slice(1, 4)].map((h) => h + h).join("")}` : c.slice(0, 7));
+/** `top` at alpha `a` over `under` (#rrggbb). */
+const overHex = (top: string, a: number, under: string) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(top.slice(i, i + 2), 16) * a + parseInt(under.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, "0")).join("");
+/** The photo scrim (r1b): a top-to-bottom gradient in the background colour over the whole photo, its three stops (y 0,
+ * 360, 720) as light as the text allows. Every text over the photo is sampled where lint text-on-image samples it (a
+ * 5 × 5 grid over its box, the photo's 8 × 8 cell colours under each point; mid grey when they are unknown), each point
+ * needs the scrim alpha that gives its runs contrast.text.min with 5% to spare there, and the stops are the lightest
+ * three (by mean alpha) whose straight line meets every point: the photo is shaded only as much as, and only where,
+ * the words need (a dark photo under light text stays almost clear). Null without a theme. */
+function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: ImageEl, assetId: string | undefined): ShapeEl["fill"] | null {
+  if (!theme) return null;
+  const bg = hex6(resolveColor(theme, "bg")), asset = assetId ? getAsset(assetId) : undefined, crop = asset && imageSourceRect(photo, asset);
+  const cellAt = (x: number, y: number) => {
+    if (!asset?.grid || !crop) return "#808080";
+    const u = crop.l + ((x - photo.x) / (photo.w || 1)) * (1 - crop.l - crop.r), v = crop.t + ((y - photo.y) / (photo.h || 1)) * (1 - crop.t - crop.b);
+    const cell = asset.grid[Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))];
+    return overHex(cell.slice(0, 7), parseInt(cell.slice(7, 9) || "ff", 16) / 255, bg);
+  };
+  const need: { y: number; a: number }[] = [];
+  for (const el of texts) for (const r of el.paragraphs.flatMap((p) => p.runs)) {
+    if (!r.text.trim() || typeof r.color === "object") continue;
+    const size = r.size ?? RUN_SIZE, ratio = (size >= 24 || (runType(r, theme).weight >= 700 && size >= 19) ? kbNum("contrast.text.min", "large") : kbNum("contrast.text.min", "normal")) * 1.05;
+    const fg = hex6(resolveColor(theme, r.color ?? "text"));
+    for (let sy = 0; sy <= 4; sy++) for (let sx = 0; sx <= 4; sx++) {
+      const x = Math.max(photo.x, Math.min(photo.x + photo.w, el.x + (el.w * sx) / 4)), y = Math.max(photo.y, Math.min(photo.y + photo.h, el.y + (el.h * sy) / 4)), under = cellAt(x, y);
+      let lo = 0, hi = 1;
+      if (contrastRatio(fg, under) < ratio) { for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2; if (contrastRatio(fg, overHex(bg, m, under)) >= ratio) hi = m; else lo = m; } } else hi = 0;
+      need.push({ y: (y - photo.y) / (photo.h || 1), a: hi });
+    }
+  }
+  // The middle stop sets the other two: each end stop is the least that meets its half's points along a straight line.
+  const MAX = 0.95, ends = (s1: number) => {
+    let s0 = 0, s2 = 0;
+    for (const { y, a } of need) {
+      if (y <= 0.5) { const t = y / 0.5; if (t < 1) s0 = Math.max(s0, (a - s1 * t) / (1 - t)); else if (s1 < a - 1e-9) return null; }
+      if (y >= 0.5) { const t = (y - 0.5) / 0.5; if (t > 0) s2 = Math.max(s2, (a - s1 * (1 - t)) / t); else if (s1 < a - 1e-9) return null; }
+    }
+    return s0 <= MAX && s2 <= MAX ? [Math.max(0, s0), s1, Math.max(0, s2)] : null;
+  };
+  let best: number[] | null = null;
+  for (let k = 0; k <= 95; k++) { const st = ends(k / 100); if (st && (!best || st[0] + 2 * st[1] + st[2] < best[0] + 2 * best[1] + best[2])) best = st; }
+  const [a0, a1, a2] = (best ?? [MAX, MAX, MAX]).map((a) => Math.ceil(Math.min(MAX, a) * 100) / 100);
+  return { kind: "linear", angle: 270, stops: [{ color: "bg", pos: 0, alpha: a0 }, { color: "bg", pos: 0.5, alpha: a1 }, { color: "bg", pos: 1, alpha: a2 }] };
+}
 /** Rough ink of a text element: its lines at their size and line height, as wide as its widest line. */
 function inkOf(el: TextEl, theme?: Theme) {
   let h = 0, w = 0;
@@ -1540,7 +1586,7 @@ function centreBlock(children: Element[], area: "slide" | "body", heads: string[
  * text slots not drawn, a photo given to a photo layout put behind its text, Hangul labels out of the mono face (its
  * Latin space reads as a double gap), each row family at one size (the smallest any member took), the block centred.
  * With no text at all (the editor's insert) it is the design's preview, unchanged. */
-export function finishInsert(c: Component, children: Element[], given: Fill, images: string[], scale: ScaleId, theme?: Theme, recipe?: string, slide: Element[] = []): Element[] | string {
+export function finishInsert(c: Component, children: Element[], given: Fill, images: Record<string, string>, scale: ScaleId, theme?: Theme, recipe?: string, slide: Element[] = []): Element[] | string {
   if (!filled(given)) return children;
   const missing = (c.required ?? []).filter((s) => !given[s]?.trim());
   if (missing.length) return `insertComponent: component '${c.id}' needs ${missing.map((s) => `'${s}'`).join(", ")} filled`;
@@ -1554,7 +1600,8 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   const names = new Set(walk(out).map((n) => n.el.name));
   if (c.ties) out = out.filter((e) => !c.ties![e.name] || c.ties![e.name].some((t) => names.has(t)));
   if (c.foot && given.source?.trim() && !names.has("source")) out.push(text("source", 80, 666, 960, 24, given.source, roleStyle("caption", scale, HANGUL.test(given.source), { color: "muted" })));
-  if (c.imageSlots?.includes("image") && images.includes("image") && !out.some((e) => e.type === "image" && e.name === "image"))
+  const photo = c.imageSlots?.includes("image") && images.image !== undefined && !out.some((e) => e.type === "image" && e.name === "image");
+  if (photo)
     // On a photo muted text loses its contrast: every text there takes the text colour.
     out = [...photoBehind(scale === "show" || c.id !== "cover" ? "centre" : "low"), ...out.map((e) => (e.type === "text" ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, runs: p.runs.map((r) => (r.color === "muted" ? { ...r, color: "text" } : r)) })) } : e))];
   out = out.map((e) => unmono(e));
@@ -1570,6 +1617,11 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   // A body layout starts under the slide's title as it is set (a two-line title ends lower than the usual y 176).
   const titleEnd = c.centre === "body" ? Math.max(0, ...slide.filter((e): e is TextEl => e.type === "text" && e.y >= 40 && e.y < 176).map((e) => { const k = inkOf(e, theme); return Math.ceil(k.y + k.h) + 32; })) : 0;
   if (c.centre) out = centreBlock(out, c.centre, c.heads ?? [], theme, titleEnd);
+  // The scrim over a photo, once the words are where they will stay: as light as they allow.
+  if (photo) {
+    const img = out.find((e): e is ImageEl => e.type === "image" && e.name === "image")!, fill = scrimFor(theme, out.filter((e): e is TextEl => e.type === "text"), img, images.image);
+    if (fill) out = out.map((e) => (e.name === "scrim" && e.type === "shape" ? { ...e, fill } : e));
+  }
   return out;
 }
 /** Furniture inserted on a slide with a photo keeps off it (r1 C19: the slide number on a white façade): text that would

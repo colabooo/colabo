@@ -74,7 +74,7 @@ const TABLE = "항목\t기준\t금액\n이용료\t차량당 월 39,000원 × 64�
 const CHART = "구분\t건수\n현재\t416\n도입 후\t192";
 
 // Slots an agent sets as parameters, not words.
-const CONTROL = /^(focus|size|current|now-at|gradient|bar-\d+|spec-\d+-at|recommend|recommended|table(-emphasis|-columns|-align)?|chart|image|accent|page-number|form|variant|anchor)$/;
+const CONTROL = /^(focus|size|current|now-at|gradient|bar-\d+|spec-\d+-at|recommend|recommended|table(-emphasis|-columns|-align)?|chart|image|accent|page-number|form|variant|anchor|focus-\d)$/;
 const n = (slot: string) => Number(/(\d+)/.exec(slot)?.[1] ?? 1) - 1;
 /** What an agent puts in `slot` of component `c`. */
 function contentFor(c: string, slot: string, len: Len, show = false): string | undefined {
@@ -82,7 +82,8 @@ function contentFor(c: string, slot: string, len: Len, show = false): string | u
   const HEAD = show && len === "long" ? { ...HEAD_ALL, long: SHOW_LONG.head } : HEAD_ALL;
   const BODY = show && len === "long" ? { ...BODY_ALL, long: SHOW_LONG.body } : BODY_ALL, ITEM_BODY = show && len === "long" ? { ...ITEM_BODY_ALL, long: SHOW_LONG.itemBody } : ITEM_BODY_ALL;
   if (slot === "table") return TABLE;
-  if (slot === "chart") return CHART;
+  if (/^chart(-\d)?$/.test(slot)) return slot === "chart-2" ? "구분\t비중\n빵\t46%\n음료\t34%\n케이크\t15%" : CHART;
+  if (/^chart-\d-title$/.test(slot)) return len === "latin" ? "By channel" : ["채널별 매출 비중", "카테고리별 매출 비중"][n(slot) % 2];
   if (CONTROL.test(slot)) return undefined;
   if (slot === "credit") return CREDIT[len];
   if (/^(source|footnote|notes|contact)$/.test(slot)) return SOURCE[len];

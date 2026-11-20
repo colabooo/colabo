@@ -216,6 +216,9 @@ export const ChartElSchema = z.strictObject({
    * (core/chart valueScale); a value past an end widens the axis to it. PPTX c:scaling c:min / c:max. */
   min: z.number().optional(),
   max: z.number().optional(),
+  /** The least room (px) the category labels take before the plot starts (bar, line): two charts side by side with the
+   * same `labelWidth` and width start and end their plots alike, so equal values draw at equal lengths (r3 B12). */
+  labelWidth: z.number().min(0).max(800).optional(),
 }).superRefine((c, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
   if (c.rotation) ctx.addIssue({ code: "custom", path: ["rotation"], message: NO_FRAME_ROTATION });

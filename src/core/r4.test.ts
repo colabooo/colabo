@@ -409,3 +409,23 @@ describe("r4 C2: the insert result says the size its display slot took, and anot
     expect(second.notes?.join(" ")).toContain(`"metric-#" ${size2}px, but ${size1}px on slide 1: one role, one size — pass "size":"${size1}" here`);
   });
 });
+
+describe("r4 B12: two charts on one page draw a unit at one length", () => {
+  const channel = "채널\t비중\n매장 내 (61%)\t61\n포장 (22%)\t22\n배달 (11%)\t11\n기업 케이터링 (6%)\t6";
+  const category = "카테고리\t비중\n빵\t46\n음료\t34\n케이크·디저트\t15\n기타\t5";
+  it("chart-pair: one scale, one label room, equal pixels per unit; lint clean", async () => {
+    const { pxPerUnit } = await import("./chart");
+    const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "report-page", text: { title: "채널·카테고리별 매출", headline: "매출의 61%가 매장 내 판매, 빵이 46%를 차지" } },
+      { op: "insertComponent", slide: 0, component: "chart-pair", text: { "chart-1-title": "채널별 매출 비중 (%)", "chart-1": channel, "chart-2-title": "카테고리별 매출 비중 (%)", "chart-2": category, "focus-1": "매장 내 (61%)", source: "자료: 회사 내부 집계" } }]).deck;
+    const [a, b] = els(d).filter((e) => e.type === "chart") as Extract<Element, { type: "chart" }>[];
+    expect([a.min, a.max, a.labelWidth]).toEqual([b.min, b.max, b.labelWidth]);
+    expect(pxPerUnit(a)).toBeCloseTo(pxPerUnit(b), 6);
+    expect(a.y).toBeGreaterThanOrEqual(244);
+    expect(lintDeck(d).filter((w) => /^(chart-scale|accent-uses|text-overlap|vertical-balance|off-canvas)$/.test(w.rule)).map((w) => w.message)).toEqual([]);
+  });
+  it("lint chart-scale compares what is drawn: the same max with plots of different length is flagged", () => {
+    const chart = (name: string, x: number, tsv: string) => { const [, ...rows] = tsv.split("\n").map((r) => r.split("\t")); return { type: "chart", name, kind: "bar", horizontal: true, x, y: 300, w: 544, h: 260, max: 70, categories: rows.map((r) => r[0]), series: [{ name: "비중", values: rows.map((r) => Number(r[1])) }], format: { suffix: "%" } }; };
+    const d = ok(deckFor("ledger", "report"), [{ op: "add", slide: 0, element: chart("channel", 80, channel) }, { op: "add", slide: 0, element: chart("category", 656, category) }]).deck;
+    expect(lintDeck(d).find((w) => w.rule === "chart-scale")?.message).toMatch(/draw a unit at .* chart-pair/);
+  });
+});

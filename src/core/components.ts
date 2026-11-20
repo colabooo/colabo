@@ -5,6 +5,7 @@ import { z } from "zod";
 import { cellColours, getAsset, imageExt, type Asset } from "./assets";
 import { imageSourceRect } from "./image";
 import { contrastRatio } from "../lint/color";
+import { CHART_PAD, chartTextW, niceScale } from "./chart";
 import { MB, readAssets, unzipCapped } from "./file";
 import { ElementSchema, HexColor, mapPaint, resolveColor, type Element, type ImageEl, type Paragraph, type Run, type ShapeEl, type TableEl, type TextEl, type Theme } from "./model";
 import { CELL_RUN_SIZE, RUN_SIZE } from "./textLayout";
@@ -619,7 +620,7 @@ const underTitle = (head: TextEl[]) => (head.length ? head[0].y + head[0].h - 4 
 /** The room a row has under its own title (to y 624), when it has one and no box was given. */
 const roomUnder = (head: TextEl[], room?: number) => room ?? (head.length ? 624 - underTitle(head) : undefined);
 /** The display slots of the row layouts that take an own title. */
-export const TITLED = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2", "metric-grid-4", "focus-list", "matrix-2x2"]);
+export const TITLED = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2", "metric-grid-4", "focus-list", "matrix-2x2", "chart-pair"]);
 /** The 1-based item an index slot ("focus", "current") names, within 1…n (default `d`). */
 const indexOf = (f: Fill, slot: string, n: number, d = 1) => Math.min(n, Math.max(1, Math.round(Number(f[slot]) || d)));
 /** The item an author lights (an index slot, 1-based); "0" or "none" lights none (0); default `d`. */
@@ -1117,6 +1118,36 @@ export function chartData(f: Fill, placeholder: { categories: string[]; series: 
   const pct = cells.length > 0 && cells.every((c) => /%\s*$/.test(c)), format = { ...(decimals && { decimals: Math.min(6, decimals) }), ...(pct && { suffix: "%" }) };
   return { categories, series: series.length ? series : [{ name: "", values: body.map(() => 0) }], highlight: lit ? [lit] : i >= 0 && i < categories.length && !off ? [categories[i]] : [], ...(Object.keys(format).length && { format }) };
 }
+/** Two small charts side by side on one measure (r3 B12: each plot started after its own category labels, so one max
+ * drew equal shares at different lengths): each chart its title (`chart-N-title`, the lead role), horizontal bars, one
+ * value scale for both (their min and max) and one label room (labelWidth), so their plots start and end alike; an
+ * optional `unit` line; given a room (insertComponent h, or a report page's body area) the charts take its height. */
+const chartPair: Build = (f, theme, sq, scale = "talk", _recipe, room) => {
+  const titles = [valueOf(f, "chart-1-title", "First breakdown"), valueOf(f, "chart-2-title", "Second breakdown")], hg = hangulIn(...titles);
+  const ts = roleStyle("lead", scale, hg, { weight: 700 }), ladder = scale === "read" ? [roleLadder("lead", scale, hg).at(-1)!] : roleLadder("lead", scale, hg);
+  const tz = sizeFor(titles, ladder, 544, 2, faceOf(theme, ts, wideOf(sq, "chart-#-title"))), th = Math.ceil(most(titles, tz, 544, faceOf(theme, ts)) * tz * koLh(titles, ts.lh ?? 1.2)) + 4;
+  // Its own content title (as the row layouts), the pair in the room under it.
+  const head = ownTitle(f, scale, theme, sq), top = head.length ? underTitle(head) : 176;
+  const unit = f.unit?.trim(), uh = unit ? 32 : 0, h = room ?? 624 - top, cy = top + th + 8 + uh, ch = Math.max(160, top + h - cy);
+  const place = { categories: ["A", "B", "C"], series: [{ name: "Placeholder", values: [3, 2, 1], color: "accent1" }], highlight: ["A"] };
+  // The accent on one thing (colabo-design): the first chart lights its focus (default its last bar), the second stays
+  // grey unless focus-2 names one (the same category as the first's, or the one the slide is about).
+  const data = [1, 2].map((k) => chartData({ chart: f[`chart-${k}`] ?? "", ...(f[`focus-${k}`] !== undefined ? { focus: f[`focus-${k}`] } : k === 2 && filled(f) ? { focus: "none" } : {}) }, place))
+    .map((d) => (d.highlight.length ? d : { ...d, series: d.series.map((x) => ({ ...x, color: "muted" })) }));
+  // One scale: the ends that hold both charts' values (a zero base for bars).
+  const vs = data.flatMap((d) => d.series.flatMap((x) => x.values)), lo = Math.min(0, ...vs), hi = Math.max(0, ...vs);
+  const F = face("data", scale, false).size[1], labelWidth = Math.ceil(Math.max(...data.flatMap((d) => d.categories.map((c) => chartTextW(c, F))))) + 2 * CHART_PAD;
+  const sc = niceScale([lo, hi]);
+  return [
+    ...head,
+    ...[0, 1].flatMap((k) => [
+      text(`chart-${k + 1}-title`, 80 + k * 576, top, 544, th, k ? "Second breakdown" : "First breakdown", { ...ts, size: tz }, { verticalAlign: "bottom" }),
+      { ...at(`chart-${k + 1}`, 80 + k * 576, cy, 544, ch), type: "chart", kind: "bar", horizontal: true, labels: true, axis: "none", ...data[k], min: sc.min, max: sc.max, labelWidth } as Element,
+    ]),
+    ...(unit ? [text("unit", 80, top + th + 8, 1120, 24, "Unit", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" }))] : []),
+    ...(f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []),
+  ];
+};
 /** A talk or read deck's chart beside its takeaway: the chart left, the takeaway (lead role, bold) and a note (body) right,
  * the pair centred under the slide title; the source in the foot band. */
 const chartFocus: Build = (f, theme, sq, scale = "talk", recipe) => {
@@ -1407,6 +1438,8 @@ export const BUILTIN_COMPONENTS: Component[] = [
   adaptive("chart-focus", "Chart with takeaway", "bar chart with one highlighted category beside its takeaway: fill \"chart\" with tab-separated rows (header: label, series names; then category and values) and focus (the category lit, its name or number, default the last; with several series the series lit, its name, default the last: the current period); note and source optional", chartFocus,
     { required: ["takeaway", "chart"], slots: ["chart", "focus"],
       variants: { show: { build: chartFocusShow, slots: ["unit", "chart", "focus"], roles: { takeaway: "title", unit: "caption", source: "caption" } } } }),
+  adaptive("chart-pair", "Two charts", "two small charts side by side on one measure (shares, counts): chart-1 and chart-2 take tab-separated rows as chart does, chart-1-title and chart-2-title name each, focus-1 / focus-2 the bar lit in each; one value scale and aligned plots, so equal values draw at equal lengths; unit and source optional", chartPair,
+    { required: ["chart-1", "chart-2"], slots: ["chart-1", "chart-2", "focus-1", "focus-2", "unit", "title"], foot: true }),
   adaptive("bento", "Bento", "feature or results summary: a hero tile and four tiles, one in the accent", bento, { required: ["hero-title"], centre: "body" }),
   adaptive("label-list", "Label and list", "heading left, two to four parallel points right", labelList, { fit: { heading: [56, 48, 44, 40, 36, 32] }, required: ["heading"], centre: "body" }),
   // Step and year numbers at display size above the track (64px only in the tighter short-text variant), the row a
@@ -1872,7 +1905,7 @@ function centreBlock(children: Element[], area: "slide" | "body", heads: string[
 export function reachOf(recipe: string | undefined) { return Math.ceil((kbNum("layout.balance.min", recipe) / 100) * 720); }
 /** Built-ins whose rows an insert's h lays out over that height (r2): row pitch and air grow within ROW_AIR, a short row
  * steps its type up inside the deck's scale, the block is centred in the box when it still falls short. */
-export const FILLABLE = new Set(["spec-list", "comparison", "metric-grid", "metric-grid-2", "metric-grid-4", "table-clean", "closing", "process", "timeline-years"]);
+export const FILLABLE = new Set(["spec-list", "comparison", "metric-grid", "metric-grid-2", "metric-grid-4", "table-clean", "closing", "process", "timeline-years", "chart-pair"]);
 /** The children moved so their block (furniture and full-bleed parts aside) starts at `top`, centred in `h` when shorter
  * (h 0: at the top), and low enough to reach `reach` (lint vertical-balance) when the box reaches it (r3 B9: a metric
  * row centred in the body area the balance advice names, y 244 h 388, ended 2px short of a read page's 77%). */

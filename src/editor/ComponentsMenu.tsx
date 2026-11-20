@@ -23,7 +23,7 @@ export const GROUPS: [Key, string[]][] = [
   ["componentGroup.lists", ["bento", "label-list", "focus-list", "recap-grid"]],
   ["componentGroup.comparisons", ["comparison", "feature-matrix", "before-after", "matrix-2x2"]],
   ["componentGroup.sequence", ["process", "timeline-years"]],
-  ["componentGroup.data", ["chart-focus", "exhibit", "table-clean", "spec-list", "pricing"]],
+  ["componentGroup.data", ["chart-focus", "chart-pair", "exhibit", "table-clean", "spec-list", "pricing"]],
   ["componentGroup.quotes", ["quote", "quote-portrait", "quote-on-image"]],
   ["componentGroup.structure", ["cover", "cover-image", "section", "section-panel", "agenda", "agenda-progress", "report-page", "closing"]],
   ["componentGroup.furniture", ["page-furniture", "agenda-tracker", "deck-mark"]],

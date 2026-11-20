@@ -1,5 +1,5 @@
 import { HexColor, gradientOf, resolveColor, type Paint, SLIDE_H, SLIDE_W, type ChartEl, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
-import { axisOf, chartColors, valueScale } from "../core/chart";
+import { axisOf, chartColors, pxPerUnit, valueScale } from "../core/chart";
 import { paragraphsToText } from "../core/text";
 import { anchors, cellBox, cellFill, cellKey, cellParagraphs } from "../core/table";
 import { leaves } from "../core/tree";
@@ -697,9 +697,17 @@ function chartScales(els: Element[]): [string, string][] {
     const [a0, a1] = span(a), [b0, b1] = span(b);
     const same = unit(a) === unit(b) && (unit(a) !== "|" || (a1 >= b0 && b1 >= a0));
     const sa = valueScale(a), sb = valueScale(b);
-    if (!same || (sa.min === sb.min && sa.max === sb.max)) return;
+    if (!same) return;
     const lo = Math.min(sa.min, sb.min), hi = Math.max(sa.max, sb.max), what = unit(a) === "|" ? "values in the same range" : `values in ${unit(a).replace("|", "…")}`;
-    out.push([b.id, `${q(a)} runs its value axis ${fmt(sa.min)}–${fmt(sa.max)} and ${q(b)} ${fmt(sb.min)}–${fmt(sb.max)}, both showing ${what}: equal values draw at different lengths; set the same max on both (update {"max":${fmt(hi)}${lo < 0 ? `,"min":${fmt(lo)}` : ""}} on each)`]);
+    if (sa.min !== sb.min || sa.max !== sb.max) {
+      out.push([b.id, `${q(a)} runs its value axis ${fmt(sa.min)}–${fmt(sa.max)} and ${q(b)} ${fmt(sb.min)}–${fmt(sb.max)}, both showing ${what}: equal values draw at different lengths; set the same max on both (update {"max":${fmt(hi)}${lo < 0 ? `,"min":${fmt(lo)}` : ""}} on each)`]);
+      return;
+    }
+    // One scale is not one length (r3 B12): each plot starts after its own category labels, so the same max drew 61%
+    // and 46% bars differently long. What is drawn is compared: pixels a unit takes, within 3%.
+    const pa = pxPerUnit(a), pb = pxPerUnit(b);
+    if (Math.abs(pa - pb) > 0.03 * Math.max(pa, pb))
+      out.push([b.id, `${q(a)} and ${q(b)} share the value axis ${fmt(sa.min)}–${fmt(sa.max)} but draw a unit at ${fmt(pa)} and ${fmt(pb)}px (their plots start after category labels of different widths, or the charts differ in size): equal values draw at different lengths; draw them as one chart-pair (insertComponent chart-pair: one scale, plots aligned), or give both the same size and the same "labelWidth"`]);
   }));
   return out;
 }

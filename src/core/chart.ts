@@ -197,6 +197,8 @@ export type CartesianLayout = {
   ends: EndLabel[]; endX: number;
 };
 
+/** Pixels a unit of value takes along a bar or line chart's value axis as drawn (lint chart-scale compares charts by it). */
+export const pxPerUnit = (c: ChartEl, theme?: Theme) => { const L = cartesianLayout(c, theme); return ((L.horiz ? L.right - L.left : L.base - L.top) || 0) / ((L.scale.max - L.scale.min) || 1); };
 /** The value axis drawn: gridlines with tick labels (full), gridlines only (minimal), a baseline only (none). */
 export const axisOf = (c: Pick<ChartEl, "axis">) => c.axis ?? "full";
 /** The baseline's strength (muted) where a chart has no axis. */
@@ -211,7 +213,7 @@ export function cartesianLayout(c: ChartEl, theme?: Theme): CartesianLayout {
   const top = CHART_PAD + (c.labels && !horiz ? labelH(c) : 0);
   // Without tick labels the plot takes their room (a horizontal bar keeps its category names on the left).
   const ticked = axisOf(c) === "full";
-  const left = CHART_PAD + (horiz || ticked ? Math.max(...(horiz ? c.categories : ticks.map((t) => chartValue(c, t))).map((s) => tw(s))) + CHART_PAD : 0);
+  const left = Math.max(c.labelWidth ?? 0, CHART_PAD + (horiz || ticked ? Math.max(...(horiz ? c.categories : ticks.map((t) => chartValue(c, t))).map((s) => tw(s))) + CHART_PAD : 0));
   const valueW = c.labels && horiz ? Math.max(...c.series.flatMap((s) => s.values).map((v) => tw(labelValue(c, v)))) + 8 : 0;
   const n = c.categories.length, last = n - 1;
   const endText = directLabels(c) ? c.series.map((s, j) => (labelAt(c, j, last) ? `${s.name} ${labelValue(c, s.values[last])}` : s.name)) : [];

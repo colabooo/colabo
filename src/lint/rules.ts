@@ -8,7 +8,7 @@ import { FONTS, bundled, runAdvances, runType, textAdvance } from "../fonts/regi
 import { commonFont } from "../export/fonts";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
-import { getAsset } from "../core/assets";
+import { cellColours, getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { BUILTIN_COMPONENTS, LAYOUT_IDS, designOf, family } from "../core/components";
 import { recipeOf } from "../core/recipes";
@@ -739,7 +739,8 @@ function textOnImage(theme: Theme, slide: Slide, els: Element[], strict: boolean
       return;
     }
     const asset = getAsset(img.assetId!), c = asset && imageSourceRect(img, asset);
-    let worst: { ratio: number; need: number } | undefined;
+    // `busy`: the words read against the photo's cell means but not against its spread (a lit window, a bird).
+    let worst: { ratio: number; need: number } | undefined, busy = true;
     for (const r of paras(el).flatMap((p) => p.runs)) {
       if (!r.text.trim()) continue;
       const size = r.size ?? RUN_SIZE, need = size >= 24 || (runType(r, theme).weight >= 700 && size >= 19) ? num("contrast.text.min", "large") : num("contrast.text.min", "normal");
@@ -747,22 +748,30 @@ function textOnImage(theme: Theme, slide: Slide, els: Element[], strict: boolean
       if (!fgs) continue;
       for (let sy = 0; sy <= 4; sy++) for (let sx = 0; sx <= 4; sx++) {
         const x = Math.max(img.x, Math.min(img.x + img.w, el.x + (el.w * sx) / 4)), y = Math.max(img.y, Math.min(img.y + img.h, el.y + (el.h * sy) / 4));
-        // The photo there (its cell mean, or mid grey when its colours are unknown), then each scrim over it.
-        let under = "#808080";
+        // The photo there (its cell's mean and spread, or mid grey when its colours are unknown), then each scrim over it.
+        let cells = ["#808080"];
         if (asset?.grid && c) {
           const u = c.l + ((x - img.x) / (img.w || 1)) * (1 - c.l - c.r), v = c.t + ((y - img.y) / (img.h || 1)) * (1 - c.t - c.b);
-          const cell = asset.grid[Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))];
-          under = over(cell.slice(0, 7), alphaOf(cell), floor);
+          cells = cellColours(asset, Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))).map((cell) => over(cell.slice(0, 7), alphaOf(cell), floor));
         }
-        for (const s of scrims) {
-          const g = gradientOf(theme, s.fill), hex = hexOf(theme, typeof s.fill === "string" ? s.fill : "") ?? "#000000";
-          const at = g ? gradientAt(theme, g, s, x, y) : { hex: hex.slice(0, 7), alpha: alphaOf(hex) };
-          under = over(at.hex, at.alpha * opacity(s), under);
-        }
-        for (const fg of fgs) { const ratio = contrastRatio(fg, under); if (ratio < need && (!worst || ratio / need < worst.ratio / worst.need)) worst = { ratio, need }; }
+        cells.forEach((cell, k) => {
+          let under = cell;
+          for (const s of scrims) {
+            const g = gradientOf(theme, s.fill), hex = hexOf(theme, typeof s.fill === "string" ? s.fill : "") ?? "#000000";
+            const at = g ? gradientAt(theme, g, s, x, y) : { hex: hex.slice(0, 7), alpha: alphaOf(hex) };
+            under = over(at.hex, at.alpha * opacity(s), under);
+          }
+          for (const fg of fgs) {
+            const ratio = contrastRatio(fg, under);
+            if (ratio >= need) continue;
+            if (!k) busy = false;
+            if (!worst || ratio / need < worst.ratio / worst.need) worst = { ratio, need };
+          }
+        });
       }
     }
-    if (worst) out.push([el.id, scrims.length ? `${q(el)} on the photo ${q(img)} is ${Math.floor(worst.ratio * 10) / 10}:1 through its scrim at its weakest point; needs ${worst.need === 3 ? "3.0" : worst.need}:1 — make the scrim more opaque where the text sits, move the text onto its dense end, or pick a calmer part of the photo`
+    if (worst && busy && scrims.length) out.push([el.id, `${q(el)} on the photo ${q(img)} crosses light and dark spots (lit windows, lights, birds, branches): ${Math.floor(worst.ratio * 10) / 10}:1 at the worst of them through its scrim (needs ${worst.need === 3 ? "3.0" : worst.need}:1); the photo is too busy behind the words — move them to a calm, even area of the photo, or use split-image (the photo beside the words)`]);
+    else if (worst) out.push([el.id, scrims.length ? `${q(el)} on the photo ${q(img)} is ${Math.floor(worst.ratio * 10) / 10}:1 through its scrim at its weakest point; needs ${worst.need === 3 ? "3.0" : worst.need}:1 — make the scrim more opaque where the text sits, move the text onto its dense end, or pick a calmer part of the photo`
       : `page furniture ${q(el)} sits on the photo ${q(img)} at ${Math.floor(worst.ratio * 10) / 10}:1 (needs ${worst.need === 3 ? "3.0" : worst.need}:1); a full-bleed photo slide carries no furniture: delete it here, or keep the photo inside the margins`]);
   });
   return out;

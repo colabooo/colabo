@@ -2,7 +2,7 @@
 // folder (src/editor/library.ts) and is registered below once read. Inserted copies are ordinary groups.
 import { strFromU8, strToU8, zipSync, type Zippable } from "fflate";
 import { z } from "zod";
-import { getAsset, imageExt, type Asset } from "./assets";
+import { cellColours, getAsset, imageExt, type Asset } from "./assets";
 import { imageSourceRect } from "./image";
 import { contrastRatio } from "../lint/color";
 import { MB, readAssets, unzipCapped } from "./file";
@@ -1507,48 +1507,83 @@ const photoBehind = (at: "centre" | "low"): Element[] => [
 const hex6 = (c: string) => (c.length <= 5 ? `#${[...c.slice(1, 4)].map((h) => h + h).join("")}` : c.slice(0, 7));
 /** `top` at alpha `a` over `under` (#rrggbb). */
 const overHex = (top: string, a: number, under: string) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(top.slice(i, i + 2), 16) * a + parseInt(under.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, "0")).join("");
-/** The photo scrim (r1b): a top-to-bottom gradient in the background colour over the whole photo, its three stops (y 0,
- * 360, 720) as light as the text allows. Every text over the photo is sampled where lint text-on-image samples it (a
- * 5 × 5 grid over its box, the photo's 8 × 8 cell colours under each point; mid grey when they are unknown), each point
- * needs the scrim alpha from which on its runs keep contrast.text.min with 5% to spare there, and the stops are the lightest
- * three (by mean alpha) whose straight line meets every point: the photo is shaded only as much as, and only where,
- * the words need (a dark photo under light text stays almost clear). Null without a theme. */
-function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: ImageEl, assetId: string | undefined): ShapeEl["fill"] | null {
-  if (!theme) return null;
-  const bg = hex6(resolveColor(theme, "bg")), asset = assetId ? getAsset(assetId) : undefined, crop = asset && imageSourceRect(photo, asset);
-  const cellAt = (x: number, y: number) => {
-    if (!asset?.grid || !crop) return "#808080";
-    const u = crop.l + ((x - photo.x) / (photo.w || 1)) * (1 - crop.l - crop.r), v = crop.t + ((y - photo.y) / (photo.h || 1)) * (1 - crop.t - crop.b);
-    const cell = asset.grid[Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))];
-    return overHex(cell.slice(0, 7), parseInt(cell.slice(7, 9) || "ff", 16) / 255, bg);
-  };
-  const need: { y: number; a: number }[] = [];
-  for (const el of texts) for (const r of el.paragraphs.flatMap((p) => p.runs)) {
-    if (!r.text.trim() || typeof r.color === "object") continue;
-    const size = r.size ?? RUN_SIZE, ratio = (size >= 24 || (runType(r, theme).weight >= 700 && size >= 19) ? kbNum("contrast.text.min", "large") : kbNum("contrast.text.min", "normal")) * 1.05;
-    const fg = hex6(resolveColor(theme, r.color ?? "text"));
-    for (let sy = 0; sy <= 4; sy++) for (let sx = 0; sx <= 4; sx++) {
-      const x = Math.max(photo.x, Math.min(photo.x + photo.w, el.x + (el.w * sx) / 4)), y = Math.max(photo.y, Math.min(photo.y + photo.h, el.y + (el.h * sy) / 4)), under = cellAt(x, y);
-      // The least alpha from which every denser scrim passes too: contrast need not grow with the scrim (an accent
-      // between the photo's and the background's brightness passes on the bare photo, fails part way, passes again).
-      let need0 = 1;
-      while (need0 > 0 && contrastRatio(fg, overHex(bg, Math.max(0, need0 - 0.01), under)) >= ratio) need0 = Math.round((need0 - 0.01) * 100) / 100;
-      need.push({ y: (y - photo.y) / (photo.h || 1), a: need0 });
-    }
-  }
-  // The middle stop sets the other two: each end stop is the least that meets its half's points along a straight line.
-  const MAX = 0.95, ends = (s1: number) => {
+/** The three stops (y 0, 0.5, 1) of a scrim meeting every point's need (`y` 0–1 down the photo, alpha `a`). */
+export function scrimStops(need: { y: number; a: number }[]): number[] {
+  // The middle stop sets the other two: each end stop is the least that meets its half's points along a straight line,
+  // both raised together while the line bends more than SCRIM_BEND at the middle.
+  const ends = (s1: number) => {
     let s0 = 0, s2 = 0;
     for (const { y, a } of need) {
       if (y <= 0.5) { const t = y / 0.5; if (t < 1) s0 = Math.max(s0, (a - s1 * t) / (1 - t)); else if (s1 < a - 1e-9) return null; }
       if (y >= 0.5) { const t = (y - 0.5) / 0.5; if (t > 0) s2 = Math.max(s2, (a - s1 * (1 - t)) / t); else if (s1 < a - 1e-9) return null; }
     }
-    return s0 <= MAX && s2 <= MAX ? [Math.max(0, s0), s1, Math.max(0, s2)] : null;
+    [s0, s2] = [Math.max(0, s0), Math.max(0, s2)];
+    const low = s1 - SCRIM_BEND - (s0 + s2) / 2;
+    if (low > 0) [s0, s2] = [s0 + low, s2 + low];
+    if ((s0 + s2) / 2 > s1 + SCRIM_BEND + 1e-9) return null; // a valley: a denser middle stop is tried instead
+    return s0 <= SCRIM_MAX && s2 <= SCRIM_MAX ? [s0, s1, s2] : null;
   };
   let best: number[] | null = null;
-  for (let k = 0; k <= 95; k++) { const st = ends(k / 100); if (st && (!best || st[0] + 2 * st[1] + st[2] < best[0] + 2 * best[1] + best[2])) best = st; }
-  const [a0, a1, a2] = (best ?? [MAX, MAX, MAX]).map((a) => Math.ceil(Math.min(MAX, a) * 100) / 100);
-  return { kind: "linear", angle: 270, stops: [{ color: "bg", pos: 0, alpha: a0 }, { color: "bg", pos: 0.5, alpha: a1 }, { color: "bg", pos: 1, alpha: a2 }] };
+  for (let k = 0; k <= SCRIM_MAX * 100; k++) { const st = ends(k / 100); if (st && (!best || st[0] + 2 * st[1] + st[2] < best[0] + 2 * best[1] + best[2])) best = st; }
+  return (best ?? [SCRIM_MAX, SCRIM_MAX, SCRIM_MAX]).map((a) => Math.max(0, Math.ceil(Math.min(SCRIM_MAX, a) * 100 - 1e-6)) / 100);
+}
+/** The photo scrim (r1b, r2): a top-to-bottom gradient over the whole photo, its three stops (y 0, 360, 720) as light
+ * as the words allow. Every text over the photo is sampled where lint text-on-image samples it (a 5 × 5 grid over its
+ * box; under each point the photo's 8 × 8 cell: its mean and its spread's darkest and lightest pixels, so letters over
+ * a lit window count; mid grey when the colours are unknown). Each point needs the scrim alpha from which on its runs
+ * keep contrast.text.min with 5% to spare against all of them; the stops are the lightest three (by mean alpha) whose
+ * straight lines meet every point and bend by at most SCRIM_BEND at the middle stop (a sharper bend reads as a stripe
+ * across the photo). A spread needs at most SPREAD_MAX of scrim: past that the photo is too busy behind the words, and
+ * lint says so rather than the photo being fogged out.
+ * Two polarities are tried: the theme's own (its text colour on a scrim in its background colour) and the opposite
+ * (words in the background colour, on a scrim in the text colour; each accent swapped for the accent that reads best
+ * there, else the background colour). When the theme's own needs a scrim denser than FLIP_AT and the opposite clearly
+ * less (by FLIP_GAIN), or about as much (within FLIP_TIE) on a photo whose overall tone favours the opposite, the words
+ * are set the other way, as a designer flips white type onto a dark photo.
+ * Null without a theme; `colours`: the colour tokens to swap on the words (and hairlines) for the opposite polarity. */
+export const FLIP_AT = 0.25, FLIP_GAIN = 0.15, FLIP_TIE = 0.1, ACCENT_COST = 0.1, SCRIM_BEND = 0.1, SPREAD_MAX = 0.75, SCRIM_MAX = 0.95;
+export function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: ImageEl, assetId: string | undefined): { fill: ShapeEl["fill"]; colours?: Record<string, string> } | null {
+  if (!theme) return null;
+  const hexOf = (c: string) => hex6(resolveColor(theme, c)), bg = hexOf("bg"), asset = assetId ? getAsset(assetId) : undefined, crop = asset && imageSourceRect(photo, asset);
+  // What lies under a point: the cell's mean, then its spread's ends (each over the slide background where translucent).
+  const under = (x: number, y: number): string[] => {
+    if (!asset?.grid || !crop) return ["#808080"];
+    const u = crop.l + ((x - photo.x) / (photo.w || 1)) * (1 - crop.l - crop.r), v = crop.t + ((y - photo.y) / (photo.h || 1)) * (1 - crop.t - crop.b);
+    return cellColours(asset, Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))).map((c) => overHex(c.slice(0, 7), parseInt(c.slice(7, 9) || "ff", 16) / 255, bg));
+  };
+  const runs = texts.flatMap((el) => el.paragraphs.flatMap((p) => p.runs).filter((r) => r.text.trim() && typeof r.color !== "object").map((r) => ({ el, r })));
+  // The least alpha of `scrim` from which `fg` keeps `ratio` over `photo`, and every denser scrim too (an accent between
+  // the photo's and the scrim's brightness passes on the bare photo, fails part way, passes again).
+  const least = (fg: string, scrim: string, photo: string, ratio: number) => {
+    let a = 1;
+    while (a > 0 && contrastRatio(fg, overHex(scrim, Math.max(0, a - 0.01), photo)) >= ratio) a = Math.round((a - 0.01) * 100) / 100;
+    return a;
+  };
+  // `spread`: false for the polarity choice, which goes by the photo's tone (its cell means), not its specks.
+  const needs = (scrim: string, colour: (c: string) => string, spread = true) => runs.flatMap(({ el, r }) => {
+    const size = r.size ?? RUN_SIZE, ratio = (size >= 24 || (runType(r, theme).weight >= 700 && size >= 19) ? kbNum("contrast.text.min", "large") : kbNum("contrast.text.min", "normal")) * 1.05;
+    const fg = hexOf(colour((r.color as string | undefined) ?? "text"));
+    return Array.from({ length: 25 }, (_, k) => {
+      const x = Math.max(photo.x, Math.min(photo.x + photo.w, el.x + (el.w * (k % 5)) / 4)), y = Math.max(photo.y, Math.min(photo.y + photo.h, el.y + (el.h * Math.floor(k / 5)) / 4));
+      const [mean, ...ends] = under(x, y).slice(0, spread ? 3 : 1).map((c) => least(fg, scrim, c, ratio));
+      return { y: (y - photo.y) / (photo.h || 1), a: Math.min(Math.max(mean, SPREAD_MAX), Math.max(mean, ...ends)) };
+    });
+  });
+  const fit = scrimStops;
+  const fill = (scrim: string, stops: number[]): ShapeEl["fill"] => ({ kind: "linear", angle: 270, stops: stops.map((alpha, i) => ({ color: scrim, pos: i / 2, alpha })) });
+  const own = fit(needs(bg, (c) => c)), ownTone = Math.max(...fit(needs(bg, (c) => c, false)));
+  if (Math.max(...own) <= FLIP_AT) return { fill: fill("bg", own) };
+  // The opposite: words in the background colour on the text colour; an accent is kept only where it reads there.
+  // An accent is kept there when it needs a scrim at most ACCENT_COST denser than the words in the background colour.
+  const dark = hexOf("text"), peak = (map: Record<string, string>) => Math.max(...fit(needs(dark, (c) => map[c] ?? c, false)));
+  const colours: Record<string, string> = { text: "bg", muted: "bg" }, used = [...new Set(runs.flatMap(({ r }) => (typeof r.color === "string" && /^accent/.test(r.color) ? [r.color] : [])))];
+  for (const a of used) colours[a] = "bg";
+  const plain = peak(colours);
+  for (const a of used) colours[a] = [a, "accent1", "accent2", "accent3"].find((c) => peak({ ...colours, [a]: c }) <= plain + ACCENT_COST) ?? "bg";
+  // Near a tie (both sides need about as much), the side the whole photo favours: light words on a dark photo.
+  const whole = asset?.grid ? overHex(`#${[1, 3, 5].map((i) => Math.round(asset.grid!.reduce((t, c) => t + parseInt(c.slice(i, i + 2), 16), 0) / asset.grid!.length).toString(16).padStart(2, "0")).join("")}`, 1, bg) : null;
+  const favours = whole !== null && contrastRatio(bg, whole) > contrastRatio(dark, whole), other = peak(colours);
+  return other <= ownTone - FLIP_GAIN || (favours && other <= ownTone + FLIP_TIE) ? { fill: fill("text", fit(needs(dark, (c) => colours[c] ?? c))), colours } : { fill: fill("bg", own) };
 }
 /** Rough ink of a text element: its lines at their size and line height, as wide as its widest line. */
 function inkOf(el: TextEl, theme?: Theme) {
@@ -1619,10 +1654,23 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   // A body layout starts under the slide's title as it is set (a two-line title ends lower than the usual y 176).
   const titleEnd = c.centre === "body" ? Math.max(0, ...slide.filter((e): e is TextEl => e.type === "text" && e.y >= 40 && e.y < 176).map((e) => { const k = inkOf(e, theme); return Math.ceil(k.y + k.h) + 32; })) : 0;
   if (c.centre) out = centreBlock(out, c.centre, c.heads ?? [], theme, titleEnd);
+  // A title set low on a photo takes its label along: over the words, not alone in the far corner of the photo (r2).
+  const [title, label] = ["title", "label"].map((n) => out.find((e): e is TextEl => e.type === "text" && e.name === n));
+  if (photo && c.id === "cover" && scale !== "show" && title && label) {
+    // The title's box (set to the bottom) then starts under the label, so the two boxes do not overlap.
+    const top = Math.max(16, Math.floor((inkOf(title, theme).y - label.h - 8) / 8) * 8), below = top + label.h;
+    out = out.map((e) => (e === label ? { ...label, y: top } : e === title && title.y < below ? { ...title, y: below, h: title.y + title.h - below } : e));
+  }
   // The scrim over a photo, once the words are where they will stay: as light as they allow.
   if (photo) {
-    const img = out.find((e): e is ImageEl => e.type === "image" && e.name === "image")!, fill = scrimFor(theme, out.filter((e): e is TextEl => e.type === "text"), img, images.image);
-    if (fill) out = out.map((e) => (e.name === "scrim" && e.type === "shape" ? { ...e, fill } : e));
+    const img = out.find((e): e is ImageEl => e.type === "image" && e.name === "image")!, scrim = scrimFor(theme, out.filter((e): e is TextEl => e.type === "text"), img, images.image);
+    // The opposite polarity is plain data: the words' (and hairlines') colour tokens swapped, the scrim in the text colour.
+    const swap = (c: string) => scrim?.colours?.[c] ?? c;
+    if (scrim) out = out.map((e): Element => e.name === "scrim" && e.type === "shape" ? { ...e, fill: scrim.fill }
+      : !scrim.colours || e.name === "image" ? e
+      : e.type === "text" ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, runs: p.runs.map((r) => (typeof r.color === "object" ? r : { ...r, color: swap(r.color ?? "text") })) })) }
+      : e.type === "shape" && e.geometry === "line" && e.stroke && typeof e.stroke.color === "string" ? { ...e, stroke: { ...e.stroke, color: swap(e.stroke.color) } }
+      : e);
   }
   return out;
 }

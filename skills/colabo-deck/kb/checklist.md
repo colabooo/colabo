@@ -40,7 +40,7 @@ Run this on a finished deck, after `lint` (deck-wide) and after rendering every 
 | S9 | The accent marks one thing (`color.accentUsesPerSlide.max`), and that thing is the point of the slide? | `accent-uses`, `accent-area` |
 | S10 | Emphasis uses colour, dimming or size only? No boxes, underlines, shadows or exclamation marks for emphasis | — |
 | S11 | There is at most one gradient, it sits on an allowed layout, it is not on data, and it has no purple-band stops? | `gradient-use`, `ai-palette` |
-| S12 | Text on a photo or gradient passes `contrast.text.min` against what is behind it (a scrim or band), and no page furniture sits on a photo? | `text-on-image` |
+| S12 | Text on a photo or gradient passes `contrast.text.min` against what is behind it (a scrim or band), and no page furniture sits on a photo? Words over a photo sit on a calm, even area of it, not across lit windows, lights or birds (lint says the photo is too busy)? | `text-on-image` |
 | S13 | Every chart highlights one category or series, has no legend for a single series, and follows `chart.axis` and `chart.valueLabels`? | `chart-legend`, `chart-axis` |
 | S14 | Read decks: every chart has a unit line, and every chart or key number has a source? | `unit-missing`, `missing-source` |
 | S15 | The chart has no more than `chart.categories.max` categories, and a pie no more than `chart.pie.maxSlices` slices? | `chart-series`, `pie-slices` |

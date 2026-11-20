@@ -6,7 +6,7 @@ import { exportPptx } from "../export/pptx/package";
 import { unzipSync, strFromU8 } from "fflate";
 import { getAsset, putAsset } from "./assets";
 import {
-  BUILTIN_COMPONENTS, componentId, componentName, decodeComponent, dropUserComponent, encodeComponent, getComponent,
+  BUILTIN_COMPONENTS, componentId, componentName, decodeComponent, dropUserComponent, encodeComponent, evenFamilies, getComponent,
   koreanType, listComponents, putUserComponent, slotsOf, snapshot, splitUnit, textLines, userComponents, withText, type Component,
 } from "./components";
 import { newDeck, type Deck, type Element, type GroupEl, type Paragraph, type ShapeEl, type TextEl } from "./model";
@@ -156,6 +156,17 @@ describe("insertComponent", () => {
     expect(textOf(named(g, "right-1"))).toBe("x");
     expect(walk(g.children).some((n) => n.el.name === "right-2" || n.el.name === "right-3")).toBe(false);
     expect((named(g, "right-1") as TextEl).paragraphs[0].runs[0].size).toBe(24);
+  });
+
+  it("refuses an insert with text that leaves out a slot the layout cannot do without (r1)", () => {
+    expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "cover", text: { subtitle: "부제" } }])).toBe("insertComponent: component 'cover' needs 'title' filled");
+    // with no text at all it is the editor's preview, as before
+    expect(applyOps(newDeck(), [{ op: "insertComponent", slide: 0, component: "cover" }]).ok).toBe(true);
+  });
+  it("sets a row family at the smallest size any member took, units in proportion (r1 A10: 40 vs 35)", () => {
+    const t = (name: string, sizes: number[]) => ({ id: name, name, type: "text", x: 0, y: 0, w: 100, h: 50, paragraphs: [{ runs: sizes.map((size, i) => ({ text: String(i), size })) }] }) as TextEl;
+    const out = evenFamilies([t("name-1", [40]), t("name-2", [35]), t("value-1", [88, 44]), t("value-2", [80, 40]), t("title", [52])]) as TextEl[];
+    expect(out.map((e) => e.paragraphs[0].runs.map((r) => r.size))).toEqual([[35], [35], [80, 40], [80, 40], [52]]);
   });
 
   it("refuses an unknown component, slot, a taken name, a bad width and a bad index, listing what is valid", () => {

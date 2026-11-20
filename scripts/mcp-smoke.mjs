@@ -338,6 +338,38 @@ step("table-clean takes the rows given as a ruled table with a total row", ruled
   const off = await call("apply", { label: "Remove depth slides", ops: [14, 13, 12, 11].map((slide) => ({ op: "deleteSlide", slide })) });
   step("remove the depth slides", !off.isError, text(off).split("\n")[0]);
 }
+// r1 built-ins: a chart filled from tab-separated rows, the item an author lights, no sample text for a slot left out,
+// pricing and team-list, a photo behind a cover; render draws the photo (the whole-drawing check passed).
+{
+  const photo = join(tmpdir(), `colabo-smoke-photo-${process.pid}.png`);
+  temporary.add(photo);
+  writeFileSync(photo, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4pqEBAAMuATcNPhkWAAAAAElFTkSuQmCC", "base64"));
+  const before = /recipe (\w+)/.exec(text(await call("outline")))?.[1] ?? null;
+  const r1 = await call("apply", { label: "Smoke r1 built-ins", ops: [
+    { op: "setTheme", preset: "forest", recipe: "pitch" },
+    { op: "addSlide" }, { op: "insertComponent", slide: 11, component: "chart-focus", text: { takeaway: "도입 후 지연이 절반으로", chart: "구분\t건수\n현재\t416\n도입 후\t192", focus: "현재" } },
+    { op: "addSlide" }, { op: "insertComponent", slide: 12, component: "process", text: { "step-1": "연동", "step-2": "배차", "step-3": "전송", focus: "2" } },
+    { op: "addSlide" }, { op: "insertComponent", slide: 13, component: "pricing", text: { "tier-1": "월 이용", "price-1": "39,000원", "tier-2": "파일럿", "price-2": "무료", recommended: "2" } },
+    { op: "addSlide" }, { op: "insertComponent", slide: 14, component: "team-list", text: { "name-1": "김도윤 대표", "credential-1": "물류 기획 9년", "name-2": "이서연 CTO", "credential-2": "경로 최적화 박사" } },
+    { op: "addSlide" }, { op: "insertComponent", slide: 15, component: "cover", text: { title: "아침 배차를 20분으로" }, images: { image: photo } },
+  ] });
+  rmSync(photo, { force: true });
+  step("r1 built-ins insert (chart rows, focus, pricing, team-list, a photo cover)", !r1.isError, text(r1).split("\n")[0]);
+  const kids = async (slide) => JSON.parse(text(await call("slide_get", { slide }))).elements[0].children;
+  const chart = (await kids(11)).find((e) => e.name === "chart");
+  step("chart-focus takes its data from tab-separated rows and lights the focus", JSON.stringify(chart.categories) === '["현재","도입 후"]' && chart.series[0].values.join() === "416,192" && chart.highlight[0] === "현재", JSON.stringify({ c: chart.categories, h: chart.highlight }));
+  const steps = await kids(12);
+  step("process draws no step descriptions it was not given and lights the step asked for", !steps.some((e) => /-body$/.test(e.name)) && steps.find((e) => e.name === "track-2").stroke.color === "accent1" && steps.find((e) => e.name === "track-1").stroke.color !== "accent1");
+  step("pricing frames the recommended tier", (await kids(13)).some((e) => e.name === "frame-2"));
+  step("team-list sets names and credentials without photos", !(await kids(14)).some((e) => e.type === "image"));
+  const cover = await kids(15);
+  step("a cover takes a photo behind its text under a scrim", cover[0].type === "image" && cover[1].name === "scrim");
+  const shot = await call("render", { slide: 15 }), img = shot.content.find((c) => c.type === "image");
+  const png = img && decodePng(Buffer.from(img.data, "base64")), i = png ? (10 * png.width + 10) * 4 : 0;
+  step("render draws the cover photo under its scrim (opaque, not the bare background)", !shot.isError && !!png && png.rgba[i + 3] === 255, text(shot));
+  const off = await call("apply", { label: "Remove r1 slides", ops: [15, 14, 13, 12, 11].map((slide) => ({ op: "deleteSlide", slide })).concat([{ op: "setTheme", preset: "night", recipe: before }]) });
+  step("remove the r1 slides", !off.isError, text(off).split("\n")[0]);
+}
 const cleaned = await call("apply", { label: "Remove smoke layouts", ops: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((slide) => ({ op: "deleteSlide", slide })).concat([{ op: "setTheme", preset: "ink", minutes: null }]) });
 step("remove the layout slides and restore the theme", !cleaned.isError, text(cleaned).split("\n")[0]);
 

@@ -38,6 +38,9 @@ describe("whole-drawing check (r1 A13: a photo shown, its background gone)", () 
     expect(restAgrees(draw(9, 0), draw(5, 5), 4, 2, [img], 1)).toBe(false);
     expect(restAgrees(draw(9, 7), draw(5, 5), 4, 2, [img], 1)).toBe(true); // within the tolerance of 3
     expect(restAgrees(draw(9, 0), draw(5, 5), 4, 2, [{ ...img, m: 2 }], 1)).toBe(true); // a shadow's margin is skipped
+    // any one channel off by more than the tolerance counts
+    const red = new Uint8ClampedArray(draw(5, 5)); red[(0 * 4 + 3) * 4] = 200;
+    expect(restAgrees(red, draw(5, 5), 4, 2, [img], 1)).toBe(false);
   });
   it("a full-bleed photo leaves no outside to compare: coverage below the drawing without images fails it", () => {
     const px = (v: number, a: number) => new Uint8ClampedArray([v, v, v, a, v, v, v, a]);

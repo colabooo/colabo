@@ -1692,14 +1692,15 @@ export function textureAt(asset: Asset, photo: ImageEl, x: number, y: number): n
   const [lo, hi] = asset.spread[Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))];
   return lumOf(hi) - lumOf(lo);
 }
-/** The share of `texts`' sample points (5 × 5 over each box) where the photo's texture shows through the scrim (`alpha`
+/** The share of `texts`' sample points (9 × 5 over each box) where the photo's texture shows through the scrim (`alpha`
  * at a point) at rules.json photo.busy.range or more; undefined when the photo's texture is unknown. */
 export function busyShare(texts: Element[], photo: ImageEl, asset: Asset, alpha: (x: number, y: number) => number = () => 0): number | undefined {
   if (!asset.spread) return undefined;
   const range = kbNum("photo.busy.range");
   let n = 0, busy = 0;
-  for (const el of texts) for (let k = 0; k < 25; k++) {
-    const x = Math.max(photo.x, Math.min(photo.x + photo.w, el.x + (el.w * (k % 5)) / 4)), y = Math.max(photo.y, Math.min(photo.y + photo.h, el.y + (el.h * Math.floor(k / 5)) / 4));
+  // 9 across × 5 down: a wide line of words crosses a tree's trunk between five samples.
+  for (const el of texts) for (let k = 0; k < 45; k++) {
+    const x = Math.max(photo.x, Math.min(photo.x + photo.w, el.x + (el.w * (k % 9)) / 8)), y = Math.max(photo.y, Math.min(photo.y + photo.h, el.y + (el.h * Math.floor(k / 9)) / 4));
     n++;
     if ((textureAt(asset, photo, x, y) ?? 0) * (1 - alpha(x, y)) >= range) busy++;
   }
@@ -1724,7 +1725,7 @@ export function calmCrop(texts: Element[], photo: ImageEl, asset: Asset): ImageE
   if (!across) return undefined;
   const slack = across === "x" ? c.l + c.r : c.t + c.b;
   const crop = (f: number) => (across === "x" ? { l: slack * f, r: slack * (1 - f), t: 0, b: 0 } : { l: 0, r: 0, t: slack * f, b: slack * (1 - f) });
-  const meanTex = (p: ImageEl) => { let s = 0, n = 0; for (const el of texts) for (let k = 0; k < 25; k++) { s += textureAt(asset, p, el.x + (el.w * (k % 5)) / 4, el.y + (el.h * Math.floor(k / 5)) / 4) ?? 0; n++; } return n ? s / n : 0; };
+  const meanTex = (p: ImageEl) => { let s = 0, n = 0; for (const el of texts) for (let k = 0; k < 45; k++) { s += textureAt(asset, p, el.x + (el.w * (k % 9)) / 8, el.y + (el.h * Math.floor(k / 9)) / 4) ?? 0; n++; } return n ? s / n : 0; };
   const score = (f: number) => { const p = { ...photo, crop: crop(f) }; return [busyShare(texts, p, asset) ?? 0, meanTex(p)]; };
   const order = [4, 3, 5, 2, 6, 1, 7, 0, 8].map((i) => i / 8), best = order.reduce((a, f) => { const [s, m] = score(f), [bs, bm] = score(a); return s < bs - 1e-9 || (Math.abs(s - bs) < 1e-9 && m < bm - 4) ? f : a; }, 0.5);
   return best === 0.5 ? undefined : crop(best);

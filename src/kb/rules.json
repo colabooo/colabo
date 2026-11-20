@@ -638,14 +638,14 @@
       "confidence": "convention"
     },
     "photo.busy.range": {
-      "value": 80,
+      "value": 60,
       "unit": "luminance",
       "enforcedBy": [
         "lint:text-on-image",
         "fitter"
       ],
       "status": "existing",
-      "source": "r3 B17: tester A's statement over a Joshua tree's crown (cells under the words ranging 12–129 and 13–129 in luminance, p2 to p98) read as busy though every letter passed contrast; the calm sky the tester cropped to ranges 28–63 (stars included)",
+      "source": "r3 B17: tester A's statement over a Joshua tree (photo 09, centred, scrim about 0.34 there): the crown and the lit rocks show 64–104 levels of light-to-dark range through the scrim under a quarter of the words, and the tester called it busy; the tester's calm crop (the sky top left) shows at most 55 (stars included), the Milky Way's core about 50",
       "confidence": "convention",
       "note": "How far a photo's light and dark may lie apart (luminance 0–255, a cell's darkest and lightest few pixels) behind words, as it shows through the scrim, before the words read as crossing a texture (branches, lit windows, a crowd) rather than a calm area."
     },
@@ -657,9 +657,9 @@
         "fitter"
       ],
       "status": "existing",
-      "source": "r3 B17: the tree's crown lay under about 30% of the statement's sample points; the tester's calm crop under none",
+      "source": "r3 B17: the crown and rocks lay under about a quarter of the statement's sample points (9 × 5 over its box) at the centred crop; under none at the tester's calm crop",
       "confidence": "convention",
-      "note": "The share of a text's sample points (5 × 5 over its box) over such a texture at which lint text-on-image says the photo is busy behind the words and an insert names the calmer side."
+      "note": "The share of a text's sample points (9 across × 5 down its box) over such a texture at which lint text-on-image says the photo is busy behind the words and an insert names the calmer side."
     },
     "radius.max": {
       "value": {

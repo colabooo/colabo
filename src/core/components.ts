@@ -1847,13 +1847,14 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   // The scrim over a photo, once the words are where they will stay: as light as they allow. First the photo's crop slides
   // along its slack to put its calmest part under the words (r3 B17: a tree's crown ran through a centred statement).
   if (photo) {
-    const asset = getAsset(images.image), words = out.filter((e): e is TextEl => e.type === "text" && !inBand(e));
+    // The words by their ink, not their boxes (a short support line in a full-width box covers a third of it).
+    const asset = getAsset(images.image), words = out.filter((e): e is TextEl => e.type === "text" && !inBand(e)).map((e) => ({ ...e, ...inkOf(e, theme) }));
     const calm = asset && calmCrop(words, out.find((e): e is ImageEl => e.type === "image" && e.name === "image")!, asset);
     if (calm) out = out.map((e) => (e.type === "image" && e.name === "image" ? { ...e, crop: calm } : e));
   }
   if (photo) {
     const img = out.find((e): e is ImageEl => e.type === "image" && e.name === "image")!, scrim = scrimFor(theme, out.filter((e): e is TextEl => e.type === "text"), img, images.image);
-    const asset = getAsset(images.image), words = out.filter((e): e is TextEl => e.type === "text" && !inBand(e));
+    const asset = getAsset(images.image), words = out.filter((e): e is TextEl => e.type === "text" && !inBand(e)).map((e) => ({ ...e, ...inkOf(e, theme) }));
     const share = asset && busyShare(words, img, asset, (_x, y) => scrimAlpha(scrim?.fill, img, y));
     if (share !== undefined && share >= kbNum("photo.busy.share")) {
       notes?.push(`insertComponent "${c.id}": the words still sit on a busy part of the photo (strong light and dark under ${Math.round(share * 100)}% of them${img.crop ? ", after moving the crop to its calmest offset" : ""}); ${calmAdvice(asset!)}`);

@@ -3,7 +3,7 @@
 // (the app reads them from the picture at 512 × 512, assets.cellSpread). Luminance range = lum(light) − lum(dark).
 import { describe, expect, it } from "vitest";
 import { getAsset, putAsset } from "./assets";
-import { busyShare, calmCrop } from "./components";
+import { busyShare, calmCrop, inkOf } from "./components";
 import { applyOps } from "./ops";
 import { newDeck, type ImageEl, type TextEl } from "./model";
 import { walk } from "./tree";
@@ -30,14 +30,18 @@ describe("r3 B17: the crop puts the calmest part of the photo under the words", 
   it("a 3:1 photo busy in its left three columns slides right: the words then lie over calm cells only", async () => {
     // Cover in 1280 × 720: the photo is drawn 2160 × 720 (scale 720 / 1280 = 0.5625), 1280 / 2160 = 59.3% of its width
     // shows, slack 40.7%. Centred, the words (x 120–1160) cover u 0.226–0.776: columns 1–6, the busy 1 and 2 among them.
-    // The crop moves in eighths of the slack, nearest the centre first: at 5/8 and 6/8 (l 0.254, 0.305) the words' left
-    // edge (x 120 → u = l + 0.094 × 0.593) still falls in column 2 (u 0.31, 0.36); at 7/8 (l 0.356, r 0.051) it is at
-    // u 0.412, column 3: all calm, and the first calm offset from the centre wins.
+    // The crop moves in eighths of the slack, nearest the centre first, and the words count by their ink. Column 3 starts
+    // at u 0.375; the ink's left edge x0 maps to u = l + (x0 / 1280) × 0.593. At 5/8 (l 0.254) that needs x0 ≥ 261, at
+    // 6/8 (l 0.305) x0 ≥ 151: the claim's longer line at its size starts between the two, so 6/8 is the first calm offset.
     const id = await photo(3840, 1280, [0, 1, 2]);
     const r = insert(id), img = image(r);
-    expect(img.crop!.l).toBeCloseTo(0.407 * 7 / 8, 2);
-    expect(img.crop!.r).toBeCloseTo(0.407 / 8, 2);
-    const words = walk(r.deck.slides[0].elements).map((n) => n.el).filter((e): e is TextEl => e.type === "text");
+    const claim = walk(r.deck.slides[0].elements).map((n) => n.el).find((e) => e.name === "claim") as TextEl;
+    const x0 = inkOf(claim, r.deck.theme).x;
+    expect(x0).toBeGreaterThan(151);
+    expect(x0).toBeLessThan(261);
+    expect(img.crop!.l).toBeCloseTo(0.407 * 6 / 8, 2);
+    expect(img.crop!.r).toBeCloseTo(0.407 * 2 / 8, 2);
+    const words = walk(r.deck.slides[0].elements).map((n) => n.el).filter((e): e is TextEl => e.type === "text").map((e) => ({ ...e, ...inkOf(e, r.deck.theme) }));
     expect(busyShare(words, img, getAsset(id)!)).toBe(0);
     expect(lintDeck(r.deck).filter((w) => w.rule === "text-on-image")).toEqual([]);
     expect(r.notes ?? []).toEqual([]);

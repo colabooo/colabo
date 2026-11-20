@@ -834,7 +834,7 @@ function textOnImage(theme: Theme, slide: Slide, els: Element[], strict: boolean
     }
     // Texture (r3 B17): letters that pass contrast can still cross a tree's crown or lit windows. The share of the words'
     // points over a cell whose light-to-dark range shows through the scrims at photo.busy.range or more.
-    const share = asset && !FURNITURE.has(el.name) && !(worst && busy) ? busyShare([el], img, asset, (x, y) => 1 - scrims.reduce((k, s) => {
+    const share = asset && !FURNITURE.has(el.name) && !(worst && busy) ? busyShare([el.type === "text" ? { ...el, ...inkOf(el, theme) } : el], img, asset, (x, y) => 1 - scrims.reduce((k, s) => {
       const g = gradientOf(theme, s.fill), hex = hexOf(theme, typeof s.fill === "string" ? s.fill : "") ?? "#000000";
       return k * (1 - (g ? gradientAt(theme, g, s, x, y).alpha : alphaOf(hex)) * opacity(s));
     }, 1)) : undefined;

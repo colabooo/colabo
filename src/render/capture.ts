@@ -138,7 +138,7 @@ function imageAreas(node: HTMLElement, k: number, width: number, height: number)
     for (let n: HTMLElement | null = img; n && n !== node.parentElement; n = n.parentElement) {
       const css = getComputedStyle(n);
       if (css.visibility === "hidden" || css.display === "none" || css.opacity === "0") return [];
-      for (const s of css.filter.match(/drop-shadow\([^)]*\)/g) ?? []) m += 2 * (s.match(/-?[\d.]+px/g) ?? []).reduce((t, v) => t + Math.abs(parseFloat(v)), 0) * k;
+      m += shadowReach(css.filter) * k;
     }
     const [a, b] = [img.getBoundingClientRect(), img.parentElement!.getBoundingClientRect()];
     const x = Math.max(0, Math.ceil((Math.max(a.left, b.left) - root.left) * k)), y = Math.max(0, Math.ceil((Math.max(a.top, b.top) - root.top) * k));
@@ -146,6 +146,9 @@ function imageAreas(node: HTMLElement, k: number, width: number, height: number)
     return w >= 1 && h >= 1 ? [{ img, x, y, w, h, m: Math.ceil(m) }] : [];
   });
 }
+/** How far a CSS filter's drop shadows reach past their element: every px length in it (offsets and blur; the colour,
+ * rgba(…), has none), twice over. r1: matching up to the first ")" stopped inside rgba(…) and found no shadow at all. */
+export const shadowReach = (filter: string) => (filter.includes("drop-shadow") ? 2 * (filter.match(/-?[\d.]+px/g) ?? []).reduce((t, v) => t + Math.abs(parseFloat(v)), 0) : 0);
 type Box = { x: number; y: number; w: number; h: number };
 type ImageArea = Box & { img: HTMLImageElement; m: number };
 

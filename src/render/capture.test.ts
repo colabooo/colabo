@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaDiffers, neverLessCovered, restAgrees, untilEveryFaceDiffers } from "./capture";
+import { areaDiffers, neverLessCovered, restAgrees, shadowReach, untilEveryFaceDiffers } from "./capture";
 
 describe("text paint wait", () => {
   const px = (v: number) => new Uint8ClampedArray([v, v, v, 255]);
@@ -49,5 +49,9 @@ describe("whole-drawing check (r1 A13: a photo shown, its background gone)", () 
     expect(neverLessCovered(px(0, 2), px(20, 255))).toBe(false);
     expect(neverLessCovered(px(90, 255), px(20, 255))).toBe(true);
     expect(neverLessCovered(px(90, 200), px(20, 120))).toBe(true); // a translucent slide stays translucent
+  });
+  it("a drop shadow's reach counts its offsets and blur, whatever its colour's notation", () => {
+    expect(shadowReach("drop-shadow(rgba(18, 18, 20, 0.2) 0px 24px 40px)")).toBe(128);
+    expect(shadowReach("grayscale(1)")).toBe(0);
   });
 });

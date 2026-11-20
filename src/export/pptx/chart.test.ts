@@ -34,6 +34,12 @@ describe("chart part", () => {
     expect(xml).toContain('<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData>');
     expect(xml).not.toContain("<c:legend>");
   });
+  it("writes a chart's own value-axis ends (r2 B7: two charts on one measure share a max)", () => {
+    // max 70 over 46/34/15/5: the step is the nice one for 0–70 (70 / 5 = 14 → 20), the ends as given.
+    const xml = chartXml(chart({ categories: ["빵", "음료", "케이크", "기타"], series: [{ name: "비중", values: [46, 34, 15, 5] }], max: 70 }), theme, 1);
+    expect(xml).toContain('<c:scaling><c:orientation val="minMax"/><c:max val="70"/><c:min val="0"/></c:scaling>');
+    expect(xml).toContain('<c:majorUnit val="20"/>');
+  });
   it("writes horizontal bars top-down, lines without markers, pies and donuts with slice colours", () => {
     expect(chartXml(chart({ horizontal: true }), theme, 1)).toMatch(/<c:barDir val="bar"\/>[\s\S]*<c:catAx>[\s\S]*<c:orientation val="maxMin"\/>/);
     const horiz = chartXml(chart({ horizontal: true }), theme, 1);

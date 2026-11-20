@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ChartElSchema, newDeck, resolveColor, type ChartEl } from "./model";
 import { contrastRatio } from "../lint/color";
 import { familyAdvances } from "../fonts/registry";
-import { labelBox, labelClear, labelPlace, lineLabels, addCategory, addSeries, cartesianLayout, CHART_PAD, chartPaint, endLabelW, recededSteps, renameCategory, renameSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, withKind } from "./chart";
+import { labelBox, labelClear, labelPlace, lineLabels, addCategory, addSeries, cartesianLayout, CHART_PAD, chartPaint, endLabelW, recededSteps, renameCategory, renameSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, valueScale, withKind } from "./chart";
 import { THEMES, presetTheme } from "./themes";
 import { applyOps } from "./ops";
 import { outline } from "./outline";
@@ -83,6 +83,53 @@ describe("niceScale", () => {
   it("lists ticks without float noise", () => {
     expect(scaleTicks({ min: 0, max: 0.4, step: 0.1 })).toEqual([0, 0.1, 0.2, 0.3, 0.4]);
     expect(fmtValue(0.1 + 0.2)).toBe("0.3");
+  });
+});
+
+describe("valueScale: a chart's own axis ends (r2 B7)", () => {
+  const c = (values: number[], more: { min?: number; max?: number } = {}) => ({ series: [{ name: "s", values }], ...more });
+  it("takes the ends given, a nice step over them, the data widening an end it passes", () => {
+    expect(valueScale(c([46, 34, 15, 5]))).toEqual({ min: 0, max: 50, step: 10 }); // as niceScale
+    // 0–70: 70 / 5 = 14 → step 20; ticks from the min by the step up to the max (60; 80 is past it).
+    expect(valueScale(c([46, 34, 15, 5], { max: 70 }))).toEqual({ min: 0, max: 70, step: 20 });
+    expect(scaleTicks(valueScale(c([46, 34, 15, 5], { max: 70 })))).toEqual([0, 20, 40, 60]);
+    // A max under the data: the axis reaches the data's 46 (46 / 5 = 9.2 → step 10).
+    expect(valueScale(c([46, 34], { max: 40 }))).toEqual({ min: 0, max: 46, step: 10 });
+    // A min alone keeps the data's nice max (niceScale 0–150, step 50 → max 150); 100–150: 50 / 5 = 10 → step 10.
+    expect(valueScale(c([120, 150], { min: 100 }))).toEqual({ min: 100, max: 150, step: 10 });
+  });
+  it("two charts with one max draw equal values at equal lengths and 46 shorter than 61", () => {
+    const bar = (values: number[], cats: string[]) => ({ id: "c", name: "c", type: "chart" as const, kind: "bar" as const, horizontal: true, x: 0, y: 0, w: 520, h: 300, labels: true, categories: cats, series: [{ name: "s", values }], max: 70, format: { suffix: "%" } });
+    const a = cartesianLayout(bar([61, 22, 11, 6], ["매장 내", "포장", "배달", "기업 케이터링"])), b = cartesianLayout(bar([46, 34, 15, 5], ["빵", "음료", "케이크·디저트", "기타"]));
+    const len = (L: typeof a, v: number) => L.pos(v) - L.pos(0);
+    // Each plot spans its own width (category names differ), so lengths are in proportion: v / 70 of the span.
+    expect(len(a, 61) / (a.right - a.left)).toBeCloseTo(61 / 70, 9);
+    expect(len(b, 46) / (b.right - b.left)).toBeCloseTo(46 / 70, 9);
+    expect(len(b, 46) / (b.right - b.left)).toBeLessThan(len(a, 61) / (a.right - a.left));
+  });
+  it("the schema refuses min ≥ max and ends on a pie", () => {
+    const base = { id: "c", name: "c", type: "chart", x: 0, y: 0, w: 100, h: 100, categories: ["a"], series: [{ name: "s", values: [1] }] };
+    expect(ChartElSchema.safeParse({ ...base, kind: "bar", min: 5, max: 5 }).success).toBe(false);
+    expect(ChartElSchema.safeParse({ ...base, kind: "pie", max: 5 }).success).toBe(false);
+    expect(ChartElSchema.safeParse({ ...base, kind: "bar", min: 0, max: 5 }).success).toBe(true);
+  });
+});
+
+describe("the receded grey by name (r2 B9)", () => {
+  it("series colour \"receded\" draws the grey a highlight gives the other bars; muted stays the darker text grey", () => {
+    const theme = newDeck().theme; // bg #ffffff, text #18181b, muted #71717a, no receded token
+    // Light theme: halfway from bg to text: 255 + (24 − 255) / 2 = 139.5 → 8c; 255 + (27 − 255) / 2 = 141 → 8d.
+    const grey = "#8c8c8d";
+    const c = { id: "c", name: "c", type: "chart", kind: "bar", x: 0, y: 0, w: 400, h: 300, categories: ["a", "b"], series: [{ name: "s", values: [1, 2], color: "receded" }] } as ChartEl;
+    expect(chartColors(c, theme)).toEqual([grey]);
+    const lit = chartPaint({ ...c, series: [{ name: "s", values: [1, 2] }], highlight: ["b"] }, theme)[0];
+    expect(lit.fill(0)).toBe(grey); // the receded bar beside the highlighted one
+    expect(chartColors({ ...c, series: [{ name: "s", values: [1, 2], color: "muted" }] }, theme)).toEqual(["muted"]);
+    // ledger names its own receded (the prior-period grey): the name takes it.
+    expect(chartColors(c, presetTheme("ledger"))).toEqual([presetTheme("ledger").colors.receded.toLowerCase()]);
+    // An op may name it on any theme; an unknown token still fails.
+    expect(applyOps(newDeck(), [{ op: "add", slide: 0, element: { type: "chart", categories: ["a"], series: [{ name: "s", values: [1], color: "receded" }] } }]).ok).toBe(true);
+    expect(applyOps(newDeck(), [{ op: "add", slide: 0, element: { type: "chart", categories: ["a"], series: [{ name: "s", values: [1], color: "grey9" }] } }]).ok).toBe(false);
   });
 });
 

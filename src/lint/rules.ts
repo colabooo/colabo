@@ -1,5 +1,5 @@
 import { HexColor, gradientOf, resolveColor, type Paint, SLIDE_H, SLIDE_W, type ChartEl, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
-import { axisOf, chartColors } from "../core/chart";
+import { axisOf, chartColors, valueScale } from "../core/chart";
 import { paragraphsToText } from "../core/text";
 import { anchors, cellBox, cellFill, cellKey, cellParagraphs } from "../core/table";
 import { leaves } from "../core/tree";
@@ -16,7 +16,7 @@ import { KB_RECIPES, RULES, covers, flag, koBand, mode, num, pair, readingFloor,
 
 export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch",
   "focal-size", "composition-run", "step-run", "kpi-line", "unit-missing", "chart-axis", "accent-hues", "closing-empty",
-  "gradient-use", "text-on-image", "photo-treatment", "placeholder-text", "sibling-size", "accent-uses", "transition-types", "role-size"] as const;
+  "gradient-use", "text-on-image", "photo-treatment", "placeholder-text", "sibling-size", "accent-uses", "transition-types", "role-size", "chart-scale"] as const;
 export type RuleId = (typeof RULE_IDS)[number];
 export type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
@@ -638,6 +638,23 @@ function doubleRules(els: Element[]): [string, string][] {
   return out;
 }
 
+/** Two bar or line charts on one slide that show one kind of value (the same format prefix and suffix, or neither with
+ * overlapping data) on different value axes: equal values draw at different lengths (r2 B7: 46% longer than 61%). */
+function chartScales(els: Element[]): [string, string][] {
+  const charts = els.filter((e): e is ChartEl => e.type === "chart" && e.kind !== "pie"), out: [string, string][] = [];
+  const unit = (c: ChartEl) => `${c.format?.prefix ?? ""}|${c.format?.suffix ?? ""}`;
+  const span = (c: ChartEl) => { const v = c.series.flatMap((s) => s.values); return [Math.min(...v), Math.max(...v)]; };
+  charts.forEach((a, i) => charts.slice(i + 1).forEach((b) => {
+    const [a0, a1] = span(a), [b0, b1] = span(b);
+    const same = unit(a) === unit(b) && (unit(a) !== "|" || (a1 >= b0 && b1 >= a0));
+    const sa = valueScale(a), sb = valueScale(b);
+    if (!same || (sa.min === sb.min && sa.max === sb.max)) return;
+    const lo = Math.min(sa.min, sb.min), hi = Math.max(sa.max, sb.max), what = unit(a) === "|" ? "values in the same range" : `values in ${unit(a).replace("|", "…")}`;
+    out.push([b.id, `${q(a)} runs its value axis ${fmt(sa.min)}–${fmt(sa.max)} and ${q(b)} ${fmt(sb.min)}–${fmt(sb.max)}, both showing ${what}: equal values draw at different lengths; set the same max on both (update {"max":${fmt(hi)}${lo < 0 ? `,"min":${fmt(lo)}` : ""}} on each)`]);
+  }));
+  return out;
+}
+
 // One element's type checks: display line height, last-line orphans are measured (ko-orphan) in measure.ts.
 function displayLeading(el: Element, recipe: string | undefined): string | undefined {
   if (el.type === "table") return; // cells are lines of their own
@@ -918,6 +935,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     for (const [rule, message, element] of composition(els, deck.recipe, theme, centred, leaves(slide).filter((e) => !behind.has(e.id)), floorOf)) push(rule, message, element);
     push("furniture-mismatch", furnitureMismatch(deck, slide));
     for (const [element, message] of doubleRules(els)) push("double-rule", message, element);
+    for (const [element, message] of chartScales(els)) push("chart-scale", message, element);
     for (const [element, message] of placeholders(els)) push("placeholder-text", message, element);
     for (const [element, message] of readingSize(deck.recipe, els, layoutAt)) push("small-text", message, element);
     for (const [element, message] of siblingSizes(els, (id) => (top.get(id) === id ? "" : top.get(id) ?? ""))) push("sibling-size", message, element);

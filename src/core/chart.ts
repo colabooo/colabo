@@ -6,18 +6,30 @@ export { highlightIssue, highlightMode } from "./model";
 export type Scale = { min: number; max: number; step: number };
 const fix = (v: number) => Number(v.toPrecision(12));
 
+/** About 5 intervals of 1·2·5 × 10ⁿ over lo…hi. */
+const niceStep = (lo: number, hi: number) => {
+  const raw = (hi - lo) / 5, mag = 10 ** Math.floor(Math.log10(raw));
+  return fix([1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw * (1 - 1e-9))!);
+};
 /** Value-axis range shared by the app render and the PPTX axis: includes 0, about 5 intervals of 1·2·5 × 10ⁿ. */
 export function niceScale(values: number[]): Scale {
   const lo = Math.min(0, ...values);
   let hi = Math.max(0, ...values);
   if (lo === hi) hi = 1;
-  const raw = (hi - lo) / 5;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = fix([1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw * (1 - 1e-9))!);
+  const step = niceStep(lo, hi);
   return { min: fix(Math.floor(lo / step + 1e-9) * step), max: fix(Math.ceil(hi / step - 1e-9) * step), step };
 }
+/** A chart's value axis: niceScale of its data, or the `min` / `max` it sets (each widened to the data past it), with a
+ * nice step over the range; ticks run from the min by the step up to the max (PowerPoint's majorUnit from c:min). */
+export function valueScale(c: Pick<ChartEl, "series" | "min" | "max">): Scale {
+  const vs = c.series.flatMap((s) => s.values), auto = niceScale(vs);
+  if (c.min === undefined && c.max === undefined) return auto;
+  const min = c.min === undefined ? Math.min(auto.min, c.max!) : Math.min(c.min, ...vs);
+  const max = c.max === undefined ? Math.max(auto.max, c.min!) : Math.max(c.max, ...vs);
+  return max > min ? { min, max, step: niceStep(min, max) } : auto;
+}
 
-export const scaleTicks = (s: Scale) => Array.from({ length: Math.round((s.max - s.min) / s.step) + 1 }, (_, i) => fix(s.min + i * s.step));
+export const scaleTicks = (s: Scale) => Array.from({ length: Math.floor((s.max - s.min) / s.step + 1e-9) + 1 }, (_, i) => fix(s.min + i * s.step));
 export const fmtValue = (v: number) => String(fix(v));
 /** Number format of a chart's axis and labels: thousands grouped ("4,150") when every value is a whole number and
  * one reaches 1,000 (PPTX numFmt "#,##0"), else as typed (General). */
@@ -96,11 +108,14 @@ export function recededSteps(theme: Theme, k: number): string[] {
 /** Colour (#hex) of the bars, lines and legend keys outside a highlight, the same in the app and the PPTX. */
 export const receded = (theme: Theme): string => recededSteps(theme, 1)[0];
 
+/** A series colour as drawn: "receded" is the grey a highlight gives the other bars (receded), on every theme; `muted`
+ * stays the theme's muted text colour, a darker grey (r2 B9: two greys side by side). */
+export const seriesColor = (theme: Theme, color: Color | undefined): Color | undefined => (color === "receded" ? receded(theme) : color);
 /** Series colours (bar, line) or slice colours (pie): set colours first, then the theme's accents, then shades of muted. */
 export function chartColors(c: ChartEl, theme: Theme): Color[] {
   const auto = AUTO.filter((t) => Object.hasOwn(theme.colors, t));
   const n = c.kind === "pie" ? c.categories.length : c.series.length;
-  return Array.from({ length: n }, (_, i) => (c.kind === "pie" ? undefined : c.series[i].color) ?? auto[i] ?? fallback(theme, i - auto.length));
+  return Array.from({ length: n }, (_, i) => seriesColor(theme, c.kind === "pie" ? undefined : c.series[i].color) ?? auto[i] ?? fallback(theme, i - auto.length));
 }
 
 /** With a category highlight, whether category `i` keeps its series colour (else it recedes). */
@@ -132,7 +147,7 @@ export function chartPaint(c: ChartEl, theme: Theme): SeriesPaint[] {
     const off = recededSteps(theme, lit.filter((l) => !l).length);
     let a = 0, o = 0;
     return c.series.map((s, j) => {
-      const col: Color = lit[j] ? s.color ?? auto[a++] ?? colors[j] : off[o++];
+      const col: Color = lit[j] ? seriesColor(theme, s.color) ?? auto[a++] ?? colors[j] : off[o++];
       return { line: col, key: col, fill: () => col, dot: () => false, width: lineWidth(c, j) };
     });
   }
@@ -140,7 +155,7 @@ export function chartPaint(c: ChartEl, theme: Theme): SeriesPaint[] {
   // Several bar series under a category highlight: the highlighted bars in tints of accent1 (a series' own colour wins),
   // so the highlight reads as one hue against the greys whatever the theme's accent2/3 are (some are greys themselves).
   const a = rgb(resolveColor(theme, "accent1")), b = rgb(resolveColor(theme, "bg"));
-  if (mode === "category" && c.kind === "bar" && k > 1 && a && b) colors.forEach((_, j) => { colors[j] = c.series[j].color ?? (j ? mix(a, b, Math.min(0.7, (0.6 * j) / (k - 1))) : "accent1"); });
+  if (mode === "category" && c.kind === "bar" && k > 1 && a && b) colors.forEach((_, j) => { colors[j] = seriesColor(theme, c.series[j].color) ?? (j ? mix(a, b, Math.min(0.7, (0.6 * j) / (k - 1))) : "accent1"); });
   return c.series.map((_, j) => {
     if (mode !== "category") return { line: colors[j], key: colors[j], fill: () => colors[j], dot: () => false, width: LINE_W };
     const lit = (i: number) => highlighted(c, i);
@@ -188,7 +203,7 @@ export const axisOf = (c: Pick<ChartEl, "axis">) => c.axis ?? "full";
 export const BASELINE_OPACITY = 0.5;
 /** `theme`: the deck's, for its body family's advances (end labels); without it the generic estimate. */
 export function cartesianLayout(c: ChartEl, theme?: Theme): CartesianLayout {
-  const scale = niceScale(c.series.flatMap((x) => x.values));
+  const scale = valueScale(c);
   const ticks = scaleTicks(scale);
   const horiz = c.kind === "bar" && !!c.horizontal;
   const bottom = c.h - CHART_PAD - (legendShown(c) ? LEGEND_H : 0);

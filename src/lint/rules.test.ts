@@ -582,3 +582,29 @@ describe("spec v3 lint rules", () => {
     expect(only(deck([text("c", 80, 200, 1120, 200, [p("Cover", { size: 96 })])], [text("t", 80, 300, 1120, 100, [p("Q&A", { size: 88 })])]), "closing-empty")).toHaveLength(1);
   });
 });
+
+describe("r2: chart-scale (B7)", () => {
+  const deck = (a: object, b: object) => {
+    const d = newDeck();
+    d.recipe = "report";
+    const chart = (name: string, x: number, more: object) => ({ id: name, name, type: "chart", kind: "bar", horizontal: true, x, y: 244, w: 520, h: 300, labels: true, categories: ["a", "b", "c", "d"], ...more });
+    d.slides[0].elements = [chart("channel", 80, a), chart("category", 680, b)] as Element[];
+    return d;
+  };
+  const hits = (d: Deck) => lintDeck(d).filter((w) => w.rule === "chart-scale");
+  // Auto axes: 61 / 5 = 12.2 → step 20 → 0–80; 46 / 5 = 9.2 → step 10 → 0–50.
+  it("two shares on their own axes (0–80 and 0–50) are flagged on the second, naming the max to share", () => {
+    const w = hits(deck({ series: [{ name: "s", values: [61, 22, 11, 6] }], format: { suffix: "%" } }, { series: [{ name: "s", values: [46, 34, 15, 5] }], format: { suffix: "%" } }));
+    expect(w).toHaveLength(1);
+    expect(w[0].element).toBe("category");
+    expect(w[0].message).toContain('"channel" runs its value axis 0–80 and "category" 0–50');
+    expect(w[0].message).toContain('{"max":80}');
+  });
+  it("the same max on both passes; different units, or unformatted values far apart, are not one measure", () => {
+    expect(hits(deck({ series: [{ name: "s", values: [61, 22] }], format: { suffix: "%" }, max: 70 }, { series: [{ name: "s", values: [46, 34] }], format: { suffix: "%" }, max: 70 }))).toEqual([]);
+    expect(hits(deck({ series: [{ name: "s", values: [61, 22] }], format: { suffix: "%" } }, { series: [{ name: "s", values: [46, 34] }], format: { suffix: "억" } }))).toEqual([]);
+    expect(hits(deck({ series: [{ name: "s", values: [1200, 1500] }] }, { series: [{ name: "s", values: [3, 5] }] }))).toEqual([]);
+    // Unformatted and overlapping (12–47 against 30–80): one measure, two axes (0–50, 0–80).
+    expect(hits(deck({ series: [{ name: "s", values: [12, 47] }] }, { series: [{ name: "s", values: [30, 80] }] }))).toHaveLength(1);
+  });
+});

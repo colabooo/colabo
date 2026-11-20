@@ -102,6 +102,8 @@ export const SEQUENCES: Record<string, string[][]> = {
   "a:tr": [["a:tc*"], ["a:extLst"]],
   "a:tc": [["a:txBody"], ["a:tcPr"], ["a:extLst"]],
   "a:tcPr": [["a:lnL"], ["a:lnR"], ["a:lnT"], ["a:lnB"], ["a:lnTlToBr"], ["a:lnBlToTr"], ["a:cell3D"], FILL, ["a:headers"], ["a:extLst"]],
+  // ECMA-376 Part 1 §21.2.2.195 CT_Scaling (a chart axis's range).
+  "c:scaling": [["c:logBase"], ["c:orientation"], ["c:max"], ["c:min"], ["c:extLst"]],
 };
 for (const t of ["a:lnL", "a:lnR", "a:lnT", "a:lnB"]) SEQUENCES[t] = SEQUENCES["a:ln"];
 
@@ -156,6 +158,13 @@ export function valueProblems(root: Node, part: string): string[] {
       case "a:tr": range(path, n, "h", 0, COORD); break;
       case "a:gridCol": range(path, n, "w", 0, COORD); break;
       case "a:tcPr": for (const k of ["marL", "marR", "marT", "marB"]) range(path, n, k, -COORD, COORD); break;
+    }
+    if (n.tag === "c:scaling") {
+      // PowerPoint repairs (and drops) an axis whose max is not above its min.
+      const at = (t: string) => { const k = n.kids.find((x) => x.tag === t)?.attrs.val; return k === undefined ? undefined : Number(k); };
+      const lo = at("c:min"), hi = at("c:max");
+      if ([lo, hi].some((v) => v !== undefined && !Number.isFinite(v))) bad(path, `c:scaling min "${lo}" / max "${hi}" is not a number`);
+      else if (lo !== undefined && hi !== undefined && !(hi > lo)) bad(path, `c:scaling max ${hi} is not above min ${lo}`);
     }
     if (n.tag === "a:gsLst") {
       const pos = n.kids.map((g) => int(g.attrs.pos));

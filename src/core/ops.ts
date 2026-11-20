@@ -327,7 +327,8 @@ function checkElementColors(deck: Deck, el: Partial<Element>, keys: string[]) {
   if (keys.includes("cells") && el.type === "table") for (const row of el.cells ?? []) for (const cell of row) {
     checkColor(deck, cell.fill); for (const p of cell.paragraphs) for (const r of p.runs) checkPaint(deck, r.color);
   }
-  if (keys.includes("series") && el.type === "chart") for (const s of el.series ?? []) checkColor(deck, s.color);
+  // "receded": the grey a chart's highlight gives the other bars, on every theme (core/chart seriesColor).
+  if (keys.includes("series") && el.type === "chart") for (const s of el.series ?? []) if (s.color !== "receded") checkColor(deck, s.color);
   if (keys.includes("paragraphs")) for (const p of el.paragraphs ?? []) for (const r of p.runs) checkPaint(deck, r.color);
 }
 

@@ -68,6 +68,10 @@ function charts(): Deck {
     d = ok(d, [...(i ? [{ op: "addSlide" }] : []), { op: "add", slide: i, element: { type: "chart", ...k, ...(k.kind !== "pie" && { axis, highlight: ["2Q"] }), labels, ...(formats[i % 4] && { format: formats[i % 4] }), fontSize: 10 + (i % 39), legend: i % 2 === 0, categories: ["1Q", "2Q", "3Q"], series, x: 80, y: 176, w: 760, h: 440 } }]);
     i++;
   }
+  // Value axes with their own ends (bar to a shared max, line from a raised min).
+  d = ok(d, [{ op: "addSlide" }, { op: "add", slide: i, element: { type: "chart", kind: "bar", horizontal: true, max: 70, categories: ["a", "b"], series: [{ name: "s", values: [46, 34] }], x: 80, y: 176, w: 520, h: 300 } },
+    { op: "add", slide: i, element: { type: "chart", kind: "line", min: 100, categories: ["a", "b"], series: [{ name: "s", values: [120, 150] }], x: 680, y: 176, w: 520, h: 300 } }]);
+  i++;
   return ok(d, [{ op: "addSlide" }, { op: "add", slide: i, element: { type: "table", name: "tb", columns: [300, 200, 200], rows: [48, 56, 56], emphasisColumn: { index: 2, fill: "surface", rule: { color: "accent1", width: 3 } },
     cells: [["구분", "전기", "당기"], ["매출", "1,284", "1,420"], ["합계", "2,206", "2,400"]].map((row) => row.map((t) => ({ paragraphs: [{ runs: [{ text: t }] }] }))) } }]);
 }
@@ -98,6 +102,9 @@ describe("PPTX against OOXML", () => {
     expect(valueProblems(parseXml('<a:off x="9.525e+23" y="0"/>'), "x")[0]).toMatch(/not an integer/);
     expect(valueProblems(parseXml('<a:lin ang="21600000"/>'), "x")[0]).toMatch(/0\.\.21599999/);
     expect(valueProblems(parseXml('<a:alpha val="-1"/>'), "x")).toHaveLength(1);
+    expect(orderProblems(parseXml('<c:scaling><c:orientation val="minMax"/><c:min val="0"/><c:max val="70"/></c:scaling>'), "x")[0]).toMatch(/<c:max> after <c:min>/);
+    expect(valueProblems(parseXml('<c:scaling><c:orientation val="minMax"/><c:max val="0"/><c:min val="0"/></c:scaling>'), "x")[0]).toMatch(/max 0 is not above min 0/);
+    expect(valueProblems(parseXml('<c:scaling><c:orientation val="minMax"/><c:max val="70"/><c:min val="-10"/></c:scaling>'), "x")).toEqual([]);
     expect(idProblems(parseXml('<p:spTree><p:cNvPr id="2"/><p:cNvPr id="2"/></p:spTree>'), "s")).toHaveLength(1);
     expect(() => parseXml("<a><b></a></b>")).toThrow();
   });

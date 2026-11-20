@@ -152,7 +152,10 @@ function nearAlign(el: Element, below: Element[]): string[] {
   // A turned element's box is not where it shows (a leader line at an angle); a marker dot sits on what it points at.
   const free = (e: Element) => !!e.rotation || (e.type === "shape" && e.w <= 20 && e.h <= 20);
   if (free(el)) return [];
-  below = below.filter((o) => !free(o));
+  // Page furniture lines up with furniture, not with the body (r3 C14: a section label in the head band "near" an arrow
+  // in the middle of the slide).
+  const furniture = (e: Element) => furnitureBand(e) || FURNITURE.has(e.name);
+  below = below.filter((o) => !free(o) && furniture(o) === furniture(el));
   const xs = (e: Element): [string, number][] => [["x", e.x], ["center-x", e.x + e.w / 2], ["right", e.x + e.w]];
   return below.flatMap((o) => {
     const axes = [[xs(el), xs(o)], [[["y", el.y]], [["y", o.y]]]] as [string, number][][][];

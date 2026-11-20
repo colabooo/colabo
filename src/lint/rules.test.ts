@@ -95,10 +95,16 @@ describe("lintDeck", () => {
   });
 
   it("near-align: flags 1-6px misses once per pair", () => {
-    const w = lintDeck(deck([text("a", 80, 0, 100, 50), text("b", 81, 300, 100, 50)]));
+    const w = lintDeck(deck([text("a", 80, 100, 100, 50), text("b", 81, 300, 100, 50)]));
     expect(w).toEqual([{ slide: "s1", element: "b", rule: "near-align", message: expect.stringContaining("x=81 vs x=80") }]);
-    expect(rules(deck([text("a", 80, 0, 100, 50), text("b", 80, 300, 100, 50)]))).not.toContain("near-align");
-    expect(rules(deck([text("a", 80, 0, 100, 50), text("b", 90, 300, 100, 50)]))).not.toContain("near-align");
+    expect(rules(deck([text("a", 80, 100, 100, 50), text("b", 80, 300, 100, 50)]))).not.toContain("near-align");
+    expect(rules(deck([text("a", 80, 100, 100, 50), text("b", 90, 300, 100, 50)]))).not.toContain("near-align");
+  });
+  it("near-align: page furniture is compared with furniture only (r3 C14: a head-band label 2px from a body arrow)", () => {
+    // The section label in the head band (y 30–54) ends at x 600, an arrow in the body at 602: unrelated.
+    expect(rules(deck([text("section-label", 80, 30, 520, 24), text("arrow", 546, 340, 56, 20)]))).not.toContain("near-align");
+    // A foot-line source 3px from the slide number's box: both furniture, still flagged.
+    expect(rules(deck([text("source", 80, 664, 960, 28), text("page-number", 1120, 667, 80, 28)]))).toContain("near-align");
   });
 
   it("ai-palette: flags purple/indigo accents and shape fills", () => {

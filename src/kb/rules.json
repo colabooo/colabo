@@ -429,7 +429,7 @@
       "status": "existing",
       "source": "first study §3.4 (content that stops high reads unfinished); r2 B18: read pages ending just past 70% (two numbers over an empty third, rows stopping at 77%) read as fragments",
       "confidence": "convention",
-      "note": "Where the lowest content box should reach on a content slide, in every recipe (r3 C9: the table said pitch was exempt while lint held it to 70%); in a read deck text counts by its estimated lines, not its box. Covers, sections, statements, closings, centred layouts and full images are exempt. Read decks: 77% of the height (y 554) is 80% of a report page's body area (y 244–632)."
+      "note": "Where the lowest content box should reach on a content slide, in every recipe (r3 C9: the table said pitch was exempt while lint held it to 70%); in a read deck text counts by its estimated lines, not its box, and its openers and closings keep the plain 70. Covers, centred statements and layouts, and full images are exempt. Read decks: 77% of the height (y 554) is 80% of a report page's body area (y 244–632)."
     },
     "layout.reach.min": {
       "value": 55,

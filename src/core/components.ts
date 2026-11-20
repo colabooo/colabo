@@ -1569,21 +1569,20 @@ export function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: Image
       return { y: (y - photo.y) / (photo.h || 1), a: Math.min(Math.max(mean, SPREAD_MAX), Math.max(mean, ...ends)) };
     });
   });
-  const fit = scrimStops;
   const fill = (scrim: string, stops: number[]): ShapeEl["fill"] => ({ kind: "linear", angle: 270, stops: stops.map((alpha, i) => ({ color: scrim, pos: i / 2, alpha })) });
-  const own = fit(needs(bg, (c) => c)), ownTone = Math.max(...fit(needs(bg, (c) => c, false)));
+  const own = scrimStops(needs(bg, (c) => c)), ownTone = Math.max(...scrimStops(needs(bg, (c) => c, false)));
   if (Math.max(...own) <= FLIP_AT) return { fill: fill("bg", own) };
-  // The opposite: words in the background colour on the text colour; an accent is kept only where it reads there.
-  // An accent is kept there when it needs a scrim at most ACCENT_COST denser than the words in the background colour.
-  const dark = hexOf("text"), peak = (map: Record<string, string>) => Math.max(...fit(needs(dark, (c) => map[c] ?? c, false)));
+  // The opposite: words in the background colour on the text colour; an accent is kept where it needs a scrim at most
+  // ACCENT_COST denser than the words in the background colour would.
+  const dark = hexOf("text"), peak = (map: Record<string, string>) => Math.max(...scrimStops(needs(dark, (c) => map[c] ?? c, false)));
   const colours: Record<string, string> = { text: "bg", muted: "bg" }, used = [...new Set(runs.flatMap(({ r }) => (typeof r.color === "string" && /^accent/.test(r.color) ? [r.color] : [])))];
   for (const a of used) colours[a] = "bg";
   const plain = peak(colours);
   for (const a of used) colours[a] = [a, "accent1", "accent2", "accent3"].find((c) => peak({ ...colours, [a]: c }) <= plain + ACCENT_COST) ?? "bg";
   // Near a tie (both sides need about as much), the side the whole photo favours: light words on a dark photo.
-  const whole = asset?.grid ? overHex(`#${[1, 3, 5].map((i) => Math.round(asset.grid!.reduce((t, c) => t + parseInt(c.slice(i, i + 2), 16), 0) / asset.grid!.length).toString(16).padStart(2, "0")).join("")}`, 1, bg) : null;
+  const whole = asset?.grid ? `#${[1, 3, 5].map((i) => Math.round(asset.grid!.reduce((t, c) => t + parseInt(c.slice(i, i + 2), 16), 0) / asset.grid!.length).toString(16).padStart(2, "0")).join("")}` : null;
   const favours = whole !== null && contrastRatio(bg, whole) > contrastRatio(dark, whole), other = peak(colours);
-  return other <= ownTone - FLIP_GAIN || (favours && other <= ownTone + FLIP_TIE) ? { fill: fill("text", fit(needs(dark, (c) => colours[c] ?? c))), colours } : { fill: fill("bg", own) };
+  return other <= ownTone - FLIP_GAIN || (favours && other <= ownTone + FLIP_TIE) ? { fill: fill("text", scrimStops(needs(dark, (c) => colours[c] ?? c))), colours } : { fill: fill("bg", own) };
 }
 /** Rough ink of a text element: its lines at their size and line height, as wide as its widest line. */
 function inkOf(el: TextEl, theme?: Theme) {

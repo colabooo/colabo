@@ -1912,6 +1912,17 @@ export function clearOfImages(children: Element[], slide: Element[]): Element[] 
     const p = photos.find((q) => hit(e, q));
     if (!p || e.type !== "text") return e;
     const edge = p.x - 24, right = e.paragraphs[0]?.align === "right";
+    // A left-aligned text that starts on the photo (a portrait on the left) moves right of it; with no room on either
+    // side (a full-bleed photo) it stays as it is, for lint to say a photo slide carries no furniture (r3: squeezed to
+    // 80px it wrapped, and the fit note told the agent to shorten it).
+    if (!right && e.x >= p.x && e.x < p.x + p.w) {
+      const x = p.x + p.w + 72;
+      if (x + 160 > 1200) return e;
+      const m = { ...e, x, w: Math.min(e.w, 1200 - x) };
+      moved.add(m);
+      return m;
+    }
+    if (right ? edge - 80 < 160 : edge - e.x < 160) return e;
     const m = right ? (() => { const w = Math.min(e.w, Math.max(80, Math.floor((edge - 80) / 2))); return { ...e, x: edge - w, w }; })() : { ...e, w: Math.max(80, edge - e.x) };
     moved.add(m);
     return m;

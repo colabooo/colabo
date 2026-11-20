@@ -416,7 +416,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       });
       // A built-in that adapts draws itself for what is filled in: items left out go, short text sets larger.
       const given = Object.fromEntries(fills.map(([slot, v]) => [slot, typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")]));
-      let children = structuredClone(design.build ? design.build(given, deck.theme, op.fit, ts) : design.elements);
+      let children = structuredClone(design.build ? design.build(given, deck.theme, op.fit, ts, deck.recipe) : design.elements);
       const fillIn = (slot: string, f: (el: Element) => Element | null) => {
         const fill = (el: Element): Element => (el.name === slot && f(el)) || (el.type === "group" ? { ...el, children: el.children.map(fill) } : el);
         children = children.map(fill);

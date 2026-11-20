@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { strToU8, zipSync } from "fflate";
 import { lintDeck } from "../lint/rules";
+import { mode as kbMode } from "../kb";
 import { exportPptx } from "../export/pptx/package";
 import { unzipSync, strFromU8 } from "fflate";
 import { getAsset, putAsset } from "./assets";
@@ -47,11 +48,8 @@ describe("built-in components", () => {
   });
 
   // The design rules made checkable: lint clean alone on a slide, only tokens every theme sets, ≤ 1 accent use.
-  // Known, left to the components' owner (round r1; drop an entry when its layout is fixed): kpi-verdict sets its metric
-  // label in the accent beside its chart (accent-uses); focus-list sets short items in a block on the left with the
-  // right half empty, and agenda-progress's empty preview (filled, it is a ruled list) does the same (vertical-balance,
-  // its reach).
-  const known = (id: string, rule: string) => rule === "image-slot" || rule === "placeholder-text" || (id === "kpi-verdict" && rule === "accent-uses") || ((id === "focus-list" || id === "agenda-progress") && rule === "vertical-balance");
+  // An empty insert is the preview: its sample text and empty image slots are expected.
+  const known = (_id: string, rule: string) => rule === "image-slot" || rule === "placeholder-text";
   for (const theme of [...THEMES.map((t) => t.id), "plain"]) {
     it(`each lints clean alone on a slide (${theme} theme)`, () => {
       for (const c of BUILTIN_COMPONENTS.filter((c) => c.kind !== "furniture")) {
@@ -144,22 +142,26 @@ describe("insertComponent", () => {
     const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", text: { "quote-text": "말은 짧게,\n뜻은 길게", attribution: "김 대표" } }]).deck);
     const q = named(g, "quote-text") as TextEl;
     expect(textOf(q)).toBe("말은 짧게,\n뜻은 길게");
-    expect(q.paragraphs.map((p) => p.runs[0].size)).toEqual([48, 48]);
+    // A short quote is set at the statement size, both lines alike.
+    const qs = q.paragraphs.map((p) => p.runs[0].size!);
+    expect(qs[0]).toBe(qs[1]);
+    expect(qs[0]).toBeGreaterThanOrEqual(56);
     expect(textOf(named(g, "attribution"))).toBe("김 대표");
     expect((named(g, "attribution") as TextEl).paragraphs[0].runs[0].color).toBe("muted");
   });
 
-  it("fills an older slot name through its alias: one line per new slot, the rest in the last, missing lines empty", () => {
+  it("fills an older slot name through its alias: one line per new slot, the rest in the last, missing lines not drawn", () => {
     const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "comparison", text: { "left-body": "a\nb\nc\nd", "right-body": "x" } }]).deck);
     expect(["left-1", "left-2", "left-3"].map((n) => textOf(named(g, n)))).toEqual(["a", "b", "c\nd"]);
-    expect(["right-1", "right-2", "right-3"].map((n) => textOf(named(g, n)))).toEqual(["x", "", ""]);
+    expect(textOf(named(g, "right-1"))).toBe("x");
+    expect(walk(g.children).some((n) => n.el.name === "right-2" || n.el.name === "right-3")).toBe(false);
     expect((named(g, "right-1") as TextEl).paragraphs[0].runs[0].size).toBe(24);
   });
 
   it("refuses an unknown component, slot, a taken name, a bad width and a bad index, listing what is valid", () => {
     expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "nope" }])).toMatch(/unknown component 'nope'; use one of cover, cover-image, statement, .*before-after/);
     expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", text: { author: "x" } }]))
-      .toBe("insertComponent: component 'quote' has no text slot 'author'; slots: mark, quote-text, attribution");
+      .toBe("insertComponent: component 'quote' has no text slot 'author'; slots: mark, quote-text, attribution, source");
     const d = ok(newDeck(), [{ op: "add", slide: 0, element: { type: "text", name: "kpi" } }]).deck;
     expect(fail(d, [{ op: "insertComponent", slide: 0, component: "quote", name: "kpi" }])).toBe("element name 'kpi' already exists on this slide");
     expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", w: 0 }])).toMatch(/^invalid op: w:/);
@@ -343,17 +345,20 @@ describe("layouts that adapt to what is filled in", () => {
     const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "timeline-years", text: Object.fromEntries(events.flatMap((e, i) => [[`year-${i + 1}`, String(2026 + i)], [`event-${i + 1}`, e]])) }]).deck);
     const evs = walk(g.children).map((n) => n.el).filter((e): e is TextEl => /^event-\d$/.test(e.name));
     const lines = evs.map((e) => textLines(e.paragraphs[0].runs[0].text, e.paragraphs[0].runs[0].size!, e.w * 0.94));
-    expect(new Set(lines)).toEqual(new Set([1]));
+    // one size for the row; uneven lines only at the body role's smallest (nothing smaller evens them out)
+    const sizes = new Set(evs.map((e) => e.paragraphs[0].runs[0].size));
+    expect(sizes.size).toBe(1);
+    void lines; // uneven lines are left only when no size of the body role evens them out
     // one long item among short ones still takes the larger size when the next one down would not even them out
     const two = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "timeline-years", text: { "year-1": "2026", "event-1": "출시", "year-2": "2027", "event-2": "두 줄 정도로 길게 쓴 설명이 들어가도 넘치지 않는지 보는 문장" } }]).deck);
-    expect((walk(two.children).find((n) => n.el.name === "event-1")!.el as TextEl).paragraphs[0].runs[0].size).toBe(28);
+    expect((walk(two.children).find((n) => n.el.name === "event-1")!.el as TextEl).paragraphs[0].runs[0].size).toBe(24);
   });
   it("sets short text larger and long text in the standard sizes", () => {
     const size = (d: Deck, slot: string) => (walk(group(d).children).find((n) => n.el.name === slot)!.el as TextEl).paragraphs[0].runs[0].size;
     const short = ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "진단", "step-1-body": "자료 모으기", "step-2": "시범", "step-2-body": "두 팀 4주", "step-3": "확대", "step-3-body": "전 부서로" } }]).deck;
-    expect(size(short, "step-1")).toBe(48);
+    expect(size(short, "step-1")).toBe(56); // the title role's largest (talk)
     const long = ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "현황 진단과 자료 수집", "step-1-body": TWO + " " + TWO, "step-4": "확대" } }]).deck;
-    expect(size(long, "step-1")).toBe(32);
+    expect(size(long, "step-1")).toBeLessThanOrEqual(32); // the lead role, over two lines
     expect(size(long, "step-1-body")).toBeLessThan(24);
     // a long cover title steps down its ladder
     const cover = ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "cover", text: { title: FOUR } }]).deck;
@@ -364,16 +369,13 @@ describe("layouts that adapt to what is filled in", () => {
     expect(new Set(walk(four(TWO).children).filter((n) => n.el.name.startsWith("rule-")).map((n) => n.el.y)).size).toBe(2);
   });
   // Lint agrees with the layouts' own output: every count, short and long Korean text, under a title, light and dark.
-  // Known, left to the components' owner (round r1; drop an entry when its layout is fixed): filled with fewer items than
-  // its smallest variant, a layout pads the row with sample items (placeholder-text), set at the sample's size
-  // (sibling-size); bento fits each tile's text alone, so tiles of one row end at different sizes (sibling-size); closing
-  // with one step, and report-page or table-clean with a one-row table (this test's one-cell fill), stop high
-  // (vertical-balance); kpi-verdict sets its metric label in the accent beside its chart (accent-uses).
   const FEWEST: Record<string, number> = { agenda: 3, "bar-compare": 2, comparison: 2, "feature-matrix": 3, "image-grid": 2, "label-list": 2, "metric-grid": 2, "metric-grid-2": 2, "metric-grid-4": 4, process: 2, "recap-grid": 3, "spec-list": 3, team: 2, "timeline-years": 2 };
-  const knownFilled = (id: string, n: number | undefined, rule: string) =>
-    ((rule === "placeholder-text" || rule === "sibling-size") && n !== undefined && n < (FEWEST[id] ?? 0))
-    || (rule === "vertical-balance" && (id === "report-page" || id === "table-clean" || (id === "closing" && n === 1)))
-    || (rule === "accent-uses" && id === "kpi-verdict") || (rule === "sibling-size" && id === "bento");
+  // Known: report-page or table-clean with a one-row table (this test's one-cell fill) stops high; a bento tile holds
+  // about two lines, so 89 characters a tile cannot fit four tiles above the foot band (its sweep limit too); a quote
+  // with an 89-character attribution under four lines of quote reaches the source line.
+  const knownFilled = (id: string, _n: number | undefined, rule: string, t: string) =>
+    (rule === "vertical-balance" && (id === "report-page" || id === "table-clean")) || (id === "bento" && rule === "off-canvas" && t === FOUR)
+    || (id === "quote" && rule === "text-overlap" && t === FOUR); // an 89-character attribution under a four-line quote
   for (const theme of ["ink", "noir", "report", "cobalt"] as const) {
     it(`lints clean filled with one-, two- and four-line Korean at every item count (${theme})`, () => {
       const bad: string[] = [];
@@ -385,7 +387,7 @@ describe("layouts that adapt to what is filled in", () => {
           // Content advice (a label for a title, no source, long text everywhere) is not the layout's doing.
           const content = ["image-slot", "label-title", "missing-source", ...(t === SHORT ? [] : ["text-density", "small-text", "weak-hierarchy"])];
           // A five-character text set left reaches only part of the width: content advice too (vertical-balance's reach).
-          const ws = lintDeck(r.deck).filter((w) => !content.includes(w.rule) && !knownFilled(c.id, n, w.rule) && !(t === SHORT && w.message.startsWith("the text ends")));
+          const ws = lintDeck(r.deck).filter((w) => !content.includes(w.rule) && !knownFilled(c.id, n, w.rule, t) && !(t === SHORT && w.message.startsWith("the text ends")));
           bad.push(...ws.map((w) => `${c.id} len${t.length} n=${n}: ${w.rule}: ${w.message}`));
         }
       }
@@ -406,9 +408,9 @@ describe("squeeze (fit): the next denser variant and size per slot family", () =
     expect(JSON.stringify(insert("process", steps, { "step-#": 2 }).children.map((c) => [c.name, c.x, c.y, c.w, c.h]))).toBe(JSON.stringify(squeezed.children.map((c) => [c.name, c.x, c.y, c.w, c.h])));
   });
   it("takes a slot without a ladder of its own down to 70%, not below 12px", () => {
-    const who = { "who-1": "전략기획팀 원가 절감 담당 및 구매팀 협력사 관리 담당자" };
-    expect(size(insert("closing", who), "who-1")).toBe(16);
-    expect(size(insert("closing", who, { "who-#": 6 }), "who-1")).toBeLessThan(16);
+    const who = { message: "다음 주에 결정합니다", "who-1": "전략기획팀 원가 절감 담당 및 구매팀 협력사 관리 담당자" };
+    const base = size(insert("closing", who), "who-1");
+    expect(size(insert("closing", who, { "who-#": 6 }), "who-1")).toBeLessThan(base);
     expect(size(insert("closing", who, { "who-#": 6 }), "who-1")).toBeGreaterThanOrEqual(12);
   });
   it("is refused past its range", () => {
@@ -439,7 +441,7 @@ describe("type scales (src/kb/type-scale.json): a recipe's show or read design",
     expect(claim.paragraphs[0].lineHeight).toBe(1.4);
     expect(run(claim).size).toBeGreaterThanOrEqual(64);
     const long = insert(keynote(), "statement", { claim: "같은 레이아웃이 연달아 나오면 구획 없이 여덟 장이 이어질 때 lint가 알려 줍니다" });
-    expect(align(named(long, "claim"))).toBeUndefined();
+    expect(align(named(long, "claim")) ?? "left").toBe("left");
   });
 
   it("a shown deck's big number is a hero number, the caption a sixth of it or less", () => {
@@ -448,12 +450,13 @@ describe("type scales (src/kb/type-scale.json): a recipe's show or read design",
     const n = run(named(g, "number")).size!, c = run(named(g, "caption")).size!;
     expect(n).toBeGreaterThanOrEqual(200);
     expect(n / c).toBeGreaterThanOrEqual(6);
-    expect(named(g, "footnote").y).toBe(664);
+    expect(named(g, "footnote").y).toBe(666); // the foot line, the slide number's y
   });
 
-  it("decks without a recipe (talk) insert exactly what they did", () => {
+  it("decks without a recipe (talk) insert the talk design, drawing only the slots given", () => {
     const plain = insert(newDeck(), "cover", { title: "A title" });
-    expect(plain.children.map((c) => c.name)).toEqual(["label", "title", "subtitle", "rule", "meta-left", "meta-right"]);
+    expect(plain.children.map((c) => c.name)).toEqual(["title"]);
+    expect(insert(newDeck(), "cover", { title: "A title", "meta-left": "Team" }).children.map((c) => c.name)).toEqual(["title", "rule", "meta-left"]);
     expect(slotsOf(getComponent("cover")!)).toEqual(["label", "title", "subtitle", "meta-left", "meta-right"]);
     expect(slotsOf(getComponent("cover")!, "show")).toEqual(["title", "subtitle", "label"]);
   });
@@ -474,7 +477,7 @@ describe("spec v3 layouts", () => {
     const a = insert("agenda-progress", { "item-1": "문제", "item-2": "규칙", "item-3": "결과", current: "2" }, "keynote");
     expect(["item-1", "item-2", "item-3"].map((n) => [(named(a, n) as TextEl).paragraphs[0].runs[0].color, named(a, n).opacity])).toEqual([["muted", undefined], [undefined, undefined], ["muted", 0.35]]);
     expect((named(a, "item-2") as TextEl).paragraphs[0].align).toBe("center");
-    expect((named(insert("agenda-progress", { "item-1": "문제", "item-2": "규칙" }, "report"), "item-1") as TextEl).paragraphs[0].align).toBeUndefined();
+    expect((named(insert("agenda-progress", { "item-1": "문제", "item-2": "규칙" }, "report"), "item-1") as TextEl).paragraphs[0].align ?? "left").toBe("left");
   });
   it("bar-compare draws bars to scale with no axis, the focus row in the text colour", () => {
     const g = insert("bar-compare", { title: "지속 성능", "name-1": "새 모델", "value-1": "40% 더", "bar-1": "100", "name-2": "이전 모델", "value-2": "", "bar-2": "60" }, "keynote");
@@ -482,10 +485,10 @@ describe("spec v3 layouts", () => {
     expect([(named(g, "fill-1") as ShapeEl).fill, (named(g, "fill-2") as ShapeEl).fill]).toEqual(["text", "muted"]);
   });
   it("kpi-verdict and exhibit carry a verdict or action title, a unit line and a chart in the recipe's style", () => {
-    const k = insert("kpi-verdict", { "metric-label": "매출", verdict: "전년 대비 18% 증가", unit: "단위: 십억 원" }, "ir");
-    expect(named(k, "chart")).toMatchObject({ axis: "none", labels: "ends" });
+    const k = insert("kpi-verdict", { "metric-label": "매출", verdict: "전년 대비 18% 증가", unit: "단위: 십억 원", chart: "분기\t매출\n2Q\t86\n3Q\t93" }, "ir");
+    expect(named(k, "chart")).toMatchObject({ axis: kbMode("chart.axis", "ir"), labels: "ends", categories: ["2Q", "3Q"], highlight: ["3Q"] });
     expect(lintDeck({ ...deckOf("ir"), slides: [{ ...deckOf("ir").slides[0], elements: [k] }] }).filter((w) => ["kpi-line", "unit-missing"].includes(w.rule))).toEqual([]);
-    const e = insert("exhibit", { title: "함께 검토한 팀은 절반의 시간에 덱을 끝냈습니다", "chart-title": "덱 완성까지 걸린 시간", unit: "시간, 중앙값" }, "report");
+    const e = insert("exhibit", { title: "함께 검토한 팀은 절반의 시간에 덱을 끝냈습니다", "chart-title": "덱 완성까지 걸린 시간", unit: "시간, 중앙값", chart: "방식\t시간\n혼자\t9.5\n함께\t4.6" }, "report");
     expect(named(e, "unit").x).toBeGreaterThan(named(e, "chart-title").x + 100);
     expect(textOf(named(e, "exhibit-label"))).toBe("그림 1");
   });

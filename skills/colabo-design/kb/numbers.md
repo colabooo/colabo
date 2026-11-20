@@ -138,7 +138,7 @@ product or feature launches: what it is, what it does, how good it is, when you 
 - `reveal` 1–2: `product-stage`, `feature-name`, `screenshot` — the product alone, name and one line
 - `feature-open` (repeats per section) 1–1: `feature-name`
 - `feature-body` 2–6: `screen-zoom`, `screenshot`, `spec-callout`, `hero-stat`, `bar-compare`, `before-after`, `split-image`
-- `availability` 1–2: `availability`
+- `availability` 1–2: `availability`, `pricing`
 - `recap` 0–1: `recap-grid`, `bento`
 - `close` 1–1: `closing-line`
 - Motion: transition none, into sections fade; builds speaking-order (product reveal may take a 600–800ms morph from a cropped detail to the whole).
@@ -157,7 +157,7 @@ investor and sales decks presented live (and sent afterwards). Scale talk; theme
 - `traction` 1–3: `hero-stat`, `metric-grid`, `chart-focus`, `kpi-verdict`
 - `market` 1–1: `metric-grid-2`, `chart-focus`, `hero-stat`
 - `competition` 1–1: `matrix-2x2`, `feature-matrix`
-- `model` 1–1: `spec-list`, `process`
+- `model` 1–1: `pricing`, `spec-list`, `process`
 - `team` 1–1: `team`
 - `plan` 0–1: `timeline-years`, `metric-grid`
 - `close` 1–1: `closing` — the ask (amount, use) and the next step with dates

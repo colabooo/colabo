@@ -479,7 +479,7 @@ it("Enter enters a component at its first text slot, Tab moves through the slots
   expect(name()).toBe("num-1"); // reading order: the numbers row first
   await press("Tab"); expect(name()).toBe("num-2");
   await press("Tab", true); expect(name()).toBe("num-1");
-  await press("Tab", true); expect(name()).toBe("step-3-body"); // wraps
+  await press("Tab", true); expect(name()).toBe("step-3"); // wraps (no descriptions given: none drawn)
   await press("Enter"); expect(getState().editing).toBe(getState().selection[0]);
   act(() => setEditing(null));
   await press("Escape");
@@ -515,7 +515,7 @@ it("Tab on a selected component goes straight to its slots: after an insert, fro
     expect(name()).toBe("num-1");
     act(() => { setScopeNull(); select([g.id]); });
     expect(await tab(document.body, true)).toBe(true);
-    expect(name()).toBe("step-2-body"); // Shift: the last slot
+    expect(name()).toBe("step-2"); // Shift: the last slot
     // a layers row (clicked, so focused): the slot is selected and the keyboard moves to the canvas
     const row = document.body.appendChild(Object.assign(document.createElement("div"), { role: "treeitem", tabIndex: 0 }));
     row.dataset.layerId = g.id;

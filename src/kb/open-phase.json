@@ -2,8 +2,6 @@
   "open": [
     "V3-4"
   ],
-  "layouts": {
-    "pricing": "V3-4"
-  },
+  "layouts": {},
   "lint": {}
 }

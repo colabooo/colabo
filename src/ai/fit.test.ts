@@ -44,7 +44,8 @@ it("keeps the unsqueezed insert when stepping does not even out a row", async ()
 });
 
 it("takes a step that evens out a row", async () => {
-  const r = await fitInsert(newDeck(), op, fake({}, (name, size) => (name === "step-2" && size > 40 ? 2 : 1)));
+  // Step names sit in the title role (56, 48, 44): "두 안 시험" wraps above 48 here, so two steps mend the row.
+  const r = await fitInsert(newDeck(), op, fake({}, (name, size) => (name === "step-2" && size > 48 ? 2 : 1)));
   expect(r.op.fit["step-#"]).toBeGreaterThan(0);
 });
 

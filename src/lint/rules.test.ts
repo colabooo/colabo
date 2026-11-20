@@ -426,7 +426,8 @@ describe("double-rule", () => {
   const rules = (d: Deck) => lintDeck(d).filter((w) => w.rule === "double-rule");
   const tableClean = (y = 244) => ({ op: "insertComponent", slide: 0, component: "table-clean", y, text: { table: "구분\t실적\n매출\t1,284" } });
   it("flags table-clean put under a report page's rule (the old route), with a hint to the table slot", () => {
-    let d = applyOk(newDeck(), [{ op: "insertComponent", slide: 0, component: "report-page", text: { title: "손익", headline: "매출 1,284억 원" } }]);
+    // A report page with a body keeps its rule; its body deleted and a table put there doubles it.
+    let d = applyOk(newDeck(), [{ op: "insertComponent", slide: 0, component: "report-page", text: { title: "손익", headline: "매출 1,284억 원", body: "첫째" } }]);
     const body = walk(d.slides[0].elements).find((n) => n.el.name === "body")!.el.id;
     d = applyOk(d, [{ op: "delete", target: body }, tableClean()]);
     const ws = rules(d);

@@ -142,13 +142,16 @@ describe("tables filled from tab-separated text", () => {
     // rounded up to 71 (70 would stop at 502).
     expect(t.rows).toEqual([48, 71, 71, 71]);
     expect(t.y + t.h).toBe(505);
-    expect(t.columns).toEqual([448, 224, 224, 224]);
+    // Columns by their text (r1 B20): widest cells in em (Hangul 1, else 0.55) are 4 ("영업이익"), 2.75 ("1,284"), 2.75,
+    // 3 ("달성률"): 1120 × 4/12.5 = 358.4, 246.4, 246.4, 268.8, rounded and the last made up to 1120.
+    expect(t.columns).toEqual([358, 246, 246, 270]);
     expect(t.cells.map((row) => row.map((c) => c.paragraphs[0].runs[0].text))).toEqual([["구분", "실적", "목표", "달성률"], ["매출", "1,284", "1,235", "104%"], ["영업이익", "87", "85", "102%"], ["합계", "1,371", "1,320", "104%"]]);
     expect(t).toMatchObject({ total: true, header: true, columnAlign: ["left", "right", "right", "right"] });
-    // many rows shorten to stay above the foot band; two columns split evenly; no total row
+    // many rows shorten to stay above the foot band; two columns by their text ("행 11" 2.65 em, "11" under the 2 em
+    // floor: 1120 × 2.65/4.65 = 638); no total row
     const long = fillTable(t, Array.from({ length: 12 }, (_, i) => `행 ${i}\t${i}`).join("\n"), 624 - 244);
     expect(long.rows[1]).toBe(36);
-    expect(long.columns).toEqual([560, 560]);
+    expect(long.columns).toEqual([638, 482]);
     expect(long.total).toBeUndefined();
     // opening up stops at 88px a row; without a fill height rows keep the template's height
     expect(fillTable(t, "a\tb\nc\td", 380, 260).rows).toEqual([48, 88]);
@@ -166,7 +169,7 @@ describe("tables filled from tab-separated text", () => {
     expect(t).toMatchObject({ x: 80, y: 244, w: 1120, header: true, total: true, rules: { header: { color: "text", width: 2 } } });
     expect(t.rules?.top).toBeUndefined();
     // without a table, the page keeps its rule and body; the slot is listed for the agent
-    const plain = applyOps(newDeck(), [{ op: "insertComponent", slide: 0, component: "report-page", text: { body: "첫째" } }]);
+    const plain = applyOps(newDeck(), [{ op: "insertComponent", slide: 0, component: "report-page", text: { title: "요약", body: "첫째" } }]);
     expect(plain.ok && (plain.deck.slides[0].elements[0] as import("./model").GroupEl).children.map((c) => c.name)).toEqual(expect.arrayContaining(["rule", "body"]));
     expect(listComponents()).toMatch(/built-in report-page "Report page"[^\n]*text slots: [^\n]*\btable\b/);
   });

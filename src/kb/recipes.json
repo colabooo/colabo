@@ -34,7 +34,7 @@
         { "id": "reveal", "layouts": ["product-stage", "feature-name", "screenshot"], "min": 1, "max": 2, "note": "the product alone, name and one line" },
         { "id": "feature-open", "layouts": ["feature-name"], "min": 1, "max": 1, "repeat": true },
         { "id": "feature-body", "layouts": ["screen-zoom", "screenshot", "spec-callout", "hero-stat", "bar-compare", "before-after", "split-image"], "min": 2, "max": 6 },
-        { "id": "availability", "layouts": ["availability", "pricing*"], "min": 1, "max": 2 },
+        { "id": "availability", "layouts": ["availability", "pricing"], "min": 1, "max": 2 },
         { "id": "recap", "layouts": ["recap-grid", "bento"], "min": 0, "max": 1 },
         { "id": "close", "layouts": ["closing-line"], "min": 1, "max": 1 }
       ],
@@ -58,7 +58,7 @@
         { "id": "traction", "layouts": ["hero-stat", "metric-grid", "chart-focus", "kpi-verdict"], "min": 1, "max": 3 },
         { "id": "market", "layouts": ["metric-grid-2", "chart-focus", "hero-stat"], "min": 1, "max": 1 },
         { "id": "competition", "layouts": ["matrix-2x2", "feature-matrix"], "min": 1, "max": 1 },
-        { "id": "model", "layouts": ["pricing*", "spec-list", "process"], "min": 1, "max": 1 },
+        { "id": "model", "layouts": ["pricing", "spec-list", "process"], "min": 1, "max": 1 },
         { "id": "team", "layouts": ["team"], "min": 1, "max": 1 },
         { "id": "plan", "layouts": ["timeline-years", "metric-grid"], "min": 0, "max": 1 },
         { "id": "close", "layouts": ["closing"], "min": 1, "max": 1, "note": "the ask (amount, use) and the next step with dates" }

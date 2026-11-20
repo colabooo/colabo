@@ -69,7 +69,7 @@ const TABLE = "항목\t기준\t금액\n이용료\t차량당 월 39,000원 × 64�
 const CHART = "구분\t건수\n현재\t416\n도입 후\t192";
 
 // Slots an agent sets as parameters, not words.
-const CONTROL = /^(focus|current|now-at|gradient|bar-\d+|spec-\d+-at|recommend|table|chart|image|accent|page-number|form|variant)$/;
+const CONTROL = /^(focus|current|now-at|gradient|bar-\d+|spec-\d+-at|recommend|recommended|table|chart|image|accent|page-number|form|variant)$/;
 const n = (slot: string) => Number(/(\d+)/.exec(slot)?.[1] ?? 1) - 1;
 /** What an agent puts in `slot` of component `c`. */
 function contentFor(c: string, slot: string, len: Len, show = false): string | undefined {
@@ -301,6 +301,7 @@ const EXPECTED: [RegExp, string][] = [
   [/^section-panel \(\w+\/long\/all\): lint accent-area/, "the long fill puts 30+ words on a section opener: lint then takes it for a content slide (a section opener says a few words)"],
   [/^bento \((keynote|launch)\/(typical|long|latin)\/all\): lint off-canvas/, "as above: five described tiles at the show minimum"],
   [/^bento \(\w+\/long\/all\): (tile-\d(-body)? outside the slide|block centre|lint off-canvas)/, "a 1 × 1 tile holds about two lines of nine syllables; the long fill gives each tile ~30"],
+  [/^pricing \(\w+\/long\/(all|core)\): tier-\d (overflows|overlaps)/, "a tier name holds 10 syllables (limits: tier-1..3); the long fill gives 17, which wraps past its box"],
   [/^label-list \((keynote|launch)\/(typical|long|latin)\/all\): item-\d-body overflows/, "four points with descriptions (~20 words) at the show minimum exceed the 448px list room"],
 ];
 const RECIPES = KB_RECIPES.map((r) => ({ id: r.id, theme: r.themes[0] }));
@@ -493,9 +494,11 @@ describe("r1: photos and the statement payoff (10)", () => {
 });
 
 describe("r1: layouts the recipes name (11)", () => {
-  it("pricing: two to four plans, the price at focal size, what it includes", () => {
-    const els = insertOne("pitch", { component: "pricing", text: { "plan-1": "월 이용", "price-1": "39,000원", "plan-1-body": "차량당 · 매월", "plan-2": "연 계약", "price-2": "35,100원", "plan-2-body": "10% 할인", "plan-3": "파일럿", "price-3": "무료", "plan-3-body": "첫 6주" } });
+  it("pricing: two or three tiers, the price the figure, the recommended one framed (no accent fill)", () => {
+    const els = insertOne("pitch", { component: "pricing", text: { "tier-1": "월 이용", "price-1": "39,000원", "includes-1": "차량당 · 매월", "tier-2": "연 계약", "price-2": "35,100원", "includes-2": "10% 할인", "tier-3": "파일럿", "price-3": "무료", "includes-3": "첫 6주", recommended: "3" } });
     expect(els.filter((e) => /^price-\d$/.test(e.name))).toHaveLength(3);
+    expect(els.find((e) => e.name === "frame-3")).toMatchObject({ stroke: { color: "text" } });
+    expect(els.some((e) => e.type === "shape" && e.fill === "accent1")).toBe(false);
   });
   it("team-list: names and credentials without photos", () => {
     const els = insertOne("pitch", { component: "team-list", text: { "name-1": "김도윤 대표", "credential-1": "전 물류 대기업 배송 기획 9년", "name-2": "이서연 CTO", "credential-2": "경로 최적화 박사 · 논문 12편" } });

@@ -49,6 +49,7 @@ How to read the limits:
 | Atmosphere, a place | `image-full` | `image` · `caption` 40 / 80 · `label` | Caption over the photo without the band or scrim |
 | Two or three cases | `image-grid` | `image-1..3` · `caption-1..3` 24 / 48, 2 | Mixed photo treatments |
 | The team | `team` | `photo-1..4` · `name-n` 8 / 24 · `role-n` 20 / 40, 2 | Initial tiles in place of photos in a finished deck |
+| The team without photos | `team-list` | `name-n` (name and role) · `credential-n` (track record, a line or two) | Initials or icons in place of the photos you do not have |
 
 ## Several items
 
@@ -73,7 +74,7 @@ How to read the limits:
 | A chart and its conclusion | `chart-focus`: in shown decks the takeaway is the title, the chart full width with no axis and its value on the highlight only (optional `unit`) | `takeaway` 40 / 70 · `note` 60 / 110 · `source` · chart | A takeaway that restates the chart title |
 | An exhibit in a read deck (consulting style) | `exhibit` | `exhibit-label` 10 / 16 · `title` (action title, `words.actionTitle`) · `chart-title` (the metric) 30 / 60 · `unit` · chart (replace its data, or delete it and add a table) · `notes` · `source` | Label title; missing unit |
 | A KPI with its verdict (IR style) | `kpi-verdict` | `metric-label` 16 / 32 · `verdict` 30 / 50, 2 · `unit` · chart (replace its data) · `note` · `source` | Verdict that does not match the chart |
-| Prices or plans | `pricing` **NEW** | `tier-1..3` name 10 / 20 · price 8 / 10 · `includes-n` 20 / 40 (≤ 4 each) · `recommended` index | Accent-filled recommended tier (use a rule frame) |
+| Prices or plans | `pricing` | `tier-1..3` name 10 / 20 · price 8 / 10 · `includes-n` 20 / 40 (≤ 4 each) · `recommended` index | Accent-filled recommended tier (use a rule frame) |
 | Figures to compare | `table-clean` (figure columns right-aligned; table `columnAlign` sets each column) | `table` (tab-separated, ≤ `table.rows.max` rows) · `source` | Vertical rules; centred numbers |
 | Positioning | `matrix-2x2` | axes, `q1..q4`, `item-n` | Our dot is the only labelled one |
 | Key–value facts | `spec-list` | `key-n` 10 / 24 · `value-n` 30 / 60 | Sentences as values |

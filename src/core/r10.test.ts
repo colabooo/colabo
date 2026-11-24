@@ -251,3 +251,38 @@ describe("r10 m2: a variant is one the layout has, and one it cannot draw is sai
     expect(notes(r).includes('"variant":"rows" is not drawn')).toBe(across(group(r.deck, "metric-grid")));
   });
 });
+
+describe("r10 m3: an h on a block that shares a report page's body area is drawn, or said with why not", () => {
+  const BLOCKS: Record<string, Record<string, string>> = {
+    "chart-pair": { "chart-1-title": "채널", "chart-1": "\t비중\n본관\t61\n분관\t22", "chart-2-title": "연령", "chart-2": "\t비중\n10대\t20\n20대\t80", unit: "단위: %" },
+    "metric-grid": { "metric-1": "82%", "label-1": "이행률", "metric-2": "24분", "label-2": "평균 대기", "metric-3": "3.1배", "label-3": "회전율" },
+    process: { "step-1": "듣기", "step-2": "고르기", "step-3": "바꾸기" }, "spec-list": { "key-1": "정원", "value-1": "120석", "key-2": "운항", "value-2": "하루 8회", "key-3": "시간", "value-3": "40분" },
+    "table-clean": { table: "편\t정시율\n첫 배\t96%\n막배\t91%" }, comparison: { "left-title": "지금", "left-1": "전화", "left-2": "수기", "right-title": "다음", "right-1": "앱", "right-2": "자동" },
+    "timeline-years": { "year-1": "2024", "event-1": "개관", "year-2": "2025", "event-2": "증축" },
+  };
+  const page = ins(0, "report-page", { title: "채널", headline: "본관 비중이 가장 큽니다", body: "하나\n둘\n셋", source: "자료: 도서관" });
+  const drawnH = (g: GroupEl) => { const ps = walk(g.children).map((n) => n.el).filter((e) => e.type !== "group" && e.y < 620 && e.y >= 64); return Math.max(...ps.map((e) => e.y + e.h)) - Math.min(...ps.map((e) => e.y)); };
+  for (const [id, t] of Object.entries(BLOCKS))
+    it(`${id}: every height from 40 to the whole area`, () => {
+      const base = ok(deckFor("ledger", "report"), [page, ins(0, id, t)]).deck;
+      for (const h of [40, 100, 150, 200, 240, 280, 388]) {
+        const r = ok(base, [ins(0, id, undefined, { replace: id, h })]), got = drawnH(group(r.deck, id)), n = notes(r);
+        if (got > h + 1) expect([h, n]).toEqual([h, expect.stringMatching(new RegExp(`h ${h} is (not reached|under)[^;]*${Math.round(got)}px`))]);
+        else if (got < 0.9 * h) expect([h, n]).toEqual([h, expect.stringMatching(new RegExp(`h ${h} (is not filled|leaves the bullets)`))]);
+        else expect([h, n]).toEqual([h, expect.not.stringMatching(/is not reached|is not filled/)]);
+        // The bullets still start under the block and nothing is said twice.
+        expect(part(group(r.deck, "report-page"), "body")!.y).toBeGreaterThanOrEqual(group(r.deck, id).y + got);
+        expect(n.match(/report page:/g)).toHaveLength(1);
+      }
+    });
+  it("a block that needs more than the bullets leave says so with no h too", () => {
+    const r = ok(deckFor("ledger", "report"), [ins(0, "report-page", { title: "채널", headline: "본관 비중이 가장 큽니다", body: "하나\n둘\n셋\n넷\n다섯\n여섯", source: "자료: 도서관" }), ins(0, "chart-pair", BLOCKS["chart-pair"])]);
+    expect(notes(r)).toMatch(/the block needs 242px, more than the \d+px the bullets leave/);
+  });
+  it("the clamp says the height it draws, not the share it was offered", () => {
+    const base = ok(deckFor("ledger", "report"), [page, ins(0, "metric-grid", BLOCKS["metric-grid"])]).deck;
+    const r = ok(base, [ins(0, "metric-grid", undefined, { replace: "metric-grid", h: 388 })]);
+    expect(notes(r)).toMatch(/h 388 leaves the bullets no room at line height 1.6, so it may take 264px at most/);
+    expect(notes(r)).toMatch(new RegExp(`is ${Math.round(drawnH(group(r.deck, "metric-grid")))}px`));
+  });
+});

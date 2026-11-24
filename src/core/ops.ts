@@ -640,7 +640,8 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
     // A group that records its options carries its focus itself (given or the default); one from an older deck is read.
     const focus = !(block.type === "group" && block.component?.id === id) && getComponent(id) && slotsOf(getComponent(id)!, scaleOf(d.deck.recipe)).includes("focus") && !walk([block]).some((n) => n.el.type === "chart") ? { focus: lit ? /(\d+)$/.exec(slotOf(lit))![1] : "0" } : {};
     apply(d, { op: "insertComponent", slide: si, component: id, replace: block.id, y: top, h, text: focus } as Op, [], saved, true);
-    d.notes.splice(before);
+    // Its own notes on the box and the replace are the share's (below); anything else it says is kept.
+    d.notes.push(...d.notes.splice(before).filter((n) => !/^insertComponent "[^"]+"(?: replaced |: (?:the block |the box |left off ))/.test(n)));
   }
   const s2 = d.deck.slides[si];
   // A block shorter than its share was centred in it: it goes to the top, the bullets follow it.
@@ -661,7 +662,13 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   // The page's rule under its head goes when a body layout brings its own top rule (r1 B8: two rules read as one doubled).
   pg.children = pg.children.filter((e) => !(e.name === "rule" && g.type === "group")).map((e) => (e.id === body.id ? { ...e, y, h: room, paragraphs: (e as TextEl).paragraphs.map((p) => ({ ...p, lineHeight: lh })) } as TextEl : e));
   s2.elements = s2.elements.map((e) => (e.id === pg.id ? normalize([{ ...pg }])[0] : e));
-  d.notes.push(`report page: the bullets and "${block.name}" share the body area (y ${top}–632): ${block.name} y ${Math.round(top)}–${Math.round(end)}, the bullets from y ${y} at line height ${lh}${want !== undefined && want > h + 1 ? `; h ${Math.round(want)} leaves the bullets no room at line height 1.6, so it takes ${h}px` : walk([g]).some((n) => n.el.type === "chart") && want === undefined && block.type === "group" ? `; "h" on "${block.name}" (with replace, no y) gives it more or less of the area, the bullets the rest` : ""}`);
+  // An h it was given that it is not drawn at is said (W5 review: an h of 150 drew 242px and said nothing), and so is a block
+  // that needs more than its share.
+  const got = Math.round(end - Math.min(...parts.map((e) => e.y))), over = got > h + 1;
+  const asked = want === undefined ? (over ? `; the block needs ${got}px, more than the ${h}px the bullets leave: fewer bullets, or a block with less in it` : "")
+    : `${want > h + 1 ? `; h ${Math.round(want)} leaves the bullets no room at line height 1.6, so it may take ${h}px at most` : ""}${got > want + 1 ? over ? `; h ${Math.round(want)} is not reached: at its smallest the block is ${got}px` : `; h ${Math.round(want)} is under the least the block takes on a shared page (30% of the area): it is ${got}px`
+      : over ? `; the block needs ${got}px` : got < 0.9 * Math.min(want, h) ? `; ${want > h + 1 ? `the ${h}px` : `h ${Math.round(want)}`} is not filled: with its type as large as the deck's scale and its widest item allow the block is ${got}px` : ""}`;
+  d.notes.push(`report page: the bullets and "${block.name}" share the body area (y ${top}–632): ${block.name} y ${Math.round(top)}–${Math.round(end)}, the bullets from y ${y} at line height ${lh}${asked || (walk([g]).some((n) => n.el.type === "chart") && want === undefined && block.type === "group" ? `; "h" on "${block.name}" (with replace, no y) gives it more or less of the area, the bullets the rest` : "")}`);
   return true;
 }
 

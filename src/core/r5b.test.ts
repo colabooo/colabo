@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newDeck, type Deck, type Element, type GroupEl, type TableEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
-import { cellStyle } from "./table";
+import { cellStyle, tableOutset } from "./table";
 import { lintDeck, wordCount } from "../lint/rules";
 
 const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
@@ -93,8 +93,8 @@ describe("r5 review 4: a ruled table's cell styles stay linear per cell", () => 
     for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) cellStyle(t, r, c);
     // main: ~10 ms; the cubic version: ~3 s. A generous bound for a loaded test run.
     expect(performance.now() - t0).toBeLessThan(400);
-    // The filled outer cell still insets every row's outer columns.
-    expect(cellStyle(t, 0, 0).pad.l).toBeGreaterThan(0);
+    // The filled row draws the table out past both edges (r6), its text staying on them.
+    expect([tableOutset(t), cellStyle(t, 0, 0).pad.l]).toEqual([{ l: 8, r: 8 }, 0]);
   });
 });
 

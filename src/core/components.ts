@@ -767,6 +767,13 @@ function bars(f: Fill, n: number, at: number, names: string[], amounts: number[]
   const end0 = Math.max(Math.floor((titleEnd + 24 + Math.max(0, (room - L.block) / 2)) / 8) * 8, Math.min(Math.ceil((reach - L.block) / 8) * 8, 656 - L.block)) + L.block;
   const top = n > 1 ? Math.min(end0 - L.block, snap(titleEnd + 64)) : end0 - L.block, last = L.rowH + 12 + bar;
   const pitch = n > 1 ? Math.max(L.pitch, Math.min(Math.round(L.pitch * 1.6), Math.floor((end0 - top - last) / (n - 1)))) : L.pitch;
+  const fillW = (i: number) => Math.max(bar, Math.round((1120 * amounts[i]) / longest));
+  // Each value's right edge at its bar's end, clear of its name; ends within 16px of each other share the farther one,
+  // and none centres within 6px of a bar's centre (lint near-align).
+  const nameWs = range(n).map((i) => Math.min(1120 - vw - 24, Math.ceil(numberWidth(names[i], nm.size, nm.fc) * 1.06) + 8));
+  const ends = range(n).map((i) => Math.min(1200, Math.max(80 + fillW(i), 80 + nameWs[i] + 24 + vw)));
+  for (const i of range(n)) for (const j of range(n)) if (Math.abs(ends[i] - ends[j]) < 16) ends[i] = ends[j] = Math.max(ends[i], ends[j]);
+  for (const i of range(n)) while (ends[i] < 1200 && range(n).some((j) => Math.abs(ends[i] - vw / 2 - (80 + fillW(j) / 2)) <= 6)) ends[i] = Math.min(1200, ends[i] + 8);
   return { v: L.v, els: range(n).flatMap((i) => {
     const y = top + i * pitch, on = i + 1 === at, color = on || !at ? "text" : "muted";
     const nameW = Math.min(1120 - vw - 24, Math.ceil(numberWidth(names[i], nm.size, nm.fc) * 1.06) + 8);
@@ -779,10 +786,12 @@ function bars(f: Fill, n: number, at: number, names: string[], amounts: number[]
       text(`name-${i + 1}`, 80, y, nameW, L.rowH, names[i], { ...nm.st, size: nm.size, color }, { verticalAlign: "bottom" }),
       ...(sub && subX < 1200 - vw - 120 ? [((st: Style) => { const h = Math.max(Math.ceil(nm.size * 1.1), Math.ceil(st.size! * koLh([sub], st.lh ?? 1.35)) + 4);
         return text(`sub-${i + 1}`, subX, y + L.rowH - h, subEnd(1200 - vw - 24) - subX, h, "Model name", st, { verticalAlign: "bottom" }); })(smallRead(scale, hangulIn(sub)))] : []),
-      text(`value-${i + 1}`, 1200 - vw, y, vw, L.rowH, values[i], { ...nm0, font: "heading", size: L.v, lh: 1.2, tracking: -10, align: "right", color: on ? "accent1" : color }, { verticalAlign: "bottom" }),
+      // The value ends where its bar does (r5 A13: a 40% bar's value at the row's far end read as a full-length value),
+      // clear of its name; with a sub-name between them, at the row's end.
+      text(`value-${i + 1}`, (sub && subX < 1200 - vw - 120 ? 1200 : ends[i]) - vw, y, vw, L.rowH, values[i], { ...nm0, font: "heading", size: L.v, lh: 1.2, tracking: -10, align: "right", color: on ? "accent1" : color }, { verticalAlign: "bottom" }),
       // Square ends, slightly rounded (colabo-design: no pill shapes); the lit bar in the accent as its value (r3 C7).
       rect(`track-${i + 1}`, 80, y + L.rowH + 12, 1120, bar, "muted", { geometry: "roundRect", radius: 2, opacity: 0.25 }),
-      rect(`fill-${i + 1}`, 80, y + L.rowH + 12, Math.max(bar, Math.round((1120 * amounts[i]) / longest)), bar, on ? "accent1" : !at ? "text" : "muted", { geometry: "roundRect", radius: 2 }),
+      rect(`fill-${i + 1}`, 80, y + L.rowH + 12, fillW(i), bar, on ? "accent1" : !at ? "text" : "muted", { geometry: "roundRect", radius: 2 }),
     ];
   }) };
 }

@@ -270,3 +270,13 @@ describe("r6 item 6: shipped text and the mix agree with the app", () => {
     expect(lintDeck(d).filter((f) => f.rule === "weak-hierarchy")).toEqual([]);
   });
 });
+
+describe("r6 extra: bar-compare puts a value at its bar's end (A13)", () => {
+  it("a 40% bar's value ends near its bar, the longest bar's at the row's end", () => {
+    const d = ok(deckFor("daylight", "keynote"), [{ op: "insertComponent", slide: 0, component: "bar-compare", text: { title: "섬 항로 이용객", "name-1": "작년", "value-1": "250명", "bar-1": "250", "name-2": "올해", "value-2": "100명", "bar-2": "100", focus: "2" } }]).deck;
+    const v1 = named(d, "value-1")!, v2 = named(d, "value-2")!, f2 = els(d).find((e) => e.name === "fill-2")!;
+    expect(v1.x + v1.w).toBe(1200);
+    expect(v2.x + v2.w).toBeLessThan(1000);
+    expect(v2.x + v2.w).toBeGreaterThanOrEqual(f2.x + f2.w);
+  });
+});

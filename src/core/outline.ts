@@ -85,15 +85,33 @@ export function mixLine(deck: Deck): string {
   const r = recipeOf(deck.recipe);
   // The close is the last slide with a closing layout; slides after it are an appendix, not presented, and outside the
   // mix (r5 C12: the appendix was set aside as the close and the real close counted as evidence).
-  const counted = countedSlides(deck), isClose = (s: Deck["slides"][number]) => s.elements.some((e) => e.type === "group" && /^(closing|closing-line)(-\d+)?$/.test(e.name));
-  const closeAt = counted.map(isClose).lastIndexOf(true), end = closeAt > 0 ? closeAt : counted.length - 1, appendix = counted.slice(end + 1);
-  const slides = counted.slice(1, end);
-  if (!r || slides.length < 2) return "";
+  // A group is the layout its insert record names (r6 review: a statement's group re-run as a closing keeps the name
+  // "statement"), else the one its name is.
+  const idsOf = (s: Slide) => s.elements.flatMap((e) => (e.type === "group" ? [e.component && BUILTIN.has(e.component.id) ? e.component.id : [e.name, e.name.replace(/-\d+$/, "")].find((n) => BUILTIN.has(n))] : []))
+    .filter((x): x is string => !!x && x !== "page-furniture" && x !== "deck-mark" && x !== "agenda-tracker");
+  const CLOSE = /^(closing|closing-line)$/;
+  const counted = countedSlides(deck), isClose = (s: Slide) => idsOf(s).some((id) => CLOSE.test(id));
+  const closeAt = counted.map(isClose).lastIndexOf(true), end = closeAt > 0 ? closeAt : counted.length - 1, after = counted.slice(end + 1);
+  // After the close, a closing word or Q&A (a statement with no figures: "감사합니다 / Q&A") is presented and ends the
+  // talk; slides with evidence on them, or named an appendix, are the appendix (r6 review: the Q&A slide was called "not
+  // presented").
+  const APPENDIX = /부록|참고 자료|appendix|backup/i;
+  const words = (s: Slide) => walk(s.elements).flatMap((n) => n.el.paragraphs ?? []).map((p) => p.runs.map((x) => x.text).join("")).join(" ");
+  const ending = (s: Slide) => !APPENDIX.test(words(s)) && !walk(s.elements).some((n) => n.el.type === "table" || n.el.type === "chart") && idsOf(s).length > 0 && idsOf(s).every((id) => MIX_CLASS[id] === "statement" || CLOSE.test(id));
+  const tail = after.findIndex((s) => !ending(s)), closing = tail < 0 ? after : after.slice(0, tail), appendix = tail < 0 ? [] : after.slice(tail);
+  const nums = (ss: Slide[]) => ss.map((s) => deck.slides.indexOf(s) + 1).join(", ");
+  const afterLine = `${closing.length ? `; after the close, a closing word (presented, outside the mix): slide${closing.length > 1 ? "s" : ""} ${nums(closing)}` : ""}${appendix.length ? `; after the close, an appendix (not presented, outside the mix): slide${appendix.length > 1 ? "s" : ""} ${nums(appendix)}` : ""}`;
+  // An earlier closing slide is not evidence: it is a close said twice, outside the mix and named.
+  const slides = counted.slice(1, end).filter((s) => !isClose(s)), early = counted.slice(1, end).filter(isClose);
+  const earlyLine = early.length ? `; an earlier closing slide (outside the mix; the close is the last one, slide ${deck.slides.indexOf(counted[end]) + 1}): slide${early.length > 1 ? "s" : ""} ${nums(early)}` : "";
+  if (!r) return "";
+  // A close early in the deck (slide 2) leaves nothing to class: the line says where the close is and what follows it.
+  if (slides.length < 2) return closeAt > 0 && after.length ? `Mix: the close is slide ${deck.slides.indexOf(counted[end]) + 1}, so ${slides.length ? "one slide is" : "no slide is"} between the cover and it to class${earlyLine}${afterLine}` : "";
   const kinds = { statement: new Map<string, number>(), evidence: new Map<string, number>(), breather: new Map<string, number>() }, none: number[] = [];
   for (const s of slides) {
     // A report page is classed by what its body holds (r3 B16: "report-page ×7" hid a table, a metric grid, a spec list):
     // the body layout on it, its table, a chart on it; else its prose.
-    const ids = s.elements.flatMap((e) => (e.type === "group" ? [[e.name, e.name.replace(/-\d+$/, "")].find((n) => BUILTIN.has(n) && n !== "page-furniture" && n !== "deck-mark" && n !== "agenda-tracker")] : [])).filter((x): x is string => !!x);
+    const ids = idsOf(s);
     const page = ids[0] === "report-page", all = walk(s.elements).map((n) => n.el);
     const id = page ? ids.find((x) => x !== "report-page") ?? (all.some((e) => e.type === "chart") ? "report-page chart" : all.some((e) => e.type === "table") ? "report-page table" : "report-page") : ids[0];
     if (!id) { none.push(deck.slides.indexOf(s) + 1); continue; }
@@ -103,8 +121,7 @@ export function mixLine(deck: Deck): string {
   const total = slides.length - none.length;
   if (!total) return "";
   const part = (k: keyof typeof kinds) => { const n = [...kinds[k].values()].reduce((a, b) => a + b, 0); return `${k} ${(n / total).toFixed(2)} (aim ${r.mix[k]})${n ? `: ${[...kinds[k]].map(([id, c]) => `${id}${c > 1 ? ` ×${c}` : ""}`).join(", ")}` : ""}`; };
-  const after = appendix.map((s) => deck.slides.indexOf(s) + 1);
-  return `Mix of ${total} slides (cover and close aside, step runs once; ±0.15 is fine): ${part("statement")}; ${part("evidence")}; ${part("breather")}${none.length ? `; not classed (no component): slide${none.length > 1 ? "s" : ""} ${none.join(", ")}` : ""}${after.length ? `; after the close, an appendix (not presented, outside the mix): slide${after.length > 1 ? "s" : ""} ${after.join(", ")}` : ""}`;
+  return `Mix of ${total} slides (cover and close aside, step runs once; ±0.15 is fine): ${part("statement")}; ${part("evidence")}; ${part("breather")}${none.length ? `; not classed (no component): slide${none.length > 1 ? "s" : ""} ${none.join(", ")}` : ""}${earlyLine}${afterLine}`;
 }
 
 /** `only` limits the listing to some slides; they keep their deck numbers. */

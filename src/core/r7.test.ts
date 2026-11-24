@@ -235,6 +235,39 @@ describe("r7 finding 9: comparison's rows step up no further than the drawn titl
   });
 });
 
+describe("r7 finding 10: the mix line's close", () => {
+  const deckOf = (kinds: [string, Record<string, string>][]) => ok(deckFor("cobalt", "pitch"), kinds.flatMap(([c, text], i) => [...(i ? [{ op: "addSlide", index: i }] : []), { op: "insertComponent", slide: i, component: c, text }])).deck;
+  const COVER: [string, Record<string, string>] = ["cover", { title: "섬마을 항로 개편" }];
+  const ST: [string, Record<string, string>] = ["statement", { claim: "아침 첫 배가 가장 붐빕니다" }];
+  const TB: [string, Record<string, string>] = ["table-clean", { title: "운항편별 정시율", table: TABLE }];
+  const HS: [string, Record<string, string>] = ["hero-stat", HERO];
+  const CL: [string, Record<string, string>] = ["closing", { message: "새 시간표 시행을 승인해 주십시오" }];
+  it("a close made by a replace into a statement's group is the close", () => {
+    const d = deckOf([COVER, ST, TB, HS, ST, TB]);
+    const r = ok(d, [{ op: "insertComponent", slide: 4, component: "closing", replace: "statement", text: { message: "새 시간표 시행을 승인해 주십시오" } }]).deck;
+    expect(r.slides[4].elements[0].name).toBe("statement");
+    expect(mixLine(r)).toMatch(/^Mix of 3 slides/);
+    expect(mixLine(r)).toMatch(/an appendix \(not presented, outside the mix\): slide 6$/);
+  });
+  it("a close on slide 2 does not empty the line", () => {
+    const m = mixLine(deckOf([COVER, CL, TB, TB, TB, TB]));
+    expect(m).not.toBe("");
+    expect(m).toMatch(/slide 2/);
+    expect(m).toMatch(/3, 4, 5, 6/);
+  });
+  it("a thanks / Q&A slide after the close is not called an appendix", () => {
+    const m = mixLine(deckOf([COVER, ST, TB, HS, CL, ["statement", { claim: "감사합니다", support: "Q&A" }]]));
+    expect(m).not.toMatch(/appendix/);
+    expect(m).toMatch(/slide 6/);
+  });
+  it("an earlier closing slide is not counted as evidence", () => {
+    const m = mixLine(deckOf([COVER, ST, CL, TB, HS, ["closing-line", { line: "고맙습니다" }]]));
+    expect(m).toMatch(/^Mix of 3 slides/);
+    expect(m).toMatch(/evidence 0\.67 \(aim [\d.]+\): table-clean, hero-stat;/);
+    expect(m).toMatch(/an earlier closing slide \(outside the mix; the close is the last one, slide 6\): slide 3/);
+  });
+});
+
 describe("r7 finding 11: w with y and h keeps the box", () => {
   it("a narrow table given the body area starts at its box's top", () => {
     const r = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "table-clean", y: 244, h: 388, w: 560, text: { title: "정시율", table: TABLE } }]);

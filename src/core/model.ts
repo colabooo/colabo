@@ -261,6 +261,8 @@ export const ComponentRecordSchema = z.strictObject({
   // `parts`: each body part's type, x, y and w then, so a move is read from the parts that are still there (r8 review: a
   // title deleted by hand lowered the body's top and read as a move).
   at: z.strictObject({ x: z.number(), y: z.number(), w: z.number().nonnegative(), h: z.number().nonnegative(), parts: z.array(z.tuple([z.string(), z.number(), z.number(), z.number()])).optional() }).optional(),
+  // The fill the app set the scrim over the group's photo to: a scrim that has another now was set by hand.
+  scrim: GradientSchema.optional(),
 });
 export type ComponentRecord = z.infer<typeof ComponentRecordSchema>;
 /** A saved record as a hint, not data the deck needs (r5 review: a numeric "size" made the whole deck refuse to open):
@@ -277,7 +279,8 @@ export function recordOf(raw: unknown): ComponentRecord | undefined {
   const a = r.at && typeof r.at === "object" && !Array.isArray(r.at) ? (r.at as Record<string, unknown>) : {};
   const parts = Array.isArray(a.parts) ? (a.parts as unknown[]).filter((q): q is [string, number, number, number] => Array.isArray(q) && q.length === 4 && typeof q[0] === "string" && fine(q[1]) && fine(q[2]) && fine(q[3])) : [];
   const at = fine(a.x) && fine(a.y) && fine(a.w) && fine(a.h) && (a.w as number) >= 0 && (a.h as number) >= 0 ? { x: a.x as number, y: a.y as number, w: a.w as number, h: a.h as number, ...(parts.length && { parts }) } : undefined;
-  return { id: r.id, options, ...(fine(r.scale, true) && { scale: r.scale as number }), ...(Object.keys(box).length && { box }), ...(at && { at }) };
+  const scrim = GradientSchema.safeParse(r.scrim);
+  return { id: r.id, options, ...(fine(r.scale, true) && { scale: r.scale as number }), ...(Object.keys(box).length && { box }), ...(at && { at }), ...(scrim.success && { scrim: scrim.data }) };
 }
 /** Children use slide coordinates; x·y·w·h are the union of the children's unrotated boxes (core keeps it so). */
 // paragraphs?: undefined lets `el.paragraphs ?? []` read any element.

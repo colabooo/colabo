@@ -7,7 +7,7 @@ import { imageSourceRect } from "./image";
 import { contrastRatio } from "../lint/color";
 import { CHART_PAD, chartTextW, niceScale } from "./chart";
 import { MB, readAssets, unzipCapped } from "./file";
-import { ElementSchema, HexColor, mapPaint, resolveColor, slotOf, type Element, type ImageEl, type Paragraph, type Run, type ShapeEl, type TableEl, type TextEl, type Theme } from "./model";
+import { ElementSchema, HexColor, mapPaint, resolveColor, slotOf, type Element, type Gradient, type ImageEl, type Paragraph, type Run, type ShapeEl, type TableEl, type TextEl, type Theme } from "./model";
 import { CELL_RUN_SIZE, listIndent, RUN_SIZE } from "./textLayout";
 import { GENERIC_ADVANCES, runAdvances, runType, textAdvance, type Advances } from "../fonts/registry";
 import { keepGrid } from "./table";
@@ -2091,20 +2091,22 @@ const withScrim = (els: Element[], scrim: NonNullable<ReturnType<typeof scrimFor
     : e.type === "shape" && e.geometry === "line" && e.stroke && typeof e.stroke.color === "string" ? { ...e, stroke: { ...e.stroke, color: swap(e.stroke.color) } }
     : e);
 };
+/** The gradient of a photo layout's scrim, or undefined. */
+export const scrimOf = (g: Element): Gradient | undefined => { const f = g.type === "group" ? g.children.find((e): e is ShapeEl => e.type === "shape" && slotOf(e) === "scrim")?.fill : undefined; return typeof f === "object" ? f : undefined; };
+const sameGradient = (a: Gradient, b: Gradient) => { const key = (g: Gradient) => JSON.stringify([g.kind, g.angle ?? 0, g.stops.map((s) => [s.color, s.pos, s.alpha ?? 1])]); return key(a) === key(b); };
 /** A photo layout's group with its scrim set again for its photo as it now is (r6 A12: a crop changed with update left the
- * scrim set for the old one, and a better crop read as a contrast failure): the app's own scrim (three stops, top to
- * bottom, in the background or the text colour) over the layout's photo, the words where they are. Undefined when the
- * group has no such scrim (one made or changed by hand stays). */
-export function rescrim(g: Element, theme: Theme): Element[] | undefined {
+ * scrim set for the old one, and a better crop read as a contrast failure), the words where they are. Only the app's own
+ * scrim: the one its record holds (W5 review: one darkened by hand, three stops as the app's are, was set back); in a deck
+ * from before that, the one the app would set for the photo as it was (`was`). Undefined otherwise. */
+export function rescrim(g: Element, theme: Theme, was: ImageEl): Element[] | undefined {
   if (g.type !== "group") return undefined;
-  const c = getComponent(g.component?.id ?? g.name.replace(/-\d+$/, ""));
-  const img = g.children.find((e): e is ImageEl => e.type === "image" && slotOf(e) === "image"), scrim = g.children.find((e): e is ShapeEl => e.type === "shape" && slotOf(e) === "scrim");
-  const f = scrim?.fill;
-  if (!c?.imageSlots?.includes("image") || !img?.assetId || !f || typeof f !== "object" || f.kind !== "linear" || f.angle !== 270 || f.stops.length !== 3) return undefined;
-  const tone = f.stops[0].color;
-  if ((tone !== "bg" && tone !== "text") || f.stops.some((s) => s.color !== tone)) return undefined;
-  const set = scrimFor(theme, g.children.filter((e): e is TextEl => e.type === "text"), img, img.assetId, tone === "text" ? "text" : undefined);
-  return set ? withScrim(g.children, set) : undefined;
+  const c = getComponent(g.component?.id ?? g.name.replace(/-\d+$/, "")), img = g.children.find((e): e is ImageEl => e.type === "image" && slotOf(e) === "image"), f = scrimOf(g);
+  if (!c?.imageSlots?.includes("image") || !img?.assetId || !f) return undefined;
+  const set = (photo: ImageEl) => scrimFor(theme, g.children.filter((e): e is TextEl => e.type === "text"), photo, photo.assetId, f.stops[0].color === "text" ? "text" : undefined);
+  const own = g.component?.scrim ?? set(was)?.fill;
+  if (typeof own !== "object" || !sameGradient(own, f)) return undefined;
+  const next = set(img);
+  return next ? withScrim(g.children, next) : undefined;
 }
 // ---- words over a busy photo (r3 B17, r4 A4/A12): texture is a cell's edges, as they show through the scrim ----
 const lumOf = (hex: string) => 0.2126 * parseInt(hex.slice(1, 3), 16) + 0.7152 * parseInt(hex.slice(3, 5), 16) + 0.0722 * parseInt(hex.slice(5, 7), 16);

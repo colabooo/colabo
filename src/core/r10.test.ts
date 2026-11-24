@@ -148,3 +148,51 @@ describe("r10 M2: after a part deleted by hand, a replace never pairs an item's 
     expect(b.got.slice(1).map(([, l]) => l)).toEqual(["도입 뒤 대기", "도입 뒤 회전"]);
   });
 });
+
+describe("r10 m1: a crop update sets the app's own scrim again, and only that", () => {
+  const PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+  const photo = async () => { const id = await putAsset(PX); Object.assign(getAsset(id)!, { width: 2560, height: 1440, grid: Array.from({ length: 64 }, (_, k) => (k % 8 < 4 ? "#f4f4f4ff" : "#202020ff")), spread: undefined, texture: undefined }); return id; };
+  type Grad = { kind: "linear"; angle: number; stops: { color: string; pos: number; alpha: number }[] };
+  const scrim = (d: Deck) => els(d).find((e) => slotOf(e) === "scrim") as Omit<ShapeEl, "fill"> & { fill: Grad };
+  const crop = (d: Deck, c: Record<string, number>) => ok(d, [{ op: "update", slide: 0, target: "image", props: { crop: { l: 0, r: 0, t: 0, b: 0, ...c } } }]);
+  const tune = (d: Deck, f: (fill: Grad) => unknown) => ok(d, [{ op: "update", slide: 0, target: "scrim", props: { fill: f(scrim(d).fill) } }]).deck;
+  const made = async () => ok(deckFor("daylight", "keynote"), [ins(0, "statement-center", { claim: "천천히 걸으면\n더 많이 보인다" }, { images: { image: await photo() } })]).deck;
+  const plain = (d: Deck): Deck => { const c = structuredClone(d); for (const e of c.slides[0].elements) if (e.type === "group") delete (e.component as { scrim?: unknown } | undefined)?.scrim; return c; };
+  const HANDS: [string, (f: Grad) => unknown][] = [
+    ["every alpha darker", (f) => ({ ...f, stops: f.stops.map((s) => ({ ...s, alpha: 0.85 })) })],
+    ["a hundredth off", (f) => ({ ...f, stops: f.stops.map((s, i) => (i ? s : { ...s, alpha: Math.round((s.alpha + 0.01) * 100) / 100 })) })],
+    ["a stop moved", (f) => ({ ...f, stops: f.stops.map((s, i) => (i === 1 ? { ...s, pos: 0.4 } : s)) })],
+  ];
+  for (const [what, f] of HANDS) for (const old of [false, true])
+    it(`a scrim tuned by hand stays (${what}${old ? ", a deck from before the record" : ""}), and nothing is said of it`, async () => {
+      const d = tune(old ? plain(await made()) : await made(), f), mine = structuredClone(scrim(d).fill);
+      const r = crop(d, { r: 0.5, b: 0.5 });
+      expect(scrim(r.deck).fill).toEqual(mine);
+      expect(notes(r)).not.toMatch(/scrim/);
+      // The same after another crop, and after a save.
+      expect(scrim(crop(decodeDeck(encodeDeck(r.deck, getAsset)).deck, { l: 0.5, b: 0.5 }).deck).fill).toEqual(mine);
+    });
+  for (const old of [false, true])
+    it(`the app's own is set again at every crop${old ? " (a deck from before the record)" : ""}, also after its group moved or was resized, or was saved`, async () => {
+      const d = old ? plain(await made()) : await made(), fresh = async (c: Record<string, number>) => JSON.stringify(scrim(crop(await made(), c).deck).fill);
+      const a = crop(d, { r: 0.5, b: 0.5 });
+      expect(notes(a)).toMatch(/the scrim over it is set again/);
+      expect(JSON.stringify(scrim(a.deck).fill)).toBe(await fresh({ r: 0.5, b: 0.5 }));
+      const b = crop(decodeDeck(encodeDeck(a.deck, getAsset)).deck, { l: 0.5, b: 0.5 });
+      expect(notes(b)).toMatch(/the scrim over it is set again/);
+      expect(JSON.stringify(scrim(b.deck).fill)).not.toBe(JSON.stringify(scrim(a.deck).fill));
+      const g = b.deck.slides[0].elements[0], moved = ok(b.deck, [{ op: "update", slide: 0, target: g.id, props: { x: g.x + 1 } }]).deck;
+      expect(notes(crop(moved, { r: 0.5, b: 0.5 }))).toMatch(/the scrim over it is set again/);
+    });
+  it("put back to the app's own by a replace, it follows the crop again", async () => {
+    const d = ok(tune(await made(), HANDS[0][1]), [ins(0, "statement-center", undefined, { replace: "statement-center" })]).deck;
+    expect(notes(crop(d, { r: 0.5, b: 0.5 }))).toMatch(/the scrim over it is set again/);
+  });
+  it("a record with a scrim that is no gradient loads without it", async () => {
+    const raw = JSON.parse(JSON.stringify(await made()));
+    raw.slides[0].elements[0].component.scrim = { kind: "linear", stops: 3 };
+    const p = DeckSchema.parse(raw).slides[0].elements[0] as GroupEl;
+    expect(p.component!.id).toBe("statement-center");
+    expect(p.component!.scrim).toBeUndefined();
+  });
+});

@@ -37,7 +37,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, roleStyle, roleSizes, mainRoleSize, rescrim, layoutIdOf, roleFamily, longClaim, familyOf, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
+import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, layoutIdOf, roleFamily, longClaim, familyOf, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
 import { face, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, translate, updated, walk, type Path } from "./tree";
@@ -1085,7 +1085,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const moved = { ...(shift.dx && geo.x === undefined && { x: at.x }), ...(shift.dy && geo.y === undefined && !box && { y: at.y }) };
       const boxRec = Object.fromEntries(Object.entries(nested ? was ?? {} : { ...drawnBox, ...moved }).filter(([, v]) => v !== undefined).map(([key, v]) => [key, Math.round(v! * 100) / 100])) as NonNullable<GroupEl["component"]>["box"];
       // With it, where the body is drawn, so a later move of the group (by any path) moves the box with it.
-      (el as GroupEl).component = { id: c.id, options: { ...kept, ...lit, ...(nested ? {} : Object.fromEntries(Object.entries(asked).filter(([k, v]) => applies(k, v)))) }, ...(Math.abs(k - 1) > 0.01 && { scale: Math.round(k * 1000) / 1000 }), ...(boxRec && Object.keys(boxRec).length && { box: boxRec }), at: atOf(el as GroupEl) };
+      (el as GroupEl).component = { id: c.id, options: { ...kept, ...lit, ...(nested ? {} : Object.fromEntries(Object.entries(asked).filter(([k, v]) => applies(k, v)))) }, ...(Math.abs(k - 1) > 0.01 && { scale: Math.round(k * 1000) / 1000 }), ...(boxRec && Object.keys(boxRec).length && { box: boxRec }), at: atOf(el as GroupEl), ...(c.imageSlots?.includes("image") && scrimOf(el) && { scrim: scrimOf(el) }) };
       // A replaced group keeps its id (animations and references stay) and its name.
       if (old) { el.id = old.el.id; if (op.name === undefined) el.name = old.el.name; }
       slide.elements.splice(index, 0, el);
@@ -1219,16 +1219,17 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const plain = k === 1 && Math.abs(sx - 1) < 1e-6 && Math.abs(sy - 1) < 1e-6, at0 = atOf(next as GroupEl);
         const ox = plain && b?.x === undefined ? next.x - el.x + (live.moved?.dx ?? 0) : 0, oy = plain && b?.y === undefined ? next.y - el.y + (live.moved?.dy ?? 0) : 0;
         const at = { ...at0, x: round2(at0.x - ox), y: round2(at0.y - oy), ...(at0.parts && { parts: at0.parts.map(([t, x, y, w]): [string, number, number, number] => [t, round2(x - ox), round2(y - oy), w]) }) };
-        next = { ...next, component: { id: rec.id, options: rec.options, ...(Math.abs(s1 - 1) > 0.01 && { scale: Math.round(s1 * 1000) / 1000 }), ...(Object.keys(box).length && { box }), at } };
+        next = { ...next, component: { id: rec.id, options: rec.options, ...(rec.scrim && { scrim: rec.scrim }), ...(Math.abs(s1 - 1) > 0.01 && { scale: Math.round(s1 * 1000) / 1000 }), ...(Object.keys(box).length && { box }), at } };
       }
       elements[ei] = next;
       checkElementColors(deck, elements[ei], Object.keys(props));
       // Another crop, fit or picture under a photo layout's words: its scrim is set again for it (rescrim).
       if (next.type === "image" && path.length === 2 && slotOf(next) === "image" && ["crop", "fit", "assetId"].some((p) => p in props)) {
-        const g = slide.elements[path[0]] as GroupEl, children = rescrim(g, deck.theme);
+        const g = slide.elements[path[0]] as GroupEl, children = rescrim(g, deck.theme, el as ImageEl);
         if (children) {
           const flipped = JSON.stringify(children.filter((e) => e.type === "text")) !== JSON.stringify(g.children.filter((e) => e.type === "text"));
           g.children = children;
+          if (g.component) g.component = { ...g.component, scrim: scrimOf(g) };
           d.notes.push(`update "${el.name}": the scrim over it is set again for the photo as it is now${flipped ? " (and the words' colours with it)" : ""}; to lay the words out again too, re-run the layout ({"op":"insertComponent","component":"${g.component?.id ?? g.name}","replace":"${g.name}"} with no text)`);
         }
       }

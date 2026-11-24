@@ -32,7 +32,8 @@ pub struct Bridge {
     crashed: AtomicBool,
 }
 
-/// What an agent is told when the page's web process ends under its call.
+/// What an agent is told when the page's web process ends under its call. Only macOS reports that (main.rs).
+#[cfg(any(target_os = "macos", test))]
 const WEB_PROCESS_GONE: &str = "app_reloaded: Colabo's page stopped while this call ran (its web process ended, for example out of memory) and is reloading with the unsaved work restored; this call's result is lost. Call outline to see the deck, then retry";
 
 /// What a reloading page picks up (`ai_resume`).
@@ -68,6 +69,7 @@ impl Bridge {
 
     /// The web process ended (wry would only reload the page, leaving the call in flight to wait out its two minutes):
     /// the calls it was running fail now, new ones are told the app is starting until the reloaded page listens.
+    #[cfg(any(target_os = "macos", test))]
     pub fn terminated(&self) {
         eprintln!("colabo: the page's web process ended; reloading the page");
         let mut pending = self.pending.lock().unwrap();

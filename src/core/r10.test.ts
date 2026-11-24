@@ -3,7 +3,7 @@
 // system, a city library, a ferry line), never the test briefs.
 import { describe, expect, it } from "vitest";
 import { strToU8, zipSync } from "fflate";
-import { DeckSchema, newDeck, slotOf, type Deck, type Element, type GroupEl, type ImageEl, type ShapeEl, type TextEl } from "./model";
+import { DeckSchema, newDeck, slotOf, type Deck, type Element, type GroupEl, type ImageEl, type ShapeEl, type TableEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
 import { decodeDeck, encodeDeck } from "./file";
@@ -435,4 +435,24 @@ describe("r10 m7: exhibit's head band holds its own parts apart", () => {
     const b = band({ "section-label": "02 이용", "deck-name": DECK });
     expect(b.fig.x).toBeLessThan(260);
   });
+});
+
+describe("r10 m8: a filled table is drawn and exported on the slide", () => {
+  const made = (x: number, w: number, fillRow = 1) => {
+    const d = ok(newDeck(), [{ op: "add", slide: 0, element: { type: "table", name: "t", x, y: 200, w, h: 120, columns: [w / 2, w / 2], rows: [40, 40, 40], cells: [["편", "정시율"], ["첫 배", "96%"], ["막배", "91%"]].map((r) => r.map((t) => ({ paragraphs: [{ runs: [{ text: t }] }] }))), rules: { top: { color: "text", width: 2 }, rows: { color: "muted", width: 1 } } } }]).deck;
+    return ok(d, [0, 1].map((col) => ({ op: "updateCell", slide: 0, target: "t", row: fillRow, col, props: { fill: "surface" } }))).deck.slides[0].elements[0] as TableEl;
+  };
+  for (const [x, w] of [[0, 1280], [0, 600], [5, 600], [80, 1120], [680, 600], [675, 600], [-20, 600], [700, 600]])
+    it(`x ${x}, w ${w}: the fill stops at the slide's edges`, async () => {
+      const { tableOutset, drawnColumns } = await import("./table"), t = made(x, w), o = tableOutset(t);
+      const p = t.padding ?? 8, inside = x >= 0 && x + w <= 1280;
+      expect(o).toEqual({ l: Math.max(0, Math.min(p, x)), r: Math.max(0, Math.min(p, 1280 - x - w)) });
+      if (inside) { expect(t.x - o.l).toBeGreaterThanOrEqual(0); expect(t.x + t.w + o.r).toBeLessThanOrEqual(1280); }
+      expect(drawnColumns(t).reduce((a, b) => a + b, 0)).toBeCloseTo(t.w + o.l + o.r);
+      if (inside) {
+        const { tableXml } = await import("../export/pptx/table"), x = tableXml(t, 2, "t", newDeck().theme, 1);
+        expect(x).toContain(`<a:off x="${(t.x - o.l) * 9525}" y="${t.y * 9525}"/><a:ext cx="${(t.w + o.l + o.r) * 9525}"`);
+        expect(x).not.toMatch(/<a:off x="-/);
+      }
+    });
 });

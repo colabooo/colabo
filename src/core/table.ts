@@ -1,4 +1,4 @@
-import { newId, type Cell, type Paragraph, type TableEl, type TableRules } from "./model";
+import { newId, SLIDE_W, type Cell, type Paragraph, type TableEl, type TableRules } from "./model";
 import { CELL_PAD, CELL_RUN_SIZE } from "./textLayout";
 
 const sum = (ns: number[]) => ns.reduce((a,b) => a+b,0);
@@ -126,11 +126,13 @@ export function rowType(t: TableEl, row: number): { size: number; weight?: numbe
  * text stays on the table's edges, where the slide's title and the other text start (r6 B11, C11: a fill moved every row's
  * text 12px off that line), the fill keeps its air past it, and the table's rules end where the fill does (r5 B8, C8: a
  * fill ran 12px past them). The app's grid and the PPTX's frame are wider by it, still one plain table. One pass over the
- * anchors (a lookup per cell made every call cubic, r5 review). */
+ * anchors (a lookup per cell made every call cubic, r5 review). Never past the slide's edges (W5 review: a table at x 0 was
+ * exported at a negative offset). */
 export function tableOutset(t: TableEl): { l: number; r: number } {
   if (!t.rules || line(t.rules.sides)) return { l: 0, r: 0 };
   const p = t.padding ?? CELL_PAD, filled = anchors(t).filter(({ col, cell }) => !!cellFill(t, cell, col));
-  return { l: filled.some(({ col }) => col === 0) ? p : 0, r: filled.some(({ col, cell }) => col + (cell.colSpan ?? 1) === t.columns.length) ? p : 0 };
+  const l = Math.max(0, Math.min(p, t.x)), r = Math.max(0, Math.min(p, SLIDE_W - t.x - t.w));
+  return { l: filled.some(({ col }) => col === 0) ? l : 0, r: filled.some(({ col, cell }) => col + (cell.colSpan ?? 1) === t.columns.length) ? r : 0 };
 }
 /** The table's columns as drawn: the outer ones wider by the outset. */
 export const drawnColumns = (t: TableEl, o = tableOutset(t)) => t.columns.map((w, c) => w + (c === 0 ? o.l : 0) + (c === t.columns.length - 1 ? o.r : 0));

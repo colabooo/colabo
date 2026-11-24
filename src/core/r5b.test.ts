@@ -49,7 +49,7 @@ describe("r5 review 2: a replace never pins a size the call did not ask for", ()
   });
   it("a size the call gave is kept by a later replace that leaves it out (recorded on the group, saved with the deck)", () => {
     const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "hero-stat", text: { number: "3,000", caption: "Crossings a year", size: "120" } }]).deck;
-    expect((d.slides[0].elements[0] as GroupEl).component).toEqual({ id: "hero-stat", options: { size: "120" } });
+    expect((d.slides[0].elements[0] as GroupEl).component).toMatchObject({ id: "hero-stat", options: { size: "120" } });
     const r = ok(d, [{ op: "insertComponent", slide: 0, component: "hero-stat", replace: "hero-stat", text: { caption: "Crossings a year on the new line" } }]);
     expect(top(named(r.deck, "number"))).toBe(120);
     expect(notes(r)).toMatch(/options kept from its earlier calls: size 120/);

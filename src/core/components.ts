@@ -1205,7 +1205,9 @@ export function chartData(f: Fill, placeholder: { categories: string[]; series: 
 const chartPair: Build = (f, theme, sq, scale = "talk", _recipe, room) => {
   const titles = [valueOf(f, "chart-1-title", "First breakdown"), valueOf(f, "chart-2-title", "Second breakdown")], hg = hangulIn(...titles);
   const ts = roleStyle("lead", scale, hg, { weight: 700 }), ladder = scale === "read" ? [roleLadder("lead", scale, hg).at(-1)!] : roleLadder("lead", scale, hg);
-  const tz = sizeFor(titles, ladder, 544, 2, faceOf(theme, ts, wideOf(sq, "chart-#-title"))), th = Math.ceil(most(titles, tz, 544, faceOf(theme, ts)) * tz * koLh(titles, ts.lh ?? 1.2)) + 4;
+  const tz = sizeFor(titles, ladder, 544, 2, faceOf(theme, ts, wideOf(sq, "chart-#-title")));
+  // Charts given no titles take the room the titles would (a page whose head says what they show).
+  const th = !filled(f) || f["chart-1-title"]?.trim() || f["chart-2-title"]?.trim() ? Math.ceil(most(titles, tz, 544, faceOf(theme, ts)) * tz * koLh(titles, ts.lh ?? 1.2)) + 4 : -8;
   // Its own content title (as the row layouts), the pair in the room under it.
   const head = ownTitle(f, scale, theme, sq), top = head.length ? underTitle(head) : 176;
   const unit = f.unit?.trim(), uh = unit ? 32 : 0, h = room ?? 624 - top, cy = top + th + 8 + uh, ch = Math.max(160, top + h - cy);
@@ -1224,7 +1226,7 @@ const chartPair: Build = (f, theme, sq, scale = "talk", _recipe, room) => {
   return [
     ...head,
     ...[0, 1].flatMap((k) => [
-      text(`chart-${k + 1}-title`, 80 + k * 576, top, 544, th, k ? "Second breakdown" : "First breakdown", { ...ts, size: tz }, { verticalAlign: "bottom" }),
+      text(`chart-${k + 1}-title`, 80 + k * 576, top, 544, Math.max(0, th), k ? "Second breakdown" : "First breakdown", { ...ts, size: tz }, { verticalAlign: "bottom" }),
       { ...at(`chart-${k + 1}`, 80 + k * 576, cy, 544, ch), type: "chart", kind: "bar", horizontal: true, labels: true, axis: "none", ...data[k], min: sc.min, max: sc.max, labelWidth } as Element,
     ]),
     ...(unit ? [text("unit", 80, top + th + 8, 1120, 24, "Unit", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" }))] : []),
@@ -1886,7 +1888,9 @@ export function scrimStops(need: { y: number; a: number }[]): number[] {
  * Null without a theme; `colours`: the colour tokens to swap on the words (and hairlines) for the opposite polarity. */
 const FLIP_AT = 0.25, FLIP_GAIN = 0.15, FLIP_TIE = 0.1, ACCENT_COST = 0.1, SCRIM_MAX = 0.95;
 export const SCRIM_BEND = 0.1, SPREAD_MAX = 0.75;
-export function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: ImageEl, assetId: string | undefined): { fill: ShapeEl["fill"]; colours?: Record<string, string> } | null {
+/** `keep`: the polarity the words are set in stays ("text": light words swapped to the background colour on a scrim in
+ * the text colour), and only the stops are set again. */
+export function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: ImageEl, assetId: string | undefined, keep?: "text"): { fill: ShapeEl["fill"]; colours?: Record<string, string> } | null {
   if (!theme) return null;
   const hexOf = (c: string) => hex6(resolveColor(theme, c)), bg = hexOf("bg"), asset = assetId ? getAsset(assetId) : undefined, crop = asset && imageSourceRect(photo, asset);
   // What lies under a point: the cell's mean, then its spread's ends (each over the slide background where translucent).
@@ -1914,6 +1918,7 @@ export function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: Image
     });
   });
   const fill = (scrim: string, stops: number[]): ShapeEl["fill"] => ({ kind: "linear", angle: 270, stops: stops.map((alpha, i) => ({ color: scrim, pos: i / 2, alpha })) });
+  if (keep) return { fill: fill("text", scrimStops(needs(hexOf("text"), (c) => c))) };
   const own = scrimStops(needs(bg, (c) => c)), ownTone = Math.max(...scrimStops(needs(bg, (c) => c, false)));
   if (Math.max(...own) <= FLIP_AT) return { fill: fill("bg", own) };
   // The opposite: words in the background colour on the text colour; an accent is kept where it needs a scrim at most
@@ -1927,6 +1932,31 @@ export function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: Image
   const whole = asset?.grid ? `#${[1, 3, 5].map((i) => Math.round(asset.grid!.reduce((t, c) => t + parseInt(c.slice(i, i + 2), 16), 0) / asset.grid!.length).toString(16).padStart(2, "0")).join("")}` : null;
   const favours = whole !== null && contrastRatio(bg, whole) > contrastRatio(dark, whole), other = peak(colours);
   return other <= ownTone - FLIP_GAIN || (favours && other <= ownTone + FLIP_TIE) ? { fill: fill("text", scrimStops(needs(dark, (c) => colours[c] ?? c))), colours } : { fill: fill("bg", own) };
+}
+/** A photo layout's scrim and word colours set by `scrim` (scrimFor): the opposite polarity is plain data, the words' (and
+ * hairlines') colour tokens swapped, the scrim in the text colour. */
+const withScrim = (els: Element[], scrim: NonNullable<ReturnType<typeof scrimFor>>): Element[] => {
+  const swap = (c: string) => scrim.colours?.[c] ?? c;
+  return els.map((e): Element => slotOf(e) === "scrim" && e.type === "shape" ? { ...e, fill: scrim.fill }
+    : !scrim.colours || slotOf(e) === "image" ? e
+    : e.type === "text" ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, runs: p.runs.map((r) => (typeof r.color === "object" ? r : { ...r, color: swap(r.color ?? "text") })) })) }
+    : e.type === "shape" && e.geometry === "line" && e.stroke && typeof e.stroke.color === "string" ? { ...e, stroke: { ...e.stroke, color: swap(e.stroke.color) } }
+    : e);
+};
+/** A photo layout's group with its scrim set again for its photo as it now is (r6 A12: a crop changed with update left the
+ * scrim set for the old one, and a better crop read as a contrast failure): the app's own scrim (three stops, top to
+ * bottom, in the background or the text colour) over the layout's photo, the words where they are. Undefined when the
+ * group has no such scrim (one made or changed by hand stays). */
+export function rescrim(g: Element, theme: Theme): Element[] | undefined {
+  if (g.type !== "group") return undefined;
+  const c = getComponent(g.component?.id ?? g.name.replace(/-\d+$/, ""));
+  const img = g.children.find((e): e is ImageEl => e.type === "image" && slotOf(e) === "image"), scrim = g.children.find((e): e is ShapeEl => e.type === "shape" && slotOf(e) === "scrim");
+  const f = scrim?.fill;
+  if (!c?.imageSlots?.includes("image") || !img?.assetId || !f || typeof f !== "object" || f.kind !== "linear" || f.angle !== 270 || f.stops.length !== 3) return undefined;
+  const tone = f.stops[0].color;
+  if ((tone !== "bg" && tone !== "text") || f.stops.some((s) => s.color !== tone)) return undefined;
+  const set = scrimFor(theme, g.children.filter((e): e is TextEl => e.type === "text"), img, img.assetId, tone === "text" ? "text" : undefined);
+  return set ? withScrim(g.children, set) : undefined;
 }
 // ---- words over a busy photo (r3 B17, r4 A4/A12): texture is a cell's edges, as they show through the scrim ----
 const lumOf = (hex: string) => 0.2126 * parseInt(hex.slice(1, 3), 16) + 0.7152 * parseInt(hex.slice(3, 5), 16) + 0.0722 * parseInt(hex.slice(5, 7), 16);
@@ -2182,13 +2212,7 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
     if (share !== undefined && share >= kbNum("photo.busy.share")) {
       notes?.push(`insertComponent "${c.id}": the words still sit on a busy part of the photo (edges as large as their strokes under ${Math.round(share * 100)}% of them${img.crop ? ", after moving the crop to its calmest offset" : ""}); ${calmAdvice(asset!, img)}`);
     }
-    // The opposite polarity is plain data: the words' (and hairlines') colour tokens swapped, the scrim in the text colour.
-    const swap = (c: string) => scrim?.colours?.[c] ?? c;
-    if (scrim) out = out.map((e): Element => e.name === "scrim" && e.type === "shape" ? { ...e, fill: scrim.fill }
-      : !scrim.colours || e.name === "image" ? e
-      : e.type === "text" ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, runs: p.runs.map((r) => (typeof r.color === "object" ? r : { ...r, color: swap(r.color ?? "text") })) })) }
-      : e.type === "shape" && e.geometry === "line" && e.stroke && typeof e.stroke.color === "string" ? { ...e, stroke: { ...e.stroke, color: swap(e.stroke.color) } }
-      : e);
+    if (scrim) out = withScrim(out, scrim);
   }
   return out;
 }

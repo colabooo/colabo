@@ -2,7 +2,7 @@
 
 Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.json` (`npm run gen:kb`); do not edit by hand. The prose cites these as `` `key` `` (a rule) or `key.<recipe>` (that recipe's entry).
 
-Words (unit "words"): what lies between two spaces. In Korean that is an 어절: "출생아 수(2024)" is two words, "우리가 하는 일" three; a bracket counts with the word it touches, so "증설(예산 3억 원)" is three. A mark with no letter or digit (a dash, a slash) and an item marker ("①", "1.", "(2)") are not words. Text-density counts every word outside the furniture bands (the head band y 0–64 and the foot line from y 620: section label, page number, sources, credits) — titles, head messages, labels with their context lines, step descriptions, captions — and leaves out table cells (data; a table is held to `table.rows.max` rows) and a component's step numerals ("01", "02").
+Words (unit "words"): what lies between two spaces. In Korean that is an 어절: "출생아 수(2024)" is two words, "우리가 하는 일" three; a bracket counts with the word it touches, so "증설(예산 3억 원)" is three. A mark with no letter or digit (a dash, a slash), a circled numeral ("①") and the item marker that starts a line ("1.", "(2)") are not words; the same figure inside a line is ("rose to 12." is four words). Text-density counts every word outside the furniture bands (the head band y 0–64 and the foot line from y 620: section label, page number, sources, credits) — titles, head messages, labels with their context lines, step descriptions, captions — and leaves out table cells (data; a table is held to `table.rows.max` rows) and a component's step numerals ("01", "02").
 
 ## Per recipe
 

@@ -544,3 +544,16 @@ describe("renders after r4: chart-pair's unlit chart in the tone the lit one's o
     expect(lintDeck(d).filter((w) => w.rule === "contrast")).toEqual([]);
   });
 });
+
+describe("renders after r4: kpi-verdict's note box holds the lines its bullets lay out in", () => {
+  // Each bullet fits a line of the 338px a bullet sets its text in (368 less the 30px hanging indent); counted at 94% of
+  // the column less 24px (322px), each took two, and the box was laid out for six lines of three.
+  it("three one-line bullets: a three-line box", () => {
+    const note = "원재료 값은 지난 분기보다 두 배로 늘었다\n객단가가 처음으로 전체의 20%를 넘었다\n배송 매출이 작년보다 크게 두 배로 늘었다";
+    const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "kpi-verdict", text: { "metric-label": "분기 매출", verdict: "3분기 매출 18억 원", chart: "분기\t매출\n1Q\t14\n2Q\t15\n3Q\t18", note } }]).deck;
+    const n = named(d, "note")!, r = n.paragraphs[0].runs[0];
+    expect(n.paragraphs.map((p) => p.list)).toEqual(["bullet", "bullet", "bullet"]);
+    for (const p of n.paragraphs) expect(textLines(p.runs.map((x) => x.text).join(""), r.size!, n.w - 30, (s) => runAdvances({ ...r, size: s }, d.theme))).toBe(1);
+    expect(n.h).toBe(Math.ceil(3 * r.size! * n.paragraphs[0].lineHeight!) + 4);
+  });
+});

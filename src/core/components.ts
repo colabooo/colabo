@@ -8,7 +8,7 @@ import { contrastRatio } from "../lint/color";
 import { CHART_PAD, chartTextW, niceScale } from "./chart";
 import { MB, readAssets, unzipCapped } from "./file";
 import { ElementSchema, HexColor, mapPaint, resolveColor, type Element, type ImageEl, type Paragraph, type Run, type ShapeEl, type TableEl, type TextEl, type Theme } from "./model";
-import { CELL_RUN_SIZE, RUN_SIZE } from "./textLayout";
+import { CELL_RUN_SIZE, listIndent, RUN_SIZE } from "./textLayout";
 import { GENERIC_ADVANCES, runAdvances, runType, textAdvance, type Advances } from "../fonts/registry";
 import { keepGrid } from "./table";
 import { normalize, walk } from "./tree";
@@ -885,7 +885,10 @@ const kpiVerdict: Build = (f, theme, sq, scale = "read") => {
   // height of NOTE_LH at most) toward half the column, the block centred on the chart's height.
   const top = Math.max(244, head.end + 32), ct = top + (unit ? 32 : 0), cw = note ? 704 : 1120;
   const nv = valueOf(f, "note", "What moved the number, in two or three short lines"), ns = roleStyle("body", scale, hangulIn(nv)), nfc = faceOf(theme, ns, wideOf(sq, "note"));
-  const nlines = nv.split("\n").reduce((n, l) => n + textLines(l, ns.size!, NOTE_W * 0.94 - 24, nfc), 0), lh0 = koLh([nv], ns.lh ?? 1.4);
+  // Its lines counted at the width they lay out in: the column, less a bullet's hanging indent when there are several
+  // (r3: 94% of it less 24px wrapped three one-line bullets into six lines and left the box half empty).
+  const nls = nv.split("\n"), nw = NOTE_W - (nls.length > 1 ? listIndent({ runs: [] }, ns.size!) : 0);
+  const nlines = nls.reduce((n, l) => n + textLines(l, ns.size!, nw, nfc), 0), lh0 = koLh([nv], ns.lh ?? 1.4);
   const nlh = Math.min(NOTE_LH, Math.max(lh0, (0.5 * (640 - ct)) / (nlines * ns.size!))), nh = Math.min(640 - ct, Math.ceil(nlines * ns.size! * nlh) + 4);
   return [
     ...readFurniture(scale),

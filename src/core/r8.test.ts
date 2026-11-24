@@ -270,3 +270,53 @@ describe("r8 review: a top part removed by hand is not a move, and audit or inqu
     expect(mixLine(deckOf([...HEAD, ["statement", { claim: "감사합니다" }]]))).toMatch(/a closing word \(presented, outside the mix\): slide 5/);
   });
 });
+
+describe("r8 review 2: a move is read from the parts still there, whatever was deleted, grown or copied", () => {
+  const titled = () => ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "table-clean", y: 244, h: 388, text: { title: "운항편별 정시율", table: TABLE } }]).deck;
+  const refit = (d: Deck, px: number) => { const g = d.slides[0].elements.at(-1) as GroupEl, t = g.children.find((e) => e.type === "table") as TableEl; t.rows = [...t.rows.slice(0, -1), t.rows.at(-1)! + px]; t.h += px; g.h += px; };
+  const dropTitle = (d: Deck, id: string) => { const g = d.slides[0].elements.find((e) => e.id === id) as GroupEl; return ok(d, [{ op: "delete", target: g.children.find((e) => /^title/.test(e.name ?? ""))!.id }]).deck; };
+  const replaced = (d: Deck, id: string) => {
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "table-clean", replace: id, text: { table: `${TABLE}${ROW}` } }]);
+    const g = r.deck.slides[0].elements.find((e) => e.id === id) as GroupEl;
+    return { r, t: walk(g.children).map((n) => n.el).find((e): e is TableEl => e.type === "table")! };
+  };
+  for (const px of [2, 6]) it(`title deleted after a ${px}px refit: the table stays in its box`, () => {
+    const d = structuredClone(titled()); refit(d, px);
+    const id = d.slides[0].elements[0].id, { r, t } = replaced(dropTitle(d, id), id);
+    expect(t.y + t.h).toBeLessThanOrEqual(636);
+    expect(lint(r.deck, "off-canvas")).toEqual([]);
+    expect(notes(r)).not.toMatch(/moved with the group/);
+  });
+  for (const dy of [16, -100, 60]) it(`title deleted, then copied ${dy}px: the copy's table moves by ${dy} and stays on the slide`, () => {
+    const d0 = titled(), id = d0.slides[0].elements[0].id, d = dropTitle(d0, id), g = d.slides[0].elements[0] as GroupEl;
+    const t0 = g.children.find((e) => e.type === "table")!.y;
+    const c = ok(d, copyOps(d.slides[0], [g], 0, dy)), { r, t } = replaced(c.deck, c.created[0]);
+    expect(Math.abs(t.y - (t0 + dy))).toBeLessThanOrEqual(1);
+    expect(lint(r.deck, "off-canvas")).toEqual([]);
+  });
+  it("copied 40px lower, then the copy's title deleted: its table keeps its place", () => {
+    const d0 = titled(), g = d0.slides[0].elements[0] as GroupEl, t0 = g.children.find((e) => e.type === "table")!.y;
+    const c = ok(d0, copyOps(d0.slides[0], [g], 0, 40)), id = c.created[0], { t } = replaced(dropTitle(c.deck, id), id);
+    expect(Math.abs(t.y - (t0 + 40))).toBeLessThanOrEqual(1);
+  });
+  it("a copy moved +20 whose table shrank by 20 is read as moved", () => {
+    const base = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "table-clean", x: 80, y: 100, h: 200, w: 560, text: { table: TABLE } }]).deck;
+    const g = base.slides[0].elements[0] as GroupEl, c = ok(base, copyOps(base.slides[0], [g], 0, 20)), id = c.created[0];
+    const d = structuredClone(c.deck); const cg = d.slides[0].elements.find((e) => e.id === id) as GroupEl, ct = cg.children.find((e) => e.type === "table") as TableEl;
+    ct.rows = [...ct.rows.slice(0, -1), ct.rows.at(-1)! - 20]; ct.h -= 20; cg.h -= 20;
+    const { t } = replaced(d, id);
+    expect(t.y).toBeGreaterThanOrEqual(119);
+  });
+  it("a bad parts list in a saved record is dropped on load, the rest kept", async () => {
+    const { recordOf } = await import("./model");
+    expect(recordOf({ id: "table-clean", options: {}, box: { y: 100 }, at: { x: 1, y: 2, w: 3, h: 4, parts: [["table", 1, 2], "x", ["text", 1, 2, 3]] } })?.at?.parts).toEqual([["text", 1, 2, 3]]);
+  });
+});
+
+describe("r8 review 2: thanks and Q&A words, not audit, inquiry or question-list words", () => {
+  const deckOf = (kinds: [string, Record<string, string>][]) => ok(deckFor("cobalt", "pitch"), kinds.flatMap(([c, text], i) => [...(i ? [{ op: "addSlide", index: i }] : []), { op: "insertComponent", slide: i, component: c, text }])).deck;
+  const HEAD: [string, Record<string, string>][] = [["cover", { title: "섬마을 항로 개편" }], ["statement", { claim: "아침 첫 배가 가장 붐빕니다" }], ["hero-stat", { number: "3,000", caption: "한 해 운항 횟수" }], ["closing", { message: "새 시간표 시행을 승인해 주십시오" }]];
+  const word = (claim: string) => /a closing word \(presented, outside the mix\): slide 5/.test(mixLine(deckOf([...HEAD, ["statement", { claim }]])));
+  it.each(["감사드립니다", "경청해 주셔서 감사", "문의 주세요", "문의: ferry@example.com", "궁금한 점을 물어보세요", "Q&A", "Q & A", "Thanks!", "Questions?"])("%s is a closing word", (c) => expect(word(c)).toBe(true));
+  it.each(["질문지 응답률 분석", "고객 문의는 30% 줄었습니다", "문의하신 내용", "감사해야 할 지표", "Thanksgiving 수요 분석", "Question 3: 산식", "내부 감사 결과와 범위"])("%s is not", (c) => expect(word(c)).toBe(false));
+});

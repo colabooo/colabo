@@ -219,6 +219,23 @@ class ClampMiss extends Error {}
 /** A group's body: its parts out of the head and foot bands, as one box. */
 const bodyOf = (g: GroupEl) => normalize([{ ...g, children: g.children.filter((e) => !inBand(e)) }])[0] ?? g;
 const round2 = (v: number) => Math.round(v * 100) / 100;
+/** Where a group's body is drawn, with each body part's type, x, y and w: the record's `at`. */
+const atOf = (g: GroupEl): NonNullable<ComponentRecord["at"]> => {
+  const b = bodyOf(g);
+  return { x: round2(b.x), y: round2(b.y), w: round2(b.w), h: round2(b.h), parts: g.children.filter((e) => !inBand(e)).map((e): [string, number, number, number] => [e.type, round2(e.x), round2(e.y), round2(e.w)]) };
+};
+/** How far the group has moved since `at` was written: the offset most of its recorded parts agree on, each matched to a
+ * part of the same type and width now. Parts deleted, added or grown by the app's refit do not move it; a tie or no match
+ * gives undefined. */
+function partsMove(at: NonNullable<ComponentRecord["at"]>, g: GroupEl): { dx: number; dy: number } | undefined {
+  const votes = new Map<string, number>(), kids = g.children.filter((e) => !inBand(e));
+  for (const [t, px, py, pw] of at.parts ?? [])
+    for (const c of kids) if (c.type === t && Math.abs(c.w - pw) <= 1) { const k = `${Math.round(c.x - px)},${Math.round(c.y - py)}`; votes.set(k, (votes.get(k) ?? 0) + 1); }
+  const [best, next] = [...votes].sort((a, b) => b[1] - a[1]);
+  if (!best || (next && next[1] === best[1])) return undefined;
+  const [dx, dy] = best[0].split(",").map(Number);
+  return { dx, dy };
+}
 /** The recorded box true to where the group is drawn now (r7 review: a copy pasted 300px lower, its record unchanged,
  * replaced back onto the original): moved by as much as the group's body has moved since the record was written, by any
  * path (update, the editor's copy and paste, a group added by hand). The move is read from the body's top-left corner:
@@ -229,6 +246,12 @@ function liveBox(rec: ComponentRecord, g: GroupEl): { box?: NonNullable<Componen
   const b = rec.box;
   if (!b) return {};
   const body = bodyOf(g), at = rec.at, near = (p: number, q: number) => Math.abs(p - q) <= 1;
+  const pm = at?.parts?.length ? partsMove(at, g) : undefined;
+  if (pm) {
+    if (Math.abs(pm.dx) <= 1 && Math.abs(pm.dy) <= 1) return { box: b };
+    const dx = Math.abs(pm.dx) <= 1 ? 0 : pm.dx, dy = Math.abs(pm.dy) <= 1 ? 0 : pm.dy;
+    return { box: { ...b, ...(b.x !== undefined && { x: round2(b.x + dx) }), ...(b.y !== undefined && { y: round2(b.y + dy) }) }, moved: { dx, dy } };
+  }
   // A top part removed by hand (its title deleted) lowers the body's top but leaves its bottom: not a move (r8 review).
   if (at && near(body.x, at.x) && (near(body.y, at.y) || (body.y > at.y && near(body.y + body.h, at.y + at.h)))) return { box: b };
   if (at && near(body.w, at.w)) {
@@ -542,8 +565,8 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string): bo
   const g = lift < 0 && g0.type === "group" ? { ...g0, y: g0.y + lift, children: g0.children.map((e) => (inBand(e) ? e : { ...e, y: e.y + lift })) } : g0;
   if (g !== g0) s2.elements = s2.elements.map((e) => {
     if (e.id !== g.id) return e;
-    const n = normalize([g])[0] as GroupEl, at = n.component?.at;
-    return at ? { ...n, component: { ...n.component!, at: { ...at, y: round2(at.y + lift) } } } : n;
+    const n = normalize([g])[0] as GroupEl;
+    return n.component?.at ? { ...n, component: { ...n.component, at: atOf(n) } } : n;
   });
   const parts = g.type === "group" ? walk(g.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e)) : [g];
   const end = Math.max(...parts.map((e) => e.y + e.h)), y0 = Math.ceil((end + 24) / 8) * 8, room0 = Math.max(size * 2, 632 - y0);
@@ -924,8 +947,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const drawnBox = box && !("implicit" in box) ? { ...geo, ...(geo.y !== undefined && box.top !== undefined && { y: box.top }), ...(geo.h !== undefined && { h: box.h }) } : geo;
       const boxRec = Object.fromEntries(Object.entries(nested ? was ?? {} : drawnBox).filter(([, v]) => v !== undefined).map(([key, v]) => [key, Math.round(v! * 100) / 100])) as NonNullable<GroupEl["component"]>["box"];
       // With it, where the body is drawn, so a later move of the group (by any path) moves the box with it.
-      const drawnAt = bodyOf(el as GroupEl);
-      (el as GroupEl).component = { id: c.id, options: { ...kept, ...(nested ? {} : Object.fromEntries(Object.entries(asked).filter(([k, v]) => applies(k, v)))) }, ...(Math.abs(k - 1) > 0.01 && { scale: Math.round(k * 1000) / 1000 }), ...(boxRec && Object.keys(boxRec).length && { box: boxRec, at: { x: round2(drawnAt.x), y: round2(drawnAt.y), w: round2(drawnAt.w), h: round2(drawnAt.h) } }) };
+      (el as GroupEl).component = { id: c.id, options: { ...kept, ...(nested ? {} : Object.fromEntries(Object.entries(asked).filter(([k, v]) => applies(k, v)))) }, ...(Math.abs(k - 1) > 0.01 && { scale: Math.round(k * 1000) / 1000 }), ...(boxRec && Object.keys(boxRec).length && { box: boxRec, at: atOf(el as GroupEl) }) };
       // A replaced group keeps its id (animations and references stay) and its name.
       if (old) { el.id = old.el.id; if (op.name === undefined) el.name = old.el.name; }
       slide.elements.splice(index, 0, el);
@@ -1038,7 +1060,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           x: b?.x === undefined ? undefined : next.x + (b.x - el.x) * sx, y: b?.y === undefined ? undefined : next.y + (b.y - el.y) * sy,
           w: natural ? undefined : w1, h: b?.h === undefined ? undefined : b.h * sy,
         }).filter(([, v]) => v !== undefined).map(([key, v]) => [key, Math.round((v as number) * 100) / 100]));
-        const nb = bodyOf(next as GroupEl), at = { x: round2(nb.x), y: round2(nb.y), w: round2(nb.w), h: round2(nb.h) };
+        const at = atOf(next as GroupEl);
         next = { ...next, component: { id: rec.id, options: rec.options, ...(Math.abs(s1 - 1) > 0.01 && { scale: Math.round(s1 * 1000) / 1000 }), ...(Object.keys(box).length && { box, at }) } };
       }
       elements[ei] = next;

@@ -393,3 +393,25 @@ describe("r10 m5: sizes across one deck", () => {
     for (const size of ["abc", "0"]) { group(d, "metric-grid").component!.options.size = size; const r = ok(d, [ins(0, "metric-grid", undefined, { replace: "metric-grid" })]); expect(notes(r)).toContain(`dropped: size ${size} (it is no size)`); expect(group(r.deck, "metric-grid").component!.options).not.toHaveProperty("size"); }
   });
 });
+
+describe("r10 m6: an error counts slides as results do: the number from 1, the id, the index an op takes", () => {
+  const deck = () => ok(deckFor("forest", "pitch"), [{ op: "addSlide" }, { op: "addSlide" }, ins(2, "statement", { claim: "한 문장" }), { op: "add", slide: 1, element: { type: "text", name: "note" } }]).deck;
+  const says = (op: unknown, i: number, d = deck()) => { const m = failure(d, [op]); expect([op, m]).toEqual([op, expect.stringContaining(`slide ${i + 1} [${d.slides[i].id}] index ${i}`)]); };
+  it("stepRun, add to a parent, a replace on another slide, setAnimations (there, and where it is)", () => {
+    says({ op: "stepRun", slide: 2, steps: [{ focus: ["nope"] }] }, 2);
+    says({ op: "add", slide: 2, parent: "nope", element: { type: "text" } }, 2);
+    says(ins(1, "statement", { claim: "x" }, { replace: "claim" }), 1, ok(deck(), [{ op: "add", slide: 1, element: { type: "group", name: "box", children: [{ type: "text", name: "claim" }] } }]).deck);
+    const d = deck(), anim = { op: "setAnimations", slide: 2, animations: [{ target: "note", kind: "entrance", effect: "fade" }] };
+    says(anim, 2, d);
+    says(anim, 1, d);
+    says({ op: "setAnimations", slide: 0, animations: [{ target: "ghost", kind: "entrance", effect: "fade" }] }, 0);
+    const run = ok(deck(), [{ op: "stepRun", slide: 2, steps: [{ focus: ["claim"] }, { focus: ["claim"] }] }]).deck;
+    says({ op: "stepRun", slide: 3, steps: [{ focus: ["claim"] }] }, 3, run);
+    says({ op: "stepRun", slide: 3, steps: [{ focus: ["claim"] }] }, 2, run);
+  });
+  it("no error message of the core or the bridge names a slide by its index alone", async () => {
+    const { readFileSync } = await import("node:fs");
+    for (const f of ["src/core/ops.ts", "src/ai/bridge.ts", "src/ai/seen.ts", "src/ai/player.ts", "src/ai/images.ts", "src/ai/fit.ts"])
+      expect([f, readFileSync(f, "utf8").split("\n").filter((l) => /slide \$\{(?:si|op\.slide|hit\.slideIndex|deck\.slides\.indexOf\([a-z0-9]+\))\}/.test(l))]).toEqual([f, []]);
+  });
+});

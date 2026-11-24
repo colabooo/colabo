@@ -77,7 +77,7 @@ function staleOne(deck: Deck, now: Map<string, Element>, { op: raw, targets, tar
   if (!keys.length) return null;
   const was = id && slides.get(id), cur = id && slideAt(deck, id);
   const changed = was && cur && keys.some((k) => META.includes(k as never) && !same(was[k as keyof Slide], cur[k as keyof Slide]));
-  return changed ? `stale: slide ${deck.slides.indexOf(cur) + 1} [${id}] ${STALE}` : null;
+  return changed ? `stale: slide ${deck.slides.indexOf(cur) + 1} [${id}] index ${deck.slides.indexOf(cur)} ${STALE}` : null;
 }
 
 /** The first op that would change or remove an element (or slide prop) the user edited after the agent

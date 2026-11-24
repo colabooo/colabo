@@ -321,7 +321,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
         if (!(typeof at === "number" && at >= 0 && at <= 1)) return err("render: transition must be a number from 0 to 1");
         if (step != null) return err("render: pass step or transition, not both");
         if (i === 0) return err("render: slide 1 is the first slide; nothing transitions into it");
-        if (s.transition.effect === "none") return err(`render: slide ${i + 1} has no transition (effect none)`);
+        if (s.transition.effect === "none") return err(`render: slide ${i + 1} [${s.id}] index ${i} has no transition (effect none)`);
       }
       const clicks = stepCount(s);
       const k = step == null ? null : Math.min(step, clicks);

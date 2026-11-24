@@ -428,10 +428,10 @@ describe("animations", () => {
   it("target must be on that slide", () => {
     const d = withEls();
     expect(msg(set(d, [{ target: "other", kind: "entrance", effect: "fade" }]))).toBe(
-      `animations[0]: no element 'other' on slide 0 [${d.slides[0].id}] (it is on slide 1)`,
+      `animations[0]: no element 'other' on slide 1 [${d.slides[0].id}] index 0 (it is on slide 2 [${d.slides[1].id}] index 1)`,
     );
     expect(msg(set(d, [{ target: "ghost", kind: "entrance", effect: "fade" }]))).toBe(
-      `animations[0]: no element 'ghost' on slide 0 [${d.slides[0].id}]`,
+      `animations[0]: no element 'ghost' on slide 1 [${d.slides[0].id}] index 0`,
     );
     const otherId = d.slides[1].elements[0].id;
     expect(set(d, [{ target: otherId, kind: "entrance", effect: "fade" }]).ok).toBe(false);
@@ -837,7 +837,7 @@ describe("stepRun (spec v3 M4)", () => {
     expect(r.deck.slides[1].transition).toEqual({ effect: "morph", duration: 600 });
     expect(walk(r.deck.slides[1].elements).find((n) => n.el.name === "step-1")!.el.opacity).toBe(0);
     const f = applyOps(base(), [{ op: "stepRun", slide: 0, steps: [{ focus: ["step-9"] }] }]);
-    expect(!f.ok && f.message).toMatch(/no element 'step-9' on slide 0 .*names: title, steps, step-1/);
+    expect(!f.ok && f.message).toMatch(/no element 'step-9' on slide 1 .* index 0; names: title, steps, step-1/);
   });
   it("a duplicate of a step starts its own run", () => {
     const r = ok(base(), [{ op: "stepRun", slide: 0, steps: [{ focus: ["step-1"] }, { focus: ["step-2"] }] }, { op: "duplicateSlide", slide: 1 }]);

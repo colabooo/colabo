@@ -281,6 +281,8 @@ const fail = (message: string): never => {
   throw new OpError(message);
 };
 
+/** A slide as results name it: its number from 1, its id, the index an op takes ("slide 5 [s_ab12cd] index 4"). */
+export const slideName = (deck: Deck, i: number) => `slide ${i + 1} [${deck.slides[i].id}] index ${i}`;
 function resolveSlide(deck: Deck, ref: SlideRef): number | string {
   if (typeof ref === "number") return ref >= 0 && ref < deck.slides.length ? ref : `slide index ${ref} out of range`;
   const i = deck.slides.findIndex((s) => s.id === ref);
@@ -681,7 +683,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const slide = own(d, slideIndex(deck, op.slide));
       let elements = slide.elements;
       if (op.parent !== undefined) {
-        const p = findPath(slide, op.parent) ?? fail(`no element '${op.parent}' on slide ${deck.slides.indexOf(slide)} [${slide.id}]`);
+        const p = findPath(slide, op.parent) ?? fail(`no element '${op.parent}' on ${slideName(deck, deck.slides.indexOf(slide))}`);
         const parent = getAt(slide, p);
         elements = parent.type === "group" ? parent.children : fail(`parent '${op.parent}' is not a group`);
       }
@@ -729,7 +731,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       let old: { at: number; el: GroupEl; body: { x: number; y: number; w: number }; top: number } | undefined;
       if (op.replace !== undefined) {
         const hit = locate(deck, op.replace, op.slide);
-        if (hit.slideIndex !== deck.slides.indexOf(slide) || hit.path.length !== 1) fail(`insertComponent: replace '${op.replace}' must be a group at the top level of slide ${op.slide}`);
+        if (hit.slideIndex !== deck.slides.indexOf(slide) || hit.path.length !== 1) fail(`insertComponent: replace '${op.replace}' must be a group at the top level of ${slideName(deck, deck.slides.indexOf(slide))}`);
         const g = slide.elements[hit.path[0]];
         if (g.type !== "group") return fail(`insertComponent: replace '${op.replace}' is a ${g.type}, not a component's group`);
         const body = normalize([{ ...g, children: g.children.filter((e) => !inBand(e)) }])[0] ?? g;
@@ -1374,7 +1376,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       break;
     }
     case "stepRun": {
-      if (deck.slides[slideIndex(deck, op.slide)].stepOf) fail(`stepRun: slide ${op.slide} is a step of the run from [${deck.slides[slideIndex(deck, op.slide)].stepOf}]; run stepRun on that first slide`);
+      if (deck.slides[slideIndex(deck, op.slide)].stepOf) fail(`stepRun: ${slideName(deck, slideIndex(deck, op.slide))} is a step of the run from ${((i) => (i < 0 ? `[${deck.slides[slideIndex(deck, op.slide)].stepOf}]` : slideName(deck, i)))(deck.slides.findIndex((s) => s.id === deck.slides[slideIndex(deck, op.slide)].stepOf))}; run stepRun on that first slide`);
       // Run again on its first slide, a step run replaces the copies it made before: they are rebuilt from the first
       // slide as it is now (r3 B16: copies kept the title the first slide had when the run was made).
       const copies = deck.slides.filter((s) => s.stepOf === deck.slides[slideIndex(deck, op.slide)].id);
@@ -1386,7 +1388,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       }
       const si = slideIndex(deck, op.slide), first = deck.slides[si];
       const dim = op.dim ?? kbNum("emphasis.dimOpacity", "default"), all = new Set(walk(first.elements).map((n) => n.el.name));
-      for (const step of op.steps) for (const name of step.focus) if (!all.has(name)) fail(`stepRun: no element '${name}' on slide ${si} [${first.id}]; names: ${[...all].join(", ")}`);
+      for (const step of op.steps) for (const name of step.focus) if (!all.has(name)) fail(`stepRun: no element '${name}' on ${slideName(deck, si)}; names: ${[...all].join(", ")}`);
       const focus = (els: Element[], lit: Set<string>): Element[] => els.map((el) => {
         if (lit.has(el.name) || KEEP_LIT.test(el.name)) { const { opacity: _o, ...e } = el; return e as Element; }
         if (el.type === "group" && walk(el.children).some((n) => lit.has(n.el.name))) { const { opacity: _o, ...g } = el; return { ...g, children: focus(el.children, lit) } as Element; }
@@ -1419,7 +1421,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // Parsed from a private copy, so the result shares nothing with the input deck.
       const copy = own(d, si);
       d.owned.delete(copy);
-      d.owned.add((deck.slides[si] = parseOrFail(SlideSchema, { ...copy, ...op.props }, `slide ${si}`)));
+      d.owned.add((deck.slides[si] = parseOrFail(SlideSchema, { ...copy, ...op.props }, slideName(deck, si))));
       break;
     }
     case "moveSlide": {
@@ -1439,8 +1441,8 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           const chain = chainOf(slide, a.target);
           if (chain.length > 1) return fail(`${label}: '${a.target}' is inside group '${chain[0].name}'; animate the group`);
           const hit = findElement(deck, a.target);
-          const elsewhere = typeof hit === "string" ? "" : ` (it is on slide ${hit.slideIndex})`;
-          return fail(`${label}: no element '${a.target}' on slide ${si} [${slide.id}]${elsewhere}`);
+          const elsewhere = typeof hit === "string" ? "" : ` (it is on ${slideName(deck, hit.slideIndex)})`;
+          return fail(`${label}: no element '${a.target}' on ${slideName(deck, si)}${elsewhere}`);
         }
         const from = a.from ?? (DEFAULT_FROM.animation as Partial<Record<string, From>>)[a.effect];
         return parseOrFail(

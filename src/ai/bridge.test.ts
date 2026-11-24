@@ -457,7 +457,7 @@ describe("handleTool", () => {
         expect(await handleTool("render", { slide: 1, transition: 0.5, step: 0 })).toEqual({ ok: false, error: "render: pass step or transition, not both" });
         expect(await handleTool("render", { slide: 0, transition: 0.5 })).toEqual({ ok: false, error: "render: slide 1 is the first slide; nothing transitions into it" });
         commit([{ op: "setTransition", slide: 1, transition: { effect: "none" } }]);
-        expect(await handleTool("render", { slide: 1, transition: 0.5 })).toEqual({ ok: false, error: "render: slide 2 has no transition (effect none)" });
+        expect(await handleTool("render", { slide: 1, transition: 0.5 })).toEqual({ ok: false, error: `render: slide 2 [${getState().deck.slides[1].id}] index 1 has no transition (effect none)` });
         expect(captureTransition).not.toHaveBeenCalled();
       });
     });
@@ -1108,7 +1108,7 @@ describe("stale reads", () => {
     await read();
     const id = getState().deck.slides[0].id;
     user({ op: "updateSlide", slide: 0, props: { notes: "mine" } }, { op: "setTransition", slide: 0, transition: { effect: "fade" } });
-    const err = { ok: false, error: `op[0]: ${stale(`slide 1 [${id}]`)}` };
+    const err = { ok: false, error: `op[0]: ${stale(`slide 1 [${id}] index 0`)}` };
     expect(await apply({ op: "updateSlide", slide: 0, props: { notes: "ai" } })).toEqual(err);
     expect(await apply({ op: "setTransition", slide: id, transition: { effect: "push" } })).toEqual(err);
     expect(await apply({ op: "updateSlide", slide: 0, props: { background: "#000000" } })).toMatchObject(ok); // not changed by the user

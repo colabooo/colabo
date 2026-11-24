@@ -62,6 +62,9 @@ const base = {
   rotation: z.number().optional(),
   opacity: z.number().min(0).max(1).optional(),
   locked: z.boolean().optional(),
+  /** A component part whose name was taken when it was placed or copied (names are unique on a slide): the slot it is
+   * ("metric-1" drawn as "metric-4"). Unset, its name is its slot. The app's own; slotOf reads it. */
+  slot: z.string().min(1).optional(),
 };
 
 export const TextElSchema = z.strictObject({
@@ -240,7 +243,9 @@ export const ChartElSchema = z.strictObject({
 });
 export type ChartEl = z.infer<typeof ChartElSchema> & { paragraphs?: undefined };
 
-type Base = { id: string; name: string; x: number; y: number; w: number; h: number; rotation?: number; opacity?: number; locked?: boolean };
+type Base = { id: string; name: string; x: number; y: number; w: number; h: number; rotation?: number; opacity?: number; locked?: boolean; slot?: string };
+/** The component slot a part is: its name, unless it was renamed when it was placed (a slide's second group of a layout). */
+export const slotOf = (e: { name: string; slot?: string }) => e.slot ?? e.name;
 /** The component a group was inserted as and the options its insert calls gave ("size", "focus", "table-columns"…),
  * saved with the deck: what a replace into the same component keeps of what its call leaves out. `scale` is the type's
  * scale when the group was placed at another width than its design's (insertComponent w): a size it draws there is

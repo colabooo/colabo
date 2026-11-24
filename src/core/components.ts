@@ -7,7 +7,7 @@ import { imageSourceRect } from "./image";
 import { contrastRatio } from "../lint/color";
 import { CHART_PAD, chartTextW, niceScale } from "./chart";
 import { MB, readAssets, unzipCapped } from "./file";
-import { ElementSchema, HexColor, mapPaint, resolveColor, type Element, type ImageEl, type Paragraph, type Run, type ShapeEl, type TableEl, type TextEl, type Theme } from "./model";
+import { ElementSchema, HexColor, mapPaint, resolveColor, slotOf, type Element, type ImageEl, type Paragraph, type Run, type ShapeEl, type TableEl, type TextEl, type Theme } from "./model";
 import { CELL_RUN_SIZE, listIndent, RUN_SIZE } from "./textLayout";
 import { GENERIC_ADVANCES, runAdvances, runType, textAdvance, type Advances } from "../fonts/registry";
 import { keepGrid } from "./table";
@@ -1759,7 +1759,7 @@ export const layoutIdOf = (g: Element) => g.type !== "group" ? undefined
 export const roleFamily = (id: string, items?: number) => (id === "metric-grid-4" && items !== undefined && items <= 3 ? "metric-grid" : id.replace(/^metric-grid(-2)?$/, "metric-grid"));
 /** The family a placed layout's numbers are in, by the count it draws (r6 review: a metric-grid-4 given three numbers
  * draws the three-across row metric-grid does, at its x places, and is that row's role). */
-export const familyOf = (g: Element, id: string) => roleFamily(id, g.type === "group" ? walk(g.children).filter(({ el }) => /^metric-\d+$/.test(el.name) && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim()))).length : undefined);
+export const familyOf = (g: Element, id: string) => roleFamily(id, g.type === "group" ? walk(g.children).filter(({ el }) => /^metric-\d+$/.test(slotOf(el)) && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim()))).length : undefined);
 /** The sizes one placed layout sets its display slots at, by role (`metric-grid "metric-#"`: 80): each slot's largest
  * run. The one definition of "the role's size on that slide" that lint role-size compares and a later insert is held
  * at. A group placed at another width than its design (insertComponent w) has none: its sizes are its box's, and a
@@ -1770,16 +1770,17 @@ export function roleSizes(g: Element): Map<string, number> {
   const fam = familyOf(g, id);
   // A before-after's heads are figures only when both are (r6 review: "3일" beside "실시간" is lead text, as the layout
   // draws it, and was recorded at 32px as the figures' size).
-  const head = (n: string) => { const e = walk(g.children).find((x) => x.el.name === n)?.el; return (e?.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n").split("\n")[0]; };
+  const head = (n: string) => { const e = walk(g.children).find((x) => slotOf(x.el) === n)?.el; return (e?.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n").split("\n")[0]; };
   const figures = isFigure(head("before")) && isFigure(head("after"));
   for (const { el } of walk(g.children)) {
-    if (!ROLE_SLOT.test(el.name) || (el.type !== "text" && el.type !== "shape")) continue;
+    const slot = slotOf(el);
+    if (!ROLE_SLOT.test(slot) || (el.type !== "text" && el.type !== "shape")) continue;
     const runs = (el.paragraphs ?? []).flatMap((p) => p.runs).filter((r) => r.text.trim()), t = (el.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n");
     if (!runs.length || COUNTER.test(t)) continue;
     // A before-after's two figures are one role (a sentence there is lead text, not a display size).
-    const pair = /^(before|after)$/.test(el.name);
+    const pair = /^(before|after)$/.test(slot);
     if (pair && !figures) continue;
-    const key = `${fam} "${pair ? "before/after" : el.name.replace(/\d+/, "#")}"`;
+    const key = `${fam} "${pair ? "before/after" : slot.replace(/\d+/, "#")}"`;
     out.set(key, Math.max(out.get(key) ?? 0, Math.round(Math.max(...runs.map((r) => r.size ?? RUN_SIZE)))));
   }
   return out;
@@ -2033,7 +2034,7 @@ const FOOT = /^(source|footnote|contact|page-number|section-label|deck-name|cred
 /** Page furniture a built-in draws in the head or foot band (a source, a footnote, the slide number, the section label):
  * it stays in its band when the body is placed, moved or resized (r3 C8: a moved metric-grid took its source off the
  * slide). */
-export const inBand = (e: Element) => /^(source|footnote|contact|page-number|section-label|deck-name|credit)$/.test(e.name) && e.type === "text" && (e.y >= 620 || e.y + e.h <= 64);
+export const inBand = (e: Element) => /^(source|footnote|contact|page-number|section-label|deck-name|credit)$/.test(slotOf(e)) && e.type === "text" && (e.y >= 620 || e.y + e.h <= 64);
 /** The children moved so their content block (everything but `heads`, the foot band and full-bleed panels and photos)
  * is centred in the content area below the heads, on the 8px grid. */
 function centreBlock(children: Element[], area: "slide" | "body", heads: string[], theme?: Theme, below = 0, reachY = 504): Element[] {
@@ -2449,7 +2450,7 @@ export function componentId(name: string, taken: Iterable<string>): string {
  * and run fonts equal to the theme's body font are dropped so the copy follows the inserting deck's font. */
 export function snapshot(theme: Theme, els: Element[], name: string, id: string): Component {
   const strip = (el: Element): Element => {
-    const { locked: _l, ...e } = el;
+    const { locked: _l, slot: _s, ...e } = el;
     const fonts = (ps: Paragraph[]) => ps.map((p) => ({ ...p, runs: p.runs.map(({ font, ...r }) => (font === undefined || font === theme.fonts.body ? r : { ...r, font })) }));
     // A group's insert record is the deck's, not the saved component's (its own insert records it again).
     if (e.type === "group") { const { component: _c, ...g } = e; return { ...g, children: g.children.map(strip) }; }

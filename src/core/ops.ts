@@ -21,6 +21,7 @@ import {
   TransitionSchema,
   newId,
   newSlide,
+  slotOf,
   type Deck,
   type Element,
   type ImageEl,
@@ -417,7 +418,8 @@ const namesOn = (slide: { elements: Element[] }) => new Set(walk(slide.elements)
 
 /** A new element from `given` (a group with its children) with fresh ids and defaults, its names added to `names`.
  * A given top-level name already taken fails; descendants get a unique name instead (copies of a group). */
-function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): Element {
+/** `part`: inside a component's group, where a renamed descendant records the slot it is (model slotOf). */
+function build(deck: Deck, given: unknown, names: Set<string>, top: boolean, part = false): Element {
   if (typeof given !== "object" || given === null || Array.isArray(given)) return fail("group children must be element objects");
   const { id: _ignored, ...g } = given as Record<string, unknown>;
   const type = g.type;
@@ -428,8 +430,11 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): El
     let n = 1;
     while (names.has(`${type}-${n}`)) n++;
     name = `${type}-${n}`;
-  } else if (typeof name === "string" && names.has(name))
+  } else if (typeof name === "string" && names.has(name)) {
+    const was = name;
     name = top ? taken(name) : uniqueName({ elements: [...names].map((name) => ({ name })) }, name, String(type));
+    if (part && !top && g.slot === undefined) g.slot = was;
+  }
   if (typeof name === "string") names.add(name);
   // An image without an asset is an empty slot (a placeholder panel until it is filled).
   const asset = type === "image" && g.assetId !== undefined ? getAsset(String(g.assetId)) ?? fail(`no image asset '${g.assetId}'`) : undefined;
@@ -441,7 +446,7 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean): El
   const defaults =
     type === "table" ? newTable(3,3,720,240) : type === "chart" ? newChart() : type === "text" ? { paragraphs: [{ runs: [{ text: "" }] }] } : type === "image" ? { fit: "cover" } : type === "shape" ? { geometry: "rect", ...(g.stroke === undefined && { fill: "accent1" }) } : {}; // stroke, no fill: an outline
   if (type === "group" && !Array.isArray(g.children)) fail(`${label}: children must be an array of elements`);
-  const children = type === "group" && { children: (g.children as unknown[]).map((c) => build(deck, c, names, false)) };
+  const children = type === "group" && { children: (g.children as unknown[]).map((c) => build(deck, c, names, false, part || !!g.component)) };
   if (type === "table") Object.assign(g, tableSize(defaults as import("./model").TableEl, g));
   // A new chart in a deck with a recipe takes the recipe's axis and value labels (rules.json chart.axis, chart.valueLabels).
   if (type === "chart" && deck.recipe) {
@@ -553,9 +558,9 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string): bo
   else {
     const before = d.notes.length;
     // Re-laid as it is lit: the numbered item drawn in the accent (a number, a step) stays the lit one.
-    const id = componentIdOf(block.name)!, lit = walk([block]).map((n) => n.el).find((e) => /^(metric|step|num|year|value|price)-\d+$/.test(e.name) && (e.type === "text" || e.type === "shape") && (e.paragraphs ?? []).some((p) => p.runs.some((r) => r.color === "accent1")));
+    const id = componentIdOf(block.name)!, lit = walk([block]).map((n) => n.el).find((e) => /^(metric|step|num|year|value|price)-\d+$/.test(slotOf(e)) && (e.type === "text" || e.type === "shape") && (e.paragraphs ?? []).some((p) => p.runs.some((r) => r.color === "accent1")));
     // A group that records its options carries its focus itself (given or the default); one from an older deck is read.
-    const focus = !(block.type === "group" && block.component?.id === id) && getComponent(id) && slotsOf(getComponent(id)!, scaleOf(d.deck.recipe)).includes("focus") && !walk([block]).some((n) => n.el.type === "chart") ? { focus: lit ? /(\d+)$/.exec(lit.name)![1] : "0" } : {};
+    const focus = !(block.type === "group" && block.component?.id === id) && getComponent(id) && slotsOf(getComponent(id)!, scaleOf(d.deck.recipe)).includes("focus") && !walk([block]).some((n) => n.el.type === "chart") ? { focus: lit ? /(\d+)$/.exec(slotOf(lit))![1] : "0" } : {};
     apply(d, { op: "insertComponent", slide: si, component: id, replace: block.id, y: top, h, text: focus } as Op, [], saved, true);
     d.notes.splice(before);
   }
@@ -634,7 +639,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         if (g.type !== "group") return fail(`insertComponent: replace '${op.replace}' is a ${g.type}, not a component's group`);
         const body = normalize([{ ...g, children: g.children.filter((e) => !inBand(e)) }])[0] ?? g;
         // The block's own top: under its title (a body layout's own title stays on the title line, y 60/64).
-        const block = g.children.filter((e) => !inBand(e) && !(e.name === "title" && (TITLED.has(c.id) || takesTitle(c, scaleOf(deck.recipe)))));
+        const block = g.children.filter((e) => !inBand(e) && !(slotOf(e) === "title" && (TITLED.has(c.id) || takesTitle(c, scaleOf(deck.recipe)))));
         old = { at: hit.path[0], el: g as GroupEl, body: { x: body.x, y: body.y, w: body.w }, top: block.length ? Math.min(...block.map((e) => e.y)) : body.y };
         slide.elements.splice(hit.path[0], 1);
         slide.animations = slide.animations.filter((a) => a.target !== g.id);
@@ -656,7 +661,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const titledBlock = FILLABLE.has(c.id) && (TITLED.has(c.id) || takesTitle(c, ts));
       const newTitle = typeof op.text?.title === "string" && op.text.title.trim() && !NONE_TEXT.test(op.text.title) ? op.text.title : undefined;
       const ownHead = !titledBlock ? undefined : newTitle !== undefined ? ownTitle({ title: newTitle }, ts, deck.theme, op.fit)[0]
-        : old && !(op.text && "title" in op.text) ? old.el.children.find((e): e is TextEl => e.type === "text" && e.name === "title") : undefined;
+        : old && !(op.text && "title" in op.text) ? old.el.children.find((e): e is TextEl => e.type === "text" && slotOf(e) === "title") : undefined;
       const headEnd = ownHead ? Math.ceil(ownHead.y + ownHead.h - 4 + 32) : undefined;
       // A block with no title of its own placed over the slide's title (a text named "title") starts under that one: a
       // title that starts at or above the block's top and shares columns with it (r7 review: a title beside a table, or low on
@@ -752,18 +757,19 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // Words of the replaced group in slots this call leaves out, in their colours and weights (sizes are set again).
       const carried: Record<string, string | Paragraph[]> = {};
       if (old) for (const { el } of walk(old.el.children)) {
-        if (!slots.includes(el.name) || el.name in text) continue;
+        const slot = slotOf(el);
+        if (!slots.includes(slot) || slot in text) continue;
         // A table or a chart carries its data as the tab-separated rows the slot takes (r4: a replace of a table or a
         // chart layout failed for its data); a chart its lit category as the focus, when the call names none.
-        if (el.type === "table") carried[el.name] = el.cells.map((row) => row.map((c) => c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ")).join("\t")).join("\n");
+        if (el.type === "table") carried[slot] = el.cells.map((row) => row.map((c) => c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ")).join("\t")).join("\n");
         else if (el.type === "chart") {
           const v = (n: number) => `${el.format?.decimals !== undefined ? n.toFixed(el.format.decimals) : n}${el.format?.suffix ?? ""}`;
-          carried[el.name] = [["", ...el.series.map((x) => x.name)], ...el.categories.map((c, i) => [c, ...el.series.map((x) => v(x.values[i] ?? 0))])].map((r) => r.join("\t")).join("\n");
-          const fslot = el.name.replace(/^chart/, "focus");
+          carried[slot] = [["", ...el.series.map((x) => x.name)], ...el.categories.map((c, i) => [c, ...el.series.map((x) => v(x.values[i] ?? 0))])].map((r) => r.join("\t")).join("\n");
+          const fslot = slot.replace(/^chart/, "focus");
           if (!(fslot in text) && slots.includes(fslot)) carried[fslot] = el.highlight?.length && (el.categories.includes(el.highlight[0]) || el.series.some((x) => x.name === el.highlight![0])) ? el.highlight[0] : "none";
         } else if ((el.type === "text" || el.type === "shape") && !el.paragraphs?.some((p) => p.runs.some((r) => r.field))) {
           const ps = (el.paragraphs ?? []).map((p) => ({ ...(p.align && { align: p.align }), runs: p.runs.map(({ size: _s, font: _f, tracking: _t, ...r }) => (relit ? (({ color: _c, ...x }) => x)(r) : r)) })) as Paragraph[];
-          if (ps.some((p) => p.runs.some((r) => r.text.trim()))) carried[el.name] = ps;
+          if (ps.some((p) => p.runs.some((r) => r.text.trim()))) carried[slot] = ps;
         }
       }
       // A before-after side whose head changes between a figure and a sentence leaves its old note off (r7 review: two
@@ -771,7 +777,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // is a line on it, so a note written for the other form is not carried. A note given in the call is drawn.
       const formNotes: string[] = [];
       if (old && c.id === "before-after") for (const side of ["before", "after"]) {
-        const note = `${side}-note`, now = text[side], headEl = walk(old.el.children).map((n) => n.el).find((e) => e.name === side);
+        const note = `${side}-note`, now = text[side], headEl = walk(old.el.children).map((n) => n.el).find((e) => slotOf(e) === side);
         const head = (v: string | Paragraph[]) => (typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")).split("\n")[0].trim();
         const prev = headEl?.paragraphs ? head(headEl.paragraphs) : "";
         if (now === undefined || note in text || !(note in carried) || !prev || isFigure(prev) === isFigure(head(now))) continue;
@@ -782,9 +788,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // The replaced group's photos (r3 A13: a replace without images dropped the photo and its scrim): each image slot the
       // call leaves out keeps its picture and crop; "none" removes it.
       const imagesIn: Record<string, string> = { ...(op.images ?? {}) }, crops: Record<string, ImageEl["crop"]> = {};
-      if (old) for (const { el } of walk(old.el.children)) if (el.type === "image" && el.assetId && imageSlotsOf(c, ts).includes(el.name) && imagesIn[el.name] === undefined && getAsset(el.assetId)) {
-        imagesIn[el.name] = el.assetId;
-        if (el.crop) crops[el.name] = el.crop;
+      if (old) for (const { el } of walk(old.el.children)) if (el.type === "image" && el.assetId && imageSlotsOf(c, ts).includes(slotOf(el)) && imagesIn[slotOf(el)] === undefined && getAsset(el.assetId)) {
+        imagesIn[slotOf(el)] = el.assetId;
+        if (el.crop) crops[slotOf(el)] = el.crop;
       }
       for (const [slot, v] of Object.entries(imagesIn)) if (NONE.test(v)) delete imagesIn[slot];
       // "anchor" keeps one side of the main photo when the cover fit crops it (r3 A5).
@@ -846,7 +852,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const done = finishInsert(titled ? { ...c, heads: [...(c.heads ?? []), "title"] } : c, children, given, imagesIn, ts, deck.theme, deck.recipe, slide.elements, box, d.notes, { ...crops, ...(photo && { image: photo }) });
         children = typeof done === "string" ? fail(done) : done;
         // A carried table keeps its cells' fills and run styles (a row set apart with updateCell, bold words).
-        const was = old && "table" in carried ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && e.name === "table") : undefined;
+        const was = old && "table" in carried ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
         if (was) fillIn("table", (el) => el.type === "table" && el.rows.length === was.rows.length && el.columns.length === was.columns.length ? { ...el, cells: el.cells.map((row, r) => row.map((cell, k) => {
           const from = was.cells[r][k], size = cell.paragraphs[0]?.runs[0]?.size;
           return { ...cell, ...(from.fill && { fill: from.fill }), paragraphs: from.paragraphs.map((p) => ({ ...p, runs: p.runs.map(({ size: _s, ...run }) => ({ ...run, ...(size !== undefined && { size }) })) })) };
@@ -883,7 +889,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const names = namesOn(slide);
       // A built-in's group is named by its id, one of yours by the name you gave it.
       const name = op.name ?? uniqueName({ elements: [...names].map((name) => ({ name })) }, c.id.startsWith("my-") ? c.name : c.id);
-      const built = normalize([build(deck, { type: "group", name, children }, names, true)])[0] as GroupEl;
+      const built = normalize([build(deck, { type: "group", name, children }, names, true, true)])[0] as GroupEl;
       // x, y and w place the body; furniture in the head and foot bands (a source, the slide number) stays in its band (r3).
       const bands = new Map(built.children.filter(inBand).map((e) => [e.id, e]));
       const bodyBox = bands.size && bands.size < built.children.length ? normalize([{ ...built, children: built.children.filter((e) => !bands.has(e.id)) }])[0] : built;
@@ -905,7 +911,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // title included, a table given y 244 rose to 154): it moves back down to the box's top, its title staying on top.
       if (box?.top !== undefined && titledBlock && Math.abs(k - 1) > 0.01) {
         const dy = (box.top - bodyBox.y) * (1 - k);
-        placed = normalize([{ ...placed, children: placed.children.map((e) => (e.name === "title" || bands.has(e.id) ? e : translate(e, 0, dy))) }])[0] as GroupEl;
+        placed = normalize([{ ...placed, children: placed.children.map((e) => (slotOf(e) === "title" || bands.has(e.id) ? e : translate(e, 0, dy))) }])[0] as GroupEl;
       }
       const el = bands.size < built.children.length ? normalize([{ ...placed, children: placed.children.map((e) => bands.get(e.id) ?? e) }])[0] : placed;
       // A block moved under the slide's title that runs past its box there, or past the body area's end, or off the slide,
@@ -918,7 +924,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // A box the block cannot fill (its type already as large as the deck's scale and the widest item allow) is said, with
       // what fills it: the block stays centred in it (r3 C7: y 200, h 420 read as ignored).
       if (box && !("implicit" in box) && el.type === "group") {
-        const parts = walk(el.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e) && !(e.w >= 1200 && e.h >= 600) && !(titledBlock && e.name === "title"));
+        const parts = walk(el.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e) && !(e.w >= 1200 && e.h >= 600) && !(titledBlock && slotOf(e) === "title"));
         const top = Math.min(...parts.map((e) => e.y)), bottom = Math.max(...parts.map((e) => e.y + e.h)), y0 = box.top ?? top, h = box.h;
         const lowered = top > y0 + 8;
         if (parts.length && bottom - top < FILL_SHARE * h)
@@ -930,13 +936,13 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       checkIndex(index, slide.elements.length);
       // A kept option the new content cannot take (r5 review: "options kept: table-emphasis 4" over a two-column table) is
       // not drawn: it leaves the note and the record, and the note says so.
-      const drawn = walk((el as GroupEl).children).map((n) => n.el), tab = drawn.find((e): e is TableEl => e.type === "table" && e.name === "table");
+      const drawn = walk((el as GroupEl).children).map((n) => n.el), tab = drawn.find((e): e is TableEl => e.type === "table" && slotOf(e) === "table");
       const list = (v: string) => v.split(/[,\s]+/).filter(Boolean).length;
       // The item an index option lights is its layout's main slot of that number (a grid's metric-3, a process's step-3):
       // with that slot left off, the option names nothing (r5 review: "metric-3":"none" kept "focus 3").
       const lights = c.required?.find((r) => /-1$/.test(r))?.replace(/-1$/, "");
       const applies = (k: string, v: string) => /^table-/.test(k) ? !!tab && (k === "table-emphasis" ? tab.emphasisColumn?.index === Number(v) - 1 : list(v) === tab.columns.length)
-        : /^(focus|current|recommend|recommended)$/.test(k) && /^[1-9]\d*$/.test(v.trim()) && c.id !== "comparison" ? drawn.some((e) => e.name === `${lights}-${v.trim()}` || (!lights && new RegExp(`^[a-z]+(-[a-z]+)?-${v.trim()}$`).test(e.name))) : true;
+        : /^(focus|current|recommend|recommended)$/.test(k) && /^[1-9]\d*$/.test(v.trim()) && c.id !== "comparison" ? drawn.some((e) => slotOf(e) === `${lights}-${v.trim()}` || (!lights && new RegExp(`^[a-z]+(-[a-z]+)?-${v.trim()}$`).test(slotOf(e)))) : true;
       const dropped = Object.entries(kept).filter(([k, v]) => !applies(k, v));
       for (const [k] of dropped) delete kept[k];
       // The group records what it is and the options its calls gave (kept ones and this call's; a report page's re-lay
@@ -1008,7 +1014,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         if (newText !== undefined || runPatch !== undefined) {
           if (el.type !== "text" && el.type !== "shape") fail(`element '${op.target}': text and style apply to text and shapes (tables: updateCell)`);
           let ps = (el.paragraphs ?? []) as Paragraph[];
-          if (newText !== undefined) ps = keepStyle(ps, parseOrFail(TextValue, newText, `element '${op.target}': text`), /^(metric-\d+|number)$/.test(el.name));
+          if (newText !== undefined) ps = keepStyle(ps, parseOrFail(TextValue, newText, `element '${op.target}': text`), /^(metric-\d+|number)$/.test(slotOf(el)));
           if (runPatch !== undefined) {
             const { align, lineHeight, list, ...run } = parseOrFail(StylePatch, runPatch, `element '${op.target}': style`);
             ps = ps.map((p) => ({ ...p, ...(align && { align }), ...(lineHeight !== undefined && { lineHeight }), ...(list !== undefined && (list === null ? {} : { list })), runs: p.runs.map((r) => ({ ...r, ...run })) }))
@@ -1028,6 +1034,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // The insert record is the app's (r5 review: update could write one that set the deck's sizes): insertComponent with
       // replace re-runs the group with new options.
       if ("component" in props) fail(`element '${op.target}': 'component' is the app's record of the insert that made this group (its options and box) and cannot be set; insertComponent with "replace" re-runs it with new options`);
+      if ("slot" in props) fail(`element '${op.target}': 'slot' is the app's record of the component slot this part is and cannot be set`);
       if ("children" in props)
         fail(`element '${op.target}': 'children' cannot be changed by update; use add with parent, delete, group or ungroup`);
       const name = props.name;

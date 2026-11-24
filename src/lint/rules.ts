@@ -1,4 +1,4 @@
-import { HexColor, gradientOf, resolveColor, type Paint, SLIDE_H, SLIDE_W, type ChartEl, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
+import { HexColor, gradientOf, resolveColor, slotOf, type Paint, SLIDE_H, SLIDE_W, type ChartEl, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
 import { axisOf, chartColors, pxPerUnit, valueScale } from "../core/chart";
 import { paragraphsToText } from "../core/text";
 import { anchors, cellBox, cellFill, cellKey, cellParagraphs } from "../core/table";
@@ -227,12 +227,12 @@ function readingRole(e: Element, layout: string | undefined, scale: ScaleId): Re
   // Anything in the head band (y + h ≤ 64) is page furniture: a section tracker's names, a talk cover's label. (The
   // foot band also holds an image-full caption, the slide's words: names and words tell sources there.)
   if (e.y + e.h <= 64) return "small";
-  const c = layout ? BUILTIN_COMPONENTS.find((x) => x.id === layout) : undefined;
-  const role = c && designOf(c, scale).roles?.[e.name];
-  if (role) return role === "caption" && /^caption/.test(e.name) ? "caption" : readingOfRole(role);
-  if (FURNITURE.has(e.name) || LABEL_NAME.test(e.name) || SOURCE_TEXT.test(paragraphsToText(paras(e)).trim())) return "small";
-  if (KICKER_NAME.test(e.name)) return "kicker";
-  return /^caption(-\d+)?$/.test(e.name) ? "caption" : "read";
+  const c = layout ? BUILTIN_COMPONENTS.find((x) => x.id === layout) : undefined, name = slotOf(e);
+  const role = c && designOf(c, scale).roles?.[name];
+  if (role) return role === "caption" && /^caption/.test(name) ? "caption" : readingOfRole(role);
+  if (FURNITURE.has(name) || LABEL_NAME.test(name) || SOURCE_TEXT.test(paragraphsToText(paras(e)).trim())) return "small";
+  if (KICKER_NAME.test(name)) return "kicker";
+  return /^caption(-\d+)?$/.test(name) ? "caption" : "read";
 }
 const READING_KEY: Record<Reading, string> = { support: "type.support.min", kicker: "type.kicker.min", read: "type.body.min", small: "type.caption.min" };
 const READING_WHAT: Record<Reading, string> = { support: "a supporting line (under a statement or a number)", kicker: "a kicker or label the audience reads", read: "text the audience reads (a label that explains a number included)", small: "small text" };

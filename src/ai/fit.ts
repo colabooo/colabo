@@ -1,4 +1,4 @@
-import type { Deck, Element, Slide, Theme } from "../core/model";
+import { slotOf, type Deck, type Element, type Slide, type Theme } from "../core/model";
 import { LINE_HEIGHT, RUN_SIZE } from "../core/textLayout";
 import { applyOps } from "../core/ops";
 import { family, getComponent, isUserComponentId, SQUEEZE_MAX, type Squeeze } from "../core/components";
@@ -43,15 +43,15 @@ async function trial(deck: Deck, op: any, sq: Squeeze, measure: Measure): Promis
   const short = new Map(parts.flatMap((el) => { const need = m.overflow.has(el.id) && m.lines.get(el.id) === 1 ? lineTaller(el) : undefined; return need ? [[el.name, need] as const] : []; }));
   const rows = new Map<string, Set<number>>();
   for (const el of parts) {
-    const f = family(el.name), n = m.lines.get(el.id);
-    if (ROW.test(f) && f !== el.name && n !== undefined) rows.set(f, (rows.get(f) ?? new Set()).add(n));
+    const f = family(slotOf(el)), n = m.lines.get(el.id);
+    if (ROW.test(f) && f !== slotOf(el) && n !== undefined) rows.set(f, (rows.get(f) ?? new Set()).add(n));
   }
   // A row that wraps unevenly, or display text ending in one Korean word alone, is worth a step if it mends it.
-  const orphaned = parts.filter((el) => m.orphans?.has(el.id)).map((el) => family(el.name));
+  const orphaned = parts.filter((el) => m.orphans?.has(el.id)).map((el) => family(slotOf(el)));
   // A box laid out for more lines than its text takes in real layout (r3 C13: the estimate's 6% margin and a too-wide
   // Hangul advance gave a one-line section title a two-line box): its family is worth a looser estimate.
-  const loose = [...new Set(parts.filter((el) => { const n = m.lines.get(el.id), b = boxLines(el); return el.type === "text" && n !== undefined && b > n && b <= 4 && !m.overflow.has(el.id); }).map((el) => family(el.name)))];
-  return { op: o, over: [...new Set(overSlots.map(family))], overSlots, short, loose, uneven: [...new Set([...[...rows].filter(([, ns]) => ns.size > 1).map(([f]) => f), ...orphaned])] };
+  const loose = [...new Set(parts.filter((el) => { const n = m.lines.get(el.id), b = boxLines(el); return el.type === "text" && n !== undefined && b > n && b <= 4 && !m.overflow.has(el.id); }).map((el) => family(slotOf(el))))];
+  return { op: o, over: [...new Set(parts.filter((el) => m.overflow.has(el.id)).map((el) => family(slotOf(el))))], overSlots, short, loose, uneven: [...new Set([...[...rows].filter(([, ns]) => ns.size > 1).map(([f]) => f), ...orphaned])] };
 }
 
 /** The height one line of `el`'s type needs when its box is shorter than that (by more than the measure's 1px slack):

@@ -26,18 +26,18 @@ The order follows the Sequoia outline.
 ### A proposal to one customer
 Sell to their problem, not to a market. Beats, with the recipe's layouts:
 1. `open` — what you propose, for whom, the date.
-   - **Presented, then sent** (the usual proposal): the ask goes first as well as last — right after the cover one `statement-center` with the decision asked and its key figure ("김포센터 20대, 6주 무료 파일럿 / 시작을 승인해 주십시오"), so the reader of the PDF has the answer on page 2; the close repeats it with owners and dates. A proposal only presented may keep the ask for the close.
-2. **Their situation** (`problem`) — their own figures: fleet, volume, the hours or costs today (`metric-grid`, `hero-stat`, `statement`).
+   - **Presented, then sent** (the usual proposal): the ask goes first as well as last — right after the cover one `statement-center` with the decision asked and its key figure ("영업팀 40명, 4주 무료 시범 사용 / 시작을 승인해 주십시오"), so the reader of the PDF has the answer on page 2; the close repeats it with owners and dates. A proposal only presented may keep the ask for the close.
+2. **Their situation** (`problem`) — their own figures: staff, volume, the hours or costs today (`metric-grid`, `hero-stat`, `statement`).
 3. **What we do** (`solution`) — how it works for them, step by step (`process`, `statement-center`, `split-image`).
 4. **Proof from similar customers** (`traction`) — results at customers like them, with how many and over what time (`metric-grid`, `hero-stat`, `chart-focus`).
 5. **The effect for them** — those results applied to their figures, labelled as an estimate with the arithmetic in the notes (`before-after`, `hero-stat`, `table-clean`).
-6. **Why us** (`competition`) — against the alternatives they would consider, named by kind unless the user names them (`feature-matrix`, `table-clean`). A `feature-matrix` needs a fact for every cell: when the user told you only some (A사 is slow to set up, B사 weak on Korean addresses), do not mark a ● or – you were not given; use `table-clean` with a column of what is known about each ("알려진 한계와 강점") or `comparison`, and say in the hand-over what you would need to fill a matrix.
+6. **Why us** (`competition`) — against the alternatives they would consider, named by kind unless the user names them (`feature-matrix`, `table-clean`). A `feature-matrix` needs a fact for every cell: when the user told you only some (one rival costs more, another lacks a feature they need), do not mark a ● or – you were not given; use `table-clean` with a column of what is known about each ("알려진 한계와 강점") or `comparison`, and say in the hand-over what you would need to fill a matrix.
 7. **Rollout** (`plan`) — the weeks from approval to running (`timeline-years`).
 8. **Price** (`model`) — what it costs them and what it saves, in one table (`pricing`, `spec-list`, `table-clean`).
 9. **The approval asked** (`close`) — the decision you need today and what follows it (`closing`).
 Leave out the investor beats (market size, why now, use of funds) unless the user asks for them.
-- **No product screens given.** Never draw or invent one. Show the product by its flow (`process`, the steps it takes their order through), by a photo of their world (`split-image`: the warehouse, the apartment blocks), or by one statement of what changes for them.
-- **No owners or contact given.** `closing`'s who-slots name the role or the phase ("승인", "연동", "파일럿"), not invented people; leave the contact off, and list both as open in the hand-over.
+- **No product screens given.** Never draw or invent one. Show the product by its flow (`process`, the steps it takes their order through), by a photo of their world (`split-image`: their shop floor, their site), or by one statement of what changes for them.
+- **No owners or contact given.** `closing`'s who-slots name the role or the phase ("승인", "준비", "시작"), not invented people; leave the contact off, and list both as open in the hand-over.
 
 ## Pacing and mix
 - **Time per slide** → `pace.secondsPerSlide.pitch`.

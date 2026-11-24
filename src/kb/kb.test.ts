@@ -257,5 +257,15 @@ describe("design knowledge base", () => {
     for (const r of ["report", "review", "ir"]) expect(read(`skills/colabo-deck/kb/recipes/${r}.md`), r).toMatch(/Figures and their reasons on one page/);
     expect(read("src/ai/tools.ts")).toMatch(/"role" on a text sets it in the deck's own style/);
   });
+  // The blind-deck test briefs (plan/progress/blind-deck-briefs) must not leak into what testers read, or the test
+  // stops being blind: round 4's tester C found its own customer's sentences in pitch.md.
+  it("shipped skills and tool text carry no example from the blind-deck test briefs", () => {
+    const files = [
+      ...readdirSync(new URL("skills/", root), { recursive: true }).map(String).filter((f) => f.endsWith(".md")).map((f) => `skills/${f}`),
+      "src/ai/tools.ts", "src/kb/numbers.ts",
+    ];
+    const BRIEF = /빛공해|밤하늘|은하수|모루|베이커리|매장 순증|출점|루트온|한결|김포|이천|배차|정시율|객단가|A사|B사/g;
+    for (const f of files) expect(read(f).match(BRIEF), f).toBeNull();
+  });
 });
 

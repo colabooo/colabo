@@ -2,7 +2,7 @@
 
 Generated from the app's `src/kb/rules.json`, `type-scale.json` and `recipes.json` (`npm run gen:kb`); do not edit by hand. The prose cites these as `` `key` `` (a rule) or `key.<recipe>` (that recipe's entry).
 
-Words (unit "words"): what lies between two spaces. In Korean that is an 어절: "빛공해 지도(2016)" is two words, "루트온이 하는 일" three. Text-density counts every word outside the furniture bands (the head band y 0–64 and the foot line from y 620: section label, page number, sources, credits) — titles, head messages, labels with their context lines, step descriptions, captions — and leaves out table cells (data; a table is held to `table.rows.max` rows) and a component's step numerals ("01", "02").
+Words (unit "words"): what lies between two spaces. In Korean that is an 어절: "출생아 수(2024)" is two words, "우리가 하는 일" three. Text-density counts every word outside the furniture bands (the head band y 0–64 and the foot line from y 620: section label, page number, sources, credits) — titles, head messages, labels with their context lines, step descriptions, captions — and leaves out table cells (data; a table is held to `table.rows.max` rows) and a component's step numerals ("01", "02").
 
 ## Per recipe
 

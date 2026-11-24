@@ -217,3 +217,16 @@ describe("r6 item 4: a titled block hangs from a rhythm under its title and grow
     expect(num).toBeLessThanOrEqual(1.6 * name);
   });
 });
+
+describe("r6 item 7: one head band per deck", () => {
+  const band = (d: Deck, slide: number) => ["section-label", "deck-name"].map((n) => { const e = named(d, n, slide)!; const r = e.paragraphs[0].runs[0]; return { n, x: e.x, y: e.y, w: e.w, h: e.h, weight: r.weight, color: r.color, size: r.size, align: e.paragraphs[0].align }; });
+  it("page-furniture draws the head band report-page draws (B5): same places, weights and colours", () => {
+    const d = ok(deckFor("ledger", "report"), [
+      { op: "insertComponent", slide: 0, component: "report-page", text: { title: "분원별 실적", headline: "세 분원 모두 늘었습니다", body: "강남 +12%\n분당 +9%", "section-label": "01 실적", "deck-name": "치과 그룹 3분기 리뷰", source: "자료: 진료 집계" } },
+      { op: "addSlide", index: 1 },
+      { op: "insertComponent", slide: 1, component: "chart-pair", text: { "chart-1": "구분\t값\n강남\t3\n분당\t5", "chart-2": "구분\t값\n초진\t4\n재진\t6" } },
+      { op: "insertComponent", slide: 1, component: "page-furniture", text: { "section-label": "01 실적", "deck-name": "치과 그룹 3분기 리뷰" } },
+    ]).deck;
+    expect(band(d, 1)).toEqual(band(d, 0));
+  });
+});

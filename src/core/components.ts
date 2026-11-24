@@ -876,11 +876,15 @@ const quarterChart = (x: number, y: number, w: number, h: number, extra: object)
 
 /** A read deck's page furniture (as report-page has): the section label and a live page number, the deck name (right
  * of the head band) when it is given; other decks none. page-furniture on such a page would draw them twice. */
-const readFurniture = (scale: ScaleId): Element[] => scale !== "read" ? [] : [
-  text("section-label", 80, 30, 760, 24, "1. Section", label(14, { color: "text", weight: 700 })),
+/** The head band every page of a deck shares (r5 B5: page-furniture and report-page drew two, at other places and
+ * weights): the section name left in the text colour at weight 700, the deck name right, muted; the live page number on
+ * the foot line. One definition for page-furniture, report-page, kpi-verdict and exhibit. */
+const headBand = (scale: ScaleId, section = "1. Section"): Element[] => [
+  text("section-label", 80, 30, 760, 24, section, label(14, { color: "text", weight: 700 })),
   text("deck-name", 860, 30, 340, 24, "Deck name", label(14, { align: "right" })),
   pageNumber(scale),
 ];
+const readFurniture = (scale: ScaleId): Element[] => scale !== "read" ? [] : headBand(scale);
 /** A read page's head, shared by report-page and kpi-verdict (r1 B13: two heads 2px apart in one deck): the topic in
  * the title role (y 60, a line, two when it must) and the head message in the lead role at weight 700 (y 132 or under a
  * two-line title, up to two lines), both in the text colour. Returns the elements and where the head ends. */
@@ -1688,11 +1692,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   adaptive("pricing", "Pricing", "two or three tiers side by side: tier-N its name, price-N the figure (unit at half size), includes-N what it includes (a line each); recommended: the tier framed (its number), its price in the accent", pricing,
     { required: ["tier-1", "price-1"], slots: ["recommended"], foot: true, centre: "body", limits: { "tier-1..3": [10, 20], "includes-n": [20, 40] } }),
   // ---- page furniture: the same small text in the same place on every content slide ----
-  adaptive("page-furniture", "Page furniture", "section name, deck name, slide number (always the live number; \"page-number\": \"none\" leaves it off)", (_f, _theme, _sq, scale = "talk") => [
-    text("section-label", 80, 30, 520, 24, "Section name", label(14)),
-    text("deck-name", 700, 30, 500, 24, "Deck name", label(14, { align: "right" })),
-    pageNumber(scale),
-  ], { kind: "furniture" }),
+  adaptive("page-furniture", "Page furniture", "section name, deck name, slide number (always the live number; \"page-number\": \"none\" leaves it off)", (_f, _theme, _sq, scale = "talk") => headBand(scale, "Section name"), { kind: "furniture" }),
   def("deck-mark", "Deck mark", "one small mark (the event or deck name) in the same corner of every slide of a shown deck", [
     text("mark", 80, 30, 400, 24, "Deck name", label(14)),
   ], { kind: "furniture", limits: { mark: [12, 24] } }),

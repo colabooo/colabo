@@ -326,9 +326,9 @@ describe("r3: page furniture on a slide with a photo", () => {
     const id = await putAsset(Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)));
     const furniture = { op: "insertComponent", slide: 0, component: "page-furniture", text: { "section-label": "한결리빙 배송의 오늘" } };
     const portrait = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "quote-portrait", text: { "quote-text": "배차가 20분이면 끝납니다", attribution: "물류팀장" }, images: { photo: id } }, furniture]);
-    // It was squeezed to 80px at x 80 (and wrapped, and the fit pass said to shorten it); it keeps its place and 520px.
-    expect([named(portrait, "section-label")!.x, named(portrait, "section-label")!.w]).toEqual([80, 520]);
+    // It was squeezed to 80px at x 80 (and wrapped, and the fit pass said to shorten it); it keeps its place and its width (760px since r6: the one head band).
+    expect([named(portrait, "section-label")!.x, named(portrait, "section-label")!.w]).toEqual([80, 760]);
     const bleed = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "statement-center", text: { claim: "불을 끄면 하늘이 돌아온다" }, images: { image: id } }, furniture]);
-    expect([named(bleed, "section-label")!.x, named(bleed, "section-label")!.w]).toEqual([80, 520]);
+    expect([named(bleed, "section-label")!.x, named(bleed, "section-label")!.w]).toEqual([80, 760]);
   });
 });

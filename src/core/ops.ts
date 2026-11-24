@@ -439,6 +439,8 @@ function build(deck: Deck, given: unknown, names: Set<string>, top: boolean, par
   const type = g.type;
   const label = `new ${String(type)} element`;
   schemaFor(type, label);
+  // Dropped from a file, refused from an op (model slot).
+  if (g.slot !== undefined && (typeof g.slot !== "string" || !g.slot.trim())) fail(`${label}: slot: the component slot a part is, a name`);
   let name = g.name;
   if (name === undefined) {
     let n = 1;

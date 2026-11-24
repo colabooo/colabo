@@ -12,6 +12,8 @@ export function encodeDeck(deck: Deck, lookup: (id: string) => Asset | undefined
   return zipSync(files);
 }
 
+/** The file version this build writes and reads (DeckSchema version). */
+const VERSION = 1;
 // Only the entries encodeDeck writes are unpacked (asset ids are "img_" + 16 hex of the content hash).
 const ENTRY = /^(?:deck\.json|assets\/img_[0-9a-f]{16}\.(?:png|jpeg|gif))$/;
 export const MB = 1024 * 1024;
@@ -59,10 +61,13 @@ export function decodeDeck(bytes: Uint8Array): { deck: Deck; assets: { id: strin
   }
   const json = files["deck.json"];
   if (!json) throw new Error("not a .colabo file: deck.json missing");
-  const r = DeckSchema.safeParse(unrotateFrames(JSON.parse(strFromU8(json))));
+  const raw = JSON.parse(strFromU8(json)), r = DeckSchema.safeParse(unrotateFrames(raw));
   if (!r.success) {
     const issue = r.error.issues[0];
-    throw new Error(`invalid deck: ${issue.path.join(".")}: ${issue.message}`);
+    // Fields have been added under version 1 since it began, so a key this build does not know is most likely a later
+    // build's; a later version is said as one.
+    if (typeof raw?.version === "number" && raw.version > VERSION) throw new Error(`invalid deck: made by a newer Colabo (file version ${raw.version}; this one reads version ${VERSION})`);
+    throw new Error(`invalid deck: ${issue.path.join(".")}: ${issue.message}${issue.code === "unrecognized_keys" ? " (this build does not know it: a newer Colabo may have made the file)" : ""}`);
   }
   return { deck: r.data, assets: readAssets(files, referencedAssets(r.data), "invalid deck") };
 }

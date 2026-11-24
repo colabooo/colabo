@@ -262,7 +262,8 @@ describe("design knowledge base", () => {
   it("shipped skills and tool text carry no example from the blind-deck test briefs", () => {
     const files = [
       ...readdirSync(new URL("skills/", root), { recursive: true }).map(String).filter((f) => f.endsWith(".md")).map((f) => `skills/${f}`),
-      "src/ai/tools.ts", "src/kb/numbers.ts",
+      // The built-ins' descriptions ship too: outline components: true lists them (r4 C2 read one of C's lines there).
+      "src/ai/tools.ts", "src/kb/numbers.ts", "src/core/components.ts",
     ];
     const BRIEF = /빛공해|밤하늘|은하수|모루|베이커리|매장 순증|출점|루트온|한결|김포|이천|배차|정시율|객단가|A사|B사/g;
     for (const f of files) expect(read(f).match(BRIEF), f).toBeNull();

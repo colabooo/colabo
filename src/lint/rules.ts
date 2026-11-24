@@ -905,7 +905,11 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         if (el.kind === "pie" && el.categories.length > slices) push("pie-slices", `${q(el)} has ${el.categories.length} slices; group the small ones into "Other" (5 or fewer reads best)`, el.id);
         // ponytail: checks against the slide background only, not shapes behind the chart.
         const bg = paintHexes(theme, slide.background)?.[0];
+        // A series set in the receded grey beside a highlight on the slide is that highlight's context, as the bars a
+        // highlight dims are (chart-pair's unlit chart): it may read faint.
+        const lit = els.some((e) => e.type === "chart" && !!e.highlight?.length);
         chartColors(el, theme).forEach((c, j) => {
+          if (lit && el.kind !== "pie" && el.series[j].color === "receded") return;
           const hex = hexOf(theme, c);
           const ratio = bg && hex ? contrastRatio(hex, bg) : 3;
           if (ratio < 3) push("contrast", `${q(el)} ${el.kind === "pie" ? `slice "${el.categories[j]}"` : `series "${el.series[j].name}"`} colour ${resolveColor(theme, c)} on ${bg} is ${fmt(ratio)}:1; graphics need 3:1 (WCAG 1.4.11)`, el.id);

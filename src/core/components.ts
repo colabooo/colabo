@@ -1131,9 +1131,12 @@ const chartPair: Build = (f, theme, sq, scale = "talk", _recipe, room) => {
   const unit = f.unit?.trim(), uh = unit ? 32 : 0, h = room ?? 624 - top, cy = top + th + 8 + uh, ch = Math.max(160, top + h - cy);
   const place = { categories: ["A", "B", "C"], series: [{ name: "Placeholder", values: [3, 2, 1], color: "accent1" }], highlight: ["A"] };
   // The accent on one thing (colabo-design): the first chart lights its focus (default its last bar), the second stays
-  // grey unless focus-2 names one (the same category as the first's, or the one the slide is about).
-  const data = [1, 2].map((k) => chartData({ chart: f[`chart-${k}`] ?? "", ...(f[`focus-${k}`] !== undefined ? { focus: f[`focus-${k}`] } : k === 2 && filled(f) ? { focus: "none" } : {}) }, place))
-    .map((d) => (d.highlight.length ? d : { ...d, series: d.series.map((x) => ({ ...x, color: "muted" })) }));
+  // grey unless focus-2 names one (the same category as the first's, or the one the slide is about). Beside a lit chart
+  // the grey is the one its other bars recede to (receded), not the darker muted text colour, so the pair reads as one
+  // system; with neither lit both stay muted (receded is the context of a highlight, too faint to stand alone).
+  const data0 = [1, 2].map((k) => chartData({ chart: f[`chart-${k}`] ?? "", ...(f[`focus-${k}`] !== undefined ? { focus: f[`focus-${k}`] } : k === 2 && filled(f) ? { focus: "none" } : {}) }, place));
+  const grey = data0.some((d) => d.highlight.length) ? "receded" : "muted";
+  const data = data0.map((d) => (d.highlight.length ? d : { ...d, series: d.series.map((x) => ({ ...x, color: grey })) }));
   // One scale: the ends that hold both charts' values (a zero base for bars).
   const vs = data.flatMap((d) => d.series.flatMap((x) => x.values)), lo = Math.min(0, ...vs), hi = Math.max(0, ...vs);
   const F = face("data", scale, false).size[1], labelWidth = Math.ceil(Math.max(...data.flatMap((d) => d.categories.map((c) => chartTextW(c, F))))) + 2 * CHART_PAD;

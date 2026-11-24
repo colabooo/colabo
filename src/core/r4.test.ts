@@ -9,6 +9,8 @@ import { applyOps } from "./ops";
 import { walk } from "./tree";
 import { lintDeck } from "../lint/rules";
 import { textLines } from "./components";
+import { chartPaint } from "./chart";
+import { resolveColor, type ChartEl } from "./model";
 import { runAdvances } from "../fonts/registry";
 
 const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
@@ -524,5 +526,21 @@ describe("renders after r4: split-image centres its words on the photo by the li
     const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "split-image", fit: { title: -1 }, text: { title: "A driver covers twelve stops a day", body: "Today a dispatcher plans the routes in a spreadsheet every morning. A late order means starting over while the trucks wait." } }]).deck;
     const t = named(d, "title")!, b = named(d, "body")!;
     expect(Math.abs((t.y + b.y + b.h) / 2 - 360)).toBeLessThanOrEqual(8);
+  });
+});
+
+describe("renders after r4: chart-pair's unlit chart in the tone the lit one's other bars recede to", () => {
+  // The second chart, with no focus, was drawn in the muted text colour: darker than the first chart's dimmed bars.
+  it("every bar of the unlit chart is painted as the lit chart's dimmed bars", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "chart-pair", text: { "chart-1-title": "지연 건수", "chart-1": "권역\t건수\n강남\t42\n송파\t31\n마포\t18", "focus-1": "강남", "chart-2-title": "유류비 비중", "chart-2": "권역\t비중\n강남\t34\n송파\t28\n마포\t22" } }]).deck;
+    const [c1, c2] = ["chart-1", "chart-2"].map((n) => els(d).find((e) => e.name === n) as ChartEl);
+    const paint = (c: ChartEl) => c.categories.map((_, i) => resolveColor(d.theme, chartPaint(c, d.theme)[0].fill(i)));
+    const dimmed = paint(c1).slice(1);
+    expect(new Set(dimmed).size).toBe(1);
+    expect(paint(c2)).toEqual(c2.categories.map(() => dimmed[0]));
+  });
+  it("on a dark theme the unlit chart is the lit one's context: no contrast warning, as for its dimmed bars", () => {
+    const d = ok(deckFor("noir", "pitch"), [{ op: "insertComponent", slide: 0, component: "chart-pair", text: { "chart-1": "권역\t건수\n강남\t42\n송파\t31", "focus-1": "강남", "chart-2": "권역\t비중\n강남\t34\n송파\t28" } }]).deck;
+    expect(lintDeck(d).filter((w) => w.rule === "contrast")).toEqual([]);
   });
 });

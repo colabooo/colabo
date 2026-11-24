@@ -135,9 +135,14 @@ describe("value-label format (round r1 B14)", () => {
   });
   it("the PPTX format code writes the same: positive; negative; zero", () => {
     expect(labelFormatCode(c())).toBeUndefined();
-    expect(labelFormatCode(c({ decimals: 1, suffix: "%", sign: true }))).toBe('"+"0.0"%";"−"0.0"%";0.0"%"');
+    // With decimals, a value that rounds to zero takes the zero section, unsigned, as labelValue writes it: the sections
+    // are conditions at half the last decimal (PowerPoint 2016 reads 2.4, −1.4, 0.04, −0.04, 0 as +2.4% −1.4% 0.0% 0.0%
+    // 0.0%; plain positive;negative;zero sections gave +0.0% and −0.0%).
+    expect(labelFormatCode(c({ decimals: 1, suffix: "%", sign: true }))).toBe('[>=0.05]"+"0.0"%";[<=-0.05]"−"0.0"%";0.0"%"');
+    expect(labelFormatCode(c({ decimals: 2, suffix: "%" }))).toBe('[>=0.005]0.00"%";[<=-0.005]"−"0.00"%";0.00"%"');
+    expect(labelFormatCode(c({ decimals: 6 }))).toMatch(/^\[>=0\.0000005\]0\.000000;\[<=-0\.0000005\]/);
     expect(labelFormatCode(c({ suffix: "억" }))).toBe('General"억";"−"General"억";General"억"');
-    expect(labelFormatCode(c({ decimals: 0 }, [1200, 1500]))).toBe('#,##0;"−"#,##0;#,##0');
+    expect(labelFormatCode(c({ decimals: 0 }, [1200, 1500]))).toBe('[>=0.5]#,##0;[<=-0.5]"−"#,##0;#,##0');
   });
   const chart = (extra: object = {}): ChartEl => ({ id: "c", name: "c", type: "chart", kind: "bar", x: 0, y: 0, w: 760, h: 440, categories: ["1Q", "2Q", "3Q"],
     series: [{ name: "매출", values: [131.5, 141, 139.8] }, { name: "원가", values: [-1.4, 4.1, 6.6] }], labels: true, ...extra }) as ChartEl;
@@ -147,7 +152,7 @@ describe("value-label format (round r1 B14)", () => {
     expect(svg).toContain(">+141.0<");
     expect(svg).toContain(">−1.4<");
     const xml = chartXml(chart({ format: f }), newDeck().theme, 1);
-    expect(xml).toContain('<c:numFmt formatCode="&quot;+&quot;0.0;&quot;−&quot;0.0;0.0" sourceLinked="0"/>');
+    expect(xml).toContain('<c:numFmt formatCode="[&gt;=0.05]&quot;+&quot;0.0;[&lt;=-0.05]&quot;−&quot;0.0;0.0" sourceLinked="0"/>');
     // The axis keeps its own format.
     expect(xml).toMatch(/<c:valAx>.*<c:numFmt formatCode="General" sourceLinked="1"\/>/);
   });

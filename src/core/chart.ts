@@ -51,14 +51,18 @@ export function labelValue(c: Pick<ChartEl, "series" | "format">, v: number): st
   return `${zero ? "" : v < 0 ? "−" : f.sign && v > 0 ? "+" : ""}${f.prefix ?? ""}${digits}${f.suffix ?? ""}`;
 }
 /** The PPTX number format of the value labels (c:numFmt formatCode) that writes them as labelValue does: positive;
- * negative; zero sections, literals quoted. Undefined without a format (the axis format applies). */
+ * negative; zero sections, literals quoted. With decimals the first two are conditions at half the last decimal, so a
+ * value that rounds to zero takes the unsigned zero section (plain sections write 0.04 as "+0.0" and −0.04 as "−0.0").
+ * Undefined without a format (the axis format applies). */
 export function labelFormatCode(c: Pick<ChartEl, "series" | "format">): string | undefined {
   const f = c.format;
   if (!f) return undefined;
   const q = (t: string | undefined) => (t ? `"${t}"` : "");
   const num = f.decimals === undefined ? (groupThousands(c) ? "#,##0" : "General") : `${groupThousands(c) ? "#,##0" : "0"}${f.decimals ? `.${"0".repeat(f.decimals)}` : ""}`;
   const body = `${q(f.prefix)}${num}${q(f.suffix)}`;
-  return `${f.sign ? q("+") : ""}${body};${neg}${q("−")}${body};${body}`;
+  const half = f.decimals === undefined ? undefined : (0.5 / 10 ** f.decimals).toFixed(f.decimals + 1); // 0.05, never 5e-7
+  const [pos, neg] = half === undefined ? ["", ""] : [`[>=${half}]`, `[<=-${half}]`];
+  return `${pos}${f.sign ? q("+") : ""}${body};${neg}${q("−")}${body};${body}`;
 }
 
 /** Appearance shared by the app render and the PPTX chart part. Text is fixed-size like PowerPoint chart text:

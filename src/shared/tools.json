@@ -67,7 +67,7 @@
             "string",
             "integer"
           ],
-          "description": "Slide id or 0-based index"
+          "description": "Slide id or 0-based index (results say both: slide 5 … index 4)"
         }
       },
       "required": [
@@ -110,7 +110,7 @@
             "string",
             "integer"
           ],
-          "description": "Slide id or 0-based index"
+          "description": "Slide id or 0-based index (results say both: slide 5 … index 4)"
         }
       },
       "required": []
@@ -127,7 +127,7 @@
             "string",
             "integer"
           ],
-          "description": "Slide id or 0-based index"
+          "description": "Slide id or 0-based index (results say both: slide 5 … index 4)"
         },
         "step": {
           "type": "integer",

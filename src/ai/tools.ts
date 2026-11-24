@@ -25,7 +25,7 @@ const tool = <N extends string>(name: N, description: string, properties: object
   inputSchema: { type: "object", properties, required, ...extra },
 });
 
-const slideRef = { type: ["string", "integer"], description: "Slide id or 0-based index" };
+const slideRef = { type: ["string", "integer"], description: "Slide id or 0-based index (results say both: slide 5 … index 4)" };
 const coordinate = { type: "number", minimum: 0 };
 const point = { type: "object", properties: { x: coordinate, y: coordinate }, required: ["x", "y"], additionalProperties: false };
 

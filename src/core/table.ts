@@ -121,32 +121,25 @@ export function rowType(t: TableEl, row: number): { size: number; weight?: numbe
   return { size };
 }
 
+/** Whether a ruled table has a filled cell in an outer column (a row set apart with updateCell, a framed first or last
+ * column with a fill). */
+const outerFill = (t: TableEl) => t.cells.some((row, r) => row.some((c, k) => {
+  const a = anchorAt(t, r, k);
+  return a?.row === r && a.col === k && (k === 0 || k + (c.colSpan ?? 1) === t.columns.length) && !!cellFill(t, c, k);
+}));
 /** How the cell anchored at (row, col) is laid out: padding (px; a ruled table's outer columns take none at the sides
- * unless it has side rules, so their text lines up with the table's edges), the default alignment, size, weight and
- * colour of its text, and whether figures are tabular. A plain grid table gets exactly what it always had. */
+ * unless it has side rules or a filled outer cell, so their text lines up with the table's edges), the default
+ * alignment, size, weight and colour of its text, and whether figures are tabular. A plain grid table gets exactly what
+ * it always had. A filled row (r5 B8, C8: its fill ran 12px past the rules) keeps its fill inside the table's edges,
+ * where the rules end, and the text of every row moves in by the padding: one left edge for all rows, the fill with air
+ * past its text, and in the PPTX a plain table (no shapes beside it to come apart when it is edited). */
 export function cellStyle(t: TableEl, row: number, col: number) {
   const a = anchorAt(t, row, col)!, last = a.col + (a.cell.colSpan ?? 1) - 1;
-  const x = t.padding ?? CELL_PAD, inset = !t.rules || !!line(t.rules.sides);
+  const x = t.padding ?? CELL_PAD, inset = !t.rules || !!line(t.rules.sides) || outerFill(t);
   return {
     pad: { t: CELL_PAD, b: CELL_PAD, l: a.col === 0 && !inset ? 0 : x, r: last === t.columns.length - 1 && !inset ? 0 : x },
     align: t.columnAlign?.[a.col], ...rowType(t, a.row), tabular: !!t.rules,
   };
-}
-/** The fill a filled row carries past a ruled table's edges (r3 B10, C6): its outer columns have no side padding, so
- * their text lines up with the table's edges, and a row's fill (updateCell) would start exactly at the text. Each outer
- * cell of such a row with its own fill draws a wing as wide as the table's padding beyond the edge (x, y relative to the
- * table), the text staying where it is. The app and the PPTX draw the same. */
-export function rowWings(t: TableEl): { x: number; y: number; w: number; h: number; fill: string }[] {
-  if (!styledTable(t)) return [];
-  const p = t.padding ?? CELL_PAD, out: { x: number; y: number; w: number; h: number; fill: string }[] = [];
-  let y = 0;
-  t.rows.forEach((h, r) => {
-    const first = anchorAt(t, r, 0), last = anchorAt(t, r, t.columns.length - 1);
-    if (first?.row === r && first.cell.fill && cellStyle(t, r, 0).pad.l === 0) out.push({ x: -p, y, w: p, h: t.rows.slice(r, r + (first.cell.rowSpan ?? 1)).reduce((a, b) => a + b, 0), fill: first.cell.fill });
-    if (last?.row === r && last.cell.fill && cellStyle(t, r, last.col).pad.r === 0) out.push({ x: t.w, y, w: p, h: t.rows.slice(r, r + (last.cell.rowSpan ?? 1)).reduce((a, b) => a + b, 0), fill: last.cell.fill });
-    y += h;
-  });
-  return out;
 }
 /** Whether the table draws anything beyond the plain grid (render and export then take the styled path). */
 export const styledTable = (t: TableEl) => !!(t.rules || t.header || t.total || t.columnAlign || t.padding !== undefined || t.emphasisColumn);

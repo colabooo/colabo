@@ -20,7 +20,7 @@ import { flushRecovery } from "../editor/recovery-lifecycle";
 import { encodeCarried } from "../editor/carry";
 import { getState, markSaved, setAi, setDeck } from "../editor/store";
 import { measureText } from "../lint/measure";
-import { lintDeck } from "../lint/rules";
+import { lintDeck, wordBudget } from "../lint/rules";
 import { prefersReducedMotion } from "../motion/play";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { pointer } from "./pointer";
@@ -138,7 +138,10 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   const summary = `Deck: ${n} slide${n === 1 ? "" : "s"}${shown.size < n ? "; unchanged slides omitted — call outline to see all" : ""}${deleted.length ? `; deleted: ${deleted.join(", ")}` : ""}`;
   const noted = steps.flatMap((st, i) => (st.notes ?? []).map((n) => `op[${i}] ${n}`));
   const fitted = (fitNotes.length ? `\n\nText fit:\n${fitNotes.map((n) => `- ${n}`).join("\n")}` : "") + (noted.length ? `\n\nNotes:\n${noted.map((n) => `- ${n}`).join("\n")}` : "");
-  let text = `Applied ${ops.length} ops (${label}). Created: ${created}${saves}${library}${fitted}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
+  // Each changed slide's words against its budget (lint text-density), where they are once the budget is near.
+  const budgets = changed.filter((s) => !s.stepOf).map((s) => ({ i: deck.slides.indexOf(s), ...wordBudget(deck, s) })).filter((b) => b.words > 0);
+  const counted = budgets.length ? `\n\nWords (text-density, ${deck.recipe ? `a ${deck.recipe} slide carries at most ${budgets[0].max}, aim ${budgets[0].target}` : `aim ≤ ${budgets[0].target}`}):\n${budgets.map((b) => `- slide ${b.i + 1}: ${b.words} of ${b.max}${b.words >= 0.8 * b.max ? ` (${b.by})` : ""}`).join("\n")}` : "";
+  let text = `Applied ${ops.length} ops (${label}). Created: ${created}${saves}${library}${fitted}${counted}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
   try {
     // A theme change can affect every slide (colours, fonts), so lint them all.
     const all = JSON.stringify(deck.theme) !== theme;

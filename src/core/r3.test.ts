@@ -184,11 +184,13 @@ describe("r3 B12: one role at one size across slides", () => {
     { op: "insertComponent", slide: 2, component: "metric-grid-2", text: { "metric-1": "87%", "label-1": "지금", "metric-2": "94%", "label-2": "도입 후", ...(size && { size }) } }]);
   const sizes = (d: Deck) => [0, 1, 2].map((i) => run(named(d, "metric-1", i)).size);
   it("tester C's grids set their numbers as large as each allows; lint warns (not info) and names the tightest size", () => {
-    const d = deck3(), [a, b] = sizes(d) as number[];
+    // r5 C5: a later insert is held at the size the role has in the deck; a size above what fits lets each set its own.
+    const d = deck3("999"), [a, b] = sizes(d) as number[];
     expect(b).toBeGreaterThan(a * 1.1);
     const w = lintDeck(d).filter((x) => x.rule === "role-size");
-    expect(w).toHaveLength(1);
-    expect(w[0].message).toMatch(new RegExp(`^metric-grid "metric-#" is ${a}px on slide 1 .*hold it at the size the tightest slide allows \\(${a}px, slide 1\\) by inserting the others with "size":"${a}"`));
+    // r5 B14: one finding on each slide that is off (2 and 3), none on slide 1.
+    expect(w.map((x) => d.slides.findIndex((s) => s.id === x.slide))).toEqual([1, 2]);
+    expect(w[0].message).toMatch(new RegExp(`^metric-grid "metric-#" is ${b}px here and ${a}px on slide 1.*hold it at the size the tightest slide allows \\(${a}px, slide 1\\) by re-running this one with "size":"${a}"`));
   });
   it("size caps the numbers: the same deck held at the tightest slide's size reads as one, and lint is quiet", () => {
     const a = sizes(deck3())[0]!, d = deck3(String(a));

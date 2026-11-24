@@ -339,27 +339,30 @@ describe("r4 C7: bar-compare bars are not pills, the lit bar is in its value's a
   });
 });
 
-describe("r4 B10/C6: a filled table row has air past the text on both sides", () => {
+describe("r4 B10/C6, r5 B8/C8: a filled table row has air past the text on both sides, inside the rules", () => {
   const table = "지역\t매장 수\t매출(억 원)\n서울\t21\t78.6\n경기 북부\t7\t17.1\n합계\t47\t148.2";
   const tableOf = (d: Deck) => els(d).find((e) => e.type === "table") as Extract<Element, { type: "table" }>;
   const filled = () => ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "table-clean", text: { table } },
     { op: "updateCell", target: "table", row: 2, col: 0, props: { fill: "surface" } }, { op: "updateCell", target: "table", row: 2, col: 1, props: { fill: "surface" } }, { op: "updateCell", target: "table", row: 2, col: 2, props: { fill: "surface" } }]).deck;
-  it("wings as wide as the table's padding run past both edges; the outer text keeps no side padding (it stays on the edges)", async () => {
-    const { rowWings, cellStyle } = await import("./table");
-    const t = tableOf(filled()), y = t.rows[0] + t.rows[1];
-    expect(rowWings(t)).toEqual([{ x: -12, y, w: 12, h: t.rows[2], fill: "surface" }, { x: t.w, y, w: 12, h: t.rows[2], fill: "surface" }]);
-    expect([cellStyle(t, 2, 0).pad.l, cellStyle(t, 2, 2).pad.r]).toEqual([0, 0]);
-    expect(rowWings({ ...t, cells: t.cells.map((r) => r.map(({ fill: _f, ...c }) => c)) })).toEqual([]);
+  // r5 B8, C8: the wings ran 12px past the rules. The fill and the rules now share the table's edges and every row's text
+  // moves in by the padding (one left edge for all rows, air past the text in the filled row).
+  it("the fill stays inside the table's edges; every row's outer text moves in by the padding", async () => {
+    const { cellStyle } = await import("./table");
+    const t = tableOf(filled());
+    for (const r of [0, 1, 2, 3]) expect([cellStyle(t, r, 0).pad.l, cellStyle(t, r, 2).pad.r]).toEqual([12, 12]);
+    const plain = { ...t, cells: t.cells.map((r) => r.map(({ fill: _f, ...c }) => c)) };
+    expect([cellStyle(plain, 2, 0).pad.l, cellStyle(plain, 2, 2).pad.r]).toEqual([0, 0]);
   });
-  it("the app draws them and the PPTX writes them as rectangles behind the table", async () => {
+  it("the app draws nothing past the table and the PPTX writes the table alone, its cells inset", async () => {
     const { createElement } = await import("react"), { renderToStaticMarkup } = await import("react-dom/server");
     const { SlideView } = await import("../render/SlideView"), { slideXml } = await import("../export/pptx/slide");
-    const d = filled(), t = tableOf(d);
+    const d = filled();
     const html = renderToStaticMarkup(createElement(SlideView, { slide: d.slides[0], theme: d.theme }));
-    expect(html).toMatch(/left:-12px;top:\d+px;width:12px/);
+    expect(html).not.toMatch(/left:-12px/);
     const x = slideXml(d.slides[0], d.theme);
-    expect(x).toContain(`<a:off x="${Math.round((t.x - 12) * 9525)}"`);
-    expect(x.indexOf("row fill 1")).toBeLessThan(x.indexOf("<a:tbl>"));
+    expect(x).not.toContain("row fill");
+    expect(x).not.toContain('marL="0"');
+    expect(x).toContain(`marL="${12 * 9525}"`);
   });
 });
 
@@ -418,7 +421,11 @@ describe("r4 C2: the insert result says the size its display slot took, and anot
     const first = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { ...g("3,200건", "1,284억 원"), "metric-3": "64대", "label-3": "차량" } }]);
     const size1 = Math.max(...runs(named(first.deck, "metric-1")).map((r) => r.size!));
     expect(first.notes?.join(" ")).toContain(`"metric-#" ${size1}px`);
-    const second = ok(first.deck, [{ op: "addSlide" }, { op: "insertComponent", slide: 1, component: "metric-grid", text: g("2곳", "64대") }]);
+    // r5 C5: without size the second is held at the first's size, and the note says so; a size above it sets its own.
+    const held = ok(first.deck, [{ op: "addSlide" }, { op: "insertComponent", slide: 1, component: "metric-grid", text: g("2곳", "64대") }]);
+    expect(Math.max(...runs(named(held.deck, "metric-1", 1)).map((r) => r.size!))).toBe(size1);
+    expect(held.notes?.join(" ")).toContain(`(held at ${size1}px, its size on slide 1`);
+    const second = ok(first.deck, [{ op: "addSlide" }, { op: "insertComponent", slide: 1, component: "metric-grid", text: { ...g("2곳", "64대"), size: "999" } }]);
     const size2 = Math.max(...runs(named(second.deck, "metric-1", 1)).map((r) => r.size!));
     expect(size2).toBeGreaterThan(size1);
     expect(second.notes?.join(" ")).toContain(`"metric-#" ${size2}px, but ${size1}px on slide 1: one role, one size — pass "size":"${size1}" here`);

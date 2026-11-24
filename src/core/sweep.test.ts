@@ -508,11 +508,16 @@ describe("built-in sweep: insertComponent y and h", () => {
       const d0 = applyOps(newDeck(), [{ op: "setTheme", preset: theme, recipe }]);
       if (!d0.ok) throw new Error(d0.message);
       const boxes: { y: number; h?: number }[] = FILLABLE.has(c.id) ? [{ y: 200, h: 420 }, { y: 300, h: 300 }, { y: 176, h: 448 }] : c.kind === "furniture" ? [] : [{ y: 240 }];
-      for (const b of boxes) {
-        const r = applyOps(d0.deck, [{ op: "insertComponent", slide: 0, component: c.id, ...b, text }]);
+      for (const b0 of boxes) {
+        const r = applyOps(d0.deck, [{ op: "insertComponent", slide: 0, component: c.id, ...b0, text }]), b = { ...b0 };
         if (!r.ok) { bad.push(`${c.id}/${len} ${JSON.stringify(b)}: ${r.message}`); continue; }
         const all = walk(r.deck.slides[0].elements).map((x) => x.el).filter((e) => e.type !== "group");
-        const parts = all.filter((e) => !band(e) && !(e.w >= 1200 && e.h >= 600)), bands = all.filter(band);
+        // r5 C6: a body layout's own title stays on the title line; y and h are the box of the block under it (one that
+        // starts above the title's end starts under it, keeping its bottom, and the result says so).
+        const ownTitle = FILLABLE.has(c.id) && (TITLED.has(c.id) || takesTitle(c, scaleOf(recipe)));
+        const parts = all.filter((e) => !band(e) && !(e.w >= 1200 && e.h >= 600) && !(ownTitle && e.name === "title")), bands = all.filter(band);
+        const moved = (r.notes ?? []).find((n) => n.includes("above the end of its title"));
+        if (moved && b.h !== undefined) { const at = Number(/starts at y (\d+)/.exec(moved)![1]); b.h -= at - b.y; b.y = at; }
         for (const e of bands) if (!inBandBox(e)) bad.push(`${c.id}/${len} ${JSON.stringify(b)}: ${e.name} left its band (y ${e.y})`);
         if (!parts.length) continue;
         const top = Math.min(...parts.map((e) => e.y)), bottom = Math.max(...parts.map((e) => e.y + e.h)), notes = r.notes ?? [];

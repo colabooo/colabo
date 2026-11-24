@@ -196,7 +196,7 @@ describe("text-density: step numerals and table cells are not words", () => {
   it("keynote 12: two title words + 3 + 3 + 4 = 12 passes, + 5 = 13 fires; the numerals add nothing", () => {
     const title = text("title", 80, 64, 1120, 120, [p("우리 동네에서", { size: 96 })]);
     expect(only(deckOf("keynote", [title, ...nums, ...steps(4)]), "text-density")).toEqual([]);
-    expect(msgs(deckOf("keynote", [title, ...nums, ...steps(5)]), "text-density")[0]).toMatch(/^13 words; a keynote slide carries at most 12/);
+    expect(msgs(deckOf("keynote", [title, ...nums, ...steps(5)]), "text-density")[0]).toMatch(/^13 words \(step-3 5, step-1 3, step-2 3, [^)]*\); a keynote slide carries at most 12/);
   });
   it("a 4 × 3 table under a sentence title stays within pitch's 30", () => {
     const cell = (t: string) => ({ paragraphs: [p(t)] });
@@ -241,8 +241,10 @@ describe("accent-uses: the accent marks one thing a slide", () => {
 describe("role-size: one role, one size across the deck", () => {
   const claim = (size: number) => [group("statement-center", [text("claim", 120, 240, 1040, 228, [p("유럽·북미, 열에 여섯 이상", { size })])])];
   it("lists the sizes and slides; whole-pixel rounding decides near sizes; a step copy is its run", () => {
-    expect(msgs(deckOf("keynote", claim(64), claim(80), claim(64)), "role-size"))
-      .toEqual(['statement-center "claim" is 64px on slides 1, 3 and 80px on slide 2; one role reads as one size across the deck: hold it at the size the tightest slide allows (64px, slides 1, 3) by inserting the others with "size":"64" in text (it caps the text; insertComponent with replace re-runs a placed one), or shorten the longest so all can be larger']);
+    // r5 B14, C4: filed under the slide that is off (slide 2), on its group, not under slide 1.
+    const d = deckOf("keynote", claim(64), claim(80), claim(64)), w = only(d, "role-size");
+    expect(w.map((x) => x.message)).toEqual(['statement-center "claim" is 80px here and 64px on slides 1, 3; one role reads as one size across the deck: hold it at the size the tightest slide allows (64px, slides 1, 3) by re-running this one with "size":"64" in text (insertComponent with replace; it caps the text), or shorten the longest so all can be larger']);
+    expect(w[0].slide).toBe(d.slides[1].id);
     // r3 B12: 80 / 64 = 1.25 is seen side by side (a warning); within 10% it stays info.
     expect(msgs(deckOf("keynote", claim(64), claim(70)), "role-size")[0]).toMatch(/^\(info\) /);
     // 64.4 rounds to 64 (one size), 64.6 to 65 (two).

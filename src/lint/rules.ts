@@ -171,7 +171,11 @@ function nearAlign(el: Element, below: Element[]): string[] {
 
 // Largest run size in an element's text (empty runs ignored).
 const maxSize = (el: Element) => Math.max(0, ...paras(el).flatMap((p) => p.runs).filter((r) => r.text.trim()).map((r) => r.size ?? RUN_SIZE));
-const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
+/** Words as the skills define them (numbers.md): what lies between spaces, a Korean 어절 one ("출생아 수(2024)" is two,
+ * "승인(투자 11억 원)" three: a bracket counts with the word it touches). A mark with no letter or digit (a dash, a
+ * slash, a bullet typed by hand) and an item marker ("①", "1.", "(2)") are not words (r5 B16: "①" and "②" counted). */
+const ITEM_MARK = /^(\(?\d{1,2}[.)]|\(\d{1,2}\)|[①-⑳])$/u;
+export const wordCount = (s: string) => s.split(/\s+/).filter((t) => t && /[\p{L}\p{N}]/u.test(t) && !ITEM_MARK.test(t)).length;
 const fullSlide = (el: Element) => el.w * el.h >= 0.9 * SLIDE_W * SLIDE_H;
 
 // Page furniture (spec v2 §2: a head band above y 64, a foot band from y 620): small and repeated by design, so it
@@ -361,8 +365,12 @@ function composition(els: Element[], recipe: string | undefined, theme: Theme, c
     const top = Math.min(...[title, ...content].filter((e) => !furnitureBand(e)).map((e) => e.y)), mid = top - 64 >= 0.6 * (640 - bottom);
     // A read deck's openers and closings keep the plain 70%: they are not filled pages.
     const min = num("layout.balance.min", read || scaleOf(recipe) !== "read" ? recipe : undefined);
+    // A page that has its bullets already is not told to add them (r5 B5): what it lacks is more to say.
+    const bullets = els.some((e) => e.name === "body" && e.type === "text" && e.paragraphs.filter((p) => p.runs.some((r) => r.text.trim())).length > 1);
     if (bottom < (min / 100) * SLIDE_H && !mid)
-      out.push(["vertical-balance", `content ends at y=${fmt(bottom)} (${Math.round((bottom / SLIDE_H) * 100)}% of the height), leaving the bottom ${fmt(SLIDE_H - bottom)}px empty; ${read
+      out.push(["vertical-balance", `content ends at y=${fmt(bottom)} (${Math.round((bottom / SLIDE_H) * 100)}% of the height), leaving the bottom ${fmt(SLIDE_H - bottom)}px empty; ${read && bullets
+        ? `a read page carries enough to fill it (to ${min}%, y ${Math.round((min / 100) * SLIDE_H)}) and this one's bullets are drawn as widely spaced as they go: add a bullet with a fact the page has not given yet (what explains a figure, what follows from it), give its figures a second line of context, or merge this page with its neighbour`
+        : read
         ? `a read page carries enough to fill it (to ${min}%, y ${Math.round((min / 100) * SLIDE_H)}): put the two or three lines that explain its figures on it as the report page's bullets (insertComponent report-page with "replace" and text.body — a metric grid or chart and the bullets then share the body area, figures on top, bullets under them, nothing to place by hand), give a body layout the whole body area (insertComponent with "y":244,"h":388: the rows open up to fill it), or merge this page with its neighbour`
         : "centre the content in the space under the title, anchor it to the bottom, or give the slide one larger focal element"}`]);
   }
@@ -484,6 +492,15 @@ const backState = (s: Slide) => {
 /** Words as text-density counts them: what lies between spaces (a Korean 어절 is one), a component's own step numerals
  * ("01", "02") and table cells (data, kept in check by table.rows.max) left out. */
 const words = (els: Element[]) => els.filter((e) => e.type !== "table" && !isSeq(e)).reduce((n, e) => n + wordCount(paragraphsToText(paras(e))), 0);
+/** Where a slide's counted words are, most first ("body 31, title 9"), for a budget that is near or past. */
+const wordsBy = (els: Element[]) => els.filter((e) => e.type !== "table" && !isSeq(e)).map((e) => [e.name, wordCount(paragraphsToText(paras(e)))] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ");
+/** A slide's word count against its recipe's budget (lint text-density, rules.json words.max and words.target), with
+ * where the words are: what an insert or apply result shows for each slide it changed, before lint has to say it (r5
+ * B16, C10: the budget was seen only after apply, three or four re-applies a slide). */
+export function wordBudget(deck: Deck, slide: Slide): { words: number; max: number; target: number; by: string } {
+  const dimmed = dimmedLeaves(slide), els = leaves(slide).filter((e) => !dimmed.has(e.id) && !furnitureBand(e));
+  return { words: words(els), max: num("words.max", deck.recipe), target: num("words.target", deck.recipe), by: wordsBy(els) };
+}
 const isRich = (els: Element[]) => els.some((e) => e.type === "image" || e.type === "chart" || e.type === "table");
 /** A cover, section or statement slide: little text and no chart, table or image. */
 const sparseSlide = (s: Slide) => { const els = leaves(s); return !isRich(els) && words(els) <= 20; };
@@ -493,6 +510,42 @@ function dimmedLeaves(slide: Slide): Set<string> {
   const out = new Set<string>(), max = num("emphasis.dimOpacity", "max");
   const go = (els: Element[], k: number) => { for (const e of els) { const o = k * (e.opacity ?? 1); if (e.type === "group") go(e.children, o); else if (o <= max + 1e-9) out.add(e.id); } };
   go(slide.elements, 1);
+  return out;
+}
+
+/** The display slots set at another size than the same role's on another slide (lint role-size), by slide (0-based):
+ * the slides above the tightest size, with the size to hold. A row of numbers is one role however many columns
+ * (metric-grid, -2, -4: "metric-#"), one size a slide (its largest); a step run is one slide. */
+const ROLE_SIZES = new WeakMap<Deck, { slide: number; group: string; message: string }[]>();
+function roleSizes(deck: Deck) {
+  const memo = ROLE_SIZES.get(deck);
+  if (memo) return memo;
+  const sizes = new Map<string, Map<number, { slide: number; group: string }[]>>();
+  deck.slides.forEach((s, k) => {
+    if (s.stepOf) return;
+    for (const g of s.elements) {
+      const id = g.type === "group" ? componentId(g.name) : undefined;
+      if (!id || !LAYOUTS.has(id)) continue;
+      const fam = id.replace(/^metric-grid(-\d)?$/, "metric-grid"), here = new Map<string, number>();
+      for (const e of leaves({ elements: [g] })) if ((ROLE_SLOTS.test(e.name) || /^metric-\d+$/.test(e.name)) && hasText(e) && !isSeq(e)) {
+        const key = `${fam} "${e.name.replace(/\d+/, "#")}"`;
+        here.set(key, Math.max(here.get(key) ?? 0, Math.round(maxSize(e))));
+      }
+      for (const [key, sz] of here) { const at = sizes.get(key) ?? sizes.set(key, new Map()).get(key)!; at.set(sz, [...(at.get(sz) ?? []), { slide: k, group: g.id }]); }
+    }
+  });
+  const out: { slide: number; group: string; message: string }[] = [];
+  // A difference the eye sees side by side (more than 10%) is a warning, with the remedy: hold the role at the size the
+  // tightest slide allows (r3 B12: numbers at 112 and 176px on neighbouring slides, reported as info nobody saw).
+  for (const [key, at] of sizes) if (at.size > 1) {
+    const least = Math.min(...at.keys()), tight = at.get(least)!.map((x) => x.slide + 1);
+    const slot = /"metric-#"/.test(key) || /"number"/.test(key) ? "numbers" : "text";
+    for (const [sz, where] of at) if (sz !== least) for (const w of where) {
+      const others = [...at].filter(([z]) => z !== sz).sort((a, b) => a[0] - b[0]).map(([z, ss]) => `${z}px on slide${ss.length > 1 ? "s" : ""} ${ss.map((x) => x.slide + 1).join(", ")}`).join(" and ");
+      out.push({ slide: w.slide, group: w.group, message: `${sz / least > 1.1 ? "" : "(info) "}${key} is ${sz}px here and ${others}; one role reads as one size across the deck: hold it at the size the tightest slide allows (${least}px, slide${tight.length > 1 ? "s" : ""} ${tight.join(", ")}) by re-running this one with "size":"${least}" in text (insertComponent with replace; it caps the ${slot}), or shorten the longest so all can be larger` });
+    }
+  }
+  ROLE_SIZES.set(deck, out);
   return out;
 }
 
@@ -539,35 +592,15 @@ function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: strin
     if (said.length && said.every((t) => THANKS.test(t)))
       push("closing-empty", `the last slide only says "${said.join(" / ")}"; end on what to remember and what happens next (closing-line: the line, where to go, a URL; closing: the decision, owner and date)`);
   }
+  // One role, one size (r5 B14, C4: the finding was filed under slide 1, the cover): on each slide whose role stands
+  // larger than the tightest slide's, on its group.
+  if (whole && !slide.stepOf) for (const f of roleSizes(deck).filter((x) => x.slide === i)) push("role-size", f.message, f.group);
   if (!whole || i !== 0) return;
   // Kinds of transition between slides, a cut included: a third kind reads as decoration (checklist D13).
   const kinds = new Map<string, number>();
   for (const s of deck.slides.slice(1)) kinds.set(s.transition.effect, (kinds.get(s.transition.effect) ?? 0) + 1);
   const kindsMax = num("motion.transitionTypes.max");
   if (kinds.size > kindsMax) push("transition-types", `(info) the deck moves between slides in ${kinds.size} ways (${[...kinds].map(([k, n]) => `${k === "none" ? "cut" : k} on ${n}`).join(", ")}); keep to ${kindsMax} (motion.transitionTypes.max): cut between slides, step runs included, and one transition into sections`);
-  // One role, one size: a component's display slot set at different sizes on different slides (statements at 64 and 80).
-  const sizes = new Map<string, Map<number, number[]>>();
-  deck.slides.forEach((s, k) => {
-    if (s.stepOf) return; // a step run is one slide
-    for (const g of s.elements) {
-      const id = g.type === "group" ? componentId(g.name) : undefined;
-      if (!id || !LAYOUTS.has(id)) continue;
-      // A row of numbers is one role however many columns (metric-grid, -2, -4: "metric-#"), one size a slide (its largest).
-      const fam = id.replace(/^metric-grid(-\d)?$/, "metric-grid"), here = new Map<string, number>();
-      for (const e of leaves({ elements: [g] })) if ((ROLE_SLOTS.test(e.name) || /^metric-\d+$/.test(e.name)) && hasText(e) && !isSeq(e)) {
-        const key = `${fam} "${e.name.replace(/\d+/, "#")}"`;
-        here.set(key, Math.max(here.get(key) ?? 0, Math.round(maxSize(e))));
-      }
-      for (const [key, sz] of here) { const at = sizes.get(key) ?? sizes.set(key, new Map()).get(key)!; at.set(sz, [...(at.get(sz) ?? []), k + 1]); }
-    }
-  });
-  // A difference the eye sees side by side (more than 10%) is a warning, with the remedy: hold the role at the size the
-  // tightest slide allows (r3 B12: numbers at 112 and 176px on neighbouring slides, reported as info nobody saw).
-  for (const [key, at] of sizes) if (at.size > 1) {
-    const all = [...at.keys()], least = Math.min(...all), most = Math.max(...all), tight = at.get(least)!;
-    const slot = /"metric-#"/.test(key) || /"number"/.test(key) ? "numbers" : "text";
-    push("role-size", `${most / least > 1.1 ? "" : "(info) "}${key} is ${[...at].sort((a, b) => a[0] - b[0]).map(([sz, ss]) => `${sz}px on slide${ss.length > 1 ? "s" : ""} ${ss.join(", ")}`).join(" and ")}; one role reads as one size across the deck: hold it at the size the tightest slide allows (${least}px, slide${tight.length > 1 ? "s" : ""} ${tight.join(", ")}) by inserting the others with "size":"${least}" in text (it caps the ${slot}; insertComponent with replace re-runs a placed one), or shorten the longest so all can be larger`);
-  }
   if (deck.recipe && covers("color.accentHues.max", deck.recipe)) {
     const hues = deckHues(deck), most = num("color.accentHues.max", deck.recipe);
     if (hues.length > most) push("accent-hues", `the deck uses ${hues.length} accent hues (${hues.join(", ")}); a ${deck.recipe} deck keeps to ${most}: one accent, meaning one thing`);
@@ -963,7 +996,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     if ((!opts.slides || opts.slides.length === deck.slides.length) && slide === deck.slides[0]) push("photo-treatment", photoTreatment(deck));
     const n = words(els.filter((e) => !furnitureBand(e))), recipe = deck.recipe, report = recipe === "report";
     // A recap grid is the one slide that names everything (rules.json words.max applies elsewhere).
-    if (n > num("words.max", recipe) && layoutOf(slide) !== "recap-grid") push("text-density", `${n} words; ${recipe ? `${an(recipe)} slide carries at most ${num("words.max", recipe)} (aim ${num("words.target", recipe)})` : `aim for ≤ ${num("words.target")} per slide`}, move detail to notes`);
+    if (n > num("words.max", recipe) && layoutOf(slide) !== "recap-grid") push("text-density", `${n} words (${wordsBy(els.filter((e) => !furnitureBand(e)))}); ${recipe ? `${an(recipe)} slide carries at most ${num("words.max", recipe)} (aim ${num("words.target", recipe)})` : `aim for ≤ ${num("words.target")} per slide`}, move detail to notes`);
     for (const e of els.filter((e) => STATEMENT_SLOTS.has(e.name))) {
       const t = paragraphsToText(paras(e)), w = wordCount(t), most = num("words.statement.max", HANGUL.test(t) ? "hangul" : "latin");
       if (w > most) push("text-density", `${q(e)} is a ${w}-word statement; keep it to ${most} (split it over two slides or move the rest to notes)`, e.id);

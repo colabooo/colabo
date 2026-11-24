@@ -102,6 +102,18 @@ describe("handleTool", () => {
     expect(r.ok && r.text).toContain(`Applied 1 ops (add title). Created: ${el.id}\n\n`);
   });
 
+  // r5 B16, C10: the budget was seen only after apply, in lint; each changed slide's count comes with the result, and
+  // where the words are once the budget is near.
+  it("apply says each changed slide's words against its budget", async () => {
+    commit([{ op: "setTheme", preset: "cobalt", recipe: "pitch" }]);
+    const max = (await import("../kb")).num("words.max", "pitch");
+    const words = (n: number) => Array.from({ length: n }, (_, i) => `ferry${i}`).join(" ");
+    const r = await handleTool("apply", { label: "t", ops: [{ op: "add", slide: 0, element: { type: "text", name: "claim", x: 80, y: 200, w: 1120, h: 300, paragraphs: [{ runs: [{ text: `① ${words(max - 2)} (two more)` }] }] } }] });
+    expect(r.ok && r.text).toContain(`Words (text-density, a pitch slide carries at most ${max}, aim `);
+    // "①" is an item marker, not a word; "(two more)" is two.
+    expect(r.ok && r.text).toContain(`- slide 1: ${max} of ${max} (claim ${max})`);
+  });
+
   describe("apply outlines only what the batch touched", () => {
     const threeSlides = () => {
       commit([{ op: "addSlide" }, { op: "addSlide" }]);
@@ -528,7 +540,7 @@ describe("handleTool", () => {
       const lines = (r.ok && r.text!.split("\n")) || [];
       const s = getState().deck.slides[0];
       expect(lines).toContain(`- [off-canvas] slide 1 [${s.id}] "Title" [${s.elements[0].id}]: "Title" extends off the slide (left 50px); move or resize it to fit 0..1280×0..720`);
-      expect(lines).toContain(`- [text-density] slide 1 [${s.id}]: 45 words; aim for ≤ 30 per slide, move detail to notes`);
+      expect(lines).toContain(`- [text-density] slide 1 [${s.id}]: 45 words (Title 45); aim for ≤ 30 per slide, move detail to notes`);
     });
 
     it("No issues.", async () => {

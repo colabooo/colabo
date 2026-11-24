@@ -13,6 +13,8 @@ import {
   TextElSchema,
   TableElSchema,
   CellSchema,
+  Color,
+  type Cell,
   ChartElSchema,
   ParagraphSchema,
   RunSchema,
@@ -23,6 +25,7 @@ import {
   type Element,
   type ImageEl,
   type TextEl,
+  type TableEl,
   type From,
   type GroupEl,
   type Paragraph,
@@ -32,7 +35,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, roleStyle, type Component } from "./components";
+import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, roleStyle, type Component } from "./components";
 import { num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
@@ -104,6 +107,7 @@ function inheritParagraphs(own: Paragraph[], given: unknown): unknown {
 type Run = Paragraph["runs"][number];
 
 /** Where a report page's body area starts: 36px under its head message (y 244 under a one-line head), never above 244. */
+const NONE_TEXT = /^\s*none\s*$/i;
 const pageBodyTop = (page: GroupEl) => {
   const head = walk([page]).map((n) => n.el).filter((e) => e.name === "headline" || e.name === "title");
   return Math.max(244, ...head.map((e) => Math.ceil(e.y + e.h) + 36));
@@ -163,7 +167,7 @@ export const OpSchema = z.discriminatedUnion("op", [
   // bands "stay": a group moved or resized keeps its head- and foot-band furniture (a source, the slide number) where it
   // is (the agent's default, set by the bridge; the editor's drag moves the whole group).
   z.strictObject({ op: z.literal("update"), target: z.string(), slide: SlideRef.optional(), props: z.record(z.string(), z.unknown()), exact: z.literal(true).optional(), bands: z.enum(["stay", "move"]).optional() }),
-  z.strictObject({ op: z.literal("updateCell"), target: z.string(), slide: SlideRef.optional(), row: z.number().int().nonnegative(), col: z.number().int().nonnegative(), props: CellSchema.pick({ paragraphs: true, fill: true, verticalAlign: true }).partial() }),
+  z.strictObject({ op: z.literal("updateCell"), target: z.string(), slide: SlideRef.optional(), row: z.number().int().nonnegative(), col: z.number().int().nonnegative(), props: CellSchema.pick({ paragraphs: true, fill: true, verticalAlign: true }).partial().extend({ fill: Color.nullable().optional(), verticalAlign: z.enum(["top", "middle", "bottom"]).nullable().optional() }) }),
   z.strictObject({ op: z.literal("delete"), target: z.string(), slide: SlideRef.optional() }),
   z.strictObject({ op: z.literal("reorder"), target: z.string(), slide: SlideRef.optional(), index: z.number().int() }),
   z.strictObject({ op: z.literal("addSlide"), index: z.number().int().optional(), background: Paint.optional() }),
@@ -452,6 +456,61 @@ function roleSizesOf(g: Element): Map<string, number> {
   }
   return out;
 }
+/** The size a placed group's main display slot took (its numbers, its claim: what the `size` option caps), its own
+ * title aside. */
+function mainSizeOf(g: Element): number | undefined {
+  const sizes = [...roleSizesOf(g)].filter(([k]) => !/ "title"$/.test(k)).map(([, z]) => z);
+  return sizes.length ? Math.max(...sizes) : undefined;
+}
+/** The item a placed group lights (its `focus`, 1-based; "0" none), read from how it is drawn: the one member of a
+ * numbered family in an accent colour, else the one not muted; undefined when it has no such family. */
+function litOf(g: GroupEl): string | undefined {
+  const fams = new Map<string, Map<number, string>>();
+  for (const { el } of walk(g.children)) {
+    const m = /^([a-z]+)-(\d+)$/.exec(el.name);
+    if (!m || (el.type !== "text" && el.type !== "shape")) continue;
+    const run = el.paragraphs?.flatMap((p) => p.runs).find((r) => r.text.trim());
+    const colour = el.type === "shape" && el.geometry === "line" ? el.stroke?.color : run ? run.color : el.type === "shape" ? el.fill : undefined;
+    const fam = fams.get(m[1]) ?? fams.set(m[1], new Map()).get(m[1])!;
+    fam.set(Number(m[2]), typeof colour === "string" ? colour : "");
+  }
+  const rows = [...fams.values()].filter((f) => f.size > 1);
+  for (const f of rows) { const lit = [...f].filter(([, c]) => /^accent/.test(c)); if (lit.length === 1) return String(lit[0][0]); }
+  for (const f of rows) { const lit = [...f].filter(([, c]) => c !== "muted"); if (lit.length === 1) return String(lit[0][0]); }
+  return rows.length ? "0" : undefined;
+}
+/** What a placed component was given, read back from how it is drawn, for a replace to keep what its call leaves out
+ * (r4 A9, B13, C7: a replace, and a report page's re-lay of a block beside its bullets, set size, focus and a table's
+ * columns back to their defaults): the size its main display slot took (it caps it again), the item lit, a framed table
+ * column, and, when the table's rows are carried, its column widths and alignment. Only the slots `slots` takes. */
+function optionsOf(g: GroupEl, slots: string[], tableCarried: boolean): Record<string, string> {
+  const out: Record<string, string> = {}, all = walk(g.children).map((n) => n.el);
+  const main = slots.includes("size") ? mainSizeOf(g) : undefined;
+  if (main) out.size = String(main);
+  const lit = slots.includes("focus") && !all.some((e) => e.type === "chart") ? litOf(g) : undefined;
+  if (lit !== undefined) out.focus = lit;
+  const t = all.find((e): e is TableEl => e.type === "table" && e.name === "table");
+  if (t?.emphasisColumn && slots.includes("table-emphasis")) out["table-emphasis"] = String(t.emphasisColumn.index + 1);
+  if (t && tableCarried && slots.includes("table-columns")) out["table-columns"] = t.columns.map((w) => Math.round(w)).join(",");
+  if (t?.columnAlign && tableCarried && slots.includes("table-align")) out["table-align"] = t.columnAlign.join(",");
+  return out;
+}
+/** The size a role already has in the deck (its smallest, lint role-size's), for a new insert that names none (r4 C5,
+ * A6: holding one role at one size took "size" on every later insert): the cap and the slide it comes from. */
+function deckSizeOf(deck: Deck, slide: Slide, id: string): { size: number; slide: number } | undefined {
+  const fam = id.replace(/^metric-grid(-\d)?$/, "metric-grid");
+  let best: { size: number; slide: number } | undefined;
+  deck.slides.forEach((s, i) => {
+    if (s === slide || s.stepOf) return;
+    for (const e of s.elements) {
+      const eid = e.type === "group" ? componentIdOf(e.name) : undefined;
+      if (!eid || eid.replace(/^metric-grid(-\d)?$/, "metric-grid") !== fam) continue;
+      const z = mainSizeOf(e);
+      if (z && (!best || z < best.size)) best = { size: z, slide: i + 1 };
+    }
+  });
+  return best;
+}
 /** The insert result's line on its display sizes (r3 C2: the size a component chose was known only from deck lint):
  * the size each took and, where the same role stands at another size elsewhere in the deck, the size to pass. */
 function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined {
@@ -509,8 +568,11 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string) {
   const g = lift < 0 && g0.type === "group" ? { ...g0, y: g0.y + lift, children: g0.children.map((e) => (inBand(e) ? e : { ...e, y: e.y + lift })) } : g0;
   if (g !== g0) s2.elements = s2.elements.map((e) => (e.id === g.id ? normalize([g])[0] : e));
   const parts = g.type === "group" ? walk(g.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e)) : [g];
-  const end = Math.max(...parts.map((e) => e.y + e.h)), y = Math.ceil((end + 24) / 8) * 8, room = Math.max(size * 2, 632 - y);
-  const lh = Math.min(BULLET_LH_MAX, Math.max(lh0, Math.floor(((room - 4) / (lines * size)) * 100) / 100));
+  const end = Math.max(...parts.map((e) => e.y + e.h)), y0 = Math.ceil((end + 24) / 8) * 8, room0 = Math.max(size * 2, 632 - y0);
+  const lh = Math.min(BULLET_LH_MAX, Math.max(lh0, Math.floor(((room0 - 4) / (lines * size)) * 100) / 100));
+  // Bullets that stay short of the area at their widest spacing (r5 B5: they ended 76px over its end and lint asked for
+  // the bullets already there) sit lower: half what is left goes between the figures and them, half under them.
+  const spare = Math.max(0, room0 - Math.ceil(lines * size * lh) - 4), y = y0 + Math.floor(spare / 2 / 8) * 8, room = 632 - y;
   const pg = s2.elements.find((e) => e.id === page.id) as GroupEl;
   // The page's rule under its head goes when a body layout brings its own top rule (r1 B8: two rules read as one doubled).
   pg.children = pg.children.filter((e) => !(e.name === "rule" && g.type === "group")).map((e) => (e.id === body.id ? { ...e, y, h: room, paragraphs: (e as TextEl).paragraphs.map((p) => ({ ...p, lineHeight: lh })) } as TextEl : e));
@@ -545,14 +607,16 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const c = getComponent(op.component) ?? fail(`insertComponent: unknown component '${op.component}'; use one of ${componentIds().join(", ")}`);
       const slide = own(d, slideIndex(deck, op.slide));
       // replace: the group comes off the slide first (its names are free again), its words carry into the slots not given.
-      let old: { at: number; el: GroupEl; body: { x: number; y: number; w: number } } | undefined;
+      let old: { at: number; el: GroupEl; body: { x: number; y: number; w: number }; top: number } | undefined;
       if (op.replace !== undefined) {
         const hit = locate(deck, op.replace, op.slide);
         if (hit.slideIndex !== deck.slides.indexOf(slide) || hit.path.length !== 1) fail(`insertComponent: replace '${op.replace}' must be a group at the top level of slide ${op.slide}`);
         const g = slide.elements[hit.path[0]];
         if (g.type !== "group") return fail(`insertComponent: replace '${op.replace}' is a ${g.type}, not a component's group`);
         const body = normalize([{ ...g, children: g.children.filter((e) => !inBand(e)) }])[0] ?? g;
-        old = { at: hit.path[0], el: g as GroupEl, body: { x: body.x, y: body.y, w: body.w } };
+        // The block's own top: under its title (a body layout's own title stays on the title line, y 60/64).
+        const block = g.children.filter((e) => !inBand(e) && !(e.name === "title" && (TITLED.has(c.id) || takesTitle(c, scaleOf(deck.recipe)))));
+        old = { at: hit.path[0], el: g as GroupEl, body: { x: body.x, y: body.y, w: body.w }, top: block.length ? Math.min(...block.map((e) => e.y)) : body.y };
         slide.elements.splice(hit.path[0], 1);
         slide.animations = slide.animations.filter((a) => a.target !== g.id);
       }
@@ -562,9 +626,20 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // under the head message to y 632, the content's end over the source line).
       const page = c.kind === undefined ? slide.elements.find((e): e is GroupEl => e.type === "group" && /^report-page(-\d+)?$/.test(e.name) && !walk([e]).some((n) => n.el.name === "body" || n.el.name === "table")) : undefined;
       if (op.h !== undefined && !FILLABLE.has(c.id)) fail(`insertComponent: h lays out the rows of ${[...FILLABLE].join(", ")}; '${c.id}' takes w`);
+      // y and h are the block's box, under the layout's own title (r4 C6, A11: they moved the title off the title line and
+      // ran the block past the slide): the title stays at y 60/64 and a box that starts above its end starts under it,
+      // keeping its bottom. A replace that gives h without y keeps the block's top (r4 C7: it moved down 112px).
+      const titledBlock = FILLABLE.has(c.id) && (TITLED.has(c.id) || takesTitle(c, ts));
+      const newTitle = typeof op.text?.title === "string" && op.text.title.trim() && !NONE_TEXT.test(op.text.title) ? op.text.title : undefined;
+      const ownHead = !titledBlock ? undefined : newTitle !== undefined ? ownTitle({ title: newTitle }, ts, deck.theme, op.fit)[0]
+        : old && !(op.text && "title" in op.text) ? old.el.children.find((e): e is TextEl => e.type === "text" && e.name === "title") : undefined;
+      const headEnd = ownHead ? Math.ceil(ownHead.y + ownHead.h - 4 + 32) : undefined;
       const box = FILLABLE.has(c.id) && (op.h !== undefined || page) ? (() => {
-        const top = op.y ?? (page ? pageBodyTop(page) : undefined);
-        return { top, h: op.h ?? 632 - (top ?? 0) };
+        const top = op.y ?? (old && op.h !== undefined ? old.top : undefined) ?? (page ? pageBodyTop(page) : undefined) ?? headEnd;
+        const h = op.h ?? 632 - (top ?? 0);
+        if (top === undefined || headEnd === undefined || top >= headEnd) return { top, h };
+        d.notes.push(`insertComponent "${c.id}": y ${Math.round(top)} is above the end of its title (y ${headEnd - 32}); y and h are the box of the block under the title, so it starts at y ${headEnd} and keeps the box's bottom (y ${Math.round(top + h)})`);
+        return { top: headEnd, h: Math.max(0, top + h - headEnd) };
       })() : undefined;
       // ponytail: the room is the box over the design's 1120px width when w scales it too; a narrower design would need its own width.
       const room = box ? box.h / (op.w ? op.w / 1120 : 1) : undefined;
@@ -603,7 +678,12 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // "anchor" keeps one side of the main photo when the cover fit crops it (r3 A5).
       const anchor = typeof op.text?.anchor === "string" ? op.text.anchor : undefined;
       const anchored = (el: ImageEl, assetId: string) => { const a = getAsset(assetId); return anchor && a ? anchorCrop(el, a, anchor) : undefined; };
-      const textIn = Object.fromEntries(Object.entries({ ...carried, ...(op.text ?? {}) }).filter(([slot]) => !left.has(slot)));
+      // Options the call leaves out: a replace keeps the replaced group's (size, focus, a table's columns); a new insert
+      // holds its main display slot at the size the role already has in the deck (r4 C5).
+      const kept: Record<string, string> = old ? Object.fromEntries(Object.entries(optionsOf(old.el, slots, "table" in carried)).filter(([k]) => !(op.text && k in op.text))) : {};
+      const held = !old && !nested && slots.includes("size") && !(op.text && "size" in op.text) && Object.keys(op.text ?? {}).some((k) => !VALUE.test(k)) ? deckSizeOf(deck, slide, c.id) : undefined;
+      if (held) kept.size = String(held.size);
+      const textIn = Object.fromEntries(Object.entries({ ...carried, ...kept, ...(op.text ?? {}) }).filter(([slot]) => !left.has(slot)));
       // An older slot name spreads its lines over the slots that replaced it.
       const fills = Object.entries(textIn).flatMap(([slot, value]): [string, string | Paragraph[]][] => {
         const to = c.aliases?.[slot];
@@ -634,7 +714,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           // A table slot takes tab-separated rows, staying above the foot band (y 624).
           // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504); in a box its height,
           // on a report page the body area's end (y 632, r2).
-          : el.type === "table" && typeof value === "string" ? (room ? fillTable(el, value, room, el.rules ? room : 0)
+          : el.type === "table" && typeof value === "string" ? (room ? growTable(fillTable(el, value, room, el.rules ? room : 0), room, ts, deck.theme)
             : c.id === "report-page" ? fillTable(el, value, 632 - el.y, el.rules ? 632 - el.y : 0) : fillTable(el, value, 624 - el.y, el.rules ? reachOf(deck.recipe) - el.y : 0)) : null));
         // A slot with a type role takes the role's type for its text (given run sizes stay as given).
         const role = design.roles?.[slot], sized = typeof value !== "string" && value.some((p) => p.runs.some((r) => r.size !== undefined));
@@ -655,6 +735,12 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const photo = imagesIn.image && anchor ? anchored({ ...walk(children).map((n) => n.el).find((e): e is ImageEl => e.type === "image" && e.name === "image") ?? { id: "", name: "image", type: "image", x: 0, y: 0, w: 1280, h: 720, fit: "cover" } }, imagesIn.image) : undefined;
         const done = finishInsert(titled ? { ...c, heads: [...(c.heads ?? []), "title"] } : c, children, given, imagesIn, ts, deck.theme, deck.recipe, slide.elements, box, d.notes, { ...crops, ...(photo && { image: photo }) });
         children = typeof done === "string" ? fail(done) : done;
+        // A carried table keeps its cells' fills and run styles (a row set apart with updateCell, bold words).
+        const was = old && "table" in carried ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && e.name === "table") : undefined;
+        if (was) fillIn("table", (el) => el.type === "table" && el.rows.length === was.rows.length && el.columns.length === was.columns.length ? { ...el, cells: el.cells.map((row, r) => row.map((cell, k) => {
+          const from = was.cells[r][k], size = cell.paragraphs[0]?.runs[0]?.size;
+          return { ...cell, ...(from.fill && { fill: from.fill }), paragraphs: from.paragraphs.map((p) => ({ ...p, runs: p.runs.map(({ size: _s, ...run }) => ({ ...run, ...(size !== undefined && { size }) })) })) };
+        })) } : null);
         // A layout that places its block itself (not centred under its heads) moves it down clear of its own title.
         if (titled && !c.centre && !box) {
           const head = children.find((e): e is TextEl => e.type === "text" && e.name === "title")!, end = Math.ceil(inkOf(head, deck.theme).y + inkOf(head, deck.theme).h) + 32;
@@ -708,7 +794,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // A box the block cannot fill (its type already as large as the deck's scale and the widest item allow) is said, with
       // what fills it: the block stays centred in it (r3 C7: y 200, h 420 read as ignored).
       if (box && el.type === "group") {
-        const parts = walk(el.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e) && !(e.w >= 1200 && e.h >= 600));
+        const parts = walk(el.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e) && !(e.w >= 1200 && e.h >= 600) && !(titledBlock && e.name === "title"));
         const top = Math.min(...parts.map((e) => e.y)), bottom = Math.max(...parts.map((e) => e.y + e.h)), y0 = box.top ?? top, h = box.h * k;
         const lowered = (top + bottom) / 2 > y0 + h / 2 + 8;
         if (parts.length && bottom - top < FILL_SHARE * h)
@@ -723,10 +809,16 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       slide.elements.splice(index, 0, el);
       created.push(el.id);
       const keptPhotos = Object.keys(imagesIn).filter((k) => !(op.images && k in op.images));
-      if (!nested) { const n = roleSizeNote(deck, slide, el); if (n) d.notes.push(n); }
       // A block placed by hand (y or h given) stays where it was put.
       if (!nested && op.y === undefined && op.h === undefined) shareBody(d, deck.slides.indexOf(slide), saved, el.id);
-      if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).filter((k) => !left.has(k)).map((k) => `"${k}"`).join(", ")}` : ""}${keptPhotos.length ? `; its photo${keptPhotos.length > 1 ? "s" : ""} ${keptPhotos.map((k) => `"${k}"`).join(", ")} kept with ${keptPhotos.length > 1 ? "their" : "its"} crop (images {"${keptPhotos[0]}":"none"} removes it)` : ""}${left.size ? `; left off ${[...left].map((k) => `"${k}"`).join(", ")}` : ""}`);
+      // The sizes as drawn, after a report page shared its body area with the block (r4 B13: the note said the 64px asked
+      // for while the re-laid grid drew 80px).
+      if (!nested) {
+        const s2 = deck.slides[deck.slides.indexOf(slide)] ?? slide, fin = s2.elements.find((e) => e.id === el.id) ?? el;
+        const n = roleSizeNote(deck, s2, fin);
+        if (n) d.notes.push(held ? `${n} (held at ${held.size}px, its size on slide ${held.slide}: one role, one size; "size" sets another)` : n);
+      }
+      if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).filter((k) => !left.has(k)).map((k) => `"${k}"`).join(", ")}` : ""}${Object.keys(kept).length ? `; options kept: ${Object.entries(kept).map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}${box && op.y === undefined && op.h !== undefined ? `; its top stays at y ${Math.round(box.top ?? 0)}` : ""}${keptPhotos.length ? `; its photo${keptPhotos.length > 1 ? "s" : ""} ${keptPhotos.map((k) => `"${k}"`).join(", ")} kept with ${keptPhotos.length > 1 ? "their" : "its"} crop (images {"${keptPhotos[0]}":"none"} removes it)` : ""}${left.size ? `; left off ${[...left].map((k) => `"${k}"`).join(", ")}` : ""}`);
       else if (left.size) d.notes.push(`insertComponent "${c.id}": left off ${[...left].map((k) => `"${k}"`).join(", ")}`);
       if (op.over === "previous") {
         const si = deck.slides.indexOf(slide);
@@ -807,7 +899,10 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       if (!a || a.row !== op.row || a.col !== op.col) fail("updateCell needs a visible cell within the table");
       const cells = el.cells.slice();
       cells[op.row] = cells[op.row].slice();
-      cells[op.row][op.col] = { ...cells[op.row][op.col], ...op.props };
+      // A prop set to null removes it (r4 C9: fill null was refused while update takes null to remove a prop).
+      const cell: Record<string, unknown> = { ...cells[op.row][op.col], ...op.props };
+      for (const [k, v] of Object.entries(op.props)) if (v === null) delete cell[k];
+      cells[op.row][op.col] = cell as Cell;
       const next = validateElement({ ...el, cells }, `table '${op.target}'`);
       checkElementColors(deck, next, ["cells"]);
       siblingsOf(slide, path)[path.at(-1)!] = next;

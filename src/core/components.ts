@@ -1015,11 +1015,21 @@ const availability: Build = (f, theme, sq, scale = "talk") => [
 function comparisonLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", _recipe?: string, room?: number): Element[] {
   const n = count(f, /^(?:left|right)-(\d+)$/, 2, 3), rec = /^[12]$/.test(f.recommend?.trim() ?? "") ? Number(f.recommend) : 0;
   const rows = ["left", "right"].flatMap((side) => range(n).map((r) => f[`${side}-${r + 1}`] ?? "")).filter(Boolean);
-  const hb = hangulIn(...rows), bs = roleStyle("body", scale, hb), w = 512;
-  const size = filled(f) ? sizeFor(rows, roleLadder("body", scale, hb), w - 16, 2, faceOf(theme, bs, wideOf(sq, "left-#"))) : 24;
-  const lines = filled(f) ? Math.min(3, most(rows, size, w - 16, faceOf(theme, bs))) : 1, rowH = Math.ceil(lines * size * koLh(rows, bs.lh ?? 1.4)) + 16;
-  // Column titles at the rows' size, set apart by weight and the rule (one text level under the slide title).
+  const hb = hangulIn(...rows), bs = roleStyle("body", scale, hb), w = 512, fc = faceOf(theme, bs, wideOf(sq, "left-#"));
   const titles = [f["left-title"] ?? "Option A", f["right-title"] ?? "Option B"], hs = { ...bs, weight: 700 };
+  const size0 = filled(f) ? sizeFor(rows, roleLadder("body", scale, hb), w - 16, 2, fc) : 24;
+  // Given a room (insertComponent h, a report page's body area), short rows step their type up the body then lead role
+  // while each keeps to two lines and the block still fits (r5 B11: three one-line rows a side, held to their row air,
+  // filled two thirds of the body area and sat centred in it).
+  const blockOf = (z: number) => {
+    const ln = Math.min(3, most(rows, z, w - 16, fc)), th0 = Math.ceil(Math.min(2, most(titles, z, w - 16, faceOf(theme, hs))) * z * (hs.lh ?? 1.2)) + 4;
+    const textH = Math.ceil(ln * z * koLh(rows, bs.lh ?? 1.4));
+    return { ln, h: th0 + 28 + n * Math.max(textH + 32, Math.ceil(textH + 2 * ROW_AIR * z)) };
+  };
+  const ups = room && filled(f) ? [...new Set([...roleLadder("body", scale, hb), ...roleLadder("lead", scale, hb)])].filter((z) => z > size0 && blockOf(z).ln <= 2 && blockOf(z).h <= room).sort((a, b) => a - b) : [];
+  const size = blockOf(size0).h < room! && ups.length ? ups.at(-1)! : size0;
+  const lines = filled(f) ? Math.min(3, most(rows, size, w - 16, fc)) : 1, rowH = Math.ceil(lines * size * koLh(rows, bs.lh ?? 1.4)) + 16;
+  // Column titles at the rows' size, set apart by weight and the rule (one text level under the slide title).
   const ts = filled(f) ? size : 36, th = Math.ceil(Math.min(2, most(titles, ts, w - 16, faceOf(theme, hs))) * ts * (hs.lh ?? 1.2)) + 4;
   const P = rowPitch(n, room && filled(f) ? room - th - 28 : undefined, rowH + 16, rowH - 16, size), rowH2 = P - 16;
   const top = centred(th + 12 + 16 + n * P, 184), ruleY = top + th + 12;
@@ -1438,7 +1448,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   adaptive("metric-grid-4", "Four numbers", "four key numbers: one row when every label is one short line, else 2 × 2", (f, theme, sq, scale, _r, room) => metricGrid(f, 4, theme, sq, scale, room), METRIC_OPTS),
   // A ruled table for figures: header over a 2px rule, hairlines between rows, figure columns right; filled from
   // tab-separated text, it takes the rows and columns given. At y 244, under a report-page's head message too.
-  adaptive("table-clean", "Table", "a ruled table for figures: fill \"table\" with tab-separated rows (first row the header; a last row starting 합계/Total is set as a total); columns as wide as their text needs, or table-columns (relative widths \"2,3,3,4\"); table-emphasis frames a column (1 = first: the current period); table-align \"left,right,right\"; h opens the rows to fill that height (up to 88px a row); source in the foot band; on a report page use its own table slot instead", (f, _t, _s, scale = "talk") => [
+  adaptive("table-clean", "Table", "a ruled table for figures: fill \"table\" with tab-separated rows (first row the header; a last row starting 합계/Total is set as a total); columns as wide as their text needs, or table-columns (relative widths \"2,3,3,4\"); table-emphasis frames a column (1 = first: the current period); table-align \"left,right,right\"; h opens the rows to fill that height (up to 88px a row; a short table then steps its body type up so its rows reach the box); source in the foot band; on a report page use its own table slot instead", (f, _t, _s, scale = "talk") => [
     ruledTable(), ...(f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []),
   ], { required: ["table"], slots: TABLE_OPTS }),
   adaptive("chart-focus", "Chart with takeaway", "bar chart with one highlighted category beside its takeaway: fill \"chart\" with tab-separated rows (header: label, series names; then category and values) and focus (the category lit, its name or number, default the last; with several series the series lit, its name, default the last: the current period); note and source optional", chartFocus,
@@ -1602,7 +1612,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     ];
   }, { required: ["heading"] }),
   adaptive("spec-list", "Key–value list", "three or four label–value rows", specList, { required: ["key-1", "value-1"], centre: "body", foot: true }),
-  adaptive("before-after", "Before and after", "two states, the after side on a panel: before and after each a number with its unit, then a line on it (e.g. \"2시간\\n손으로 짜던 배차\"), or one short sentence; the after number in the accent", beforeAfter,
+  adaptive("before-after", "Before and after", "two states, the after side on a panel: before and after each a number with its unit, then a line on it (e.g. \"3일\\n손으로 맞추던 재고 대사\"), or one short sentence; the after number in the accent", beforeAfter,
     { required: ["before", "after"], centre: "body", slots: ["before-note", "after-note"], aliases: { before: ["before", "before-note"], after: ["after", "after-note"] }, foot: true }),
   adaptive("agenda", "Agenda", "contents list of three to five numbered sections; focus: the section lit (1 = first, 0 = none)", (f, theme, sq, scale = "talk") => {
     const n = count(f, /^(?:number|item)-(\d+)/, 3, 5), on = lit(f, "focus", n);
@@ -1932,13 +1942,29 @@ export const FILLABLE = new Set(["spec-list", "comparison", "metric-grid", "metr
 /** The children moved so their block (furniture and full-bleed parts aside) starts at `top`, centred in `h` when shorter
  * (h 0: at the top), and low enough to reach `reach` (lint vertical-balance) when the box reaches it (r3 B9: a metric
  * row centred in the body area the balance advice names, y 244 h 388, ended 2px short of a read page's 77%). */
-function placeBlock(children: Element[], top: number, h: number, reach = 0): Element[] {
-  const parts = children.filter((e) => !FOOT.test(e.name) && !(e.w >= 1200 && e.h >= 600));
+function placeBlock(children: Element[], top: number, h: number, reach = 0, fixed: string[] = []): Element[] {
+  const parts = children.filter((e) => !FOOT.test(e.name) && !(e.w >= 1200 && e.h >= 600) && !fixed.includes(e.name));
   if (!parts.length) return children;
   const y0 = Math.min(...parts.map((e) => e.y)), bh = Math.max(...parts.map((e) => e.y + e.h)) - y0;
   const low = h && top + h >= reach ? Math.min(top + h - bh, Math.ceil((reach - bh) / 8) * 8) : -Infinity;
   const dy = Math.max(top + Math.max(0, Math.floor((h - bh) / 2 / 8) * 8), low) - y0;
   return dy ? children.map((e) => (parts.includes(e) ? { ...e, y: e.y + dy } : e)) : children;
+}
+/** A ruled table filled into a box it cannot reach with its rows at their most (fillTable: 88px, four lines of air at
+ * 22px): its body type steps up the body then lead role, the rows with it (four times the size at most), while every
+ * body cell keeps the lines it had (r5 C13: three rows in a 556px box stopped at y 556, the bottom fifth empty). */
+export function growTable(t: TableEl, room: number, scale: ScaleId, theme?: Theme): TableEl {
+  const head = t.rows[0], R = t.rows.length, want = R > 1 ? Math.floor((room - head) / (R - 1)) : 0, base = 22;
+  if (!t.rules || R < 2 || t.rows.slice(1).some((h) => h < 88) || want <= 88) return t;
+  const texts = t.cells.slice(1).flatMap((row) => row.map((c, k) => ({ t: c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n"), w: t.columns[k] - 2 * (t.padding ?? 12) })));
+  const hg = hangulIn(...texts.map((x) => x.t)), st = roleStyle("body", scale, hg), fc = faceOf(theme, st);
+  const keeps = (z: number) => texts.every((x) => !x.t.trim() || textLines(x.t, z, x.w, fc) <= textLines(x.t, base, x.w, fc));
+  const ups = [...new Set([...roleLadder("body", scale, hg), ...roleLadder("lead", scale, hg)])].filter((z) => z > base && keeps(z)).sort((a, b) => a - b);
+  const z = ups.find((x) => 4 * x >= want) ?? ups.at(-1);
+  if (!z) return t;
+  const rowH = Math.min(4 * z, want), rows = [head, ...t.rows.slice(1).map(() => rowH)];
+  const cells = t.cells.map((row, r) => (r === 0 ? row : row.map((c) => ({ ...c, paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, size: z })) })) }))));
+  return { ...t, rows, cells, h: rows.reduce((a, b) => a + b, 0) };
 }
 /** Slots a built-in sets as bullets when given several lines (finishInsert), after their type is fitted. */
 export const bulleted = (id: string, slot: string) => (id === "report-page" || id === "kpi-verdict") && (slot === "body" || slot === "note");
@@ -1985,7 +2011,8 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   const titleEnd = c.centre === "body" ? Math.max(0, ...slide.filter((e): e is TextEl => e.type === "text" && e.y >= 40 && e.y < 176).map((e) => { const k = inkOf(e, theme); return Math.ceil(k.y + k.h) + 32; })) : 0;
   // Given a box (insertComponent h), the block was laid out for its height: it goes there, centred when it is shorter.
   // A table hangs from the top of its box, as from a page's head.
-  if (box) out = placeBlock(out, box.top ?? (c.kind === "slide" ? 72 : Math.max(176, titleEnd)), c.id === "table-clean" ? 0 : box.h, c.kind ? 0 : reachOf(recipe));
+  // A body layout's own title stays on the title line: the box is the block's under it (r4 C6).
+  if (box) out = placeBlock(out, box.top ?? (c.kind === "slide" ? 72 : Math.max(176, titleEnd)), c.id === "table-clean" ? 0 : box.h, c.kind ? 0 : reachOf(recipe), c.heads?.includes("title") ? ["title"] : []);
   // A single row of steps, dates or numbers in a shown or talk deck sits low, reaching 78% of the height (LOW_ROW): under
   // a title, a short row centred high left the lower third empty (r3 B11, A26–28, C5, C8, C14, C19).
   else if (c.centre) out = centreBlock(out, c.centre, c.heads ?? [], theme, titleEnd, ROW_LOW.has(c.id) && scale !== "read" ? LOW_ROW : reachOf(recipe));

@@ -1,5 +1,4 @@
 import { tableXml } from "./table";
-import { rowWings } from "../../core/table";
 import { chartFrame } from "./chart";
 import { imageContentBox, imageSourceRect } from "../../core/image";
 import { getAsset } from "../../core/assets";
@@ -81,8 +80,7 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
       el("p:spPr", {}, [xfrm(picture),shape(box.w, box.h),stroke && line(stroke, false),effectLst(e, theme, op)]),
     ])];
   }
-  // A filled row's wings past a ruled table's edges (core/table rowWings) as rectangles just behind it.
-  if (e.type === "table") return [...rowWings(e).map((w, i) => sp(nextId(false), `${name} row fill ${i + 1}`, [xfrm({ ...e, rotation: 0, x: e.x + w.x, y: e.y + w.y, w: w.w, h: w.h }), geom("rect"), solidFill(color(theme, w.fill, op)), el("a:ln", {}, [el("a:noFill")])])), tableXml(e, nextId(false), name, theme, op)];
+  if (e.type === "table") return [tableXml(e, nextId(false), name, theme, op)];
   if (e.type === "chart") return [chartFrame(e, nextId(false), name, charts.get(e.id)!)];
   const ps = e.paragraphs ?? [];
   // `less`: how far the text's own box already sits inside the element (a shrunk path), so the text keeps SHAPE_INSET from its edge.

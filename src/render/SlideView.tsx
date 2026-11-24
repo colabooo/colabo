@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { SLIDE_H, SLIDE_W, cssGradient, cssPaint, gradientOf, paintColor, resolveColor, shapeStroke, textVAlign, type Element, type Paragraph, type Run, type Slide, type Theme } from "../core/model";
-import { anchors, cellFill, cellKey, cellParagraphs, cellStyle, hRule, rowWings, styledTable, vRule } from "../core/table";
+import { anchors, cellFill, cellKey, cellParagraphs, cellStyle, hRule, styledTable, vRule } from "../core/table";
 import { assetUrl, getAsset } from "../core/assets";
 import { imageContentBox, imageSourceRect } from "../core/image";
 import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, RUN_SIZE, SHAPE_INSET, lineBox, linePx, listIndent, listMarkers, paragraphSize } from "../core/textLayout";
@@ -180,8 +180,6 @@ function ElementView({ el, theme, edit, hidden, origin = { x: 0, y: 0 } }: ViewP
   if (el.type === "table" && styledTable(el)) return (
     <div data-el-id={el.id} style={outer}>
       <div data-anim-for={el.id} style={{position:"absolute",left:0,top:0,right:0,bottom:typing?undefined:0,display:"grid",gridTemplateColumns:el.columns.map((v)=>`${v}px`).join(" "),gridTemplateRows:el.rows.map((v)=>typing?`minmax(${v}px, auto)`:`${v}px`).join(" "),whiteSpace:"pre-wrap",lineHeight:LINE_HEIGHT,color:resolveColor(theme,"text"),fontFamily:family(theme.fonts.body)}}>
-        {/* A filled row's fill past the table's edges (core/table rowWings), with the table as it animates. */}
-        {rowWings(el).map((w, i) => <span key={`wing-${i}`} aria-hidden style={{ position: "absolute", left: w.x, top: w.y, width: w.w, height: w.h, background: resolveColor(theme, w.fill), pointerEvents: "none" }} />)}
         {anchors(el).map(({row,col,cell}) => {
           const key = cellKey(el.id, row, col), s = cellStyle(el, row, col);
           const editing = typed?.row===row && typed.col===col;

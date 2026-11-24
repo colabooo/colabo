@@ -473,7 +473,7 @@ describe("lint by recipe (src/kb/rules.json)", () => {
   it("text-density reads words.max per recipe; changing the value in rules.json changes the lint", async () => {
     const { RULES } = await import("../kb");
     const slide = [text("t", 80, 64, 1120, 80, [p("Title", { size: 56 })]), text("b", 80, 200, 1120, 300, [p(words(14), { size: 32 })])];
-    expect(only(withRecipe("keynote", slide), "text-density")[0]?.message).toMatch(/^15 words; a keynote slide carries at most 12 \(aim 6\)/);
+    expect(only(withRecipe("keynote", slide), "text-density")[0]?.message).toMatch(/^15 words \(b 14, t 1\); a keynote slide carries at most 12 \(aim 6\)/);
     expect(only(withRecipe("pitch", slide), "text-density")).toEqual([]);
     expect(only(deck(slide), "text-density")).toEqual([]); // no recipe: 40 as before
     const v = RULES["words.max"].value as Record<string, number>, was = v.keynote;

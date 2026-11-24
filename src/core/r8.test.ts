@@ -198,3 +198,27 @@ describe("r8 N6: the mix line reads the slide's own content, and names an unclea
     expect(m).toMatch(/an appendix \(not presented, outside the mix\): slide 7/);
   });
 });
+
+describe("r8 extra: bar-compare's sub-names clear of every fill (lint near-align)", () => {
+  it("the fills the fuzz found, and 300 fills per recipe with sub-names on 40% of rows", () => {
+    const one = { title: "섬 항로 이용객", "name-1": "작년", "value-1": "250명", "bar-1": "100", "name-2": "섬 항로 정기선", "value-2": "0", "bar-2": "99", "name-3": "작년", "value-3": "2배", "bar-3": "100", "sub-3": "B", "name-4": "섬 항로 정기선", "value-4": "-12%", "bar-4": "1", focus: "1", source: "자료: 해운조합 집계" };
+    for (const [preset, recipe] of [["cobalt", "pitch"], ["ledger", "report"]]) expect(lint(ok(deckFor(preset, recipe), [{ op: "insertComponent", slide: 0, component: "bar-compare", text: one }]).deck, "near-align")).toEqual([]);
+    const two = { title: "섬 항로 이용객", "name-1": "B안", "value-1": "250명", "bar-1": "3.5", "name-2": "섬 항로 정기선", "value-2": "-12%", "bar-2": "100", "sub-2": "주말 증편 포함", "name-3": "작년", "value-3": "-12%", "bar-3": "99", source: "자료: 해운조합 집계" };
+    expect(lint(ok(deckFor("daylight", "ir"), [{ op: "insertComponent", slide: 0, component: "bar-compare", text: two }]).deck, "near-align")).toEqual([]);
+    const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const NAMES = ["작년", "올해", "2세대 모델", "A", "섬 항로 정기선", "첫 배", "막배 연장 운항 시범 노선", "B안"], VALUES = ["40%", "1.2억", "3", "250명", "0", "-12%", "1,284,000원", "9.5시간", "2배"], BARS = ["99", "100", "250", "0", "-5", "1", "40", "1000", "3.5"];
+    const found: string[] = [];
+    for (const [preset, recipe] of [["cobalt", "pitch"], ["ledger", "report"], ["cobalt", "launch"], ["daylight", "ir"]]) {
+      const r = rng(recipe.length * 31337), pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)];
+      for (let k = 0; k < 300; k++) {
+        const n = 2 + Math.floor(r() * 3), text: Record<string, string> = { title: "섬 항로 이용객" };
+        for (let i = 1; i <= n; i++) Object.assign(text, { [`name-${i}`]: pick(NAMES), [`value-${i}`]: pick(VALUES), [`bar-${i}`]: pick(BARS) }, r() < 0.4 ? { [`sub-${i}`]: pick(["정기선", "주말 증편 포함", "B"]) } : {});
+        if (r() < 0.3) text.focus = String(1 + Math.floor(r() * n));
+        if (r() < 0.3) text.source = "자료: 해운조합 집계";
+        const res = applyOps(deckFor(preset, recipe), [{ op: "insertComponent", slide: 0, component: "bar-compare", text }]);
+        if (res.ok) for (const f of lint(res.deck, "near-align")) found.push(`${recipe} ${JSON.stringify(text)}: ${f.message}`);
+      }
+    }
+    expect(found).toEqual([]);
+  }, 30_000);
+});

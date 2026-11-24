@@ -773,7 +773,14 @@ function bars(f: Fill, n: number, at: number, names: string[], amounts: number[]
   const subX = 80 + Math.min(1120 - vw - 24, Math.max(...names.map((t) => Math.ceil(numberWidth(t, nm.size, nm.fc) * 1.06) + 8))) + 16;
   const subOf = (i: number) => f[`sub-${i + 1}`]?.trim() || (!filled(f) ? "Model name" : "");
   const subbed = (i: number) => !!subOf(i) && subX < 1200 - vw - 120;
-  const subEnd = (e: number) => { while (Math.abs((subX + e) / 2 - 640) <= 6 || Math.abs((subX + e) / 2 - 560) <= 6 || Math.abs(e - 1040) <= 6) e -= 8; return e; };
+  // The sub-name column's right edge, its centre and edge clear of the title's centre, the source line's and every fill's
+  // centre and end (r7 review: a sub-name 3px off a fill's centre, lint near-align).
+  const near6 = (a: number, b: number) => Math.abs(a - b) <= 6;
+  const subEnd = (e: number) => {
+    const bad = (e: number) => near6((subX + e) / 2, 640) || near6((subX + e) / 2, 560) || near6(e, 1040) || range(n).some((j) => near6((subX + e) / 2, 80 + fillW(j) / 2) || near6(e, 80 + fillW(j)));
+    while (bad(e) && e - 8 > subX + 48) e -= 8;
+    return e;
+  };
   const ends = range(n).map((i) => (subbed(i) ? 1200 : Math.min(1200, Math.max(80 + fillW(i), 80 + nameWs[i] + 24 + vw))));
   for (const i of range(n)) for (const j of range(n)) if (!subbed(i) && !subbed(j) && Math.abs(ends[i] - ends[j]) < 16) ends[i] = ends[j] = Math.max(ends[i], ends[j]);
   // Then each value is checked against every edge lint near-align compares it with (r6 review: an end shared 4px off its

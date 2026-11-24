@@ -35,7 +35,7 @@ Beat-by-beat layouts are in [`numbers.md`](../../../colabo-design/kb/numbers.md)
 | Beat | Layouts | Why |
 |---|---|---|
 | premise | `statement-center`, `hero-stat` | Keynotes open on one claim or one number at full size |
-| section-open | `feature-name`, `agenda-progress` | A section begins with its name alone or with the agenda showing the current item lit |
+| section-open | `feature-name`, `section-panel`, `agenda-progress` | A section begins with its name alone or with the agenda showing the current item lit; in a one-background deck the opener is `section-panel` (the inverted panel), which reads as a new section on a light theme where `surface` does not |
 | section-body | `screen-zoom`, `screenshot`, `focus-list`, `bar-compare`, `hero-stat`, `split-image`, `image-full`, `chart-focus` (show variant) | Evidence is a real screen, a stripped chart or a number; lists are focus lists |
 | recap | `recap-grid` | Names only, no descriptions |
 | close | `closing-line` | One line to remember and where to go next |

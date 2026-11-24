@@ -11,7 +11,7 @@
       "beats": [
         { "id": "open", "layouts": ["cover", "cover-image"], "min": 1, "max": 1, "note": "show variant: centred title, no meta row; with a photo, cover-image or a full-bleed photo under a scrim" },
         { "id": "premise", "layouts": ["statement-center", "statement", "hero-stat"], "min": 1, "max": 3, "note": "the problem or the change in one claim or one number" },
-        { "id": "section-open", "layouts": ["feature-name", "agenda-progress", "section"], "min": 1, "max": 1, "repeat": true },
+        { "id": "section-open", "layouts": ["feature-name", "section-panel", "agenda-progress", "section"], "min": 1, "max": 1, "repeat": true },
         { "id": "section-body", "layouts": ["statement-center", "hero-stat", "screenshot", "screen-zoom", "focus-list", "bar-compare", "chart-focus", "split-image", "image-full", "quote", "process"], "min": 3, "max": 10, "note": "alternate claim → evidence → breather; step runs count once" },
         { "id": "section-close", "layouts": ["statement-center", "hero-stat"], "min": 0, "max": 1 },
         { "id": "recap", "layouts": ["recap-grid", "bento"], "min": 0, "max": 1 },
@@ -19,7 +19,7 @@
       ],
       "motion": { "transition": { "effect": "none", "duration": 0, "sectionEffect": "fade" }, "builds": "speaking-order", "note": "entering focal element fades ~400ms; supporting line 150–250ms later; lists and diagrams by focus (dim) steps" },
       "furniture": { "pageNumber": false, "sectionLabel": false, "deckMark": true, "source": "when-data" },
-      "background": { "states": 2, "note": "dark and light by section, or one dark with surface for section openers" }
+      "background": { "states": 2, "note": "dark and light by section, or the section openers on the inverted panel (section-panel: the text colour full-bleed, its words in the background colour); surface sits too close to bg to mark a section on a light theme" }
     },
     {
       "id": "launch",

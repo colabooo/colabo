@@ -83,7 +83,11 @@ export function paceLine(deck: Deck, [lo, hi]: [number, number], aim?: number): 
  * (MIX_CLASS), the shares against the recipe's, and which layouts went where. Empty without a recipe or with under four slides. */
 export function mixLine(deck: Deck): string {
   const r = recipeOf(deck.recipe);
-  const slides = countedSlides(deck).slice(1, -1);
+  // The close is the last slide with a closing layout; slides after it are an appendix, not presented, and outside the
+  // mix (r5 C12: the appendix was set aside as the close and the real close counted as evidence).
+  const counted = countedSlides(deck), isClose = (s: Deck["slides"][number]) => s.elements.some((e) => e.type === "group" && /^(closing|closing-line)(-\d+)?$/.test(e.name));
+  const closeAt = counted.map(isClose).lastIndexOf(true), end = closeAt > 0 ? closeAt : counted.length - 1, appendix = counted.slice(end + 1);
+  const slides = counted.slice(1, end);
   if (!r || slides.length < 2) return "";
   const kinds = { statement: new Map<string, number>(), evidence: new Map<string, number>(), breather: new Map<string, number>() }, none: number[] = [];
   for (const s of slides) {
@@ -99,7 +103,8 @@ export function mixLine(deck: Deck): string {
   const total = slides.length - none.length;
   if (!total) return "";
   const part = (k: keyof typeof kinds) => { const n = [...kinds[k].values()].reduce((a, b) => a + b, 0); return `${k} ${(n / total).toFixed(2)} (aim ${r.mix[k]})${n ? `: ${[...kinds[k]].map(([id, c]) => `${id}${c > 1 ? ` ×${c}` : ""}`).join(", ")}` : ""}`; };
-  return `Mix of ${total} slides (cover and close aside, step runs once; ±0.15 is fine): ${part("statement")}; ${part("evidence")}; ${part("breather")}${none.length ? `; not classed (no component): slide${none.length > 1 ? "s" : ""} ${none.join(", ")}` : ""}`;
+  const after = appendix.map((s) => deck.slides.indexOf(s) + 1);
+  return `Mix of ${total} slides (cover and close aside, step runs once; ±0.15 is fine): ${part("statement")}; ${part("evidence")}; ${part("breather")}${none.length ? `; not classed (no component): slide${none.length > 1 ? "s" : ""} ${none.join(", ")}` : ""}${after.length ? `; after the close, an appendix (not presented, outside the mix): slide${after.length > 1 ? "s" : ""} ${after.join(", ")}` : ""}`;
 }
 
 /** `only` limits the listing to some slides; they keep their deck numbers. */

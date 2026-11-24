@@ -127,14 +127,14 @@ conference talks and tech keynotes: an idea or a body of work presented on stage
 
 - `open` 1–1: `cover`, `cover-image` — show variant: centred title, no meta row; with a photo, cover-image or a full-bleed photo under a scrim
 - `premise` 1–3: `statement-center`, `statement`, `hero-stat` — the problem or the change in one claim or one number
-- `section-open` (repeats per section) 1–1: `feature-name`, `agenda-progress`, `section`
+- `section-open` (repeats per section) 1–1: `feature-name`, `section-panel`, `agenda-progress`, `section`
 - `section-body` 3–10: `statement-center`, `hero-stat`, `screenshot`, `screen-zoom`, `focus-list`, `bar-compare`, `chart-focus`, `split-image`, `image-full`, `quote`, `process` — alternate claim → evidence → breather; step runs count once
 - `section-close` 0–1: `statement-center`, `hero-stat`
 - `recap` 0–1: `recap-grid`, `bento`
 - `close` 1–1: `closing-line` — the one line to remember + where to go next
 - Motion: transition none, into sections fade; builds speaking-order (entering focal element fades ~400ms; supporting line 150–250ms later; lists and diagrams by focus (dim) steps).
 - Furniture: page numbers no, section label no, deck mark yes, source when-data.
-- Backgrounds: 2 (dark and light by section, or one dark with surface for section openers).
+- Backgrounds: 2 (dark and light by section, or the section openers on the inverted panel (section-panel: the text colour full-bleed, its words in the background colour); surface sits too close to bg to mark a section on a light theme).
 
 ### launch
 

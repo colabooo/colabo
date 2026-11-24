@@ -48,7 +48,9 @@ Leave out the investor beats (market size, why now, use of funds) unless the use
 - **Budget** → `words.max.pitch`, target `words.target.pitch`.
 - **Titles.** Conclusion sentences (`words.actionTitle`), not labels such as "Market".
 
-## Layouts by beat
+## Layouts by beat (an investor deck)
+This table is the investor sequence's. A proposal to one customer takes the layouts its own beats list above: there, why-us is `table-clean` or `comparison` unless you were given a fact for every cell of a `feature-matrix`, and the team is the names or numbers you were given.
+
 | Beat | Layouts | Why |
 |---|---|---|
 | problem | `statement`, `hero-stat` | One claim the investor can repeat |

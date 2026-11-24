@@ -37,7 +37,7 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `report`
 
 ## Open and close
 - **Open.** A cover with the organisation and the date. No date given: the month the deck is made ("2026년 11월"), or the meeting it is for when the user named it; no presenter: the organisation or team alone. Say what you put there in the hand-over.
-- **Close.** The decisions requested, each with an owner and a due date. No owner or date given: do not invent them — write what kind of decision it is (승인 요청, 합의 요청) and when it will be taken as the user said it ("다음 주 경영회의"), and tell the user what is missing.
+- **Close.** The decisions requested, each with an owner and a due date. No owner or date given: do not invent them — write what kind of decision it is (승인 요청, 합의 요청) and when it will be taken as the user said it ("다음 달 운영위원회"), and tell the user what is missing.
 - **Sources of the user's own data.** When the figures are the user's own and no document was named, a plain label is right ("자료: 회사 내부 집계", "자료: 4분기 계획"); tell the user which labels you supplied.
 
 ## Motion

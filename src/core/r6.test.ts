@@ -230,3 +230,43 @@ describe("r6 item 7: one head band per deck", () => {
     expect(band(d, 1)).toEqual(band(d, 0));
   });
 });
+
+describe("r6 item 6: shipped text and the mix agree with the app", () => {
+  it("an appendix after the close is outside the mix, and the close is the closing slide (C12)", async () => {
+    const { mixLine } = await import("./outline");
+    const d = ok(deckFor("cobalt", "pitch"), [
+      { op: "insertComponent", slide: 0, component: "cover", text: { title: "섬마을 항로 개편" } },
+      ...[1, 2, 3, 4].map((i) => ({ op: "addSlide", index: i })),
+      { op: "insertComponent", slide: 1, component: "statement", text: { claim: "아침 첫 배가 가장 붐빕니다" } },
+      { op: "insertComponent", slide: 2, component: "table-clean", text: { title: "운항편별 정시율", table: TABLE } },
+      { op: "insertComponent", slide: 3, component: "closing", text: { message: "새 시간표 시행을 승인해 주십시오" } },
+      { op: "insertComponent", slide: 4, component: "table-clean", text: { title: "부록: 계산 근거", table: TABLE } },
+    ]).deck;
+    const m = mixLine(d);
+    expect(m).toMatch(/^Mix of 2 slides/);
+    expect(m).toMatch(/evidence 0\.50 \(aim 0\.5\): table-clean;/);
+    expect(m).not.toMatch(/closing/);
+    expect(m).toMatch(/after the close, an appendix \(not presented, outside the mix\): slide 5/);
+  });
+  it("the skill's example source line for a figure the user cites passes lint missing-source (A3)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const skill = readFileSync("skills/colabo-deck/SKILL.md", "utf8");
+    const line = /as its source line, starting with "자료:"[^(]*\("([^"]+)"/.exec(skill)?.[1];
+    expect(line).toBeDefined();
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "hero-stat", text: { number: "40%", caption: "잠이 부족한 성인", footnote: line! } }]).deck;
+    expect(lintDeck(d).filter((f) => f.rule === "missing-source")).toEqual([]);
+  });
+  it("pitch.md says its layouts-by-beat table is the investor sequence's (C2); keynote opens a one-background deck's sections on the inverted panel (A1)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const pitch = readFileSync("skills/colabo-deck/kb/recipes/pitch.md", "utf8");
+    expect(pitch).toMatch(/## Layouts by beat \(an investor deck\)\nThis table is the investor sequence's\. A proposal to one customer takes the layouts its own beats list above/);
+    const { RECIPES } = await import("./recipes");
+    const k = RECIPES.find((r) => r.id === "keynote")!;
+    expect(k.beats.find((b) => b.id === "section-open")!.layouts).toContain("section-panel");
+    expect(JSON.stringify(k)).not.toMatch(/with surface for section openers/);
+    // and on daylight the panel is the text colour, not a near-bg surface
+    const d = ok(deckFor("daylight", "keynote"), [{ op: "insertComponent", slide: 0, component: "section-panel", text: { number: "02", title: "밤을 되찾는 법" } }]).deck;
+    expect((named(d, "panel") as unknown as { fill: string }).fill).toBe("text");
+    expect(lintDeck(d).filter((f) => f.rule === "weak-hierarchy")).toEqual([]);
+  });
+});

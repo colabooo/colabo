@@ -1236,7 +1236,8 @@ const sectionPanel: Build = (f, theme, sq, scale = "talk") => {
   const block = centredBlock(f, [
     { name: "number", placeholder: "01", role: "display", lines: 1, style: { color: "bg" }, gap: 0 },
     { name: "title", placeholder: "Section title", role: "display", lines: 3, style: { color: "bg" }, gap: 16 },
-    { name: "subtitle", placeholder: "What this section covers", role: "lead", lines: 2, style: { color: "bg", weight: 500 }, gap: 32 },
+    // On stage the line stays a step under the name by the recipe's focal ratio (the lead role starts at 44 over 104).
+    { name: "subtitle", placeholder: "What this section covers", role: scale === "show" ? "body" : "lead", lines: 2, style: { color: "bg", weight: 500 }, gap: 32, under: RATIO[scale] },
   ], scale, theme, sq, { x: 80, w: 1080, align: "left", mid: 360 });
   return [rect("panel", 0, 0, 1280, 720, "text"), ...block];
 };

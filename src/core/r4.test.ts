@@ -8,6 +8,8 @@ import { newDeck, type Deck, type Element, type ImageEl, type TextEl } from "./m
 import { applyOps } from "./ops";
 import { walk } from "./tree";
 import { lintDeck } from "../lint/rules";
+import { textLines } from "./components";
+import { runAdvances } from "../fonts/registry";
 
 const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
 const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]).deck;
@@ -496,5 +498,21 @@ describe("r4 B13: a hand-added text takes the recipe's style for its role", () =
   it("an unknown role, or a role on a shape, fails and lists the roles", () => {
     const r = applyOps(deckFor("ledger", "report"), [{ op: "add", slide: 0, element: { type: "text", role: "hero" } }]);
     expect(r.ok ? "" : r.message).toMatch(/role is one of title, lead, body/);
+  });
+});
+
+describe("renders after r4: a squeezed row's boxes follow its smaller type", () => {
+  // The measuring pass squeezed the descriptions once: the build set them at 28px with its 15% wider estimate (three
+  // lines each), then the slot stepped to 25px, where each takes two lines. The boxes stayed three 28px lines tall and
+  // left a blank band under the row.
+  const steps = { title: "세 단계", "step-1": "연결", "step-1-body": "주문 시스템과 GPS를 연결합니다 (API 키 하나, 설치 30분)", "step-2": "배차", "step-2-body": "주문마다 가장 가까운 차량에 자동 배정, 기사 앱으로 알림", "step-3": "보고", "step-3-body": "매주 월요일 오전 9시에 비용·정시율·연료 사용량 요약 메일" };
+  it("process descriptions: each box holds the lines its text takes at the size it was set in", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "process", fit: { "step-#-body": 1 }, text: steps }]).deck;
+    for (const k of [1, 2, 3]) {
+      const b = named(d, `step-${k}-body`)!, r = b.paragraphs[0].runs[0], lh = b.paragraphs[0].lineHeight!;
+      const lines = textLines(steps[`step-${k}-body` as keyof typeof steps], r.size!, b.w, (s) => runAdvances({ ...r, size: s }, d.theme));
+      expect(r.size).toBe(25);
+      expect(b.h, `step-${k}-body`).toBe(Math.ceil(lines * r.size! * lh) + 4);
+    }
   });
 });

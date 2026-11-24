@@ -1931,6 +1931,8 @@ function placeBlock(children: Element[], top: number, h: number, reach = 0): Ele
   const dy = Math.max(top + Math.max(0, Math.floor((h - bh) / 2 / 8) * 8), low) - y0;
   return dy ? children.map((e) => (parts.includes(e) ? { ...e, y: e.y + dy } : e)) : children;
 }
+/** Slots a built-in sets as bullets when given several lines (finishInsert), after their type is fitted. */
+export const bulleted = (id: string, slot: string) => (id === "report-page" || id === "kpi-verdict") && (slot === "body" || slot === "note");
 /** A built-in insert with text, finished: required slots checked (an error message when one is missing), unfilled
  * text slots not drawn, a photo given to a photo layout put behind its text, Hangul labels out of the mono face (its
  * Latin space reads as a double gap), each row family at one size (the smallest any member took), the block centred.
@@ -1965,7 +1967,7 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   if (c.id === "section-panel" && recipe === "pitch") out = out.map((e) => (e.name === "panel" && e.type === "shape" ? { ...e, fill: "accent1" } : e));
   // A report page's body of several lines is 개조식: bullets (a marker typed at a line's start goes); one stays prose. So
   // is a kpi-verdict's note (r3 B7).
-  if (c.id === "report-page" || c.id === "kpi-verdict") out = out.map((e) => ((e.name === "body" || e.name === "note") && e.type === "text" && e.paragraphs.length > 1
+  out = out.map((e) => (bulleted(c.id, e.name) && e.type === "text" && e.paragraphs.length > 1
     ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, list: "bullet" as const, runs: p.runs.map((r, i) => (i ? r : { ...r, text: r.text.replace(/^\s*[·•\-–*]\s*/, "") })) })) } : e));
   out = out.map((e) => (e.type === "table" && e.name === "table" ? tableOptions(e, given) : e));
   out = evenFamilies(out).map(holdLine);
@@ -2185,8 +2187,11 @@ const squeezeSizes = (size: number) => [0.9, 0.8, 0.7].map((k) => Math.round(siz
 /** `el` (a filled slot) with its type stepped down through `ladder` (largest first, the slot's own size first) to the
  * largest size at which its text fits its box, by estimate; every run scales alike (a unit stays half the number).
  * Squeezed (`squeeze` steps, from measuring it in real layout), the ladder also holds 90/80/70% of the slot's size and
- * the type goes at least `squeeze` sizes down: the measure, not the estimate, said it does not fit. */
-export function fitSlot(el: Element, ladder: number[], theme?: Theme, squeeze = 0, koFloor = false, minSize = 0): Element {
+ * the type goes at least `squeeze` sizes down: the measure, not the estimate, said it does not fit. `follow` (a build's
+ * slot): a squeezed slot's box ends where its type's lines end, counted at the box's width with the face's own advances.
+ * The build laid it out for the size it chose with the squeeze's wider estimate, which counts lines the text no longer
+ * takes once its type is smaller (a blank band under a row of steps). */
+export function fitSlot(el: Element, ladder: number[], theme?: Theme, squeeze = 0, koFloor = false, minSize = 0, follow = false): Element {
   if (el.type !== "text" || !(ladder.length || squeeze)) return el;
   const base = Math.max(...el.paragraphs.flatMap((p) => p.runs.map((r) => r.size ?? RUN_SIZE)));
   const text = el.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n");
@@ -2200,8 +2205,9 @@ export function fitSlot(el: Element, ladder: number[], theme?: Theme, squeeze = 
   const i = steps.findIndex((s) => textLines(text, s, el.w * 0.94, face) * s * lhAt(s) <= el.h + 2), fit = i < 0 ? steps.length - 1 : i;
   const size = steps[Math.min(steps.length - 1, Math.max(fit, squeeze))];
   const out = size === base ? el : (scaleType(el, size / base) as TextEl);
-  const lh = lhAt(size);
-  return lh === own ? out : { ...out, paragraphs: (out as TextEl).paragraphs.map((p) => ({ ...p, lineHeight: Math.max(lh, p.lineHeight ?? 1.2) })) };
+  const lh = lhAt(size), set = lh === own ? out : { ...out, paragraphs: (out as TextEl).paragraphs.map((p) => ({ ...p, lineHeight: Math.max(lh, p.lineHeight ?? 1.2) })) };
+  if (!follow || !squeeze || (el.verticalAlign ?? "top") !== "top") return set;
+  return { ...set, h: Math.min(el.h, Math.ceil(textLines(text, size, el.w, face) * size * (set.paragraphs[0]?.lineHeight ?? lh)) + 4) };
 }
 
 /** Every colour field of `el` (and its children) mapped through `f`. */

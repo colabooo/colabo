@@ -17,6 +17,16 @@ describe("chart render", () => {
     expect(hs[1] / hs[0]).toBeCloseTo(2, 5);
     expect(hs[2] / hs[0]).toBeCloseTo(3, 5);
   });
+  it("grows bars from the axis's end nearest zero when the axis does not reach zero, inside the plot (as PowerPoint's autoZero)", () => {
+    const rects = (c: ChartEl) => [...html(c).matchAll(/<rect data-bar=""[^>]*y="([\d.-]+)"[^>]*height="([\d.]+)"/g)].map((m) => ({ y: Number(m[1]), h: Number(m[2]) }));
+    const up = chart({ series: [{ name: "a", values: [14, 16, 18] }], min: 10, max: 20 }), L = cartesianLayout(up, theme);
+    for (const r of rects(up)) expect(r.y + r.h).toBeCloseTo(L.base, 5); // from 10 at the plot's foot, not from 0 below it
+    expect(rects(up).map((r) => r.h)).toEqual([14, 16, 18].map((v) => L.base - L.pos(v)));
+    const down = chart({ series: [{ name: "a", values: [-14, -16, -18] }], min: -20, max: -10 }), D = cartesianLayout(down, theme);
+    for (const r of rects(down)) expect(r.y).toBeCloseTo(D.top, 5); // from −10 at the plot's top
+    const ws = [...html({ ...up, horizontal: true }).matchAll(/<rect data-bar="" x="([\d.-]+)"/g)].map((m) => Number(m[1]));
+    expect(ws).toEqual(Array(3).fill(cartesianLayout({ ...up, horizontal: true }, theme).left));
+  });
   it("draws horizontal bars with widths along the value axis", () => {
     const ws = [...html(chart({ horizontal: true })).matchAll(/<rect data-bar=""[^>]*width="([\d.]+)"/g)].map((m) => Number(m[1]));
     expect(ws[2] / ws[0]).toBeCloseTo(3, 5);

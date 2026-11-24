@@ -58,7 +58,7 @@ export function labelFormatCode(c: Pick<ChartEl, "series" | "format">): string |
   const q = (t: string | undefined) => (t ? `"${t}"` : "");
   const num = f.decimals === undefined ? (groupThousands(c) ? "#,##0" : "General") : `${groupThousands(c) ? "#,##0" : "0"}${f.decimals ? `.${"0".repeat(f.decimals)}` : ""}`;
   const body = `${q(f.prefix)}${num}${q(f.suffix)}`;
-  return `${f.sign ? q("+") : ""}${body};${q("−")}${body};${body}`;
+  return `${f.sign ? q("+") : ""}${body};${neg}${q("−")}${body};${body}`;
 }
 
 /** Appearance shared by the app render and the PPTX chart part. Text is fixed-size like PowerPoint chart text:
@@ -192,6 +192,9 @@ type CartesianLayout = {
   scale: Scale; ticks: number[]; horiz: boolean;
   /** The plot area (inner, without axis labels), in px from the chart's top left. */
   left: number; top: number; right: number; base: number;
+  /** Where bars start and the no-axis baseline sits: zero, or the axis end nearest it when the axis does not reach zero
+   * (min above 0, max below 0), as PowerPoint's autoZero crossing; px along the value axis. */
+  origin: number;
   band: number; mid: (i: number) => number; pos: (v: number) => number;
   ends: EndLabel[]; endX: number;
 };
@@ -234,7 +237,7 @@ export function cartesianLayout(c: ChartEl, theme?: Theme): CartesianLayout {
   const over = order.length ? ys[order.at(-1)!] - Math.max(base, top + gap * (order.length - 1)) : 0;
   if (over > 0) for (const j of order) ys[j] -= over;
   const ends = endText.map((text, j) => ({ series: j, text, y: ys[j], dy: ys[j] - pos(c.series[j].values[last]) }));
-  return { scale, ticks, horiz, left, top, right, base, band, mid, pos, ends, endX: mid(last) + END_GAP };
+  return { scale, ticks, horiz, left, top, right, base, origin: pos(Math.min(scale.max, Math.max(scale.min, 0))), band, mid, pos, ends, endX: mid(last) + END_GAP };
 }
 
 /** Whether value label (series j, category i) is wanted: true labels, with several series, only what is highlighted. */

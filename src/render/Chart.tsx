@@ -21,7 +21,7 @@ export function Chart({ el, theme }: { el: ChartEl; theme: Theme }) {
 type Tone = { muted: string; text: string; bg: string };
 
 function Cartesian({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone }) {
-  const L = cartesianLayout(el, theme), { ticks, horiz, left, top, right, base, band, mid, pos } = L;
+  const L = cartesianLayout(el, theme), { ticks, horiz, left, top, right, base, origin, band, mid, pos } = L;
   const lit = chartPaint(el, theme), paint = lit.map((p) => ({ line: resolveColor(theme, p.line), fill: (i: number) => resolveColor(theme, p.fill(i)), dot: p.dot, width: p.width }));
   const places = lineLabels(el, L, (j, i) => paint[j].dot(i));
   const k = el.series.length, n = el.categories.length;
@@ -31,10 +31,10 @@ function Cartesian({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone 
   const axis = axisOf(el);
   return (
     <g>
-      {/* No axis: one baseline at zero (PPTX: the category axis line). */}
+      {/* No axis: one baseline at zero, or the axis end nearest it (PPTX: the category axis line). */}
       {axis === "none" && (horiz
-        ? <line x1={pos(0)} x2={pos(0)} y1={top} y2={base} stroke={tone.muted} strokeOpacity={BASELINE_OPACITY} />
-        : <line x1={left} x2={right} y1={pos(0)} y2={pos(0)} stroke={tone.muted} strokeOpacity={BASELINE_OPACITY} />)}
+        ? <line x1={origin} x2={origin} y1={top} y2={base} stroke={tone.muted} strokeOpacity={BASELINE_OPACITY} />
+        : <line x1={left} x2={right} y1={origin} y2={origin} stroke={tone.muted} strokeOpacity={BASELINE_OPACITY} />)}
       {axis !== "none" && ticks.map((t) => horiz ? (
         <g key={t}><line x1={pos(t)} x2={pos(t)} y1={top} y2={base} stroke={tone.muted} strokeOpacity={0.2} />{axis === "full" && <text x={pos(t)} y={base + (14 * chartFont(el)) / CHART_FONT} textAnchor="middle" dominantBaseline="central" fill={tone.muted}>{chartValue(el, t)}</text>}</g>
       ) : (
@@ -46,7 +46,7 @@ function Cartesian({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone 
       {el.kind === "bar"
         ? el.series.map((ser, j) => ser.values.map((v, i) => {
             const w = (band * BAR_FILL) / k, start = (horiz ? top : left) + band * i + (band * (1 - BAR_FILL)) / 2 + w * j;
-            const a = pos(0), b = pos(v), lo = Math.min(a, b), size = Math.abs(b - a);
+            const a = origin, b = pos(v), lo = Math.min(a, b), size = Math.abs(b - a);
             return (
               <g key={`${j}:${i}`}>
                 {horiz ? <rect data-bar="" x={lo} y={start} width={size} height={w} fill={paint[j].fill(i)} /> : <rect data-bar="" x={start} y={lo} width={w} height={size} fill={paint[j].fill(i)} />}

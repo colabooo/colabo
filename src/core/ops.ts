@@ -1059,7 +1059,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // deck's row re-flows it).
       const firsts = [1, 2].map((i) => drawn.find((e) => slotOf(e) === `${lights}-${i}`));
       if (!nested && STACKS.has(c.id) && !("variant" in text) && !("variant" in kept) && firsts[0] && firsts[1] && Math.abs(firsts[0].y - firsts[1].y) > 8 && Math.abs(firsts[0].x - firsts[1].x) < (c.id === "timeline-years" ? Infinity : 8))
-        d.notes.push(`insertComponent "${c.id}": its items ${c.id === "timeline-years" ? "go over and under the axis" : "go down the body area, one a row"}: side by side they would leave a quarter of it empty or more ("variant":"columns" keeps them side by side)`);
+        d.notes.push(`insertComponent "${c.id}": its items ${c.id === "timeline-years" ? "go over and under the axis" : "go down the body area, one a row"}: side by side they would leave a quarter of it empty, or not fit ("variant":"columns" keeps them side by side)`);
       const keptPhotos = Object.keys(imagesIn).filter((k) => !(op.images && k in op.images));
       // A block placed by hand (y given in this call) stays where it was put; one whose box is its record's shares a report
       // page's body area again (r6 review: a grid re-laid into its recorded 244–632 box ran over the bullets), and one given

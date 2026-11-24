@@ -306,10 +306,11 @@ const STACK_UNDER = 0.75, STACK_ROOM = 320;
 /** A row layout given a room (the body area under its title, or a page's) whose items side by side fill less than
  * STACK_UNDER of it, their type bound by the column's width: the items are set down the area instead (r6 A21–24, C8, C10, C15, C18: a thin
  * band under the title and the bottom of the slide empty, with no words left in the recipe's budget to fill it with).
- * `variant` chooses: "columns" keeps them side by side, "rows" sets them down. */
+ * So are items too tall for their room side by side. `variant` chooses: "columns" keeps them side by side, "rows" sets them
+ * down. */
 const stacks = (f: Fill, room: number | undefined, h: number): boolean => {
   const v = f.variant?.trim().toLowerCase();
-  return room !== undefined && filled(f) && v !== "columns" && (v === "rows" || (room >= STACK_ROOM && h < STACK_UNDER * room));
+  return room !== undefined && filled(f) && v !== "columns" && (v === "rows" || (room >= STACK_ROOM && (h < STACK_UNDER * room || h > room)));
 };
 /** How far into its row a row's text boxes start: centred in it, clear of its rule (lint near-align) or on it. */
 const rowInset = (P: number, h: number) => { const d = Math.round((P - h) / 2); return d >= 8 ? d : P - h >= 8 ? 8 : 0; };
@@ -493,10 +494,10 @@ function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "t
         const cap = read ? Infinity : z / RATIO[scale], copy = faceOf(theme, bs, wideOf(sq, "step-#-body"));
         const fitsIn = (b: number) => most(descs, b, bw, copy) <= 2, b = bodies ? bodyLadder.find((v) => v <= cap && fitsIn(v)) ?? bodyLadder.filter(fitsIn).at(-1) : 0;
         if (b === undefined) continue;
-        const bh = bodies ? Math.ceil(most(descs, b, bw, copy) * b * koLh(descs, bs.lh ?? 1.4)) + 4 : 0, nlh = hg ? 1.3 : st.lh ?? 1.2, nh = Math.ceil(z * nlh) + 4, h = Math.max(nh, Math.ceil(num * 1.2), bh);
+        const bh = bodies ? Math.ceil(most(descs, b, bw, copy) * b * koLh(descs, bs.lh ?? 1.4)) + 4 : 0, nlh = hg ? (z < 32 ? 1.45 : 1.3) : st.lh ?? 1.2, nh = Math.ceil(z * nlh) + 4, h = Math.max(nh, Math.ceil(num * 1.2), bh);
         if (h + 0.15 * z > P0) continue;
         const P = Math.min(P0, Math.ceil(h + 2 * ROW_AIR * num)), top = centred(n * P, 176);
-        if (n * P <= columnsH) return undefined;
+        if (n * P <= columnsH && columnsH <= room!) return undefined;
         return range(n).flatMap((i) => {
           const y = top + i * P, ty = y + rowInset(P, h), mid = { verticalAlign: "middle" as const };
           return [
@@ -1499,7 +1500,7 @@ function pricing(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", 
   const plans = range(n).map((i) => f[`tier-${i + 1}`] ?? ["Starter", "Team", "Business"][i]);
   const prices = range(n).map((i) => f[`price-${i + 1}`] ?? ["$0", "$12", "$24"][i]);
   const bodies = range(n).map((i) => f[`includes-${i + 1}`] ?? (filled(f) ? "" : "What it includes\nOne line each"));
-  const ps = roleStyle("lead", scale, hangulIn(...plans), { weight: 700 }), pz = sizeFor(plans, [...roleLadder("lead", scale, hangulIn(...plans)), ...roleLadder("body", scale, hangulIn(...plans))], w - 48, 1, faceOf(theme, ps, wideOf(sq, "tier-#")));
+  const ps = roleStyle("lead", scale, hangulIn(...plans), { weight: 700 }), pz = sizeFor(plans, [...roleLadder("lead", scale, hangulIn(...plans)).slice(scale === "read" ? -1 : 0), ...roleLadder("body", scale, hangulIn(...plans))], w - 48, 1, faceOf(theme, ps, wideOf(sq, "tier-#")));
   const num = faceOf(theme, number(), wideOf(sq, "price-#"));
   // The prices are the slide's figures: the display role, as large as the widest fits with its unit at half size (r6 C8:
   // counted with the unit at full size they stopped at the title's 56px and tied with it); `size` caps them. A price in
@@ -1523,7 +1524,7 @@ function pricing(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", 
   return xs.flatMap((x, i) => [
     ...(i + 1 === on ? [{ ...at(`frame-${i + 1}`, x, top, w, inner), type: "shape", geometry: "roundRect", radius: 8, stroke: { color: "text", width: 2 } } as ShapeEl] : [line(`rule-${i + 1}`, x, top, w, 0, "text", 2)]),
     text(`tier-${i + 1}`, x + 24, top + pad, w - 48, ph, plans[i], { ...ps, size: pz }),
-    unitText(text(`price-${i + 1}`, x + 24, py, w - 48, vh, prices[i], number(vz, { lh: 1.2, ...(i + 1 === on ? { color: "accent1" } : {}) }))),
+    unitText(text(`price-${i + 1}`, x + 24, py, w - 48, vh, ["$0", "$12", "$24"][i], number(vz, { lh: 1.2, ...(i + 1 === on ? { color: "accent1" } : {}) }))),
     ...(bodies[i] ? [text(`includes-${i + 1}`, x + 24, py + vh + 16 + gap, w - 48, bh, "What it includes", { ...bs, size: bz })] : []),
   ]).concat(filled(f) ? [] : [footSource(scale)]);
 }

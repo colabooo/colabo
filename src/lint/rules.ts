@@ -771,7 +771,7 @@ function heavyRows(els: Element[], theme: Theme): [string, string][] {
     return s > m.size || (s === m.size && w > m.weight) ? { size: s, weight: w } : m;
   }, { size: 0, weight: 0 });
   const h = top(head);
-  return els.filter((e) => e !== head && (e.type === "text" || e.type === "shape") && hasText(e) && e.y >= head.y + head.h - 1 && !furnitureBand(e) && !FURNITURE.has(e.name) && !/^year-\d+$/.test(slotOf(e)) && !KEY_NUMBER.test(paragraphsToText(paras(e)).trim()))
+  return els.filter((e) => e !== head && (e.type === "text" || e.type === "shape") && hasText(e) && e.y >= head.y + head.h - 1 && !furnitureBand(e) && !FURNITURE.has(e.name) && !/^(year|metric|price)-\d+$/.test(slotOf(e)) && !KEY_NUMBER.test(paragraphsToText(paras(e)).trim()))
     .flatMap((e) => { const r = top(e); return r.size >= h.size && r.weight >= h.weight ? [[e.id, `${q(e)} is ${fmt(r.size)}px at weight ${r.weight}, as heavy as the head message ${q(head)} (${fmt(h.size)}px, ${h.weight}); a read page's rows sit under it: set them in the body role (\`type.body.min\` up, at most the lead role's smallest) or a lighter weight`] as [string, string]] : []; });
 }
 /** Two bar or line charts on one slide that show one kind of value (the same format prefix and suffix, or neither with

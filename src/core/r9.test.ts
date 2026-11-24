@@ -377,6 +377,13 @@ describe("r9 1: a row of short items fills the body area it is given", () => {
     expect(notes(r)).toMatch(/at the recipe's budget/);
     expect(notes(r)).not.toMatch(/second line/);
   });
+  it("read pages: step names of two lines keep Hangul's line height, tier names and figures with a qualifier are no second head message", () => {
+    const p = ok(deckFor("graphite", "review"), [PAGE, ins(0, "process", { "step-1": "두 병동에서 네 주 동안 시범 운영하고 결과 보기", "step-1-body": "두 병동에서 네 주 동안 시범 운영", "step-2": "접수", "step-2-body": "접수" })]);
+    expect(lint(p.deck, "display-leading")).toEqual([]);
+    const q = ok(deckFor("graphite", "review"), [PAGE, ins(0, "pricing", { "tier-1": "기본", "price-1": "39,000원", "tier-2": "확장", "price-2": "약 52,000원" })]);
+    const m = ok(deckFor("graphite", "review"), [PAGE, ins(0, "metric-grid", { "metric-1": "약 6배", "label-1": "속도", "metric-2": "최대 3곳", "label-2": "동시" })]);
+    for (const r of [q, m]) expect(lint(r.deck, "weak-hierarchy")).toEqual([]);
+  });
   it("comparison on a read page: its titles stay under the head message", () => {
     const r = ok(deckFor("ledger", "report"), [PAGE, ins(0, "comparison", { "left-title": "증설", "left-1": "투자 8억 원", "left-2": "분관 3곳", "right-title": "시간", "right-1": "이용 4%", "right-2": "인건비 1,200만 원" }, { y: 244, h: 388 })]);
     expect(lint(r.deck, "weak-hierarchy")).toEqual([]);
@@ -396,6 +403,12 @@ describe("r9 5: sizes", () => {
     expect(lint(two.deck, "role-size").some((f) => /pricing "price-#"/.test(f.message))).toBe(true);
     const held = ok(two.deck, [{ op: "addSlide", index: 2 }, ins(2, "pricing", PRICES)]);
     expect(sizeOf(els(held.deck, 2).find((e) => e.name === "price-2"))).toBeLessThanOrEqual(64);
+  });
+  it("pricing: a price with a qualifier is drawn at the prices' size, its qualifier and unit at half", () => {
+    const d = ok(deckFor("forest", "pitch"), [ins(0, "pricing", { "tier-1": "기본", "price-1": "39,000원", "tier-2": "확장", "price-2": "약 52,000원" })]).deck;
+    const runs = els(d).find((e) => e.name === "price-2")!.paragraphs![0].runs, big = sizeOf(els(d).find((e) => e.name === "price-1"));
+    expect(runs.map((r) => [r.text.trim(), r.size])).toEqual([["약", big / 2], ["52,000", big], ["원", big / 2]]);
+    expect(big).toBeGreaterThanOrEqual(80);
   });
   it("a claim is one role in statement and statement-center; a long one set left is its own", () => {
     const d = ok(deckFor("forest", "pitch"), [ins(0, "statement-center", { claim: "아침 배정 2시간이 20분으로\n줄어드는 시범을 승인해 주십시오" }), { op: "addSlide", index: 1 }]).deck;

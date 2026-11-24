@@ -9,8 +9,11 @@ import { NS, XML_DECL, color, el, emu, esc, lnW, rot, solidFill, sz } from "./xm
 const C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 const v = (tag: string, val: string | number) => el(tag, { val });
 
+/** Chart text (axis, value and end labels, legend). wrap="none": the app draws every chart text on one line; PowerPoint
+ * otherwise wraps a category name where it judges the room short (chart-pair's 22px "강남" one syllable a line in the
+ * 60px the plot leaves it). */
 function txPr(theme: Theme, clr: string, opacity: number, size = CHART_FONT) {
-  return el("c:txPr", {}, [el("a:bodyPr"), el("a:lstStyle"), el("a:p", {}, [
+  return el("c:txPr", {}, [el("a:bodyPr", { wrap: "none" }), el("a:lstStyle"), el("a:p", {}, [
     el("a:pPr", {}, [el("a:defRPr", { sz: sz(size) }, [solidFill(color(theme, clr, opacity)), el("a:latin", { typeface: "+mn-lt" }), el("a:ea", { typeface: "+mn-ea" })])]),
     el("a:endParaRPr", { lang: "en-US" }),
   ])]);

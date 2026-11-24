@@ -213,3 +213,16 @@ describe("chart axis and value-label modes (spec v3 M3)", () => {
     expect(shown(chartXml(bars({ labels: "focus", highlight: undefined }), theme, 1))).toEqual([4]);
   });
 });
+
+describe("chart text on one line, as the app draws it", () => {
+  it("every text body of a chart part keeps its line: PowerPoint 2016 wrapped chart-pair's 22px \"강남\" one syllable a line in a 60px gap", () => {
+    const bars = chart({ horizontal: true, categories: ["강남", "송파", "마포"], series: [{ name: "건수", values: [42, 31, 18] }], labels: true, legend: true, fontSize: 22 });
+    for (const c of [bars, { ...bars, horizontal: false }, { ...bars, kind: "line" as const }, { ...bars, kind: "pie" as const }]) {
+      const xml = chartXml(c, theme, 1);
+      const bodies = xml.match(/<a:bodyPr[^>]*\/>/g) ?? [];
+      expect(bodies.length).toBeGreaterThan(0);
+      for (const b of bodies) expect(b).toBe('<a:bodyPr wrap="none"/>');
+    }
+    expect(chartXml(bars, theme, 1)).toMatch(/<c:catAx>.*<c:txPr><a:bodyPr wrap="none"\/>/);
+  });
+});

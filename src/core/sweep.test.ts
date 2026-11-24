@@ -7,7 +7,7 @@ import { appendFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { KB_RECIPES, num as kbNum, scaleOf, type ScaleId } from "../kb";
 import { putAsset } from "./assets";
-import { BUILTIN_COMPONENTS, FILLABLE, TITLED, family, slotsOf, imageSlotsOf, designOf, takesTitle, textLines, type Component } from "./components";
+import { BUILTIN_COMPONENTS, FILLABLE, TITLED, family, slotsOf, imageSlotsOf, designOf, takesTitle, textLines, rhythmTop, type Component } from "./components";
 /** A body layout that draws its own content title when given `title` (r3 B11 the row layouts, r4 C3 every other one). */
 const ownsTitle = (c: Component, scale?: ScaleId) => TITLED.has(c.id) || takesTitle(c, scale);
 import { newDeck, type Deck, type Element, type GroupEl, type TextEl } from "./model";
@@ -340,7 +340,18 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
       // r3 B11: a single row of steps, dates or numbers in a shown or talk deck sits lower still, reaching 78% (y 560).
       const lowRow = ["process", "timeline-years", "metric-grid", "metric-grid-2"].includes(c.id) && scale !== "read";
       const reach = scale === "read" ? 555 : lowRow ? 560 : 504, low = c.kind ? want : Math.max(want, reach - b.h / 2);
-      if (mid < want - BAND * (bottom - top) || mid > low + BAND * (bottom - top)) out.push(`block centre y ${Math.round(mid)} vs ${Math.round(want)} (±${Math.round(BAND * (bottom - top))})`);
+      // r5 (W4) C1, C8: under a title (its own or the slide's) the block hangs from the rhythm under it (RHYTHM below the
+      // room's top, on the 8px grid), dropping only as far as the balance line (y 504, a read deck's 555) needs.
+      // Boxes, as the layout places them; a block too tall for the room may close the gap under the title (it ends at
+      // the foot band).
+      const titled = !c.kind && ((c.centre === "body" && (headEls.length > 0 || !!slideTitle)) || (FILLABLE.has(c.id) && ownsTitle(c, scale) && headEls.length > 0)), bx = union(parts);
+      if (titled) {
+        // Hung at the rhythm, or lowered no further than ending on the balance line (a block that runs to the foot band
+        // has no room to choose).
+        // The rhythm from the title's box (its lines as laid out), as the layouts take it.
+        const rh = rhythmTop(headEls.length ? Math.max(...headEls.map((t) => t.y + t.h)) - 4 + 32 : top), line = scale === "read" ? 555 : 504, end = bx.y + bx.h;
+        if ((bx.y < rh - 16 && end < 632) || (bx.y > rh + 16 && end > line + 16 && end < 600)) out.push(`block y ${Math.round(bx.y)}–${Math.round(end)}, not hung from the rhythm under the title (y ${rh}) nor ending on the balance line (y ${line})`);
+      } else if (mid < want - BAND * (bottom - top) || mid > low + BAND * (bottom - top)) out.push(`block centre y ${Math.round(mid)} vs ${Math.round(want)} (±${Math.round(BAND * (bottom - top))})`);
       if (b.x + b.w < 0.4 * 1280) out.push(`block ends at x ${Math.round(b.x + b.w)}: the right 60% is empty`);
     }
   }
@@ -526,10 +537,11 @@ describe("built-in sweep: insertComponent y and h", () => {
         const over = bottom > b.y + b.h + 1 || top < b.y - 1;
         if (over && !notes.some((n) => n.includes("runs past"))) bad.push(`${c.id}/${len} ${JSON.stringify(b)}: block ${top}–${bottom} outside the box, unsaid`);
         if (!over && bottom - top < FILL_MIN * b.h) {
-          // Centred in the box, or (r4, B9) lowered inside it just enough to reach the balance line lint holds a page to.
-          const mid = (top + bottom) / 2, want = b.y + b.h / 2, reach = Math.ceil((kbNum("layout.balance.min", recipe) / 100) * 720);
-          const lowered = mid > want && bottom >= reach && bottom - reach < 8 && bottom <= b.y + b.h;
-          if (Math.abs(mid - want) > 8 && !lowered) bad.push(`${c.id}/${len} ${JSON.stringify(b)}: short block ${top}–${bottom} not centred in the box`);
+          // Hung from the box's top (r5 W4: centred, a short block floated between two empty bands), or lowered inside it
+          // just enough to reach the balance line lint holds a page to (r4 B9).
+          const reach = Math.ceil((kbNum("layout.balance.min", recipe) / 100) * 720);
+          const lowered = top > b.y && bottom >= reach && bottom - reach < 8 && bottom <= b.y + b.h;
+          if (Math.abs(top - b.y) > 8 && !lowered) bad.push(`${c.id}/${len} ${JSON.stringify(b)}: short block ${top}–${bottom} not hung from the box's top`);
           if (!notes.some((n) => n.includes("of the") && n.includes("box"))) bad.push(`${c.id}/${len} ${JSON.stringify(b)}: short block ${top}–${bottom} (${Math.round((bottom - top) / b.h * 100)}%), unsaid`);
         }
       }

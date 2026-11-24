@@ -517,10 +517,13 @@ describe("renders after r4: a squeezed row's boxes follow its smaller type", () 
   const steps = { title: "세 단계", "step-1": "연결", "step-1-body": "주문 시스템과 GPS를 연결합니다 (API 키 하나, 설치 30분)", "step-2": "배차", "step-2-body": "주문마다 가장 가까운 차량에 자동 배정, 기사 앱으로 알림", "step-3": "보고", "step-3-body": "매주 월요일 오전 9시에 비용·정시율·연료 사용량 요약 메일" };
   it("process descriptions: each box holds the lines its text takes at the size it was set in", () => {
     const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "process", fit: { "step-#-body": 1 }, text: steps }]).deck;
+    const fresh = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "process", text: steps }]).deck;
     for (const k of [1, 2, 3]) {
       const b = named(d, `step-${k}-body`)!, r = b.paragraphs[0].runs[0], lh = b.paragraphs[0].lineHeight!;
       const lines = textLines(steps[`step-${k}-body` as keyof typeof steps], r.size!, b.w, (s) => runAdvances({ ...r, size: s }, d.theme));
-      expect(r.size).toBe(25);
+      // Squeezed under the size the build sets unsqueezed (r5 W4: under a title the row grows into the body area, so
+      // that size is no longer the 28px this was written against).
+      expect(r.size).toBeLessThan(named(fresh, `step-${k}-body`)!.paragraphs[0].runs[0].size!);
       expect(b.h, `step-${k}-body`).toBe(Math.ceil(lines * r.size! * lh) + 4);
     }
   });

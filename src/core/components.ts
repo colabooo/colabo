@@ -274,6 +274,21 @@ export const FILL_SHARE = FILL;
 function grow<T extends { h: number }>(plans: T[], room = ROOM): T {
   return plans.find((q) => q.h >= FILL * room) ?? plans.at(-1)!;
 }
+/** In a box (a body area under a title, insertComponent h): the largest plan that still fits it, so the block grows
+ * into the room it is given rather than stopping at FILL and being centred low (r5 C1, C8, A6: nine titled slides read
+ * "title, an empty band, a row low on the slide"); the smallest when none fits. */
+function fitPlan<T extends { h: number }>(plans: T[], room: number): T {
+  return [...plans].reverse().find((q) => q.h <= room) ?? plans[0];
+}
+/** The gap from a title's box (its end plus the 32px every layout keeps) to the block under it: one rhythm on every
+ * titled slide, the block hung from it. */
+export const RHYTHM = 24;
+/** Where a block under a title starts: a fixed rhythm under the title's box (r5: not centred low in the room). */
+export const rhythmTop = (headEnd: number) => Math.ceil((headEnd + RHYTHM) / 8) * 8;
+
+/** The bottom of the body area a titled block fills when it is given no box: the content's end over the foot line
+ * (y 632, a report page's body area's end). */
+export const BODY_END = 632;
 /** Sizes on the fitter's ladder (kb LADDER) above `from`, up to and including `max` (a role's largest), ascending. */
 const above = (from: number, max: number, ok: (z: number) => boolean) => [...new Set([...LADDER, max])].filter((z) => z > from && z <= max && ok(z)).sort((a, b) => a - b);
 /** Plans that step two families up alternately (a first, then b), each through its own ascending sizes. */
@@ -360,7 +375,8 @@ function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: S
     // Numbers in 16px steps (the fitter's ladder jumps 128 → 160 → 200, too coarse for a width-bound row).
     const nums = range(Math.max(0, Math.floor((hero - size) / 16))).map((k) => size + 16 * (k + 1)).filter((z) => metrics.every((m) => numberWidth(m, z, num) <= w * 0.94));
     const labs = [...new Set([...roleLadder("body", scale, hangul), ...roleLadder("lead", scale, hangul)])].filter((z) => z > ls && z <= leadMax && most(labels, z, w, lab(z)) <= 3).sort((a, b) => a - b);
-    return grow(steps(ls, size, labs, nums).map(({ a, b }) => ({ a: b, b: a, h: 16 + Math.ceil(b * 1.12) + 12 + labelBox(a, w, 3).h })), room ?? ROOM);
+    const plans = steps(ls, size, labs, nums).map(({ a, b }) => ({ a: b, b: a, h: 16 + Math.ceil(b * 1.12) + 12 + labelBox(a, w, 3).h }));
+    return room ? fitPlan(plans, room) : grow(plans);
   };
   if (n === 4) {
     const row = columns(4, 32);
@@ -396,6 +412,7 @@ function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: S
 // Steps in order, two to four. Filled, the type follows the text and the deck's scale (names in the title role when every
 // one fits a line, else the lead role over two; descriptions in the body role) and the block is centred under the title;
 // descriptions left out leave no room. `focus` lights one step (number and track in the accent; 0: none).
+const NUM_OVER = 1.6;
 const STEPS = ["Define the problem", "Try two fixes", "Measure both", "Roll out the winner"];
 function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", _recipe?: string, box?: number): Element[] {
   const head = ownTitle(f, scale, theme, sq), room = roomUnder(head, box);
@@ -426,11 +443,15 @@ function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "t
     // the body then lead role (three lines at most), together, until the row fills half the room under the title.
     const nameUps = scale === "read" || !one ? [] : roleLadder("statement", scale, hg).filter((z) => z > one && names.every((t) => fits(t, z, w, 1, head(tl)))).sort((a, b) => a - b);
     const ups = scale === "read" || !bodies ? [] : [...new Set([...roleLadder("body", scale, hb), ...roleLadder("lead", scale, hb)])].filter((z) => z > body0 && most(descs, z, w, copy) <= 3).sort((a, b) => a - b);
-    let P = grow(steps(st.size!, body0, nameUps, ups).map(plan), room ?? ROOM);
+    const plans = steps(st.size!, body0, nameUps, ups).map(plan);
+    let P = room ? fitPlan(plans, room) : grow(plans);
     // Still short of the room (names held to a line by the column's width): the numerals grow on their own, in 8px
     // steps up to the display role's largest (r3 B11: three steps floated as a thin band on a stage slide).
-    if (scale !== "read") for (let z = P.num + 8, max = face("display", scale, false).size[1]; z <= max && P.h < FILL * (room ?? ROOM); z += 8) {
+    if (scale !== "read") for (let z = P.num + 8, max = face("display", scale, false).size[1]; z <= max && P.h < (room ? room : FILL * ROOM); z += 8) {
       const numH = Math.round(z * 1.2);
+      // Under a title the numerals stay counters beside the step names (r5 A26: grey numerals as large as the room let them
+      // outweighed the three actions): at most NUM_OVER the names' size.
+      if (room && (numH + 16 + 24 + P.titleH + (P.bodyH ? 12 + P.bodyH : 0) > room || z > NUM_OVER * P.nz)) break;
       P = { ...P, num: z, numH, h: numH + 16 + 24 + P.titleH + (P.bodyH ? 12 + P.bodyH : 0) };
     }
     const { nz, z: bodySize, num, numH, titleH, bodyH, h: block } = P, top = centred(block, 192);
@@ -469,7 +490,8 @@ function timelineLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "
     // (three lines at most), together, until the row fills half the room under the title.
     const years_ = scale === "read" ? [] : above(year0, face("display", scale, hangulIn(...years)).size[1], (z) => years.every((t) => fits(t, z, w - gap, 1, num)));
     const evs = scale === "read" ? [] : [...new Set([...ladder, ...roleLadder("lead", scale, hb)])].filter((z) => z > ev0 && most(events, z, w, copy) <= 3).sort((a, b) => a - b);
-    const { year, ev, yearH, evH, h } = grow(steps(year0, ev0, years_, evs).map(plan), room ?? ROOM), top = centred(h, 192 + (now ? Math.max(0, nh - 28) : 0));
+    const plans = steps(year0, ev0, years_, evs).map(plan);
+    const { year, ev, yearH, evH, h } = room ? fitPlan(plans, room) : grow(plans), top = centred(h, 192 + (now ? Math.max(0, nh - 28) : 0));
     L = { year, yearY: top, yearH, axis: top + yearH + 20, ev, evY: top + yearH + 52, evH };
   }
   return [
@@ -617,8 +639,9 @@ export function ownTitle(f: Fill, scale: ScaleId, theme?: Theme, sq?: Squeeze): 
 export const takesTitle = (c: Component, scale?: ScaleId) => !c.kind && !isUserComponentId(c.id) && !TITLED.has(c.id) && !walk(designOf(c, scale).elements).some(({ el }) => el.name === "title") && !(c.id === "chart-focus" && scale === "show");
 /** Where the room under an own title starts (its end and a 32px gap), else under a slide title (y 176). */
 const underTitle = (head: TextEl[]) => (head.length ? head[0].y + head[0].h - 4 + 32 : 176);
-/** The room a row has under its own title (to y 624), when it has one and no box was given. */
-const roomUnder = (head: TextEl[], room?: number) => room ?? (head.length ? 624 - underTitle(head) : undefined);
+/** The room a row has under its own title (from the rhythm under it to the body area's end), when it has one and no
+ * box was given (the insert gives one: the same). */
+const roomUnder = (head: TextEl[], room?: number) => room ?? (head.length ? BODY_END - rhythmTop(underTitle(head)) : undefined);
 /** The display slots of the row layouts that take an own title. */
 export const TITLED = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2", "metric-grid-4", "focus-list", "matrix-2x2", "chart-pair"]);
 /** The 1-based item an index slot ("focus", "current") names, within 1…n (default `d`). */
@@ -1026,7 +1049,10 @@ function comparisonLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId =
     const textH = Math.ceil(ln * z * koLh(rows, bs.lh ?? 1.4));
     return { ln, h: th0 + 28 + n * Math.max(textH + 32, Math.ceil(textH + 2 * ROW_AIR * z)) };
   };
-  const ups = room && filled(f) ? [...new Set([...roleLadder("body", scale, hb), ...roleLadder("lead", scale, hb)])].filter((z) => z > size0 && blockOf(z).ln <= 2 && blockOf(z).h <= room).sort((a, b) => a - b) : [];
+  // Under the slide's title, a step under it by the recipe's focal ratio at most (a lesson's 1.8: 32px rows under a 56px
+  // title read as one level).
+  const under = Math.floor(Math.max(...roleLadder("title", scale, hb)) / (_recipe ? kbNum("type.focalRatio.min", _recipe) : RATIO[scale]));
+  const ups = room && filled(f) ? [...new Set([...roleLadder("body", scale, hb), ...roleLadder("lead", scale, hb)])].filter((z) => z > size0 && z <= under && blockOf(z).ln <= 2 && blockOf(z).h <= room).sort((a, b) => a - b) : [];
   const size = blockOf(size0).h < room! && ups.length ? ups.at(-1)! : size0;
   const lines = filled(f) ? Math.min(3, most(rows, size, w - 16, fc)) : 1, rowH = Math.ceil(lines * size * koLh(rows, bs.lh ?? 1.4)) + 16;
   // Column titles at the rows' size, set apart by weight and the rule (one text level under the slide title).
@@ -1976,14 +2002,18 @@ function centreBlock(children: Element[], area: "slide" | "body", heads: string[
   const boxes = parts.map((e) => { if (e.type !== "text") return e; const k = inkOf(e, theme), y = Math.max(k.y, e.y); return { y, h: Math.min(k.y + k.h, e.y + e.h) - y }; });
   const top = Math.min(...boxes.map((b) => b.y)), bottom = Math.max(...boxes.map((b) => b.y + b.h)), boxBottom = Math.max(...parts.map((e) => e.y + e.h));
   const [a0, a1] = area === "slide" ? [64, 656] : [176, 624];
-  const from = Math.max(below, head.length ? Math.max(a0, ...head.map((e) => { const k = inkOf(e as TextEl, theme); return k.y + k.h + 32; })) : a0);
-  // Under a title a short block still reaches 70% of the height (y 504, lint vertical-balance), as a low-centred row.
+  const from = Math.max(below, head.length ? Math.max(...head.map((e) => { const k = inkOf(e as TextEl, theme); return k.y + k.h + 32; })) : a0);
+  // A short block still reaches 70% of the height (y 504, lint vertical-balance); with no title, as a low-centred row.
   // Boxes, not ink, for the bounds: lint measures the reach and the foot band by them.
   const want = (from + a1) / 2 - (top + bottom) / 2, reach = area === "body" ? reachY - boxBottom : -Infinity;
   // Never above the room's top, never within 8px of the foot band (y 656); with no room for both, the gap under the title
   // narrows from 32 to 8 before the block reaches the foot band.
   const lo = Math.ceil((from - top) / 8) * 8, hi = Math.floor((648 - boxBottom) / 8) * 8;
-  const dy = Math.min(Math.max(Math.min(Math.max(snap(want), Math.ceil(Math.min(reach, a1 - boxBottom) / 8) * 8), hi), lo), Math.max(hi, lo - 24));
+  // Under a title (its own, or the slide's: `below`) the block hangs from the rhythm under it (r5 C1, C8: centred low it
+  // left an empty band under the title on every titled slide), and drops only as far as reaching the balance line needs.
+  const titled = area === "body" && (head.length > 0 || below > 0);
+  const dy = titled ? Math.min(Math.max(rhythmTop(from) - Math.round(top), Math.ceil(reach / 8) * 8), Math.max(hi, lo - 24))
+    : Math.min(Math.max(Math.min(Math.max(snap(want), Math.ceil(Math.min(reach, a1 - boxBottom) / 8) * 8), hi), lo), Math.max(hi, lo - 24));
   if (!dy) return children;
   return children.map((e) => (parts.includes(e) ? { ...e, y: e.y + dy } : e));
 }
@@ -1991,7 +2021,8 @@ function centreBlock(children: Element[], area: "slide" | "body", heads: string[
  * (y 504), a read deck's 77% (y 555, r2: 80% of a report page's body area). */
 export function reachOf(recipe: string | undefined) { return Math.ceil((kbNum("layout.balance.min", recipe) / 100) * 720); }
 /** Built-ins whose rows an insert's h lays out over that height (r2): row pitch and air grow within ROW_AIR, a short row
- * steps its type up inside the deck's scale, the block is centred in the box when it still falls short. */
+ * steps its type up inside the deck's scale, the block hangs from the box's top when it still falls short (dropping only
+ * to reach the balance line). */
 export const FILLABLE = new Set(["spec-list", "comparison", "metric-grid", "metric-grid-2", "metric-grid-4", "table-clean", "closing", "process", "timeline-years", "chart-pair"]);
 /** The children moved so their block (furniture and full-bleed parts aside) starts at `top`, centred in `h` when shorter
  * (h 0: at the top), and low enough to reach `reach` (lint vertical-balance) when the box reaches it (r3 B9: a metric
@@ -2001,7 +2032,9 @@ function placeBlock(children: Element[], top: number, h: number, reach = 0, fixe
   if (!parts.length) return children;
   const y0 = Math.min(...parts.map((e) => e.y)), bh = Math.max(...parts.map((e) => e.y + e.h)) - y0;
   const low = h && top + h >= reach ? Math.min(top + h - bh, Math.ceil((reach - bh) / 8) * 8) : -Infinity;
-  const dy = Math.max(top + Math.max(0, Math.floor((h - bh) / 2 / 8) * 8), low) - y0;
+  // Hung from the box's top (r5 A6, B14: centred in it, a block that could not fill it floated between two empty bands),
+  // dropping only as far as reaching the balance line needs.
+  const dy = Math.max(top, low) - y0;
   return dy ? children.map((e) => (parts.includes(e) ? { ...e, y: e.y + dy } : e)) : children;
 }
 /** A ruled table filled into a box it cannot reach with its rows at their most (fillTable: 88px, four lines of air at
@@ -2075,10 +2108,11 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   // Given a box (insertComponent h), the block was laid out for its height: it goes there, centred when it is shorter.
   // A table hangs from the top of its box, as from a page's head.
   // A body layout's own title stays on the title line: the box is the block's under it (r4 C6).
-  if (box) out = placeBlock(out, box.top ?? (c.kind === "slide" ? 72 : Math.max(176, titleEnd)), c.id === "table-clean" ? 0 : box.h, c.kind ? 0 : reachOf(recipe), c.heads?.includes("title") ? ["title"] : []);
-  // A single row of steps, dates or numbers in a shown or talk deck sits low, reaching 78% of the height (LOW_ROW): under
-  // a title, a short row centred high left the lower third empty (r3 B11, A26–28, C5, C8, C14, C19).
-  else if (c.centre) out = centreBlock(out, c.centre, c.heads ?? [], theme, titleEnd, ROW_LOW.has(c.id) && scale !== "read" ? LOW_ROW : reachOf(recipe));
+  if (box) out = placeBlock(out, box.top ?? (c.kind === "slide" ? 72 : Math.max(176, titleEnd)), c.id === "table-clean" ? 0 : box.h, c.kind ? 0 : reachOf(recipe), ["title"]);
+  // A single row of steps, dates or numbers with no title, in a shown or talk deck, sits low, reaching 78% of the height
+  // (LOW_ROW; r3 B11, A26–28, C5, C8, C14, C19).
+  // Under a title it hangs from the rhythm under it instead (centreBlock), reaching the deck's balance line at least.
+  else if (c.centre) out = centreBlock(out, c.centre, c.heads ?? [], theme, titleEnd, ROW_LOW.has(c.id) && scale !== "read" && !titleEnd && !out.some((e) => (c.heads ?? []).includes(e.name)) ? LOW_ROW : reachOf(recipe));
   // A title set low on a photo takes its label along: over the words, not alone in the far corner of the photo (r2).
   const [title, label] = ["title", "label"].map((n) => out.find((e): e is TextEl => e.type === "text" && e.name === n));
   if (photo && c.id === "cover" && scale !== "show" && title && label) {

@@ -182,3 +182,38 @@ describe("r6 item 5: sizes", () => {
 });
 
 export { type Element };
+
+describe("r6 item 4: a titled block hangs from a rhythm under its title and grows into the body area", () => {
+  const block = (d: Deck) => { const p = els(d).filter((e) => e.type !== "group" && e.name !== "title" && !/^(source|page-number|section-label|deck-name)$/.test(e.name)); return { top: Math.min(...p.map((e) => e.y)), bottom: Math.max(...p.map((e) => e.y + e.h)) }; };
+  const titleEnd = (d: Deck) => { const t = named(d, "title")!; return t.y + t.h; };
+  const GRID = { title: "세 분원의 진료 실적이 모두 올랐습니다", "metric-1": "92%", "label-1": "예약 이행률\n평일 기준", "metric-2": "3.4만", "label-2": "월 진료 건수\n세 분원 합계", "metric-3": "18분", "label-3": "평균 대기\n주말 기준", source: "자료: 치과 그룹 집계" };
+  it("a metric grid under its title starts within a rhythm of it, not centred low under an empty band (C1, C8)", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: GRID }]).deck;
+    const b = block(d);
+    expect(b.top - titleEnd(d)).toBeLessThanOrEqual(130);
+    expect(b.bottom).toBeGreaterThanOrEqual(504);
+  });
+  it("a titled table with no h fills the body area as one given it does (C10 shape, no box)", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "table-clean", text: { title: "세 운항편의 정시율", table: TABLE } }]).deck;
+    expect(block(d).bottom).toBeGreaterThan(600);
+    expect(block(d).top - titleEnd(d)).toBeLessThanOrEqual(80);
+  });
+  it("a comparison given the body area hangs from its top instead of floating centred (B14)", () => {
+    const CMP = { title: "두 가지 확대안", "left-title": "① 순차 확대", "left-1": "분기마다 한 곳", "left-2": "인력 그대로", "right-title": "② 동시 확대", "right-1": "한 번에 세 곳", "right-2": "인력 2명 추가", recommend: "1" };
+    const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "comparison", y: 244, h: 388, text: CMP }]).deck;
+    const b = block(d);
+    // From the box's top (its panel may start 24px over its title row), or lowered just to end on the balance line (555).
+    expect(b.top <= 244 || Math.abs(b.bottom - 555) <= 8).toBe(true);
+    expect(b.bottom).toBeGreaterThanOrEqual(554);
+  });
+  it("a process re-run with y and h re-fits into the box (A6), its numerals counters beside the names (A26)", () => {
+    const P = { title: "주민이 할 수 있는 세 가지", "step-1": "예약 앱 받기", "step-1-body": "가입은 회원증으로", "step-2": "시간대 고르기", "step-2-body": "두 시간 단위 예약", "step-3": "안 쓰면 취소", "step-3-body": "다른 주민에게 돌아갑니다" };
+    const d = ok(deckFor("daylight", "keynote"), [{ op: "insertComponent", slide: 0, component: "process", text: P }]).deck;
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "process", replace: "process", y: 244, h: 388, text: {} }]).deck;
+    const b = block(r);
+    expect(b.top).toBe(244);
+    expect(b.bottom).toBeLessThanOrEqual(632);
+    const num = named(r, "num-1")!.paragraphs[0].runs[0].size!, name = named(r, "step-1")!.paragraphs[0].runs[0].size!;
+    expect(num).toBeLessThanOrEqual(1.6 * name);
+  });
+});

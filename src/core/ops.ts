@@ -35,7 +35,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, roleStyle, roleSizes, mainRoleSize, layoutIdOf, roleFamily, sizeRemedy, type Component } from "./components";
+import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, roleStyle, roleSizes, mainRoleSize, layoutIdOf, roleFamily, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
 import { num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
@@ -592,7 +592,11 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         if (top === undefined || headEnd === undefined || top >= headEnd) return { top, h };
         d.notes.push(`insertComponent "${c.id}": y ${Math.round(top)} is above the end of its title (y ${headEnd - 32}); y and h are the box of the block under the title, so it starts at y ${headEnd} and keeps the box's bottom (y ${Math.round(top + h)})`);
         return { top: headEnd, h: Math.max(0, top + h - headEnd) };
-      })() : undefined;
+      })()
+        // A titled block given no box lies in the body area under its title (r5 C1, C8, A6, B14): from the rhythm under the
+        // title to the area's end, growing into it, hung from its top (no note when it stops short: nothing was asked).
+        : titledBlock && headEnd !== undefined && !nested ? (() => { const top = geo.y ?? rhythmTop(headEnd); return BODY_END - top > 0 ? { top, h: BODY_END - top, implicit: true } : undefined; })()
+        : undefined;
       // ponytail: the room is the box over the design's 1120px width when w scales it too; a narrower design would need its own width.
       const room = box ? box.h / (geo.w ? geo.w / 1120 : 1) : undefined;
       const slots = slotsOf(c, ts);
@@ -759,12 +763,12 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const el = bands.size < built.children.length ? normalize([{ ...placed, children: placed.children.map((e) => bands.get(e.id) ?? e) }])[0] : placed;
       // A box the block cannot fill (its type already as large as the deck's scale and the widest item allow) is said, with
       // what fills it: the block stays centred in it (r3 C7: y 200, h 420 read as ignored).
-      if (box && el.type === "group") {
+      if (box && !("implicit" in box) && el.type === "group") {
         const parts = walk(el.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e) && !(e.w >= 1200 && e.h >= 600) && !(titledBlock && e.name === "title"));
         const top = Math.min(...parts.map((e) => e.y)), bottom = Math.max(...parts.map((e) => e.y + e.h)), y0 = box.top ?? top, h = box.h * k;
-        const lowered = (top + bottom) / 2 > y0 + h / 2 + 8;
+        const lowered = top > y0 + 8;
         if (parts.length && bottom - top < FILL_SHARE * h)
-          d.notes.push(`insertComponent "${c.id}": the block is ${Math.round(bottom - top)}px of the ${Math.round(h)}px box (y ${Math.round(y0)}–${Math.round(y0 + h)}), ${lowered ? `set low in it to end at y ${Math.round(bottom)} (the page's balance line, lint vertical-balance)` : "centred in it"}: its type is already as large as the deck's scale and its widest item allow. A smaller h sets it tighter; to fill the room give each item a second line (a label's context, a step's description) or use fewer, larger items`);
+          d.notes.push(`insertComponent "${c.id}": the block is ${Math.round(bottom - top)}px of the ${Math.round(h)}px box (y ${Math.round(y0)}–${Math.round(y0 + h)}), ${lowered ? `set low in it to end at y ${Math.round(bottom)} (the page's balance line, lint vertical-balance)` : "hung from its top"}: its type is already as large as the deck's scale and its widest item allow. A smaller h sets it tighter; to fill the room give each item a second line (a label's context, a step's description) or use fewer, larger items`);
         if (parts.length && bottom > y0 + h + 1)
           d.notes.push(`insertComponent "${c.id}": the block needs ${Math.round(bottom - top)}px and runs past the ${Math.round(h)}px box to y ${Math.round(bottom)}; give it a larger h or shorten its text`);
       }

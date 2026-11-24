@@ -64,16 +64,16 @@ describe("r3 A2: the page number is always the live slide number", () => {
 describe("r3 A3: insertComponent y and h, and moving a component later", () => {
   const C5 = { "metric-1": "87%", "label-1": "정시 배송률", "metric-2": "142km", "label-2": "차량당 하루 평균 주행", "metric-3": "1.1억 원", "label-3": "월 유류비 (약)", focus: "3", source: "자료: 한결리빙 물류팀 제공" };
   const title = { op: "add", slide: 0, element: { type: "text", name: "title", x: 80, y: 64, w: 1120, h: 70, paragraphs: [{ lineHeight: 1.3, runs: [{ text: "개선의 출발점은 정시율·주행거리·유류비", size: 48, font: "heading" }] }] } };
-  it("tester C's call (pitch, y 200, h 420): the block sits centred in the box and the result says how much it fills", () => {
+  it("tester C's call (pitch, y 200, h 420): the block hangs from the box's top and stays inside it", () => {
     const r = applyOps(deckFor("cobalt", "pitch"), [title, { op: "insertComponent", slide: 0, component: "metric-grid", y: 200, h: 420, text: C5 }]);
     if (!r.ok) throw new Error(r.message);
     const parts = els(r.deck).filter((e) => e.type !== "group" && e.name !== "source" && e.name !== "title");
     const top = Math.min(...parts.map((e) => e.y)), bottom = Math.max(...parts.map((e) => e.y + e.h));
-    // Inside 200–620 and centred: its middle within 8px of 410.
+    // Inside 200–620, hung from its top unless it must drop to reach the balance line (y 504) (r5 W4: not centred).
     expect(top).toBeGreaterThanOrEqual(200);
     expect(bottom).toBeLessThanOrEqual(620);
-    expect(Math.abs((top + bottom) / 2 - 410)).toBeLessThanOrEqual(8);
-    expect(r.notes?.join("\n")).toMatch(/metric-grid.*px of the 420px box \(y 200–620\), centred in it/);
+    expect(top === 200 || Math.abs(bottom - 504) < 8).toBe(true);
+    expect(r.notes?.join("\n") ?? "").not.toMatch(/centred in it/);
     expect(named(r.deck, "source")!.y).toBe(664);
   });
   it("y alone moves the body; the source stays on the foot line", () => {
@@ -148,17 +148,17 @@ describe("r3 B11: a content title over a row of parallel items is a legitimate s
 });
 
 describe("r3 B11: row layouts take their own title and fill the stage below it", () => {
-  it("keynote process with a title: title 52px at y 64, numerals grown to 120px, the row reaching y 560", () => {
+  it("keynote process with a title: title 52px at y 64, numerals at most 1.6× the names, the row reaching the balance line", () => {
     // Title: show Hangul title role 44–52, one line → 52 × 1.3 = 67.6 → 68 + 4 = 72 tall. Names 48 on one line in 352px;
-    // their numerals would be round(48 × 1.5 / 8) × 8 = 72 (86 tall): block 86 + 16 + 24 + 67 = 193, short of 0.6 of the
-    // room under the title (624 − (64 + 72 − 4 + 32) = 460 → 276). The numerals step up to the show display role's Latin
-    // largest, 120 (144 tall): 144 + 40 + 67 = 251, still short, so they stop there; the row sits low, its bottom at 560+.
+    // their numerals round(48 × 1.5 / 8) × 8 = 72. r5 W4 (A26): numerals grown to the display role's largest (120)
+    // outweighed the three actions, so they stay counters (at most 1.6× the names); the row hangs under the title and
+    // drops only as far as the balance line (y 504) needs.
     const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "process", text: { title: "우리 동네에서", "step-1": "바깥 등 살피기", "step-2": "안 쓰는 불 끄기", "step-3": "눈부신 등 알리기" } }]);
     const t = named(d, "title")!;
     expect([t.y, t.h, run(t).size]).toEqual([64, 72, 52]);
-    expect(run(named(d, "num-1")).size).toBe(120);
+    expect(run(named(d, "num-1")).size).toBeLessThanOrEqual(1.6 * run(named(d, "step-1")).size!);
     const step = named(d, "step-1")!;
-    expect(step.y + step.h).toBeGreaterThanOrEqual(560);
+    expect(step.y + step.h).toBeGreaterThanOrEqual(504);
     expect(named(d, "num-1")!.y).toBeGreaterThanOrEqual(64 + 72 + 32);
   });
   for (const c of ["metric-grid", "timeline-years", "focus-list"]) it(`${c} draws the title it is given at y 64 and its block under it`, () => {

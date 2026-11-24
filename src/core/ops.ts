@@ -223,13 +223,14 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
  * replaced back onto the original): moved by as much as the group's body has moved since the record was written, by any
  * path (update, the editor's copy and paste, a group added by hand). The move is read from the body's top-left corner:
  * the app's own refit after an insert (a table's rows grown to their text in real layout) changes its height, not that
- * corner. A record with no drawn place (an older deck), or a group whose width changed since without update (not a
+ * corner, and a body whose top dropped while its bottom stayed lost a top part, not moved. A record with no drawn place (an older deck), or a group whose width changed since without update (not a
  * move), keeps only its size: x and y are where the block is drawn now. */
 function liveBox(rec: ComponentRecord, g: GroupEl): { box?: NonNullable<ComponentRecord["box"]>; moved?: { dx: number; dy: number }; lost?: boolean } {
   const b = rec.box;
   if (!b) return {};
   const body = bodyOf(g), at = rec.at, near = (p: number, q: number) => Math.abs(p - q) <= 1;
-  if (at && near(body.x, at.x) && near(body.y, at.y)) return { box: b };
+  // A top part removed by hand (its title deleted) lowers the body's top but leaves its bottom: not a move (r8 review).
+  if (at && near(body.x, at.x) && (near(body.y, at.y) || (body.y > at.y && near(body.y + body.h, at.y + at.h)))) return { box: b };
   if (at && near(body.w, at.w)) {
     const dx = near(body.x, at.x) ? 0 : body.x - at.x, dy = near(body.y, at.y) ? 0 : body.y - at.y;
     return { box: { ...b, ...(b.x !== undefined && { x: round2(b.x + dx) }), ...(b.y !== undefined && { y: round2(b.y + dy) }) }, moved: { dx, dy } };

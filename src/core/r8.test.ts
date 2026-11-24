@@ -250,3 +250,23 @@ describe("r8 shipped text: the rules these fixes changed are said", () => {
     expect(layouts).toMatch(/unless it would not fit there: then it keeps the `y` given/);
   });
 });
+
+describe("r8 review: a top part removed by hand is not a move, and audit or inquiry words are not thanks", () => {
+  it("a table with its title deleted by hand replaces in its recorded box, on the slide", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "table-clean", y: 244, h: 388, text: { title: "운항편별 정시율", table: TABLE } }]).deck;
+    const g = d.slides[0].elements[0] as GroupEl, title = g.children.find((e) => e.name === "title")!;
+    const m = ok(d, [{ op: "delete", target: title.id }]).deck;
+    const r = ok(m, [{ op: "insertComponent", slide: 0, component: "table-clean", replace: g.id, text: { table: `${TABLE}${ROW}` } }]);
+    const t = tables(r.deck)[0];
+    expect(t.y).toBeGreaterThanOrEqual(240);
+    expect(t.y + t.h).toBeLessThanOrEqual(636);
+    expect(lint(r.deck, "off-canvas")).toEqual([]);
+    expect(notes(r)).not.toMatch(/moved with the group/);
+  });
+  it("an audit or an inquiry count after the close is not a closing word", () => {
+    const deckOf = (kinds: [string, Record<string, string>][]) => ok(deckFor("cobalt", "pitch"), kinds.flatMap(([c, text], i) => [...(i ? [{ op: "addSlide", index: i }] : []), { op: "insertComponent", slide: i, component: c, text }])).deck;
+    const HEAD: [string, Record<string, string>][] = [["cover", { title: "섬마을 항로 개편" }], ["statement", { claim: "아침 첫 배가 가장 붐빕니다" }], ["hero-stat", { number: "3,000", caption: "한 해 운항 횟수" }], ["closing", { message: "새 시간표 시행을 승인해 주십시오" }]];
+    for (const claim of ["내부 감사 결과와 범위", "문의 건수가 두 배로 늘었습니다"]) expect(mixLine(deckOf([...HEAD, ["statement", { claim }]]))).not.toMatch(/a closing word \(presented, outside the mix\): slide 5/);
+    expect(mixLine(deckOf([...HEAD, ["statement", { claim: "감사합니다" }]]))).toMatch(/a closing word \(presented, outside the mix\): slide 5/);
+  });
+});

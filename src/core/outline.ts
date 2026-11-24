@@ -99,7 +99,7 @@ export function mixLine(deck: Deck): string {
   // explainer, a last word) is named as both: no rule tells them apart (r7 review: "추가 설명: 산식" was called a closing
   // word). Only the slide's own content is read, not its furniture (r7 review: a deck name "Backup …" made a Q&A slide
   // the appendix).
-  const APPENDIX = /부록|참고 ?자료|appendix|backup/i, THANKS = /감사|고맙|질문|문의|Q ?& ?A|thank|question/i;
+  const APPENDIX = /부록|참고 ?자료|appendix|backup/i, THANKS = /감사(합|드|해)|고맙|질문|문의 ?(사항|처|주|하|해|는|를)|Q ?& ?A|thank|question/i;
   const words = (s: Slide) => walk(s.elements.filter((e) => !FURNITURE.has(layoutOf(e) ?? ""))).flatMap((n) => n.el.paragraphs ?? []).map((p) => p.runs.map((x) => x.text).join("")).join(" ");
   const quiet = (s: Slide) => !APPENDIX.test(words(s)) && !walk(s.elements).some((n) => n.el.type === "table" || n.el.type === "chart") && idsOf(s).length > 0 && idsOf(s).every((id) => MIX_CLASS[id] === "statement" || CLOSE.test(id));
   const tail = after.findIndex((s) => !quiet(s)), lead = tail < 0 ? after : after.slice(0, tail), appendix = tail < 0 ? [] : after.slice(tail);

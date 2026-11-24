@@ -440,7 +440,9 @@ describe("r10 m7: exhibit's head band holds its own parts apart", () => {
     expect(a.fig.x).toBeLessThan(80 + 354 + 24 + 60);
     expect(band({ "section-label": `${LONG}, 지점 별첨`, "deck-name": DECK }).sec!.w).toBeGreaterThan(440);
     const b = band({ "section-label": "02 이용", "deck-name": DECK });
-    expect(b.fig.x).toBeLessThan(160);
+    expect(b.fig.x).toBeLessThan(170);
+    // Measured in the app: at 41px it wrapped.
+    expect(b.sec!.w).toBeGreaterThanOrEqual(52);
     // Latin is drawn in the label's mono face, which is wider.
     expect(band({ "section-label": "Section 2. Use of the branches, next quarter" }).sec!.w).toBeGreaterThan(340);
   });

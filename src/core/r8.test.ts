@@ -222,3 +222,17 @@ describe("r8 extra: bar-compare's sub-names clear of every fill (lint near-align
     expect(found).toEqual([]);
   }, 30_000);
 });
+
+describe("r8 shipped text: the rules these fixes changed are said", () => {
+  it("tool text and layouts.md", async () => {
+    const { readFileSync } = await import("node:fs");
+    const tools = readFileSync("src/ai/tools.ts", "utf8"), layouts = readFileSync("skills/colabo-design/kb/layouts.md", "utf8");
+    expect(tools).toMatch(/one beside it or under it does not count/);
+    expect(tools).toMatch(/a group moved since, by update or by copy and paste, keeps its box where it is now/);
+    expect(tools).toMatch(/a slot given by its own name wins over an older name for it in the same call/);
+    expect(tools).toMatch(/a before-after side whose head changes between a figure and a sentence leaves its old note off/);
+    expect(layouts).toMatch(/a copy replaces where it is, not over the original/);
+    expect(layouts).toMatch(/a replace that turns a side's figure into a sentence, or back, leaves its old note off/);
+    expect(layouts).toMatch(/unless it would not fit there: then it keeps the `y` given/);
+  });
+});

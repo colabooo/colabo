@@ -768,27 +768,40 @@ function bars(f: Fill, n: number, at: number, names: string[], amounts: number[]
   const top = n > 1 ? Math.min(end0 - L.block, snap(titleEnd + 64)) : end0 - L.block, last = L.rowH + 12 + bar;
   const pitch = n > 1 ? Math.max(L.pitch, Math.min(Math.round(L.pitch * 1.6), Math.floor((end0 - top - last) / (n - 1)))) : L.pitch;
   const fillW = (i: number) => Math.max(bar, Math.round((1120 * amounts[i]) / longest));
-  // Each value's right edge at its bar's end, clear of its name; ends within 16px of each other share the farther one,
-  // and none centres within 6px of a bar's centre (lint near-align).
+  // Each value's right edge at its bar's end, clear of its name; ends within 16px of each other share the farther one.
   const nameWs = range(n).map((i) => Math.min(1120 - vw - 24, Math.ceil(numberWidth(names[i], nm.size, nm.fc) * 1.06) + 8));
-  const ends = range(n).map((i) => Math.min(1200, Math.max(80 + fillW(i), 80 + nameWs[i] + 24 + vw)));
-  for (const i of range(n)) for (const j of range(n)) if (Math.abs(ends[i] - ends[j]) < 16) ends[i] = ends[j] = Math.max(ends[i], ends[j]);
-  for (const i of range(n)) while (ends[i] < 1200 && range(n).some((j) => Math.abs(ends[i] - vw / 2 - (80 + fillW(j) / 2)) <= 6)) ends[i] = Math.min(1200, ends[i] + 8);
+  const subX = 80 + Math.min(1120 - vw - 24, Math.max(...names.map((t) => Math.ceil(numberWidth(t, nm.size, nm.fc) * 1.06) + 8))) + 16;
+  const subOf = (i: number) => f[`sub-${i + 1}`]?.trim() || (!filled(f) ? "Model name" : "");
+  const subbed = (i: number) => !!subOf(i) && subX < 1200 - vw - 120;
+  const subEnd = (e: number) => { while (Math.abs((subX + e) / 2 - 640) <= 6 || Math.abs((subX + e) / 2 - 560) <= 6 || Math.abs(e - 1040) <= 6) e -= 8; return e; };
+  const ends = range(n).map((i) => (subbed(i) ? 1200 : Math.min(1200, Math.max(80 + fillW(i), 80 + nameWs[i] + 24 + vw))));
+  for (const i of range(n)) for (const j of range(n)) if (!subbed(i) && !subbed(j) && Math.abs(ends[i] - ends[j]) < 16) ends[i] = ends[j] = Math.max(ends[i], ends[j]);
+  // Then each value is checked against every edge lint near-align compares it with (r6 review: an end shared 4px off its
+  // own bar's, a value's centre 3px off a name's): the title, tracks, fills, names, sub-names, the source line (x 80,
+  // w 960) and the values placed before it. A pair is clear when one of its x, centre or right edges matches exactly
+  // or all three are over 6px apart; the end moves right (then left, still clear of its name) to the nearest clear one.
+  const spans: [number, number][] = [[80, 1120], [80, 960], ...range(n).flatMap((j): [number, number][] => [[80, fillW(j)], [80, nameWs[j]], ...(subbed(j) ? [[subX, subEnd(1200 - vw - 24) - subX] as [number, number]] : [])])];
+  const clear = (e: number, others: [number, number][]) => others.every(([x, w]) => { const d = [Math.abs(e - vw - x), Math.abs(e - vw / 2 - (x + w / 2)), Math.abs(e - (x + w))]; return d.some((v) => v < 1) || d.every((v) => v > 6); });
+  const placed: [number, number][] = range(n).filter(subbed).map(() => [1200 - vw, vw]);
+  for (const i of range(n)) {
+    if (subbed(i)) continue;
+    const lo = Math.min(1200, 80 + nameWs[i] + 24 + vw), others = [...spans, ...placed];
+    const tries = [...range(1201 - ends[i]).map((k) => ends[i] + k), ...range(Math.max(0, ends[i] - lo)).map((k) => ends[i] - 1 - k)];
+    ends[i] = tries.find((e) => clear(e, others)) ?? ends[i];
+    placed.push([ends[i] - vw, vw]);
+  }
   return { v: L.v, els: range(n).flatMap((i) => {
     const y = top + i * pitch, on = i + 1 === at, color = on || !at ? "text" : "muted";
-    const nameW = Math.min(1120 - vw - 24, Math.ceil(numberWidth(names[i], nm.size, nm.fc) * 1.06) + 8);
     // Every sub-name starts after the longest name and ends at one edge, so the column reads as one; that edge and its
     // centre kept clear of the title's centre and the source line's edges (lint near-align).
-    const subX = 80 + Math.min(1120 - vw - 24, Math.max(...names.map((t) => Math.ceil(numberWidth(t, nm.size, nm.fc) * 1.06) + 8))) + 16;
-    const sub = f[`sub-${i + 1}`]?.trim() || (!filled(f) ? "Model name" : "");
-    const subEnd = (e: number) => { while (Math.abs((subX + e) / 2 - 640) <= 6 || Math.abs((subX + e) / 2 - 560) <= 6 || Math.abs(e - 1040) <= 6) e -= 8; return e; };
+    const sub = subOf(i);
     return [
-      text(`name-${i + 1}`, 80, y, nameW, L.rowH, names[i], { ...nm.st, size: nm.size, color }, { verticalAlign: "bottom" }),
-      ...(sub && subX < 1200 - vw - 120 ? [((st: Style) => { const h = Math.max(Math.ceil(nm.size * 1.1), Math.ceil(st.size! * koLh([sub], st.lh ?? 1.35)) + 4);
+      text(`name-${i + 1}`, 80, y, nameWs[i], L.rowH, names[i], { ...nm.st, size: nm.size, color }, { verticalAlign: "bottom" }),
+      ...(subbed(i) ? [((st: Style) => { const h = Math.max(Math.ceil(nm.size * 1.1), Math.ceil(st.size! * koLh([sub], st.lh ?? 1.35)) + 4);
         return text(`sub-${i + 1}`, subX, y + L.rowH - h, subEnd(1200 - vw - 24) - subX, h, "Model name", st, { verticalAlign: "bottom" }); })(smallRead(scale, hangulIn(sub)))] : []),
       // The value ends where its bar does (r5 A13: a 40% bar's value at the row's far end read as a full-length value),
       // clear of its name; with a sub-name between them, at the row's end.
-      text(`value-${i + 1}`, (sub && subX < 1200 - vw - 120 ? 1200 : ends[i]) - vw, y, vw, L.rowH, values[i], { ...nm0, font: "heading", size: L.v, lh: 1.2, tracking: -10, align: "right", color: on ? "accent1" : color }, { verticalAlign: "bottom" }),
+      text(`value-${i + 1}`, ends[i] - vw, y, vw, L.rowH, values[i], { ...nm0, font: "heading", size: L.v, lh: 1.2, tracking: -10, align: "right", color: on ? "accent1" : color }, { verticalAlign: "bottom" }),
       // Square ends, slightly rounded (colabo-design: no pill shapes); the lit bar in the accent as its value (r3 C7).
       rect(`track-${i + 1}`, 80, y + L.rowH + 12, 1120, bar, "muted", { geometry: "roundRect", radius: 2, opacity: 0.25 }),
       rect(`fill-${i + 1}`, 80, y + L.rowH + 12, fillW(i), bar, on ? "accent1" : !at ? "text" : "muted", { geometry: "roundRect", radius: 2 }),

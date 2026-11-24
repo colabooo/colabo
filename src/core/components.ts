@@ -72,8 +72,10 @@ const widen = (steps = 0) => 1 + 0.15 * steps;
 const wideOf = (sq: Squeeze | undefined, ...fams: string[]) => widen(Math.max(...fams.map((f) => sq?.[f] ?? 0)));
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
-/** A short qualifier before a figure ("약 6배", "최대 3곳", "up to 40%"): set small like the unit (r3 C5). */
-const QUALIFIER = /^(약|최대|최소|평균|대략|총|about|approx\.?|around|up to|nearly|almost|over|under|at least|at most)\s*(?=[+\-−$€£¥₩]?\d)/iu;
+/** A short qualifier before a figure ("약 6배", "최대 3곳", "up to 40%") or the period a price is for ("월 39,000원"): set
+ * small like the unit (r3 C5; W5 review: the period at the price's size took it under the title's). */
+export const QUALIFIER_LEAD = /^(약|최대|최소|평균|대략|총|(?:매|1)?[월연년주일]간?|인당|about|approx\.?|around|from|up to|nearly|almost|over|under|at least|at most)\s*/i;
+const QUALIFIER = new RegExp(`${QUALIFIER_LEAD.source}(?=[+\\-−$€£¥₩]?\\d)`, "iu");
 // The type roles' Latin line heights and their Korean ones (spec v2 §2): Hangul needs more room between lines.
 const KO_LINE: Record<string, number> = { "0.95": 1.2, "1": 1.2, "1.05": 1.3, "1.1": 1.3, "1.2": 1.4, "1.35": 1.45, "1.4": 1.55 };
 

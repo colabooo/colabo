@@ -325,3 +325,71 @@ describe("r10 m4: a cover's label left off as the same words as its meta row com
     expect(drawn(ok(made(), [ins(0, "cover-image", undefined, { replace: "cover" })]).deck)).toEqual(["meta-left"]);
   });
 });
+
+describe("r10 m5: sizes across one deck", () => {
+  const P = { "step-1": "듣기", "step-2": "묶기", "step-3": "고르기", "step-4": "바꾸기" }, ONE = "네 단계로 바꿉니다", TWO = "예약 방법을 바꾸는 네 단계를 지점마다 한 달씩\n돌아가며 해 봅니다";
+  const two = (recipe: string, a: Record<string, string>, b: Record<string, string>, id = "process") => ok(deckFor("daylight", recipe), [ins(0, id, a), { op: "addSlide" }, ins(1, id, b)]).deck;
+  const kept = (d: Deck, s: number, v: string) => ok(d, [ins(s, "process", { variant: v }, { replace: "process" })]).deck;
+  for (const recipe of ["keynote", "pitch"]) it(`${recipe}: steps in rows on one slide and in columns on the next are said, with the variant that makes them one`, () => {
+    const d = two(recipe, { title: ONE, ...P }, { title: TWO, ...P });
+    expect(sizeOf(part(group(d, "process", 0), "num-1"))).toBeLessThan(0.9 * sizeOf(part(group(d, "process", 1), "num-1")));
+    const f = lint(d, "role-size");
+    expect(f).toHaveLength(1);
+    expect(f[0].message).toMatch(/process.*side by side.*rows|process.*rows.*side by side/);
+    expect(f[0].message).toMatch(/"variant":"(rows|columns)"/);
+    // Either remedy it names works.
+    expect(lint(kept(d, 0, "columns"), "role-size")).toEqual([]);
+    const r = applyOps(d, [ins(1, "process", { variant: "rows" }, { replace: "process" })]);
+    if (r.ok && !notes(r).includes("is not drawn")) expect(lint(r.deck, "role-size")).toEqual([]);
+  });
+  it("one arrangement, a step run's copies and a group at another width are not compared", () => {
+    expect(lint(two("keynote", { title: ONE, ...P }, { title: ONE, ...P }), "role-size")).toEqual([]);
+    expect(lint(two("keynote", { title: TWO, ...P }, { title: TWO, ...P }), "role-size")).toEqual([]);
+    const narrow = ok(deckFor("daylight", "keynote"), [ins(0, "process", { title: ONE, ...P }), { op: "addSlide" }, ins(1, "process", P, { w: 700 })]).deck;
+    expect(lint(narrow, "role-size")).toEqual([]);
+    const run = ok(deckFor("daylight", "keynote"), [ins(0, "process", { title: ONE, ...P }), { op: "stepRun", slide: 0, steps: [{ focus: ["step-1"] }, { focus: ["step-2"] }] }]).deck;
+    expect(lint(run, "role-size")).toEqual([]);
+  });
+  const PRICES = (p: string[], more: Record<string, string> = {}) => ({ title: "예약 시스템 요금을 한 달 단위로 냅니다", ...Object.fromEntries(p.flatMap((v, i) => [[`tier-${i + 1}`, ["기본", "표준", "확장"][i]], [`price-${i + 1}`, v], [`includes-${i + 1}`, "예약 관리\n문자 안내"]])), ...more });
+  it("a period before a price is a qualifier, set small as 약 is, in the layout and in lint", () => {
+    for (const q of ["월", "연", "매월", "매년", "주", "월간", "연간", "from"]) {
+      const g = group(ok(deckFor("forest", "pitch"), [ins(0, "pricing", PRICES([`${q} 39,000원`, `${q} 52,000원`]))]).deck, "pricing");
+      const runs = part(g, "price-1")!.paragraphs[0].runs;
+      expect([q, runs.map((r) => r.text.trim())]).toEqual([q, [q, "39,000", "원"]]);
+      expect(runs[0].size! * 2).toBe(runs[1].size);
+    }
+    const plain = (t: string) => sizeOf(part(group(ok(deckFor("forest", "pitch"), [ins(0, "pricing", PRICES([t, t, t]))]).deck, "pricing"), "price-1"));
+    expect(plain("월 39,000원")).toBeGreaterThanOrEqual(56);
+    // A date is not one.
+    const d = ok(deckFor("forest", "pitch"), [ins(0, "hero-stat", { number: "3월", caption: "개관" })]).deck;
+    expect(part(d.slides[0].elements[0] as GroupEl, "number")!.paragraphs[0].runs.map((r) => r.text)).toEqual(["3", "월"]);
+  });
+  for (const p of [["약 52,000원", "월 39,000원", "월 99,000원"], ["1,250,000원", "약 2,400,000원", "문의"], ["최대 52,000원", "연 39,000원", "매월 9,900원"], ["$12", "$24", "$99"], ["52,000원", "39,000원", "99,000원"]])
+    it(`${p.join(" / ")}: prices at or under the title's size are said by the insert, and only those`, () => {
+      for (const recipe of ["pitch", "keynote", "editorial", "report"]) {
+        const r = ok(deckFor("forest", recipe), [ins(0, "pricing", PRICES(p))]), g = group(r.deck, "pricing");
+        const low = Math.max(...[1, 2, 3].map((i) => sizeOf(part(g, `price-${i}`)))) <= sizeOf(part(g, "title"));
+        expect([recipe, /the prices (stop|are) at \d+px/.test(notes(r))]).toEqual([recipe, low]);
+        if (low) expect(notes(r)).toMatch(/weak-hierarchy/);
+        expect(lint(r.deck, "display-leading")).toEqual([]);
+        if (recipe !== "report" && lint(r.deck, "weak-hierarchy").some((f) => /price/.test(f.message))) expect(low).toBe(true);
+      }
+    });
+  it("the slide's own title counts too, and a size given that small is the agent's choice, said without the remedy for long prices", () => {
+    const { title: _t, ...rest } = PRICES(["1,250,000원", "약 2,400,000원", "980,000원"]);
+    const r = ok(deckFor("forest", "pitch"), [{ op: "add", slide: 0, element: { type: "text", name: "title", x: 80, y: 64, w: 1120, h: 80, paragraphs: [{ runs: [{ text: "요금은 한 달 단위입니다", size: 56 }] }] } }, ins(0, "pricing", rest)]);
+    expect(notes(r)).toMatch(/the prices stop at \d+px/);
+    const s = ok(deckFor("forest", "pitch"), [ins(0, "pricing", PRICES(["$12", "$24", "$99"], { size: "48" }))]);
+    expect(notes(s)).toMatch(/the prices are at 48px, as "size" caps them/);
+  });
+  it("a size that is no number of px fails and says what it takes", () => {
+    const M = { "metric-1": "82%", "label-1": "이행률", "metric-2": "24분", "label-2": "대기" };
+    for (const size of ["abc", "0", "-5", "8", "", "96px", "Infinity", "1/2"]) {
+      const m = failure(deckFor("forest", "pitch"), [ins(0, "metric-grid", { ...M, size })]);
+      expect([size, m]).toEqual([size, expect.stringMatching(/"size" is a number of px, 12 or more/)]);
+    }
+    for (const size of ["96", " 96 ", "72.5", "none"]) expect(failure(deckFor("forest", "pitch"), [ins(0, "metric-grid", { ...M, size })])).toBe("");
+    const d = structuredClone(ok(deckFor("forest", "pitch"), [ins(0, "metric-grid", { ...M, size: "96" })]).deck);
+    for (const size of ["abc", "0"]) { group(d, "metric-grid").component!.options.size = size; const r = ok(d, [ins(0, "metric-grid", undefined, { replace: "metric-grid" })]); expect(notes(r)).toContain(`dropped: size ${size} (it is no size)`); expect(group(r.deck, "metric-grid").component!.options).not.toHaveProperty("size"); }
+  });
+});

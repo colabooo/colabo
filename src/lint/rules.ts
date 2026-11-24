@@ -2,7 +2,7 @@ import { HexColor, gradientOf, resolveColor, slotOf, type Paint, SLIDE_H, SLIDE_
 import { axisOf, chartColors, pxPerUnit, valueScale } from "../core/chart";
 import { paragraphsToText } from "../core/text";
 import { anchors, cellBox, cellFill, cellKey, cellParagraphs } from "../core/table";
-import { leaves } from "../core/tree";
+import { leaves, walk } from "../core/tree";
 import { CELL_RUN_SIZE, RUN_SIZE } from "../core/textLayout";
 import { FONTS, bundled, runAdvances, runType, textAdvance } from "../fonts/registry";
 import { commonFont } from "../export/fonts";
@@ -10,7 +10,7 @@ import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 import { cellColours, getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
-import { BUILTIN_COMPONENTS, LAYOUT_IDS, roleSizes as layoutRoleSizes, sizeRemedy, busyShare, calmAdvice, chartLook, designOf, family, inBand, inkOf } from "../core/components";
+import { BUILTIN_COMPONENTS, LAYOUT_IDS, QUALIFIER_LEAD, arrangementOf, layoutIdOf, roleSizes as layoutRoleSizes, sizeRemedy, busyShare, calmAdvice, chartLook, designOf, family, inBand, inkOf } from "../core/components";
 import { KB_RECIPES, RULES, covers, flag, koBand, num, pair, readingFloor, readingOfRole, rule as kbRule, scaleOf, type Reading, type ScaleId } from "../kb";
 
 export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch",
@@ -460,8 +460,6 @@ const SOURCE_LINE = /(^|\s)(source|sources|data|출처|자료|데이터|근거)\
 /** A figure alone, with at most a short unit ("31만 개", "2.34조", "+12.7%", "$4.2M"). */
 /** Number slots of the built-ins (a figure with its unit at half size). */
 const NUMBER_SLOT = /^(metric-\d+|price-\d+|number|figure|value-\d+|before|after)$/;
-/** A short qualifier before a figure ("약 ", "최대 ", "up to "). */
-const QUALIFIER_LEAD = /^(약|최대|최소|평균|대략|총|about|approx\.?|around|up to|nearly|almost|over|under|at least|at most)\s*/i;
 const KEY_NUMBER = /^[+\-−]?\D{0,2}?[\d.,]*\d\s?[^\s\d]{0,4}( [^\s\d]{1,2})?$/;
 /** Openers, section and agenda slides and closings: no figure there is an exhibit that needs a source. */
 const NOT_EXHIBITS = new Set(["cover", "cover-image", "section", "section-panel", "feature-name", "agenda", "agenda-progress", "agenda-tracker", "closing", "closing-line"]);
@@ -551,6 +549,27 @@ function roleSizes(deck: Deck) {
       const others = [...at].filter(([z]) => z !== sz).sort((a, b) => a[0] - b[0]).map(([z, ss]) => `${z}px on slide${ss.length > 1 ? "s" : ""} ${ss.map((x) => x.slide + 1).join(", ")}`).join(" and ");
       out.push({ slide: w.slide, group: w.group, message: `${sz / least > 1.1 ? "" : "(info) "}${key} is ${sz}px here and ${others}; one role reads as one size across the deck: hold it at one size (the tightest is ${least}px, slide${tight.length > 1 ? "s" : ""} ${tight.join(", ")}): ${sizeRemedy(key, sz, least)}` });
     }
+  }
+  // Steps or dates down their area on one slide and side by side on another (W5 review: numerals at 72 and 120px in one deck):
+  // the layout's own choice by the room under each title, the same one everywhere once `variant` says so.
+  const laid = new Map<string, { slide: number; group: string; as: "columns" | "rows"; z: number }[]>();
+  deck.slides.forEach((s, k) => {
+    if (s.stepOf) return;
+    for (const g of s.elements) {
+      const id = layoutIdOf(g), as = id === "process" || id === "timeline-years" ? arrangementOf(g) : undefined;
+      if (!id || !as || g.type !== "group" || (g.component?.scale !== undefined && Math.abs(g.component.scale - 1) > 0.01)) continue;
+      const z = Math.max(0, ...walk(g.children).filter(({ el }) => /^(num|year)-\d+$/.test(slotOf(el))).map(({ el }) => maxSize(el)));
+      laid.set(id, [...(laid.get(id) ?? []), { slide: k, group: g.id, as, z }]);
+    }
+  });
+  const LAID = { columns: "side by side", rows: "down the area in rows" }, of = { process: "numerals", "timeline-years": "dates" } as Record<string, string>;
+  for (const [id, all] of laid) {
+    const [cols, rows] = (["columns", "rows"] as const).map((v) => all.filter((x) => x.as === v));
+    if (!cols.length || !rows.length || Math.max(...all.map((x) => x.z)) <= 1.1 * Math.min(...all.map((x) => x.z))) continue;
+    // Said on the fewer (on a tie, the later ones).
+    const odd = cols.length < rows.length || (cols.length === rows.length && cols[0].slide > rows[0].slide) ? cols : rows, rest = odd === cols ? rows : cols;
+    const where = (xs: typeof all) => `slide${xs.length > 1 ? "s" : ""} ${xs.map((x) => x.slide + 1).join(", ")} (${of[id]} ${[...new Set(xs.map((x) => fmt(x.z)))].join(", ")}px)`;
+    for (const x of odd) out.push({ slide: x.slide, group: x.group, message: `${id} is set ${LAID[x.as]} here (${of[id]} ${fmt(x.z)}px) and ${LAID[rest[0].as]} on ${where(rest)}; one layout reads as one across the deck: re-run this one with "variant":"${rest[0].as}" in text, or the other${rest.length > 1 ? "s" : ""} with "variant":"${x.as}" (insertComponent with replace)` });
   }
   ROLE_SIZES.set(deck, out);
   return out;
@@ -803,7 +822,7 @@ function chartScales(els: Element[]): [string, string][] {
 function displayLeading(el: Element, recipe: string | undefined): string | undefined {
   if (el.type === "table") return; // cells are lines of their own
   // A number with its unit is one line: a number slot, or a value or price slot that holds a figure ("250개", "39,000원").
-  if (recipe && (/^(metric-\d+|number|figure)$/.test(el.name) || (/^(value|price)-\d+$/.test(el.name) && KEY_NUMBER.test(paragraphsToText(paras(el)).trim())))) return;
+  if (recipe && (/^(metric-\d+|number|figure)$/.test(el.name) || (/^(value|price)-\d+$/.test(el.name) && KEY_NUMBER.test(paragraphsToText(paras(el)).trim().replace(QUALIFIER_LEAD, ""))))) return;
   for (const p of paras(el)) {
     const t = paragraphsToText([p]), size = Math.max(0, ...p.runs.filter((r) => r.text.trim()).map((r) => r.size ?? RUN_SIZE)), lh = p.lineHeight ?? 1.2;
     if (!t.trim()) continue;

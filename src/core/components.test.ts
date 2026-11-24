@@ -330,7 +330,7 @@ describe("layouts that adapt to what is filled in", () => {
   const SHORT = "짧은 항목", TWO = "두 줄 정도로 길게 쓴 설명이 들어가도 넘치지 않는지 보는 문장", FOUR = "네 줄 정도로 아주 길게 쓴 설명이 들어갔을 때도 상자를 넘치지 않고 아래 출처 줄과 겹치지 않는지, 글자 크기가 알맞게 줄어드는지 확인하는 아주 긴 문장입니다";
   const value = (slot: string, t: string) => /^chart-\d$/.test(slot) ? "구분\t비중\n빵\t46%\n음료\t34%" : /^(metric-\d+|number)$/.test(slot) ? (t === SHORT ? "38%" : "1,284억") : /^year-\d+$/.test(slot) ? (t === FOUR ? "2026년 1분기" : "2026") : /^num-\d+$/.test(slot) ? "01" : /^mark-/.test(slot) ? "●" : t;
   // A row layout's own title (r3) is left to the sweep: here the slide carries its title, as before.
-  const fill = (c: Component, t: string, n?: number) => Object.fromEntries(slotsOf(c).filter((s) => !/^(page-number|variant)$/.test(s) && !(s === "title" && (TITLED.has(c.id) || takesTitle(c))) && (n === undefined || !/-(\d+)/.test(s) || /^(chart|focus)-\d$/.test(s) || Number(/-(\d+)/.exec(s)![1]) <= n)).map((s) => [s, value(s, t)]));
+  const fill = (c: Component, t: string, n?: number) => Object.fromEntries(slotsOf(c).filter((s) => !/^(page-number|variant|size)$/.test(s) && !(s === "title" && (TITLED.has(c.id) || takesTitle(c))) && (n === undefined || !/-(\d+)/.test(s) || /^(chart|focus)-\d$/.test(s) || Number(/-(\d+)/.exec(s)![1]) <= n)).map((s) => [s, value(s, t)]));
   const names = (d: Deck) => walk(group(d, d.slides[0].elements.length - 1).children).map((n) => n.el.name);
   it("draws only the items given: three steps, three columns across the width", () => {
     const g = group(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "진단", "step-2": "시범", "step-3": "확대" } }]).deck);

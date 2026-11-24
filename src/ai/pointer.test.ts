@@ -372,3 +372,50 @@ it("window release fallback preserves a normal physical scrub completion", async
   expect(getState().deck.slides[0].elements[0].x).toBe(30); expect(getState().history.past).toHaveLength(1);
   await act(() => pointer({ action: "move", x: 400, y: 300 }));
 });
+
+import { setSlide } from "../editor/store";
+import { targetPoint } from "./pointer";
+// An element on the canvas by id: pointed at where its box is on screen (happy-dom has no layout, so the box is set).
+function targetCanvas() {
+  const deck = newDeck(); deck.slides.push(newSlide());
+  deck.slides[0].elements = [{ id: "a", name: "a", type: "shape", geometry: "rect", x: 100, y: 100, w: 200, h: 100 }, { id: "b", name: "cover", type: "shape", geometry: "rect", x: 100, y: 100, w: 50, h: 50 }];
+  deck.slides[1].elements = [{ id: "c", name: "c", type: "shape", geometry: "rect", x: 0, y: 0, w: 10, h: 10 }];
+  setDeck(deck, null); canvas();
+  const a = host.querySelector<HTMLElement>('[data-el-id="a"]')!;
+  vi.spyOn(a, "getBoundingClientRect").mockReturnValue(new DOMRect(150, 100, 100, 50));
+  hit = a;
+  return a;
+}
+it("move and click a target element at its centre, or an anchor of its box, through the coordinate path", async () => {
+  targetCanvas();
+  expect(targetPoint({ element: "a" })).toEqual({ x: 200, y: 125 });
+  expect(targetPoint({ element: "a", anchor: "top-left" })).toEqual({ x: 151, y: 101 });
+  expect(targetPoint({ element: "a", anchor: "bottom" })).toEqual({ x: 200, y: 149 });
+  expect(targetPoint({ element: "a", anchor: "right" })).toEqual({ x: 249, y: 125 });
+  const at = vi.mocked(document.elementFromPoint);
+  await act(() => pointer({ action: "move", target: { element: "a" } }));
+  expect(getState().ai.cursor).toMatchObject({ x: 200, y: 125, space: "viewport" });
+  await act(() => pointer({ action: "click", target: { element: "a" } }));
+  expect(at).toHaveBeenLastCalledWith(200, 125);
+  expect(getState().selection).toEqual(["a"]);
+  // Coordinates still work as before.
+  await act(() => pointer({ action: "click", x: 200, y: 125 }));
+  expect(getState().selection).toEqual(["a"]);
+});
+it("a target that is missing, on another slide, in grid view, off screen or covered fails saying why", async () => {
+  const a = targetCanvas();
+  const why = (t: Parameters<typeof targetPoint>[0]) => { try { targetPoint(t); return "none"; } catch (e) { return (e as Error).message; } };
+  expect(why({ element: "zz" })).toMatch(/^element_not_found: no element zz in the deck; call outline/);
+  expect(why({ element: "c" })).toMatch(/^not_visible: c is on slide 2, the canvas shows slide 1; click slide 2's thumbnail/);
+  await expect(pointer({ action: "click", target: { element: "c" } })).rejects.toThrow("not_visible");
+  hit = host.querySelector<HTMLElement>('[data-el-id="b"]')!;
+  expect(why({ element: "a" })).toBe("not_visible: a's center is covered by 'cover'; try another anchor");
+  hit = a;
+  vi.mocked(a.getBoundingClientRect).mockReturnValue(new DOMRect(950, 100, 100, 50));
+  expect(why({ element: "a" })).toMatch(/^not_visible: a's center is outside the visible canvas; fit the slide/);
+  act(() => setSlide(1));
+  expect(why({ element: "a" })).toMatch(/^not_visible: a is on slide 1, the canvas shows slide 2/);
+  act(() => setMode("grid"));
+  expect(why({ element: "c" })).toMatch(/^not_visible: c is on slide 2 but the canvas shows the slide grid/);
+  await expect(pointer({ action: "click", target: { element: "a" }, x: 1, y: 1 } as never)).rejects.toThrow("invalid_request");
+});

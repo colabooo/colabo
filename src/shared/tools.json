@@ -154,7 +154,7 @@
   },
   {
     "name": "pointer",
-    "description": "Operate the editor with a virtual pointer in viewport CSS pixels, origin top-left, excluding the native title bar. Actions own a separate virtual target and caret; they never move the OS pointer or take physical focus. Native dialogs are unsupported. Prefer apply for document changes. Returns after the visible action and commit complete; user pause, presenting and physical edits take priority.",
+    "description": "Operate the editor with a virtual pointer in viewport CSS pixels, origin top-left, excluding the native title bar. move and click also take target {element: id from outline, anchor} instead of x, y: the app points at that element where it is on screen now (anchor center by default, or top-left, top, top-right, left, right, bottom-left, bottom, bottom-right of its box), and fails with element_not_found or not_visible saying why (another slide shown, grid view, off screen, covered) and what to do. Actions own a separate virtual target and caret; they never move the OS pointer or take physical focus. Native dialogs are unsupported. Prefer apply for document changes. Returns after the visible action and commit complete; user pause, presenting and physical edits take priority.",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -287,6 +287,99 @@
           "required": [
             "action",
             "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "move"
+              ]
+            },
+            "target": {
+              "type": "object",
+              "properties": {
+                "element": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "anchor": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
+                  ]
+                }
+              },
+              "required": [
+                "element"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "target"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "click"
+              ]
+            },
+            "target": {
+              "type": "object",
+              "properties": {
+                "element": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "anchor": {
+                  "type": "string",
+                  "enum": [
+                    "center",
+                    "top-left",
+                    "top",
+                    "top-right",
+                    "left",
+                    "right",
+                    "bottom-left",
+                    "bottom",
+                    "bottom-right"
+                  ]
+                }
+              },
+              "required": [
+                "element"
+              ],
+              "additionalProperties": false
+            },
+            "clicks": {
+              "type": "integer",
+              "enum": [
+                1,
+                2
+              ]
+            }
+          },
+          "required": [
+            "action",
+            "target"
           ],
           "additionalProperties": false
         }

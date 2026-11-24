@@ -2,6 +2,7 @@ import { flushSync } from "react-dom";
 import { z } from "zod";
 import { physicalGestureActive } from "../editor/gestures";
 import { getState, setAi } from "../editor/store";
+import { walk } from "../core/tree";
 import { typing } from "../env";
 import contract from "../shared/contract.json";
 import { PAUSED, PRESENTING, STEP_MS } from "./player";
@@ -30,12 +31,19 @@ export const virtualRef = (target: VirtualTarget) => (node: HTMLElement | null) 
 const MAX_REQUEST = contract.maxRequestBytes; // bridge.rs refuses larger bodies
 const coordinate = z.number().finite().nonnegative();
 const point = z.object({ x: coordinate, y: coordinate }).strict();
-export const PointerSchema = z.discriminatedUnion("action", [
+export const ANCHORS = ["center", "top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right"] as const;
+// An element on the canvas instead of a point: the app finds where it is on screen now.
+const target = z.object({ element: z.string().min(1), anchor: z.enum(ANCHORS).optional() }).strict();
+const clicks = z.union([z.literal(1), z.literal(2)]).optional();
+export const PointerSchema = z.union([
   point.extend({ action: z.literal("move") }),
-  point.extend({ action: z.literal("click"), clicks: z.union([z.literal(1), z.literal(2)]).optional() }),
+  point.extend({ action: z.literal("click"), clicks }),
   z.object({ action: z.literal("drag"), from: point, to: point }).strict(),
   z.object({ action: z.literal("type"), text: z.string().max(MAX_REQUEST - 64) }).strict(),
+  z.object({ action: z.literal("move"), target }).strict(),
+  z.object({ action: z.literal("click"), target, clicks }).strict(),
 ]);
+type Target = z.infer<typeof target>;
 function fail(message: string): never { throw new Error(message); }
 let caret: { target: VirtualText; text: string; start: number; end: number; generation: number; context: string; deck: ReturnType<typeof getState>["deck"] } | null = null;
 type Active = { cancelled: boolean; gesture?: VirtualGesture };
@@ -88,12 +96,40 @@ const context = () => {
 function remember(target: VirtualText | void) {
   caret = target ? { target, text: target.read(), start: 0, end: target.read().length, generation: getState().documentGeneration, context: context(), deck: getState().deck } : null;
 }
+/** Where `t`'s element is on screen now (its box's anchor, default the centre), or why it cannot be pointed at. */
+export function targetPoint(t: Target): Point {
+  const s = getState(), id = t.element;
+  const on = s.deck.slides.findIndex((sl) => walk(sl.elements).some((n) => n.el.id === id));
+  if (on < 0) fail(`element_not_found: no element ${id} in the deck; call outline for the current ids`);
+  if (s.mode !== "single") fail(`not_visible: ${id} is on slide ${on + 1} but the canvas shows the slide grid; open the slide (double-click its thumbnail) and retry`);
+  if (on !== s.slide) fail(`not_visible: ${id} is on slide ${on + 1}, the canvas shows slide ${s.slide + 1}; click slide ${on + 1}'s thumbnail in the slide list, then retry`);
+  const node = document.querySelector<HTMLElement>(`.canvas .stage [data-el-id="${CSS.escape(id)}"]`);
+  const r = node?.getBoundingClientRect(), view = document.querySelector(".canvas")?.getBoundingClientRect();
+  if (!node || !r || !view || !r.width || !r.height) fail(`not_visible: ${id} is not drawn on the canvas (hidden, or zero size)`);
+  const a = t.anchor ?? "center";
+  const v = a.startsWith("top") ? "top" : a.startsWith("bottom") ? "bottom" : "center";
+  const h = a.endsWith("left") ? "left" : a.endsWith("right") ? "right" : "center";
+  // A pixel inside the edge, so an edge anchor still hits the element.
+  const x = h === "left" ? r.left + 1 : h === "right" ? r.right - 1 : r.left + r.width / 2;
+  const y = v === "top" ? r.top + 1 : v === "bottom" ? r.bottom - 1 : r.top + r.height / 2;
+  if (x < Math.max(0, view.left) || y < Math.max(0, view.top) || x >= Math.min(innerWidth, view.right) || y >= Math.min(innerHeight, view.bottom))
+    fail(`not_visible: ${id}'s ${a} is outside the visible canvas; fit the slide to the screen (the canvas' fit button) and retry`);
+  const over = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-el-id]");
+  if (over && !node.contains(over) && !over.contains(node)) {
+    const el = walk(s.deck.slides[on].elements).find((n) => n.el.id === over.dataset.elId)?.el;
+    fail(`not_visible: ${id}'s ${a} is covered by '${el?.name ?? over.dataset.elId}'; try another anchor`);
+  }
+  return { x: Math.round(x), y: Math.round(y) };
+}
 const cursor = (p: Point) => setAi({ cursor: { ...p, space: "viewport", slide: "", at: Date.now() } });
 
 export async function pointer(input: unknown): Promise<void> {
   const parsed = PointerSchema.safeParse(input);
   if (!parsed.success) fail(`invalid_request: ${parsed.error.message}`);
-  const request = parsed.data;
+  const raw = parsed.data;
+  // A target becomes the point it is at now and then takes the coordinate path.
+  if ("target" in raw) available(); // pause and presenting say so before the canvas is looked at
+  const request = "target" in raw ? (({ target: t, ...rest }) => ({ ...rest, ...targetPoint(t) }))(raw) : raw;
   const points = request.action === "type" ? [] : request.action === "drag" ? [request.from, request.to] : [request];
   if (points.some(p => p.x >= innerWidth || p.y >= innerHeight) || new TextEncoder().encode(JSON.stringify(request)).length > MAX_REQUEST)
     fail("invalid_request: coordinates must be inside the viewport and request must fit the bridge byte limit");

@@ -1077,7 +1077,10 @@ function comparisonLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId =
   };
   // Under the slide's title, a step under it by the recipe's focal ratio at most (a lesson's 1.8: 32px rows under a 56px
   // title read as one level).
-  const under = Math.floor(Math.max(...roleLadder("title", scale, hb)) / (_recipe ? kbNum("type.focalRatio.min", _recipe) : RATIO[scale]));
+  // The title as drawn: its own (stepped down to fit its words, r6 review: a long title at 44px over rows stepped up to
+  // 28 read 1.57×), else the slide's at the role's largest.
+  const drawnTitle = ownTitle(f, scale, theme, sq)[0]?.paragraphs[0]?.runs[0]?.size ?? Math.max(...roleLadder("title", scale, hb));
+  const under = Math.floor(drawnTitle / (_recipe ? kbNum("type.focalRatio.min", _recipe) : RATIO[scale]));
   const ups = room && filled(f) ? [...new Set([...roleLadder("body", scale, hb), ...roleLadder("lead", scale, hb)])].filter((z) => z > size0 && z <= under && blockOf(z).ln <= 2 && blockOf(z).h <= room).sort((a, b) => a - b) : [];
   const size = blockOf(size0).h < room! && ups.length ? ups.at(-1)! : size0;
   const lines = filled(f) ? Math.min(3, most(rows, size, w - 16, fc)) : 1, rowH = Math.ceil(lines * size * koLh(rows, bs.lh ?? 1.4)) + 16;
@@ -1743,7 +1746,10 @@ export const layoutIdOf = (g: Element) => g.type !== "group" ? undefined
 /** One role's family: two or three numbers in a row are one role (metric-grid, -2); four (metric-grid-4) are another,
  * a denser row whose figures are set by its narrow columns (r5 B4: a summary's three figures held at 80 → 64px by a
  * four-figure page read weaker than the page they summarise, while 96 over 64 read as two kinds of row, not a slip). */
-export const roleFamily = (id: string) => id.replace(/^metric-grid(-2)?$/, "metric-grid");
+export const roleFamily = (id: string, items?: number) => (id === "metric-grid-4" && items !== undefined && items <= 3 ? "metric-grid" : id.replace(/^metric-grid(-2)?$/, "metric-grid"));
+/** The family a placed layout's numbers are in, by the count it draws (r6 review: a metric-grid-4 given three numbers
+ * draws the three-across row metric-grid does, at its x places, and is that row's role). */
+export const familyOf = (g: Element, id: string) => roleFamily(id, g.type === "group" ? walk(g.children).filter(({ el }) => /^metric-\d+$/.test(el.name) && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim()))).length : undefined);
 /** The sizes one placed layout sets its display slots at, by role (`metric-grid "metric-#"`: 80): each slot's largest
  * run. The one definition of "the role's size on that slide" that lint role-size compares and a later insert is held
  * at. A group placed at another width than its design (insertComponent w) has none: its sizes are its box's, and a
@@ -1751,14 +1757,19 @@ export const roleFamily = (id: string) => id.replace(/^metric-grid(-2)?$/, "metr
 export function roleSizes(g: Element): Map<string, number> {
   const out = new Map<string, number>(), id = layoutIdOf(g);
   if (!id || g.type !== "group" || (g.component?.scale !== undefined && Math.abs(g.component.scale - 1) > 0.01)) return out;
+  const fam = familyOf(g, id);
+  // A before-after's heads are figures only when both are (r6 review: "3일" beside "실시간" is lead text, as the layout
+  // draws it, and was recorded at 32px as the figures' size).
+  const head = (n: string) => { const e = walk(g.children).find((x) => x.el.name === n)?.el; return (e?.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n").split("\n")[0]; };
+  const figures = isFigure(head("before")) && isFigure(head("after"));
   for (const { el } of walk(g.children)) {
     if (!ROLE_SLOT.test(el.name) || (el.type !== "text" && el.type !== "shape")) continue;
     const runs = (el.paragraphs ?? []).flatMap((p) => p.runs).filter((r) => r.text.trim()), t = (el.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n");
     if (!runs.length || COUNTER.test(t)) continue;
     // A before-after's two figures are one role (a sentence there is lead text, not a display size).
     const pair = /^(before|after)$/.test(el.name);
-    if (pair && !isFigure(t.split("\n")[0])) continue;
-    const key = `${roleFamily(id)} "${pair ? "before/after" : el.name.replace(/\d+/, "#")}"`;
+    if (pair && !figures) continue;
+    const key = `${fam} "${pair ? "before/after" : el.name.replace(/\d+/, "#")}"`;
     out.set(key, Math.max(out.get(key) ?? 0, Math.round(Math.max(...runs.map((r) => r.size ?? RUN_SIZE)))));
   }
   return out;

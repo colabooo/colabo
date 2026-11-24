@@ -28,6 +28,143 @@ const TABLE = "운항편\t정시율\t비고\n아침 첫 배\t96%\t날씨 영향 
 const HERO = { number: "3,000", caption: "한 해 운항 횟수" };
 const CMP = { "left-title": "① 순차 확대", "left-1": "분기마다 한 곳", "left-2": "인력 그대로", "left-3": "예산 나눠 집행", "right-title": "② 동시 확대", "right-1": "한 번에 세 곳", "right-2": "인력 2명 추가", "right-3": "예산 한 번에" };
 
+describe("r7 finding 1: \"none\" follows a slot's aliases, and an alias's words clear a recorded none", () => {
+  it("source:none on a hero-stat leaves its footnote off and says so truthfully", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "hero-stat", text: { ...HERO, source: "자료: 항만청" } }]).deck;
+    expect(textOf(named(d, "footnote"))).toBe("자료: 항만청");
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "hero-stat", replace: "hero-stat", text: { source: "none" } }]);
+    expect(named(r.deck, "footnote")).toBeUndefined();
+    expect(leftOffTrue(r.deck, notes(r))).toContain("footnote");
+    expect(notes(r)).not.toMatch(/keeping[^;]*"footnote"/);
+    expect(group(r.deck).component?.options).toEqual({ footnote: "none" });
+  });
+  it("credit:none on image-full leaves its label off", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "image-full", text: { caption: "아침 첫 배가 떠나는 부두", credit: "사진: 항만 사진팀" } }]).deck;
+    expect(named(d, "label")).toBeDefined();
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "image-full", replace: "image-full", text: { credit: "none" } }]);
+    expect(named(r.deck, "label")).toBeUndefined();
+    expect(leftOffTrue(r.deck, notes(r))).toContain("label");
+  });
+  it("left-body:none on a comparison leaves every left row off, or fails; it never claims a removal it did not make", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "comparison", text: CMP }]).deck;
+    const r = applyOps(d, [{ op: "insertComponent", slide: 0, component: "comparison", replace: "comparison", text: { "left-body": "none" } }]);
+    if (r.ok) { for (const s of ["left-1", "left-2", "left-3"]) expect(named(r.deck, s)).toBeUndefined(); leftOffTrue(r.deck, notes(r)); }
+    else expect(r.message).toMatch(/left-1/);
+    const r3 = ok(d, [{ op: "insertComponent", slide: 0, component: "comparison", replace: "comparison", text: { "left-body": "분기마다 한 곳\n인력 그대로" } }]);
+    expect(named(r3.deck, "left-3")).toBeUndefined();
+    expect(textOf(named(r3.deck, "left-2"))).toBe("인력 그대로");
+  });
+  it("words given through an alias bring back a slot an earlier call left off (footnote, before-note, left-3)", () => {
+    const h = ok(deckFor("cobalt", "pitch"), [
+      { op: "insertComponent", slide: 0, component: "hero-stat", text: { ...HERO, footnote: "자료: 항만청" } },
+      { op: "insertComponent", slide: 0, component: "hero-stat", replace: "hero-stat", text: { footnote: "none" } },
+    ]).deck;
+    const h2 = ok(h, [{ op: "insertComponent", slide: 0, component: "hero-stat", replace: "hero-stat", text: { source: "자료: 해운조합 집계" } }]);
+    expect(textOf(named(h2.deck, "footnote"))).toBe("자료: 해운조합 집계");
+    expect(notes(h2)).not.toMatch(/left off/);
+    expect(group(h2.deck).component?.options.footnote).toBeUndefined();
+    expect(lint(h2.deck, "missing-source")).toEqual([]);
+
+    const BA = { title: "재고 대사에 드는 시간", before: "3일", "before-note": "손으로 맞추던 대사", after: "1시간", "after-note": "자동 대사" };
+    const b = ok(deckFor("cobalt", "pitch"), [
+      { op: "insertComponent", slide: 0, component: "before-after", text: BA },
+      { op: "insertComponent", slide: 0, component: "before-after", replace: "before-after", text: { "before-note": "none" } },
+    ]).deck;
+    expect(named(b, "before-note")).toBeUndefined();
+    const b2 = ok(b, [{ op: "insertComponent", slide: 0, component: "before-after", replace: "before-after", text: { before: "4일\n손으로 맞추던 재고 대사" } }]).deck;
+    expect(textOf(named(b2, "before-note"))).toBe("손으로 맞추던 재고 대사");
+    expect(textOf(named(b2, "before"))).toBe("4일");
+
+    const c = ok(deckFor("cobalt", "pitch"), [
+      { op: "insertComponent", slide: 0, component: "comparison", text: CMP },
+      { op: "insertComponent", slide: 0, component: "comparison", replace: "comparison", text: { "left-3": "none" } },
+    ]).deck;
+    expect(named(c, "left-3")).toBeUndefined();
+    const c2 = ok(c, [{ op: "insertComponent", slide: 0, component: "comparison", replace: "comparison", text: { "left-body": "가\n나\n다" } }]).deck;
+    expect(textOf(named(c2, "left-3"))).toBe("다");
+  });
+});
+
+describe("r7 finding 13: \"none\" on a slot the layout does not have is refused", () => {
+  it("bogus:none gives the usual no-such-slot error", () => {
+    const r = applyOps(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "hero-stat", text: { ...HERO, bogus: "none" } }]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/has no text slot 'bogus'/);
+  });
+});
+
+describe("r7 finding 2: a replace of a block that shares a report page's body area shares it again", () => {
+  it("the grid stays over the bullets, with no overlap", () => {
+    const d = ok(deckFor("ledger", "report"), [
+      { op: "insertComponent", slide: 0, component: "metric-grid", y: 244, h: 388, text: { "metric-1": "38%", "label-1": "a", "metric-2": "2.1만", "label-2": "b", "metric-3": "18만", "label-3": "c" } },
+      { op: "insertComponent", slide: 0, component: "report-page", text: { title: "분원별 실적", headline: "세 분원 모두 늘었습니다", body: "강남 +12%\n분당 +9%\n수원 +3%", source: "자료: 진료 집계" } },
+    ]).deck;
+    const body0 = named(d, "body")!;
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "metric-grid", replace: "metric-grid", text: { "label-1": "매출" } }]);
+    const grid = r.deck.slides[0].elements.find((e) => e.name === "metric-grid") as GroupEl, body = named(r.deck, "body")!;
+    const gridEnd = Math.max(...walk(grid.children).map((n) => n.el).filter((e) => e.type !== "group" && e.y < 620).map((e) => e.y + e.h));
+    expect(gridEnd).toBeLessThanOrEqual(body.y);
+    expect(body.y).toBe(body0.y);
+    expect(lint(r.deck, "text-overlap")).toEqual([]);
+    expect(notes(r)).not.toMatch(/its box kept from its earlier calls/);
+  });
+});
+
+describe("r7 finding 3: a replace lands where the first call drew the block", () => {
+  it("a table given y 100 h 532 under its title keeps 169–632 on a replace that adds a row, and never runs into the foot band", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "table-clean", y: 100, h: 532, text: { title: "정시율", table: TABLE } }]).deck;
+    const t0 = els(d).find((e) => e.type === "table")!;
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "table-clean", replace: "table-clean", text: { table: `${TABLE}\n밤 배\t80%\t적음` } }]);
+    const t = els(r.deck).find((e) => e.type === "table")!;
+    expect(t.y).toBe(t0.y);
+    expect(t.y + t.h).toBeLessThanOrEqual(632);
+    expect(notes(r)).not.toMatch(/y \d+–(6[4-9]\d|7\d\d)\)/);
+  });
+  it("a box past the body area's end is said", () => {
+    const r = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "table-clean", y: 244, h: 440, text: { table: TABLE } }]);
+    expect(notes(r)).toMatch(/past the body area's end \(y 632\)/);
+  });
+});
+
+describe("r7 finding 4: y without h under a title never starts above the title's end", () => {
+  const blockTop = (d: Deck) => Math.min(...els(d).filter((e) => e.type !== "group" && e.name !== "title" && e.y < 620).map((e) => e.y));
+  const titleEnd = (d: Deck) => { const t = named(d, "title")!; return t.y + t.h; };
+  it("table-clean, spec-list (two-line title) and chart-pair", () => {
+    const t = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "table-clean", y: 120, text: { title: "세 운항편의 정시율이 모두 목표를 넘었습니다", table: TABLE } }]);
+    expect(blockTop(t.deck)).toBeGreaterThanOrEqual(titleEnd(t.deck));
+    expect(lint(t.deck, "text-overlap")).toEqual([]);
+    expect(notes(t)).toMatch(/is above the end of its title/);
+    const s = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "spec-list", y: 170, text: { title: "섬마을 세 항로의 새 시간표가 정시 출항률과 대기 시간을 함께 바꿉니다", "key-1": "첫 배", "value-1": "오전 6시 10분", "key-2": "막배", "value-2": "오후 9시 40분", "key-3": "배차", "value-3": "40분마다" } }]).deck;
+    expect(blockTop(s)).toBeGreaterThanOrEqual(titleEnd(s));
+    expect(lint(s, "text-overlap")).toEqual([]);
+    const c = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "chart-pair", y: 120, text: { title: "두 항로의 이용객", "chart-1": "구분\t값\n봄\t3\n여름\t5", "chart-2": "구분\t값\n봄\t4\n여름\t6" } }]).deck;
+    expect(blockTop(c)).toBeGreaterThanOrEqual(titleEnd(c));
+  });
+  it("a block with no title of its own given y over the slide's title starts under it", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [
+      { op: "add", slide: 0, element: { type: "text", name: "title", x: 80, y: 64, w: 1120, h: 77, paragraphs: [{ runs: [{ text: "세 운항편의 정시율", size: 56 }] }] } },
+      { op: "insertComponent", slide: 0, component: "table-clean", y: 100, text: { table: TABLE } },
+    ]);
+    const t = els(d.deck).find((e) => e.type === "table")!;
+    expect(t.y).toBeGreaterThanOrEqual(141);
+    expect(notes(d)).toMatch(/above the end of the slide's title/);
+  });
+});
+
+describe("r7 finding 5: a before-after's sentence side does not set the figures' size", () => {
+  it("one figure and one sentence record no figure role; a later figure pair draws as a fresh one", () => {
+    const fresh = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "before-after", text: { title: "부도율", before: "12%", after: "4%" } }]).deck;
+    const r = ok(deckFor("cobalt", "pitch"), [
+      { op: "insertComponent", slide: 0, component: "before-after", text: { title: "재고 대사", before: "3일", after: "실시간" } },
+      { op: "addSlide", index: 1 },
+      { op: "insertComponent", slide: 1, component: "before-after", text: { title: "부도율", before: "12%", after: "4%" } },
+    ]);
+    expect(top(named(r.deck, "after", 1))).toBe(top(named(fresh, "after")));
+    expect(notes(r)).not.toMatch(/held at/);
+    expect(lint(r.deck, "role-size")).toEqual([]);
+  });
+});
+
 describe("r7 finding 6: bar-compare's own layout gives no near-align finding", () => {
   // A small seeded generator: the same fills on every run.
   const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -56,5 +193,64 @@ describe("r7 finding 6: bar-compare's own layout gives no near-align finding", (
   it("the review's fill: values clear of their fills", () => {
     const d = ok(deckFor("daylight", "keynote"), [{ op: "insertComponent", slide: 0, component: "bar-compare", text: { title: "섬 항로 이용객", "name-1": "작년", "value-1": "40%", "bar-1": "99", "name-2": "2세대 모델", "value-2": "1.2억", "bar-2": "100", "name-3": "작년", "value-3": "40%", "bar-3": "250" } }]).deck;
     expect(lint(d, "near-align")).toEqual([]);
+  });
+});
+
+describe("r7 finding 7: a resize updates the recorded width", () => {
+  const G = { "metric-1": "96%", "label-1": "아침 첫 배", "metric-2": "88%", "label-2": "오후 배" };
+  it("update w without scaleText: the replace keeps the new width", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "metric-grid", w: 560, text: G }, { op: "update", target: "metric-grid", slide: 0, props: { x: 80, w: 1120 } }]).deck;
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "metric-grid", replace: "metric-grid", text: { "label-2": "오후 배(물때)" } }]);
+    expect(group(r.deck).w).toBeGreaterThan(1000);
+    expect(notes(r)).not.toMatch(/w 560/);
+  });
+  it("scaleText back to the design's width leaves no width in the record, so the deck hold applies again", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [
+      { op: "insertComponent", slide: 0, component: "metric-grid", text: G },
+      { op: "update", target: "metric-grid", slide: 0, props: { w: 560, scaleText: true } },
+    ]).deck;
+    const w = group(d).w * 2;
+    const back = ok(d, [{ op: "update", target: "metric-grid", slide: 0, props: { w, scaleText: true } }]).deck;
+    expect(group(back).component?.box?.w).toBeUndefined();
+    expect(group(back).component?.scale).toBeUndefined();
+  });
+});
+
+describe("r7 finding 8: a metric-grid-4 drawing three numbers shares the three-across role", () => {
+  it("held at the deck's three-number size and compared by lint", () => {
+    const r = ok(deckFor("ledger", "report"), [
+      { op: "insertComponent", slide: 0, component: "metric-grid", text: { "metric-1": "142.5억", "label-1": "매출", "metric-2": "2.1만", "label-2": "환자", "metric-3": "18.3만", "label-3": "객단가" } },
+      { op: "addSlide", index: 1 },
+      { op: "insertComponent", slide: 1, component: "metric-grid-4", text: { "metric-1": "38%", "label-1": "분당", "metric-2": "12%", "label-2": "강남", "metric-3": "9%", "label-3": "수원" } },
+    ]);
+    expect(top(named(r.deck, "metric-1", 1))).toBe(top(named(r.deck, "metric-1", 0)));
+    expect(notes(r)).toMatch(/held at/);
+  });
+});
+
+describe("r7 finding 9: comparison's rows step up no further than the drawn title allows", () => {
+  it("a long title stepped down keeps the rows a focal step under it", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "comparison", text: { title: "섬마을 세 항로가 올해 모두 정시 출항률 목표를 넘겼고 평균 대기 시간도 줄어 내년에는 항로를 두 개 더 열 계획입니다", "left-title": "① 순차", "left-1": "분기마다 한 곳", "left-2": "인력 그대로", "right-title": "② 동시", "right-1": "한 번에 세 곳", "right-2": "인력 2명 추가" } }]).deck;
+    expect(top(named(d, "left-1"))).toBeLessThanOrEqual(24);
+  });
+});
+
+describe("r7 finding 11: w with y and h keeps the box", () => {
+  it("a narrow table given the body area starts at its box's top", () => {
+    const r = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "table-clean", y: 244, h: 388, w: 560, text: { title: "정시율", table: TABLE } }]);
+    const t = els(r.deck).find((e) => e.type === "table")!;
+    expect(t.y).toBe(244);
+    expect(t.y + t.h).toBeLessThanOrEqual(633);
+  });
+  it("after update w + scaleText, a replace's note gives the top it draws at", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [
+      { op: "insertComponent", slide: 0, component: "table-clean", y: 244, h: 388, text: { title: "정시율", table: TABLE } },
+      { op: "update", target: "table-clean", slide: 0, props: { w: 560, scaleText: true } },
+    ]).deck;
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "table-clean", replace: "table-clean", text: { title: "운항편별 정시율" } }]);
+    const t = els(r.deck).find((e) => e.type === "table")!;
+    const said = /starts at y (\d+)/.exec(notes(r))?.[1] ?? /\(y (\d+)–\d+\)/.exec(notes(r))?.[1];
+    expect(said).toBeDefined();
+    expect(Math.abs(t.y - Number(said))).toBeLessThanOrEqual(1);
   });
 });

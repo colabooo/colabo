@@ -74,7 +74,7 @@ const wideOf = (sq: Squeeze | undefined, ...fams: string[]) => widen(Math.max(..
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 /** A short qualifier before a figure ("약 6배", "최대 3곳", "up to 40%") or the period a price is for ("월 39,000원"): set
  * small like the unit (r3 C5; W5 review: the period at the price's size took it under the title's). */
-export const QUALIFIER_LEAD = /^(약|최대|최소|평균|대략|총|(?:매|1)?[월연년주일]간?|인당|about|approx\.?|around|from|up to|nearly|almost|over|under|at least|at most)\s*/i;
+export const QUALIFIER_LEAD = /^(약|최대|최소|평균|대략|총|매?[월연년주일]간?|인당|about|approx\.?|around|from|up to|nearly|almost|over|under|at least|at most)\s*/i;
 const QUALIFIER = new RegExp(`${QUALIFIER_LEAD.source}(?=[+\\-−$€£¥₩]?\\d)`, "iu");
 // The type roles' Latin line heights and their Korean ones (spec v2 §2): Hangul needs more room between lines.
 const KO_LINE: Record<string, number> = { "0.95": 1.2, "1": 1.2, "1.05": 1.3, "1.1": 1.3, "1.2": 1.4, "1.35": 1.45, "1.4": 1.55 };
@@ -1090,8 +1090,10 @@ const exhibit: Build = (f, theme, sq, scale = "read") => {
   // The head band's parts side by side, up to the deck name (W5 review: the figure label's 400px box ran into it): the
   // figure label as wide as its words need, the section label the room that leaves it.
   const figs = roleStyle("label", scale, hangulIn(f.title, f["exhibit-label"]), { color: "muted" }), bandEnd = scale === "read" && f["deck-name"]?.trim() ? 836 : 1200;
-  const figW = Math.min(400, Math.ceil(numberWidth(f["exhibit-label"]?.trim() || "Figure 1", figs.size!, faceOf(theme, figs)) / 0.85) + 16);
-  const sec = scale === "read" ? f["section-label"]?.trim() : undefined, secW = sec ? Math.min(Math.max(360, bandEnd - 80 - 24 - figW), Math.ceil(Math.max(numberWidth(sec, 14, faceOf(theme, label(14, { weight: 700 }))), numberWidth(sec, 14, faceOf(theme, { size: 14, weight: 700 }))) / 0.85) + 16) : 0;
+  // Hangul is drawn in the body face, Latin in the label's own (unmono): measured in it, the figure label keeps its 24px.
+  const bandW = (t: string, st: Style) => Math.ceil(numberWidth(t, st.size!, faceOf(theme, hangulIn(t) ? { size: st.size, weight: Math.max(600, st.weight ?? 0) } : st)) / 0.94) + 8;
+  const figW = Math.min(400, bandW(f["exhibit-label"]?.trim() || "Figure 1", figs));
+  const sec = scale === "read" ? f["section-label"]?.trim() : undefined, secW = sec ? Math.min(Math.max(360, bandEnd - 80 - 24 - figW), bandW(sec, label(14, { weight: 700 }))) : 0;
   const ct = 64 + th + 16, metric = valueOf(f, "chart-title", "Time to a finished deck");
   const cs = roleStyle("lead", scale, hangulIn(metric)), cw = numberWidth(metric, cs.size!, faceOf(theme, cs)), ctH = Math.ceil(cs.size! * koLh([metric], cs.lh ?? 1.25)) + 4;
   return [

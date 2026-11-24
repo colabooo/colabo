@@ -562,14 +562,14 @@ function roleSizes(deck: Deck) {
       laid.set(id, [...(laid.get(id) ?? []), { slide: k, group: g.id, as, z }]);
     }
   });
-  const LAID = { columns: "side by side", rows: "down the area in rows" }, of = { process: "numerals", "timeline-years": "dates" } as Record<string, string>;
+  const laidAs = (id: string, as: "columns" | "rows") => (as === "columns" ? "side by side" : id === "process" ? "down the area in rows" : 'over and under its axis ("rows")'), of = { process: "numerals", "timeline-years": "dates" } as Record<string, string>;
   for (const [id, all] of laid) {
     const [cols, rows] = (["columns", "rows"] as const).map((v) => all.filter((x) => x.as === v));
     if (!cols.length || !rows.length || Math.max(...all.map((x) => x.z)) <= 1.1 * Math.min(...all.map((x) => x.z))) continue;
     // Said on the fewer (on a tie, the later ones).
     const odd = cols.length < rows.length || (cols.length === rows.length && cols[0].slide > rows[0].slide) ? cols : rows, rest = odd === cols ? rows : cols;
     const where = (xs: typeof all) => `slide${xs.length > 1 ? "s" : ""} ${xs.map((x) => x.slide + 1).join(", ")} (${of[id]} ${[...new Set(xs.map((x) => fmt(x.z)))].join(", ")}px)`;
-    for (const x of odd) out.push({ slide: x.slide, group: x.group, message: `${id} is set ${LAID[x.as]} here (${of[id]} ${fmt(x.z)}px) and ${LAID[rest[0].as]} on ${where(rest)}; one layout reads as one across the deck: re-run this one with "variant":"${rest[0].as}" in text, or the other${rest.length > 1 ? "s" : ""} with "variant":"${x.as}" (insertComponent with replace)` });
+    for (const x of odd) out.push({ slide: x.slide, group: x.group, message: `${id} is set ${laidAs(id, x.as)} here (${of[id]} ${fmt(x.z)}px) and ${laidAs(id, rest[0].as)} on ${where(rest)}; one layout reads as one across the deck: re-run this one with "variant":"${rest[0].as}" in text, or the other${rest.length > 1 ? "s" : ""} with "variant":"${x.as}" (insertComponent with replace)` });
   }
   ROLE_SIZES.set(deck, out);
   return out;

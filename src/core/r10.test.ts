@@ -8,6 +8,7 @@ import { applyOps } from "./ops";
 import { walk } from "./tree";
 import { decodeDeck, encodeDeck } from "./file";
 import { getAsset, putAsset } from "./assets";
+import { dropUserComponent, putUserComponent } from "./components";
 import { lintDeck } from "../lint/rules";
 
 const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
@@ -116,7 +117,7 @@ describe("r10 M2: after a part deleted by hand, a replace never pairs an item's 
     d = ok(d, [{ op: "delete", slide: 0, target: "metric-1" }]).deck;
     const m = failure(d, [ins(0, "metric-grid", undefined, { replace: "metric-grid" })]);
     expect(m).toMatch(/component 'metric-grid' needs 'metric-1' filled/);
-    expect(m).toMatch(/"metric-1" .*deleted|deleted .*"metric-1"/);
+    expect(m).toMatch(/"metric-grid" has no "metric-1" left, deleted by hand/);
     // With its words given again, every figure stays with its label.
     const g = group(ok(d, [ins(0, "metric-grid", { "metric-1": "85%" }, { replace: "metric-grid" })]).deck, "metric-grid");
     expect([1, 2, 3].map((i) => [textOf(part(g, `metric-${i}`)), textOf(part(g, `label-${i}`))])).toEqual([["85%", "예약 이행률"], ["24분", "평균 대기"], ["3.1배", "회전율"]]);
@@ -381,6 +382,8 @@ describe("r10 m5: sizes across one deck", () => {
     expect(notes(r)).toMatch(/the prices stop at \d+px/);
     const s = ok(deckFor("forest", "pitch"), [ins(0, "pricing", PRICES(["$12", "$24", "$99"], { size: "48" }))]);
     expect(notes(s)).toMatch(/the prices are at 48px, as "size" caps them/);
+    const h = ok(ok(deckFor("forest", "pitch"), [ins(0, "pricing", PRICES(["약 52,000원", "월 39,000원", "월 99,000원"])), { op: "addSlide" }]).deck, [ins(1, "pricing", PRICES(["$12", "$24", "$99"]))]);
+    expect(notes(h)).toMatch(/the prices are at 56px, held at their size on slide 1.*shorten the longest price there/);
   });
   it("a size that is no number of px fails and says what it takes", () => {
     const M = { "metric-1": "82%", "label-1": "이행률", "metric-2": "24분", "label-2": "대기" };
@@ -431,9 +434,15 @@ describe("r10 m7: exhibit's head band holds its own parts apart", () => {
       expect(b.fig.w).toBeGreaterThanOrEqual(Math.min(400, (fig || "그림 1").length * 10));
     });
   it("a section label a report page holds on one line has the room here too, and a short one keeps the figure label beside it", () => {
-    expect(band({ "section-label": LONG, "deck-name": DECK }).sec!.w).toBeGreaterThan(440);
+    // Measured in the app: 354px of ink (the width it had was capped at 360). The figure label follows it, not 160px on.
+    const a = band({ "section-label": LONG, "deck-name": DECK });
+    expect(a.sec!.w).toBeGreaterThan(366);
+    expect(a.fig.x).toBeLessThan(80 + 354 + 24 + 60);
+    expect(band({ "section-label": `${LONG}, 지점 별첨`, "deck-name": DECK }).sec!.w).toBeGreaterThan(440);
     const b = band({ "section-label": "02 이용", "deck-name": DECK });
-    expect(b.fig.x).toBeLessThan(260);
+    expect(b.fig.x).toBeLessThan(160);
+    // Latin is drawn in the label's mono face, which is wider.
+    expect(band({ "section-label": "Section 2. Use of the branches, next quarter" }).sec!.w).toBeGreaterThan(340);
   });
 });
 
@@ -455,4 +464,28 @@ describe("r10 m8: a filled table is drawn and exported on the slide", () => {
         expect(x).not.toMatch(/<a:off x="-/);
       }
     });
+});
+
+describe("r10: what the new failures must not catch", () => {
+  it("a re-run that turns every word off by name is not one that lost them", () => {
+    const d = ok(deckFor("ledger", "report"), [ins(0, "page-furniture", { "section-label": "02 이용", "deck-name": "이용 리뷰" })]).deck;
+    const r = ok(d, [ins(0, "page-furniture", { "section-label": "none", "deck-name": "none" }, { replace: "page-furniture" })]);
+    expect(els(r.deck).filter((e) => e.type === "text").map((e) => slotOf(e))).toEqual(["page-number"]);
+  });
+  it("a component of the user's own whose parts are named variant and size takes words there", () => {
+    const d = ok(newDeck(), [{ op: "add", slide: 0, element: { type: "group", name: "card", children: ["variant", "size"].map((name, i) => ({ type: "text", name, x: 80, y: 80 + 60 * i, w: 300, h: 40, paragraphs: [{ runs: [{ text: name }] }] })) } }]).deck;
+    const r = ok(d, [{ op: "saveComponent", slide: 0, target: "card", name: "Card" }]), c = r.saved![0];
+    putUserComponent(c);
+    try {
+      const g = ok(r.deck, [{ op: "addSlide" }, ins(1, c.id, { variant: "왕복", size: "대형" })]).deck.slides[1].elements[0];
+      expect(walk([g]).map((n) => textOf(n.el)).filter(Boolean)).toEqual(["왕복", "대형"]);
+    } finally { dropUserComponent(c.id); }
+  });
+  it("a duration of years and months is no qualifier", () => {
+    for (const t of ["1년 2개월", "1일 3시간"]) {
+      const g = ok(deckFor("forest", "pitch"), [ins(0, "hero-stat", { number: t, caption: "준비" })]).deck.slides[0].elements[0] as GroupEl;
+      const runs = part(g, "number")!.paragraphs[0].runs;
+      expect([t, runs[0].size === Math.max(...runs.map((r) => r.size!))]).toEqual([t, true]);
+    }
+  });
 });

@@ -838,9 +838,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       }
       const variantOf = (v: unknown) => (typeof v === "string" ? v : Array.isArray(v) ? (v as Paragraph[]).map((p) => p.runs.map((r) => r.text).join("")).join(" ") : "").trim().toLowerCase();
       const variants = VARIANTS[c.id], hasVariant = (v: string) => !v || v === "none" || !!variants?.includes(v);
-      if (text.variant !== undefined && !hasVariant(variantOf(text.variant))) fail(`insertComponent: component '${c.id}' has no variant '${variantOf(text.variant)}'; variants: ${variants?.join(", ") ?? "none"}`);
+      if (variants && text.variant !== undefined && !hasVariant(variantOf(text.variant))) fail(`insertComponent: component '${c.id}' has no variant '${variantOf(text.variant)}'; variants: ${variants?.join(", ") ?? "none"}`);
       const hasSize = (v: unknown) => { const t = variantOf(v); return t === "none" || (t !== "" && Number.isFinite(Number(t)) && Number(t) >= 12); };
-      if (text.size !== undefined && !hasSize(text.size)) fail(`insertComponent: component '${c.id}': "size" is a number of px, 12 or more ("96"; "none": the layout's own), not '${variantOf(text.size)}'`);
+      if (BUILTIN_IDS.has(c.id) && text.size !== undefined && !hasSize(text.size)) fail(`insertComponent: component '${c.id}': "size" is a number of px, 12 or more ("96"; "none": the layout's own), not '${variantOf(text.size)}'`);
       // "none" leaves a drawn slot off (r3 A9: removing a placed slot took a delete per child and a re-fit); a value slot
       // (focus, accent…) reads "none" itself, and a field slot (page-number) keeps its own handling below.
       const VALUE =/^(focus(-\d)?|current|accent|recommend|recommended|size|gradient|variant|now-at|anchor|chart(-\d)?|bar-\d+|spec-\d+-at|table-(emphasis|columns|align))$/;
@@ -931,7 +931,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const hasWords = Object.entries({ ...carried, ...text }).some(([k, v]) => !VALUE.test(k) && (typeof v !== "string" || (v.trim() && !NONE.test(v))));
       // A re-run that carries none of the group's words would draw the layout's samples over them (W5 review: the parts of a
       // renamed copy, some deleted, read as no slot).
-      const sameWords = old?.el.component?.id === c.id, lost = sameWords && walk(old!.el.children).some(({ el }) => (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim() && !r.field)));
+      const sameWords = old?.el.component?.id === c.id, lost = sameWords && walk(old!.el.children).some(({ el }) => !left.has(slotOf(el)) && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim() && !r.field)));
       if (lost && !hasWords) fail(`insertComponent: component '${c.id}' needs ${c.required?.length ? `${c.required.map((s) => `'${s}'`).join(", ")} filled` : "words"}: none of the parts left in "${old!.el.name}" is one of its slots (${walk(old!.el.children).map((n) => n.el).filter((e) => e.paragraphs).map((e) => `"${slotOf(e)}"`).slice(0, 8).join(", ")}); give its words in text`);
       const held = slots.includes("size") && !("size" in asked) && !("size" in kept) && geo.w === undefined && hasWords ? deckSizeOf(deck, slide, c.id, Object.entries({ ...carried, ...text }).filter(([k, v]) => /^metric-[0-9]+$/.test(k) && !left.has(k) && (typeof v !== "string" || (v.trim() && !NONE.test(v)))).length, longClaim(c.id, same(text.claim ?? carried.claim))) : undefined;
       // A cover whose label says what its meta row says draws it once (r6 B4: the organisation in both corners).
@@ -990,7 +990,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const done = finishInsert(titled ? { ...c, heads: [...(c.heads ?? []), "title"] } : c, children, given, imagesIn, ts, deck.theme, deck.recipe, slide.elements, box, d.notes, { ...crops, ...(photo && { image: photo }) });
         // A slot the layout needs whose part was deleted by hand: the words left are other items', so nothing is moved along.
         const gone = old?.el.component?.id === c.id ? (c.required ?? []).filter((r) => !given[r]?.trim() && !left.has(r)) : [];
-        children = typeof done === "string" ? fail(`${done}${gone.length ? ` (${gone.map((r) => `"${r}"`).join(", ")} was deleted from "${old!.el.name}"; give its words in text to set it again beside the ones left)` : ""}`) : done;
+        children = typeof done === "string" ? fail(`${done}${gone.length ? ` ("${old!.el.name}" has no ${gone.map((r) => `"${r}"`).join(", ")} left, deleted by hand or renamed past reading; give its words in text to set it again beside the ones there)` : ""}`) : done;
         // A carried table keeps its cells' fills and run styles (a row set apart with updateCell, bold words).
         const was = old && "table" in carried ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
         if (was) fillIn("table", (el) => el.type === "table" && el.rows.length === was.rows.length && el.columns.length === was.columns.length ? { ...el, cells: el.cells.map((row, r) => row.map((cell, k) => {
@@ -1089,7 +1089,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // The item an index option lights is its layout's main slot of that number (a grid's metric-3, a process's step-3):
       // with that slot left off, the option names nothing (r5 review: "metric-3":"none" kept "focus 3").
       const lights = c.required?.find((r) => /-1$/.test(r))?.replace(/-1$/, "");
-      const applies = (k: string, v: string) => k === "variant" ? hasVariant(variantOf(v)) : k === "size" ? hasSize(v) : /^table-/.test(k) ? !!tab && (k === "table-emphasis" ? tab.emphasisColumn?.index === Number(v) - 1 : list(v) === tab.columns.length)
+      const applies = (k: string, v: string) => k === "variant" ? !variants || hasVariant(variantOf(v)) : k === "size" ? !BUILTIN_IDS.has(c.id) || hasSize(v) : /^table-/.test(k) ? !!tab && (k === "table-emphasis" ? tab.emphasisColumn?.index === Number(v) - 1 : list(v) === tab.columns.length)
         : /^(focus|current|recommend|recommended)$/.test(k) && /^[1-9]\d*$/.test(v.trim()) && c.id !== "comparison" ? drawn.some((e) => slotOf(e) === `${lights}-${v.trim()}` || (!lights && new RegExp(`^[a-z]+(-[a-z]+)?-${v.trim()}$`).test(slotOf(e)))) : true;
       const dropped = Object.entries(kept).filter(([k, v]) => !applies(k, v));
       for (const [k] of dropped) delete kept[k];
@@ -1142,8 +1142,8 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         if (c.id === "pricing" && main !== undefined && Math.abs(k - 1) <= 0.01) {
           const over = [...walk([fin]), ...s2.elements.map((el) => ({ el }))].map((x) => x.el).filter((e) => e.type === "text" && slotOf(e) === "title"), head = Math.max(0, ...over.flatMap((e) => (e.paragraphs ?? []).flatMap((p) => p.runs.map((r) => r.size ?? 0))));
           const longest = walk([fin]).map((x) => x.el).filter((e) => /^price-\d+$/.test(slotOf(e))).map((e) => (e.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join(" ").trim()).sort((a, b) => b.length - a.length)[0];
-          const capped = Number(asked.size ?? kept.size ?? held?.size) <= main + 1;
-          if (head && main <= head) d.notes.push(`insertComponent "pricing": the prices ${capped ? `are at ${main}px, as "size" caps them` : `stop at ${main}px, as large as "${longest}" fits its column`}, ${main < head ? "under" : "no larger than"} the title's ${Math.round(head)}px, so the two compete (lint weak-hierarchy): ${capped ? `a larger "size"` : `write the longest price shorter (its digits are what count: thousands or ten-thousands as the unit), say what all prices share (the period, "${longest?.match(/^\D{1,4}/)?.[0].trim() || "from"}") once in the title or the source line, or show two tiers`}`);
+          const size = asked.size ?? kept.size, capped = size !== undefined && Number(size) <= main + 1, holds = !capped && size === undefined && !!held && held.size <= main + 1;
+          if (head && main <= head) d.notes.push(`insertComponent "pricing": the prices ${capped ? `are at ${main}px, as "size" caps them` : holds ? `are at ${main}px, held at their size on slide ${held.slide}` : `stop at ${main}px, as large as "${longest}" fits its column`}, ${main < head ? "under" : "no larger than"} the title's ${Math.round(head)}px, so the two compete (lint weak-hierarchy): ${capped ? `give a larger "size"` : holds ? `shorten the longest price there, so both can be set larger` : `write the longest price shorter (thousands or ten-thousands as its unit), say a word the prices share ("${/^\D{1,4}?(?=[ \d])/.exec(longest ?? "")?.[0].trim() || "from"}", the period) once in the title or the source line, or show two tiers`}`);
         }
         // A size asked for that is not the size drawn is said, with why (r6 A11: "size":"280" drew 240 and said only 240).
         const want = Number(asked.size), role = SIZE_ROLE[c.id];

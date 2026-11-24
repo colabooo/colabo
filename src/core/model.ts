@@ -249,6 +249,10 @@ export const ComponentRecordSchema = z.strictObject({
   id: z.string().min(1), options: z.record(z.string(), z.string()), scale: z.number().positive().optional(),
   // The box its calls gave (insertComponent x, y, w, h), kept by a replace that gives none (r5 B11, C10).
   box: z.strictObject({ x: z.number().optional(), y: z.number().optional(), w: z.number().positive().optional(), h: z.number().positive().optional() }).optional(),
+  // Where the group's body (its parts out of the head and foot bands) was drawn when the record was written (r7 review: a
+  // copy pasted 300px lower replaced back onto the original): a replace moves the recorded box by as much as the group
+  // has moved since, however it was moved (update, the editor's copy and paste, a copy added by hand).
+  at: z.strictObject({ x: z.number(), y: z.number(), w: z.number().nonnegative(), h: z.number().nonnegative() }).optional(),
 });
 export type ComponentRecord = z.infer<typeof ComponentRecordSchema>;
 /** A saved record as a hint, not data the deck needs (r5 review: a numeric "size" made the whole deck refuse to open):
@@ -262,7 +266,9 @@ export function recordOf(raw: unknown): ComponentRecord | undefined {
   const fine = (v: unknown, positive = false) => typeof v === "number" && Number.isFinite(v) && (!positive || v > 0);
   const b = r.box && typeof r.box === "object" && !Array.isArray(r.box) ? (r.box as Record<string, unknown>) : {};
   const box = Object.fromEntries((["x", "y", "w", "h"] as const).filter((k) => fine(b[k], k === "w" || k === "h")).map((k) => [k, b[k] as number]));
-  return { id: r.id, options, ...(fine(r.scale, true) && { scale: r.scale as number }), ...(Object.keys(box).length && { box }) };
+  const a = r.at && typeof r.at === "object" && !Array.isArray(r.at) ? (r.at as Record<string, unknown>) : {};
+  const at = fine(a.x) && fine(a.y) && fine(a.w) && fine(a.h) && (a.w as number) >= 0 && (a.h as number) >= 0 ? { x: a.x as number, y: a.y as number, w: a.w as number, h: a.h as number } : undefined;
+  return { id: r.id, options, ...(fine(r.scale, true) && { scale: r.scale as number }), ...(Object.keys(box).length && { box }), ...(at && { at }) };
 }
 /** Children use slide coordinates; x·y·w·h are the union of the children's unrotated boxes (core keeps it so). */
 // paragraphs?: undefined lets `el.paragraphs ?? []` read any element.

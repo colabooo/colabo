@@ -1,0 +1,135 @@
+// @vitest-environment happy-dom
+// Round 8 fixes (W4c, fix/r5-frictions): what the second review of the round-7 fixes found. Examples from other trades
+// (a ferry line, a dental clinic chain, a city library), never the test briefs.
+import { describe, expect, it } from "vitest";
+import { newDeck, type Deck, type GroupEl, type TableEl, type TextEl } from "./model";
+import { applyOps } from "./ops";
+import { walk } from "./tree";
+import { lintDeck } from "../lint/rules";
+import { copyOps } from "../editor/clipboard";
+
+const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
+const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]).deck;
+const els = (d: Deck, slide = 0) => walk(d.slides[slide].elements).map((n) => n.el);
+const named = (d: Deck, name: string, slide = 0) => els(d, slide).find((e) => e.name === name) as TextEl | undefined;
+const notes = (r: { notes?: string[] }) => (r.notes ?? []).join("\n");
+const lint = (d: Deck, rule: string) => lintDeck(d).filter((f) => f.rule === rule);
+const tables = (d: Deck, slide = 0) => els(d, slide).filter((e): e is TableEl => e.type === "table");
+
+const TABLE = "운항편\t정시율\t비고\n아침 첫 배\t96%\t날씨 영향 적음\n오후 배\t88%\t물때 영향\n저녁 배\t91%\t승객 많음";
+const ROW = "\n밤 배\t80%\t승객 적음";
+const SPEC = { "key-1": "첫 배", "value-1": "오전 6시 10분", "key-2": "막배", "value-2": "오후 9시 40분", "key-3": "배차", "value-3": "40분마다" };
+const slideTitle = (x: number, y: number, w: number, h: number) => ({ op: "add", slide: 0, element: { type: "text", name: "title", x, y, w, h, paragraphs: [{ runs: [{ text: "세 운항편의 정시율이 모두 목표를 넘었습니다", size: 48 }] }] } });
+
+describe("r8 N1: the slide-title clamp looks at where the title is, and never pushes a block off or squashes it", () => {
+  it("a title beside the block (no horizontal overlap) does not move a table or a spec list", () => {
+    const t = ok(deckFor("cobalt", "pitch"), [slideTitle(80, 64, 400, 300), { op: "insertComponent", slide: 0, component: "table-clean", x: 560, y: 64, w: 640, h: 568, text: { table: TABLE } }]);
+    expect(notes(t)).not.toMatch(/slide's title/);
+    expect(tables(t.deck)[0].y).toBeLessThan(80);
+    const s = ok(deckFor("cobalt", "pitch"), [slideTitle(80, 64, 400, 300), { op: "insertComponent", slide: 0, component: "spec-list", x: 560, y: 100, w: 640, text: SPEC }]);
+    expect(notes(s)).not.toMatch(/slide's title/);
+    expect(Math.min(...els(s.deck).filter((e) => e.type !== "group" && e.name !== "title").map((e) => e.y))).toBeLessThan(120);
+  });
+  it("a title below the block's y does not move it (r6: the table was drawn at 668–929, off the slide)", () => {
+    const t = ok(deckFor("cobalt", "pitch"), [slideTitle(80, 560, 1120, 80), { op: "insertComponent", slide: 0, component: "table-clean", y: 100, text: { table: TABLE } }]);
+    expect(notes(t)).not.toMatch(/slide's title/);
+    const tb = tables(t.deck)[0];
+    expect(tb.y).toBeLessThan(120);
+    expect(tb.y + tb.h).toBeLessThanOrEqual(720);
+  });
+  it("a title above the block that leaves no room for it keeps the given y and says so (y alone)", () => {
+    const t = ok(deckFor("cobalt", "pitch"), [slideTitle(80, 64, 1120, 540), { op: "insertComponent", slide: 0, component: "table-clean", y: 100, text: { table: TABLE } }]);
+    const tb = tables(t.deck)[0];
+    expect(tb.y + tb.h).toBeLessThanOrEqual(720);
+    expect(tb.y).toBeLessThan(120);
+    expect(notes(t)).toMatch(/does not fit under it|no room under it/);
+    expect(notes(t)).toMatch(/stays at y 100/);
+  });
+  it("a title above the block that would squash its box past fitting keeps the box given and says so (y and h)", () => {
+    const t = ok(deckFor("cobalt", "pitch"), [slideTitle(80, 64, 1120, 440), { op: "insertComponent", slide: 0, component: "table-clean", y: 64, h: 568, text: { table: `${TABLE}${ROW}` } }]);
+    const tb = tables(t.deck)[0];
+    expect(tb.y + tb.h).toBeLessThanOrEqual(633);
+    expect(tb.y).toBeLessThan(80);
+    expect(notes(t)).toMatch(/stays at y 64/);
+    expect(notes(t)).not.toMatch(/starts at y 5\d\d/);
+  });
+  it("a title over the block with room under it still moves the block under it", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [slideTitle(80, 64, 1120, 77), { op: "insertComponent", slide: 0, component: "table-clean", y: 100, text: { table: TABLE } }]);
+    expect(tables(d.deck)[0].y).toBeGreaterThanOrEqual(141);
+    expect(notes(d)).toMatch(/above the end of the slide's title/);
+    const b = ok(deckFor("cobalt", "pitch"), [slideTitle(80, 64, 1120, 77), { op: "insertComponent", slide: 0, component: "table-clean", y: 64, h: 568, text: { table: TABLE } }]);
+    expect(tables(b.deck)[0].y).toBeGreaterThanOrEqual(141);
+    expect(lint(b.deck, "text-overlap")).toEqual([]);
+  });
+});
+
+describe("r8 N2: a group moved since its record was written replaces where it is now", () => {
+  const base = () => ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "table-clean", x: 80, y: 100, h: 200, w: 560, text: { table: TABLE } }]).deck;
+  const copied = (dx: number, dy: number) => {
+    const d = base(), g = d.slides[0].elements[0] as GroupEl;
+    const c = ok(d, copyOps(d.slides[0], [g], dx, dy));
+    return { deck: c.deck, copy: c.created[0] };
+  };
+  it("a copy pasted 300px lower (copyOps) stays there on its first replace", () => {
+    const { deck, copy } = copied(0, 300);
+    const before = tables(deck).map((t) => t.y).sort((a, b) => a - b);
+    expect(before[1]).toBeGreaterThan(390);
+    const r = ok(deck, [{ op: "insertComponent", slide: 0, component: "table-clean", replace: copy, text: { table: `${TABLE}${ROW}` } }]);
+    const g = r.deck.slides[0].elements.find((e) => e.id === copy) as GroupEl;
+    const t = walk(g.children).map((n) => n.el).find((e) => e.type === "table")!;
+    expect(t.y).toBeGreaterThan(390);
+    expect(lint(r.deck, "text-overlap")).toEqual([]);
+    expect(notes(r)).not.toMatch(/y 100/);
+  });
+  it("a copy moved right keeps its x, and the note claims no x it did not keep", () => {
+    const { deck, copy } = copied(600, 0);
+    const r = ok(deck, [{ op: "insertComponent", slide: 0, component: "table-clean", replace: copy, text: { table: `${TABLE}${ROW}` } }]);
+    const g = r.deck.slides[0].elements.find((e) => e.id === copy) as GroupEl;
+    expect(Math.round(g.x)).toBeGreaterThanOrEqual(670);
+    expect(notes(r)).not.toMatch(/x 80\b/);
+    expect(notes(r)).toMatch(/x 680/);
+  });
+  it("a group moved by update and a copy moved after it keep their place too", () => {
+    const d = base(), g = d.slides[0].elements[0] as GroupEl;
+    const m = ok(d, [{ op: "update", target: g.id, props: { y: g.y + 260 } }]).deck;
+    const r = ok(m, [{ op: "insertComponent", slide: 0, component: "table-clean", replace: g.id, text: { table: `${TABLE}${ROW}` } }]);
+    expect(tables(r.deck)[0].y).toBeGreaterThan(350);
+    const { deck, copy } = copied(0, 300);
+    const cg = deck.slides[0].elements.find((e) => e.id === copy) as GroupEl;
+    const m2 = ok(deck, [{ op: "update", target: copy, props: { x: cg.x + 40 } }]).deck;
+    const r2 = ok(m2, [{ op: "insertComponent", slide: 0, component: "table-clean", replace: copy, text: { table: `${TABLE}${ROW}` } }]);
+    const g2 = r2.deck.slides[0].elements.find((e) => e.id === copy) as GroupEl;
+    expect(walk(g2.children).map((n) => n.el).find((e) => e.type === "table")!.y).toBeGreaterThan(390);
+  });
+  it("an unmoved group still keeps its recorded box (r6: the box as drawn)", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "table-clean", y: 100, h: 532, text: { title: "정시율", table: TABLE } }]).deck;
+    const t0 = tables(d)[0];
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "table-clean", replace: "table-clean", text: { table: `${TABLE}${ROW}` } }]);
+    expect(tables(r.deck)[0].y).toBe(t0.y);
+    expect(notes(r)).toMatch(/h 463 \(y 169–632\)/);
+  });
+  it("a record whose group lost a part (no longer the shape it was drawn) gives way to where the block is drawn", () => {
+    const d = base(), g = d.slides[0].elements[0] as GroupEl;
+    const moved = ok(d, [{ op: "update", target: g.id, props: { y: g.y + 200 } }]).deck;
+    // The same deck read back from a file with a record older than "at" (no drawn place): the drawn top wins.
+    const legacy = structuredClone(moved);
+    const lg = legacy.slides[0].elements[0] as GroupEl;
+    lg.component = { ...lg.component!, box: { x: 80, y: 100, w: 560, h: 200 } };
+    delete (lg.component as { at?: unknown }).at;
+    const r = ok(legacy, [{ op: "insertComponent", slide: 0, component: "table-clean", replace: lg.id, text: { table: `${TABLE}${ROW}` } }]);
+    expect(tables(r.deck)[0].y).toBeGreaterThan(290);
+  });
+});
+
+describe("r8 N3: after a report page re-shares its body, the result describes the block as drawn", () => {
+  it("no note about the recorded box it did not use", () => {
+    const d = ok(deckFor("ledger", "report"), [
+      { op: "insertComponent", slide: 0, component: "metric-grid", y: 244, h: 388, text: { "metric-1": "38%", "label-1": "a", "metric-2": "2.1만", "label-2": "b", "metric-3": "18만", "label-3": "c" } },
+      { op: "insertComponent", slide: 0, component: "report-page", text: { title: "분원별 실적", headline: "세 분원 모두 늘었습니다", body: "강남 +12%\n분당 +9%\n수원 +3%", source: "자료: 진료 집계" } },
+    ]).deck;
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "metric-grid", replace: "metric-grid", text: { "label-1": "매출" } }]);
+    expect(notes(r)).not.toMatch(/of the 388px box/);
+    expect(notes(r)).not.toMatch(/set low in it/);
+    expect(notes(r)).toMatch(/share the body area/);
+  });
+});

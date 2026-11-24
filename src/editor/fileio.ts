@@ -13,10 +13,11 @@ export async function readDeckFile(path: string): Promise<Deck> {
 
 export const writeDeckFile = (path: string, deck: Deck) => writeBytes(path, encodeDeck(deck, getAsset));
 
+// Headers must be ASCII; JSON escapes preserve Unicode paths and control characters.
+export const asciiJson = (path: string) => JSON.stringify(path).replace(/[^\x20-\x7e]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
 export async function writeBytes(path: string, bytes: Uint8Array): Promise<void> {
-  // Headers must be ASCII; JSON escapes preserve Unicode paths and control characters.
-  const header = JSON.stringify(path).replace(/[^\x20-\x7e]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
-  await invoke("write_file", bytes, { headers: { "x-colabo-path": header } });
+  await invoke("write_file", bytes, { headers: { "x-colabo-path": asciiJson(path) } });
 }
 
 export const pathExists = (path: string) => invoke<boolean>("path_exists", { path });

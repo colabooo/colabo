@@ -315,7 +315,8 @@ mod tests {
         assert_eq!(find("deck_save")["inputSchema"]["properties"]["overwrite"]["type"], "boolean");
         assert!(find("deck_save")["description"].as_str().unwrap().contains("overwrite: true"));
         let export = &find("export")["inputSchema"];
-        assert_eq!(export["properties"]["format"]["enum"], json!(["pptx", "pdf", "png"]));
+        assert_eq!(export["properties"]["format"]["enum"], json!(["pptx", "pdf", "png", "mp4"]));
+        assert_eq!(export["properties"]["hold"]["type"], "number");
         assert_eq!(export["properties"]["steps"]["type"], "boolean");
         assert_eq!(export["properties"]["slide"]["type"], json!(["string", "integer"]));
         assert_eq!(export["required"], json!(["format", "path"]));
@@ -335,12 +336,14 @@ mod tests {
         let find = |name: &str| all.as_array().unwrap().iter().find(|t| t["name"] == name).unwrap();
         let pointer = &find("pointer")["inputSchema"];
         let variants = pointer["oneOf"].as_array().unwrap();
-        assert_eq!(variants.len(), 4);
+        assert_eq!(variants.len(), 6);
         for (variant, (action, required)) in variants.iter().zip([
             ("move", json!(["action", "x", "y"])),
             ("click", json!(["action", "x", "y"])),
             ("drag", json!(["action", "from", "to"])),
             ("type", json!(["action", "text"])),
+            ("move", json!(["action", "target"])),
+            ("click", json!(["action", "target"])),
         ]) {
             assert_eq!(variant["type"], "object");
             assert_eq!(variant["additionalProperties"], false);
@@ -354,6 +357,12 @@ mod tests {
             }
         }
         assert_eq!(variants[1]["properties"]["clicks"]["enum"], json!([1, 2]));
+        for variant in &variants[4..] {
+            let target = &variant["properties"]["target"];
+            assert_eq!(target["required"], json!(["element"]));
+            assert_eq!(target["additionalProperties"], false);
+            assert_eq!(target["properties"]["anchor"]["enum"][0], "center");
+        }
         for end in ["from", "to"] {
             let point = &variants[2]["properties"][end];
             assert_eq!(point["required"], json!(["x", "y"]));

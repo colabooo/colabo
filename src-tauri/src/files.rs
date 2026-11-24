@@ -227,6 +227,71 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
     Ok(units)
 }
 
+/// ffmpeg answers on PATH (the MP4 export's fallback when the web view has no H.264 VideoEncoder). Async, as is
+/// ffmpeg_mp4: off the main thread, so the window keeps responding while ffmpeg runs.
+#[tauri::command]
+pub async fn ffmpeg_available() -> bool {
+    std::process::Command::new("ffmpeg").arg("-version").stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+        .status().is_ok_and(|s| s.success())
+}
+
+/// The concat list ffmpeg reads: each distinct frame for its length at `fps`, in microseconds rounded up (so with
+/// `fps=…:round=down` every change lands on its own frame, measured with ffmpeg 9); the last named twice, as the
+/// concat demuxer drops the last duration otherwise (the run cuts the video at the total with -t).
+fn concat_list(frames: &[(usize, u64)], fps: u64) -> String {
+    let mut out = String::from("ffconcat version 1.0\n");
+    for (i, (_, n)) in frames.iter().enumerate() {
+        let us = (n * 1_000_000).div_ceil(fps);
+        out += &format!("file f{i:05}.png\nduration {}.{:06}\n", us / 1_000_000, us % 1_000_000);
+    }
+    if !frames.is_empty() {
+        out += &format!("file f{:05}.png\n", frames.len() - 1);
+    }
+    out
+}
+
+/// Encodes the MP4 export's frames with ffmpeg: the body is the PNGs back to back, `x-colabo-frames` their
+/// [byte length, frame count] pairs, `x-colabo-path` the .mp4 to write (replaced atomically). Arguments are passed
+/// to ffmpeg directly, never through a shell; the work folder is a fresh temp one, removed afterwards.
+#[tauri::command]
+pub async fn ffmpeg_mp4(request: Request<'_>) -> Result<(), String> {
+    let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).ok_or(format!("missing {name} header"));
+    let path: String = serde_json::from_str(header("x-colabo-path")?).map_err(|e| format!("invalid path: {e}"))?;
+    let frames: Vec<(usize, u64)> = serde_json::from_str(header("x-colabo-frames")?).map_err(|e| format!("invalid frames: {e}"))?;
+    let target = checked_path(&path, &["mp4"])?;
+    let InvokeBody::Raw(data) = request.body() else { return Err("expected raw frame bytes".into()) };
+    encode_with_ffmpeg(target, data, &frames)
+}
+
+fn encode_with_ffmpeg(target: &Path, data: &[u8], frames: &[(usize, u64)]) -> Result<(), String> {
+    if frames.iter().map(|f| f.0).sum::<usize>() != data.len() {
+        return Err("frame lengths do not add up to the body".into());
+    }
+    let dir = std::env::temp_dir().join(format!("colabo-mp4-{}", uuid::Uuid::new_v4().simple()));
+    fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let result = (|| -> Result<(), String> {
+        let io = |e: io::Error| e.to_string();
+        let mut at = 0;
+        for (i, (len, _)) in frames.iter().enumerate() {
+            fs::write(dir.join(format!("f{i:05}.png")), &data[at..at + len]).map_err(io)?;
+            at += len;
+        }
+        fs::write(dir.join("list.txt"), concat_list(frames, 30)).map_err(io)?;
+        let out = dir.join("out.mp4");
+        let total = format!("{:.6}", frames.iter().map(|f| f.1).sum::<u64>() as f64 / 30.0);
+        let run = std::process::Command::new("ffmpeg")
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-i", "list.txt", "-vf", "fps=30:round=down,scale=1920:1080", "-t", &total])
+            .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart"])
+            .arg(&out).current_dir(&dir).output().map_err(|e| format!("ffmpeg: {e}"))?;
+        if !run.status.success() {
+            return Err(format!("ffmpeg failed: {}", String::from_utf8_lossy(&run.stderr).trim()));
+        }
+        write_atomic(target, &fs::read(&out).map_err(io)?)
+    })();
+    let _ = fs::remove_dir_all(&dir);
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,6 +313,38 @@ mod tests {
         assert_eq!(std::fs::read(dir.join("Deck-fonts/OFL.txt")).unwrap(), b"licence");
         assert!(write_font_folder(&dir.join("Deck.pdf").display().to_string(), &[]).unwrap_err().contains("file type is not allowed"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn concat_list_times_each_frame_and_repeats_the_last() {
+        assert_eq!(
+            super::concat_list(&[(10, 90), (20, 1)], 30),
+            "ffconcat version 1.0\nfile f00000.png\nduration 3.000000\nfile f00001.png\nduration 0.033334\nfile f00001.png\n"
+        );
+    }
+
+    #[test]
+    fn ffmpeg_encodes_the_frames_for_their_lengths_when_it_is_on_path() {
+        if !tauri::async_runtime::block_on(super::ffmpeg_available()) {
+            eprintln!("ffmpeg not on PATH: skipped");
+            return;
+        }
+        // A 1×1 PNG, shown for 15 frames, then again for 30: 1.5 s.
+        let png = [137u8, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 8, 215, 99, 248, 207, 192, 0, 0, 3, 1, 1, 0, 201, 254, 146, 239, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130];
+        let dir = std::env::temp_dir().join(format!("colabo-ffmpeg-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("a.mp4");
+        super::encode_with_ffmpeg(&out, &[png, png].concat(), &[(png.len(), 15), (png.len(), 30)]).unwrap();
+        let probe = std::process::Command::new("ffprobe")
+            .args(["-v", "error", "-show_entries", "format=duration:stream=codec_name,width,height,nb_frames", "-of", "csv=p=0"]).arg(&out).output();
+        if let Ok(p) = probe {
+            let text = String::from_utf8_lossy(&p.stdout).to_string();
+            assert!(text.contains("h264,1920,1080,45"), "{text}");
+            let seconds: f64 = text.lines().last().unwrap().trim().parse().unwrap();
+            assert!((seconds - 1.5).abs() < 0.1, "{seconds}");
+        }
+        assert!(super::encode_with_ffmpeg(&out, &png, &[(png.len() + 1, 1)]).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -281,8 +378,8 @@ mod tests {
     fn allowed_extensions_are_derived_in_their_listed_order() {
         // The order shows in the "expected .colabo, ..." error.
         assert_eq!(*READ_EXTENSIONS, ["colabo", "png", "jpg", "jpeg", "gif", "webp"]);
-        assert_eq!(*WRITE_EXTENSIONS, ["colabo", "pptx", "pdf", "png"]);
-        assert_eq!(*EXISTS_EXTENSIONS, ["colabo", "pptx", "pdf", "png", "jpg", "jpeg", "gif", "webp"]);
+        assert_eq!(*WRITE_EXTENSIONS, ["colabo", "pptx", "pdf", "png", "mp4"]);
+        assert_eq!(*EXISTS_EXTENSIONS, ["colabo", "pptx", "pdf", "png", "mp4", "jpg", "jpeg", "gif", "webp"]);
     }
 
     #[test]

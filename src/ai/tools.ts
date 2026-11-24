@@ -95,11 +95,12 @@ export const TOOLS = [
     overwrite: { type: "boolean", description: "With path: replace the file if it already exists (default false: refuse)" },
     chrome: { type: "boolean", description: "false leaves out selection frames, hover outlines, guides, the AI cursor and its follow frame (default true)" },
   }, [], { additionalProperties: false }),
-  tool("export", "Write the deck as .pptx (editable, with animations, transitions and morph), .pdf (optionally one page per click step) or .png (one slide). Use when the user asks for a file; the path must be absolute and its extension must match the format. An existing file is never replaced unless you pass overwrite: true (ask the user first). pptx with fonts: true also saves the bundled font files the deck uses (static TTF/OTF per weight) and their licences to <name>-fonts/ beside it, for the recipient to install; offer it when the result warns that fonts are not embedded.", {
+  tool("export", "Write the deck as .pptx (editable, with animations, transitions and morph), .pdf (optionally one page per click step) .png (one slide) or .mp4 (a 1920×1080, 30 fps H.264 video of the deck played through, no sound: each click state held hold seconds while its animations play, transitions in between, as the presenter plays them; it takes a while, roughly a second per animated frame). Use when the user asks for a file; the path must be absolute and its extension must match the format. An existing file is never replaced unless you pass overwrite: true (ask the user first). pptx with fonts: true also saves the bundled font files the deck uses (static TTF/OTF per weight) and their licences to <name>-fonts/ beside it, for the recipient to install; offer it when the result warns that fonts are not embedded.", {
     format: { type: "string", enum: contract.exportFormats },
-    path: { type: "string", description: "Absolute file path ending in .pptx, .pdf or .png" },
+    path: { type: "string", description: "Absolute file path ending in .pptx, .pdf, .png or .mp4" },
     steps: { type: "boolean", description: "pdf only: one page per click step instead of one per slide" },
     slide: { type: ["string", "integer"], description: "png only: slide id or 0-based index (default: the slide the user is viewing)" },
+    hold: { type: "number", minimum: 0.5, maximum: 30, description: "mp4 only: seconds each click state stays on screen, its animations included (default 3)" },
     overwrite: { type: "boolean", description: "Replace the file if it already exists (default false: refuse)" },
     fonts: { type: "boolean", description: "pptx only: also save the used bundled font files and their licences to <name>-fonts/ beside the PPTX (files of the same name there are replaced)" },
   }, ["format", "path"]),

@@ -82,6 +82,8 @@ fn main() {
             files::write_file,
             files::path_exists,
             files::save_font_files,
+            files::ffmpeg_available,
+            files::ffmpeg_mp4,
             recovery::recovery_read,
             recovery::recovery_write,
             recovery::recovery_clear,

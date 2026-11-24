@@ -411,7 +411,7 @@
   },
   {
     "name": "export",
-    "description": "Write the deck as .pptx (editable, with animations, transitions and morph), .pdf (optionally one page per click step) or .png (one slide). Use when the user asks for a file; the path must be absolute and its extension must match the format. An existing file is never replaced unless you pass overwrite: true (ask the user first). pptx with fonts: true also saves the bundled font files the deck uses (static TTF/OTF per weight) and their licences to <name>-fonts/ beside it, for the recipient to install; offer it when the result warns that fonts are not embedded.",
+    "description": "Write the deck as .pptx (editable, with animations, transitions and morph), .pdf (optionally one page per click step) .png (one slide) or .mp4 (a 1920×1080, 30 fps H.264 video of the deck played through, no sound: each click state held hold seconds while its animations play, transitions in between, as the presenter plays them; it takes a while, roughly a second per animated frame). Use when the user asks for a file; the path must be absolute and its extension must match the format. An existing file is never replaced unless you pass overwrite: true (ask the user first). pptx with fonts: true also saves the bundled font files the deck uses (static TTF/OTF per weight) and their licences to <name>-fonts/ beside it, for the recipient to install; offer it when the result warns that fonts are not embedded.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -420,12 +420,13 @@
           "enum": [
             "pptx",
             "pdf",
-            "png"
+            "png",
+            "mp4"
           ]
         },
         "path": {
           "type": "string",
-          "description": "Absolute file path ending in .pptx, .pdf or .png"
+          "description": "Absolute file path ending in .pptx, .pdf, .png or .mp4"
         },
         "steps": {
           "type": "boolean",
@@ -437,6 +438,12 @@
             "integer"
           ],
           "description": "png only: slide id or 0-based index (default: the slide the user is viewing)"
+        },
+        "hold": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 30,
+          "description": "mp4 only: seconds each click state stays on screen, its animations included (default 3)"
         },
         "overwrite": {
           "type": "boolean",

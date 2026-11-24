@@ -6,6 +6,7 @@ import { inTauri } from "../env";
 import { missingFonts } from "../export/fonts";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
+import { saveMp4 } from "../export/video";
 import { pathExists, saveFontFiles, writeBytes } from "./fileio";
 import { getState } from "./store";
 import { t, type Key } from "../i18n";
@@ -43,6 +44,7 @@ const ITEMS: Item[] = [
   }],
   ["exportPdf", () => saveAs("pdf", "PDF"), async (path) => writeBytes(path, await exportPdf(getState().deck))],
   ["exportPdfSteps", () => saveAs("pdf", "PDF"), async (path) => writeBytes(path, await exportPdf(getState().deck, { steps: true }))],
+  ["exportMp4", () => saveAs("mp4", "MP4"), async (path) => void (await saveMp4(getState().deck, path))],
   ["exportPngCurrent", () => saveAs("png", "PNG"), async (path) => writeBytes(path, await exportPng(getState().deck, getState().slide))],
   ["exportPngAll", async () => {
     const dir = await openDialog({ directory: true });

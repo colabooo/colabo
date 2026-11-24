@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { getFontEmbedCSS, toSvg } from "html-to-image";
 import { getAsset } from "../core/assets";
 import { paintColor, SLIDE_H, SLIDE_W, type Slide, type Theme } from "../core/model";
-import { playTransition } from "../motion/play";
+import { playStep, playTransition } from "../motion/play";
 import { hiddenAt } from "../motion/timeline";
 import { nextFrame, pageHidden, withOffscreen, withOffscreenSlide, withTimeout } from "./offscreen";
 import { SlideView } from "./SlideView";
@@ -27,7 +27,7 @@ export const captureSlideWithText = (slide: Slide, theme: Theme, opts: CaptureOp
 
 /** The frame `at` (0–1) of the transition into `next` from `prev`: the presenter's two layers (Presenter.tsx), `prev`
  * with every click done and `next` before its first, under the presenter's own animations, paused at that point. */
-export const captureTransition = (prev: Slide, next: Slide, theme: Theme, at: number) =>
+export const captureTransition = (prev: Slide, next: Slide, theme: Theme, at: number, pixelRatio = 1) =>
   withTimeout(
     withOffscreen(
       createElement("div", { style: { position: "relative", width: SLIDE_W, height: SLIDE_H, overflow: "hidden" } },
@@ -37,9 +37,21 @@ export const captureTransition = (prev: Slide, next: Slide, theme: Theme, at: nu
       async (root) => {
         const [from, to] = Array.from(root.children) as HTMLElement[];
         await playTransition({ from, to }, next.transition, prev, next, { at });
-        return rasterize(root, SLIDE_W, SLIDE_H);
+        return rasterize(root, SLIDE_W, SLIDE_H, pixelRatio);
       },
     ),
+    10_000,
+    "capture timed out",
+  );
+
+/** The frame `ms` into click step `step` of `slide` (0: what plays on entering it), as the presenter plays it: the
+ * slide as the step before left it, the step's animations paused there. */
+export const captureStepAt = (slide: Slide, theme: Theme, step: number, ms: number, pixelRatio = 1) =>
+  withTimeout(
+    withOffscreenSlide(slide, theme, async (root) => {
+      await playStep(root, slide, step, { at: ms });
+      return rasterize(root, SLIDE_W, SLIDE_H, pixelRatio);
+    }, hiddenAt(slide, step - 1)),
     10_000,
     "capture timed out",
   );

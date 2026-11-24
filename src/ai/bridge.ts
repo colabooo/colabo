@@ -16,6 +16,7 @@ import { fontWarning } from "../export/fonts";
 import contract from "../shared/contract.json";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
+import { saveMp4 } from "../export/video";
 import { flushRecovery } from "../editor/recovery-lifecycle";
 import { encodeCarried } from "../editor/carry";
 import { getState, markSaved, setAgent, setAi, setDeck } from "../editor/store";
@@ -206,8 +207,9 @@ function findSlide(ref: unknown) {
 }
 
 // Read-only (no op, no dirty flag), so it runs while paused or presenting.
-async function exportTool({ format, path, steps, slide: ref, overwrite, fonts }: any): Promise<ToolResult> {
-  if (!contract.exportFormats.includes(format)) return err("export: format must be pptx, pdf or png");
+async function exportTool({ format, path, steps, slide: ref, overwrite, fonts, hold }: any): Promise<ToolResult> {
+  if (!contract.exportFormats.includes(format)) return err("export: format must be pptx, pdf, png or mp4");
+  if (hold !== undefined && (format !== "mp4" || typeof hold !== "number" || !(hold >= 0.5 && hold <= 30))) return err("export: hold (0.5 to 30 seconds) goes only with format mp4");
   if (fonts !== undefined && (format !== "pptx" || typeof fonts !== "boolean")) return err("export: fonts (true or false) goes only with format pptx");
   const bad = targetError("export", path, format);
   if (bad) return bad;
@@ -219,6 +221,10 @@ async function exportTool({ format, path, steps, slide: ref, overwrite, fonts }:
   try {
     const exists = await existsError("export", path, overwrite);
     if (exists) return exists;
+    if (format === "mp4") {
+      const { seconds, encoder } = await saveMp4(deck, path, { hold });
+      return ok(`Exported ${deck.slides.length} slide${deck.slides.length === 1 ? "" : "s"} to ${path} (${seconds.toFixed(2)} s, 1920×1080, 30 fps, H.264 by ${encoder}, no sound)`);
+    }
     const bytes =
       format === "pptx" ? exportPptx(deck) : format === "pdf" ? await exportPdf(deck, { steps: pdfSteps }) : await exportPng(deck, deck.slides.indexOf(s!));
     await writeBytes(path, bytes);

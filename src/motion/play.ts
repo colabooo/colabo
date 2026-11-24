@@ -28,8 +28,9 @@ async function settle(anims: globalThis.Animation[], signal?: AbortSignal) {
  * up front (its fill holds the first frame); afterwards every touched element's visibility is set to
  * hiddenAt(slide, index), whether the step ran out or was finished early. Reduced motion: every
  * entrance/exit becomes a 150 ms fade, all starting together; emphasis is skipped.
+ * With `at` the step is left paused `at` ms in, and visibility is not settled.
  */
-export async function playStep(root: HTMLElement, slide: Slide, index: number, opts: Opts = {}): Promise<void> {
+export async function playStep(root: HTMLElement, slide: Slide, index: number, opts: Opts & { at?: number } = {}): Promise<void> {
   const reduce = prefersReducedMotion();
   const step = buildSteps(slide.animations)[index];
   const anims: globalThis.Animation[] = [];
@@ -48,6 +49,11 @@ export async function playStep(root: HTMLElement, slide: Slide, index: number, o
     // A re-entrance must not show its first frame while the earlier exit is still playing.
     const fill = reentering(step, i) ? "forwards" : k.fill;
     anims.push(inner.animate(k.frames, { duration: k.duration, delay: reduce ? 0 : start, easing: k.easing, fill, composite: k.composite }));
+  }
+  // `at` (ms from the step's start) leaves every animation paused there, for a still of that frame (video export).
+  if (opts.at !== undefined) {
+    for (const a of anims) { a.pause(); a.currentTime = opts.at; }
+    return;
   }
   await settle(anims, opts.signal);
   const hidden = hiddenAt(slide, index);

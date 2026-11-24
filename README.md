@@ -116,6 +116,8 @@ npm run check            # what CI runs before building: script tests, protocol 
                          # package/Cargo/Tauri/lockfile versions, npm test, npm run build, cargo test
 npm run check:mcp -- <absolute-executable>  # e.g. src-tauri/target/debug/colabo(.exe), without launching the UI
 npm run smoke            # app smoke; the default debug app needs `npm run dev`
+node scripts/agents-smoke.mjs [exe] [dir]  # two MCP clients: per-agent cursors, the other-agent note,
+                         # element pointer, MP4 export checked with ffprobe; screenshots and the MP4 go to dir
 npm run check:pptx       # exports golden decks, validates every XML part, round-trips them through LibreOffice
 ```
 

@@ -714,8 +714,8 @@ describe("handleTool", () => {
 
     it("validates format and path extension", async () => {
       const bad = (args: unknown) => handleTool("export", args);
-      expect(await bad({ format: "key", path: "/tmp/a.key" })).toEqual({ ok: false, error: "export: format must be pptx, pdf or png" });
-      expect(await bad({ path: "/tmp/a.pdf" })).toEqual({ ok: false, error: "export: format must be pptx, pdf or png" });
+      expect(await bad({ format: "key", path: "/tmp/a.key" })).toEqual({ ok: false, error: "export: format must be pptx, pdf, png or mp4" });
+      expect(await bad({ path: "/tmp/a.pdf" })).toEqual({ ok: false, error: "export: format must be pptx, pdf, png or mp4" });
       expect(await bad({ format: "pdf", path: "/tmp/a.pptx" })).toEqual({ ok: false, error: "export: path must end with .pdf" });
       expect(await bad({ format: "png" })).toEqual({ ok: false, error: "export: path must end with .png" });
       expect(await bad({ format: "pptx", path: "/tmp/pptx" })).toEqual({ ok: false, error: "export: path must end with .pptx" });
@@ -1274,4 +1274,15 @@ it("a footprint reading that never comes back holds no call: it counts as none a
     vi.useRealTimers();
     vi.mocked(invoke).mockReset();
   }
+});
+
+describe("export mp4", () => {
+  it("takes hold only with mp4, in range, and an .mp4 path", async () => {
+    const bad = (args: unknown) => handleTool("export", args);
+    expect(await bad({ format: "pdf", path: "/tmp/a.pdf", hold: 2 })).toEqual({ ok: false, error: "export: hold (0.5 to 30 seconds) goes only with format mp4" });
+    expect(await bad({ format: "mp4", path: "/tmp/a.mp4", hold: 0.1 })).toEqual({ ok: false, error: "export: hold (0.5 to 30 seconds) goes only with format mp4" });
+    expect(await bad({ format: "mp4", path: "/tmp/a.mov" })).toEqual({ ok: false, error: "export: path must end with .mp4" });
+    vi.mocked(pathExists).mockResolvedValue(true);
+    expect(await bad({ format: "mp4", path: "/tmp/a.mp4" })).toEqual({ ok: false, error: "export: /tmp/a.mp4 exists; pass overwrite: true to replace it" });
+  });
 });

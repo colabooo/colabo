@@ -66,6 +66,8 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `gradient.allowedLayouts` | cover yes, section yes, statement yes, statement-center yes, feature-name yes, hero-stat yes, product-stage yes, quote-on-image yes, image-full yes, closing-line yes, recap-grid yes | flag |
 | `glow.perSlide.max` | 1 | count |
 | `motion.entrance.duration` | 300–500 | ms |
+| `motion.exit.duration` | 200–300 | ms |
+| `motion.transition.duration` | fade 300–400, morph 600–800 | ms |
 | `motion.followDelay` | 150–250 | ms |
 | `motion.transitionTypes.max` | 2 | count |
 | `motion.clickBudget` | 1500 | ms |

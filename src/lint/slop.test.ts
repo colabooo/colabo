@@ -61,3 +61,33 @@ describe("uneven-gap", () => {
     expect(hits("uneven-gap", [shape("a", 80, 240, 320, 240), shape("b", 440, 240, 200, 240), shape("c", 800, 240, 320, 240)])).toEqual([]);
   });
 });
+
+import { applyOps } from "../core/ops";
+describe("motion-duration", () => {
+  const timed = (animations: unknown[], transition?: unknown) => {
+    const d = newDeck(); d.slides.push(newSlide());
+    const ops: unknown[] = [{ op: "add", slide: 1, element: { type: "text", name: "title" } }, { op: "add", slide: 1, element: { type: "text", name: "body", y: 300 } }, { op: "setAnimations", slide: 1, animations }];
+    if (transition) ops.push({ op: "setTransition", slide: 1, transition });
+    const r = applyOps(d, ops);
+    if (!r.ok) throw new Error(r.message);
+    return lintDeck(r.deck).filter((w) => w.rule === "motion-duration").map((w) => w.message);
+  };
+  it("warns on an entrance, an exit or a fade or morph timed outside the motion tokens", () => {
+    expect(timed([{ target: "title", kind: "entrance", effect: "fade", duration: 1200 }])).toEqual(['"title" entrance fade runs 1200 ms; keep entrances to 300–500 ms (motion.entrance.duration)']);
+    // An exit left at the op's 500 ms default is too slow.
+    expect(timed([{ target: "body", kind: "exit", effect: "fade" }])).toEqual(['"body" exit fade runs 500 ms; keep exits to 200–300 ms (motion.exit.duration)']);
+    expect(timed([], { effect: "fade", duration: 1000 })).toEqual(["the fade transition into this slide runs 1000 ms; keep fade to 300–400 ms (motion.transition.duration)"]);
+    expect(timed([], { effect: "morph", duration: 300 })).toEqual([expect.stringMatching(/^the morph transition into this slide runs 300 ms; keep morph to 600–800/)]);
+  });
+  it("lets the skill's defaults, appear, emphasis and an unranged transition pass", () => {
+    expect(timed([
+      { target: "title", kind: "entrance", effect: "fade" },
+      { target: "body", kind: "entrance", effect: "float", trigger: "withPrevious", delay: 100, duration: 400 },
+      { target: "body", kind: "emphasis", effect: "pulse", duration: 2000 },
+      { target: "title", kind: "exit", effect: "fade", duration: 250 },
+      { target: "body", kind: "entrance", effect: "appear" },
+    ], { effect: "morph", duration: 700 })).toEqual([]);
+    expect(timed([], { effect: "fade" })).toEqual([]);
+    expect(timed([], { effect: "push", duration: 900 })).toEqual([]);
+  });
+});

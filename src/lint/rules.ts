@@ -16,7 +16,7 @@ import { KB_RECIPES, RULES, covers, flag, koBand, num, pair, readingFloor, readi
 export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch",
   "focal-size", "composition-run", "step-run", "kpi-line", "unit-missing", "chart-axis", "accent-hues", "closing-empty",
   "gradient-use", "text-on-image", "photo-treatment", "placeholder-text", "sibling-size", "accent-uses", "transition-types", "role-size", "chart-scale",
-  "effect-slop", "shouty-copy", "side-margins", "uneven-gap"] as const;
+  "effect-slop", "shouty-copy", "side-margins", "uneven-gap", "motion-duration"] as const;
 type RuleId = (typeof RULE_IDS)[number];
 type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
@@ -830,6 +830,23 @@ function sideMargins(els: Element[]): string | undefined {
   return `the content starts ${fmt(left)}px from the left edge but reaches ${fmt(right)}px from the right; keep the right margin ${fmt(left)}px too`;
 }
 
+/** Animations and the transition into the slide timed outside the motion tokens (entrances, exits, fade and morph).
+ * Easing is not checked: it is fixed per effect (element effects linear as the PowerPoint presets they export to,
+ * transitions and morph an ease-in-out), and no op sets it. */
+function motionDuration(slide: Slide): [string | undefined, string][] {
+  const out: [string | undefined, string][] = [];
+  const name = (id: string) => slide.elements.find((e) => e.id === id)?.name ?? id; // animations target top-level elements
+  for (const a of slide.animations) {
+    const key = a.kind === "entrance" ? "motion.entrance.duration" : a.kind === "exit" ? "motion.exit.duration" : undefined;
+    if (!key || a.effect === "appear") continue;
+    const [lo, hi] = pair(key);
+    if (a.duration < lo || a.duration > hi) out.push([a.target, `"${name(a.target)}" ${a.kind} ${a.effect} runs ${a.duration} ms; keep ${a.kind}s to ${lo}–${hi} ms (${key})`]);
+  }
+  const t = slide.transition, range = (RULES["motion.transition.duration"].value as Record<string, [number, number]>)[t.effect];
+  if (range && (t.duration < range[0] || t.duration > range[1])) out.push([undefined, `the ${t.effect} transition into this slide runs ${t.duration} ms; keep ${t.effect} to ${range[0]}–${range[1]} ms (motion.transition.duration)`]);
+  return out;
+}
+
 /** Three or more items of one size in a row or column with unequal gaps between them (unslop: uneven spacing). */
 function unevenGaps(slide: Slide): [string, string][] {
   const items = slide.elements.filter((e) => !furnitureBand(e)), tol = num("layout.gap.tolerance"), out: [string, string][] = [];
@@ -1099,6 +1116,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     for (const [element, message] of shoutyCopy(els)) push("shouty-copy", message, element);
     push("side-margins", sideMargins(els));
     for (const [element, message] of unevenGaps(slide)) push("uneven-gap", message, element);
+    for (const [element, message] of motionDuration(slide)) push("motion-duration", message, element);
   }
   return out;
 }

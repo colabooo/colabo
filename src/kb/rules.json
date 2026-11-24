@@ -770,12 +770,48 @@
       ],
       "unit": "ms",
       "enforcedBy": [
-        "skill"
+        "skill",
+        "lint:motion-duration"
       ],
       "status": "existing",
       "source": "study §3.1 motion (≈400ms, 10fps sample)",
       "confidence": "measured",
       "note": "Matches the existing colabo-motion default."
+    },
+    "motion.exit.duration": {
+      "value": [
+        200,
+        300
+      ],
+      "unit": "ms",
+      "enforcedBy": [
+        "skill",
+        "lint:motion-duration"
+      ],
+      "status": "existing",
+      "source": "colabo-motion skill (exit fade 250 ms): an exit is shorter than an entrance",
+      "confidence": "convention"
+    },
+    "motion.transition.duration": {
+      "value": {
+        "fade": [
+          300,
+          400
+        ],
+        "morph": [
+          600,
+          800
+        ]
+      },
+      "unit": "ms",
+      "enforcedBy": [
+        "skill",
+        "lint:motion-duration"
+      ],
+      "status": "existing",
+      "source": "colabo-motion skill (fade 300–400 ms between sections, morph 600–800 ms for change)",
+      "confidence": "convention",
+      "note": "Keyed by transition effect; push and wipe are not ranged."
     },
     "motion.followDelay": {
       "value": [

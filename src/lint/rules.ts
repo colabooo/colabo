@@ -15,7 +15,8 @@ import { KB_RECIPES, RULES, covers, flag, koBand, num, pair, readingFloor, readi
 
 export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch",
   "focal-size", "composition-run", "step-run", "kpi-line", "unit-missing", "chart-axis", "accent-hues", "closing-empty",
-  "gradient-use", "text-on-image", "photo-treatment", "placeholder-text", "sibling-size", "accent-uses", "transition-types", "role-size", "chart-scale"] as const;
+  "gradient-use", "text-on-image", "photo-treatment", "placeholder-text", "sibling-size", "accent-uses", "transition-types", "role-size", "chart-scale",
+  "effect-slop", "shouty-copy", "side-margins", "uneven-gap"] as const;
 type RuleId = (typeof RULE_IDS)[number];
 type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
@@ -790,6 +791,64 @@ function gradientUse(theme: Theme, slide: Slide, els: Element[]): string[] {
   return out;
 }
 
+/** Drop shadows past one on a slide, or on a card that carries text: a shadow lifts one thing (unslop: glows and
+ * shadowed cards are machine defaults). Gradients and glows are gradient-use's. */
+function effectSlop(els: Element[]): [string | undefined, string][] {
+  const shadowed = els.filter((e) => (e.type === "shape" || e.type === "image") && e.shadow), most = num("effect.shadows.perSlide.max");
+  const out: [string | undefined, string][] = shadowed.filter((e) => e.type === "shape" && hasText(e)).map((e) => [e.id, `${q(e)} is a drop-shadowed card; drop the shadow and separate it by space or a surface colour`]);
+  if (shadowed.length > most) out.push([undefined, `${shadowed.length} drop shadows on one slide (${shadowed.map(q).join(", ")}); keep to ${most}: a shadow lifts one thing, such as a product on its floor`]);
+  return out;
+}
+
+// Latin words in capitals ("ROI" is an acronym, "GROW FASTER NOW" is shouting).
+const CAPS_WORD = /^[A-Z][A-Z'’-]+[!?.,:]*$/;
+/** Copy that shouts: a long run of capitals above label size, or exclamation marks repeated or on several lines. */
+function shoutyCopy(els: Element[]): [string | undefined, string][] {
+  const out: [string | undefined, string][] = [], words = num("copy.caps.words.max"), label = num("copy.caps.labelSize.max"), bangs = num("copy.exclaim.perSlide.max");
+  let exclaimed = 0;
+  for (const el of els) for (const pa of paras(el)) {
+    const t = paragraphsToText([pa]).trim(), caps = t.split(/\s+/).filter((w) => CAPS_WORD.test(w)).length;
+    const size = Math.max(...pa.runs.map((r) => r.size ?? 0));
+    if (caps > words && size > label) out.push([el.id, `${q(el)} sets ${caps} words in capitals at ${size}px; write it in sentence case (capitals only for a short label at ${label}px or less)`]);
+    if (/[!！]{2,}/.test(t)) out.push([el.id, `${q(el)} repeats exclamation marks ("${t.match(/\S*[!！]{2,}/)![0]}"); say it once, without them`]);
+    exclaimed += (t.match(/[!！](?=\s|$)/g) ?? []).length;
+  }
+  if (exclaimed > bangs) out.push([undefined, `${exclaimed} exclamation marks on one slide; emphasise by size, colour or dimming instead (keep to ${bangs})`]);
+  return out;
+}
+
+/** Content running closer to the right edge than it starts from the left (taste-skill: equal side margins). Bleeds (an
+ * edge at 0 or the slide's width) and furniture are left alone; a block that stops short is vertical-balance's. */
+function sideMargins(els: Element[]): string | undefined {
+  const content = els.filter((e) => !furnitureBand(e) && !fullSlide(e) && !(e.type === "shape" && e.geometry === "line"));
+  if (content.length < 2) return;
+  const left = Math.min(...content.map((e) => e.x)), right = SLIDE_W - Math.max(...content.map((e) => e.x + e.w));
+  // Inside the measured margin band on the left, past it on the right: built-in insets (a list set in from a numeral
+  // column) start further in and are not this.
+  const [lo, hi] = pair("margin.left"), tol = num("margin.side.tolerance");
+  if (right <= 0 || left < lo || left > hi || right >= lo || left - right <= tol) return;
+  return `the content starts ${fmt(left)}px from the left edge but reaches ${fmt(right)}px from the right; keep the right margin ${fmt(left)}px too`;
+}
+
+/** Three or more items of one size in a row or column with unequal gaps between them (unslop: uneven spacing). */
+function unevenGaps(slide: Slide): [string, string][] {
+  const items = slide.elements.filter((e) => !furnitureBand(e)), tol = num("layout.gap.tolerance"), out: [string, string][] = [];
+  const near = (a: number, b: number) => Math.abs(a - b) <= 2;
+  for (const [pos, size, cross, crossSize] of [["x", "w", "y", "h"], ["y", "h", "x", "w"]] as const) {
+    const done = new Set<string>();
+    for (const e of items) {
+      if (done.has(e.id)) continue;
+      const row = items.filter((o) => near(o[cross], e[cross]) && near(o[crossSize], e[crossSize]) && near(o[size], e[size])).sort((a, b) => a[pos] - b[pos]);
+      row.forEach((o) => done.add(o.id));
+      if (row.length < 3) continue;
+      const gaps = row.slice(1).map((o, i) => o[pos] - (row[i][pos] + row[i][size]));
+      if (gaps.some((g) => g < 0) || Math.max(...gaps) - Math.min(...gaps) <= tol) continue;
+      out.push([row[0].id, `${row.map(q).join(", ")} sit in a ${pos === "x" ? "row" : "column"} with gaps of ${gaps.map(fmt).join(", ")}px; space them evenly`]);
+    }
+  }
+  return out;
+}
+
 /** A gradient's colour and alpha at a point of its box, as cssGradient draws it: linear along the angle; radial a circle
  * out to the farthest corner, in an ellipse shape the ellipse through the corners (nothing shows past the shape's edge,
  * 1/√2 of the way). Before the first stop and past the last, that stop's colour. */
@@ -1036,6 +1095,10 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     for (const [element, message] of readingSize(deck.recipe, els, layoutAt)) push("small-text", message, element);
     for (const [element, message] of siblingSizes(els, (id) => (top.get(id) === id ? "" : top.get(id) ?? ""))) push("sibling-size", message, element);
     push("accent-uses", accentUses(theme, els, (id) => (top.get(id) === id ? "" : top.get(id) ?? "")));
+    for (const [element, message] of effectSlop(els)) push("effect-slop", message, element);
+    for (const [element, message] of shoutyCopy(els)) push("shouty-copy", message, element);
+    push("side-margins", sideMargins(els));
+    for (const [element, message] of unevenGaps(slide)) push("uneven-gap", message, element);
   }
   return out;
 }

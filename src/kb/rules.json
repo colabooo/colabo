@@ -266,7 +266,8 @@
       ],
       "unit": "px",
       "enforcedBy": [
-        "skill"
+        "skill",
+        "lint:side-margins"
       ],
       "status": "existing",
       "source": "study §4.3 item 3 (4.2–6.9% of width), §5.5 item 7 (4.8–6.7%)",
@@ -860,6 +861,71 @@
       "source": "study §4.2 H2 (two-line statement 1.45), H6 (heavy display 1.15), H8 (IR body 1.6)",
       "confidence": "measured",
       "note": "Lowest line height lint display-leading accepts for multi-line Hangul, by size band (kb koBand): display from 72px, statement 56–71, title 32–55, body below. kb.test.ts checks that every multi-line role of type-scale.json clears its band; the values the fitter sets are type-scale.json's. A deck without a recipe keeps the old check: multi-line Hangul at 36px or more under `none`."
+    },
+    "effect.shadows.perSlide.max": {
+      "value": 1,
+      "unit": "count",
+      "enforcedBy": [
+        "lint:effect-slop"
+      ],
+      "status": "existing",
+      "source": "unslop README (heydamir/unslop): slop tells — glows, emoji labels, shouty copy, uneven spacing; principles 20, 42 (no drop-shadowed cards)",
+      "confidence": "convention",
+      "note": "A shadow on a shape that carries text (a card) warns at any count. Gradients and glows are gradient-use."
+    },
+    "copy.caps.words.max": {
+      "value": 3,
+      "unit": "words",
+      "enforcedBy": [
+        "lint:shouty-copy"
+      ],
+      "status": "existing",
+      "source": "unslop README (heydamir/unslop): slop tells — glows, emoji labels, shouty copy, uneven spacing; colabo-design: capitals only for small Latin labels",
+      "confidence": "convention",
+      "note": "Latin words in capitals in one paragraph above copy.caps.labelSize.max; acronyms up to this count pass."
+    },
+    "copy.caps.labelSize.max": {
+      "value": 24,
+      "unit": "px",
+      "enforcedBy": [
+        "lint:shouty-copy"
+      ],
+      "status": "existing",
+      "source": "unslop README (heydamir/unslop): slop tells — glows, emoji labels, shouty copy, uneven spacing",
+      "confidence": "convention",
+      "note": "Text this size or smaller may be a capitals label."
+    },
+    "copy.exclaim.perSlide.max": {
+      "value": 1,
+      "unit": "count",
+      "enforcedBy": [
+        "lint:shouty-copy"
+      ],
+      "status": "existing",
+      "source": "unslop README (heydamir/unslop): slop tells — glows, emoji labels, shouty copy, uneven spacing; principle 20 (never emphasise by exclamation)",
+      "confidence": "convention",
+      "note": "A repeated mark (!!) warns at any count."
+    },
+    "margin.side.tolerance": {
+      "value": 16,
+      "unit": "px",
+      "enforcedBy": [
+        "lint:side-margins"
+      ],
+      "status": "existing",
+      "source": "taste-skill README (Leonxlnx/taste-skill): one content width, equal left and right margins",
+      "confidence": "convention"
+    },
+    "layout.gap.tolerance": {
+      "value": 8,
+      "unit": "px",
+      "enforcedBy": [
+        "lint:uneven-gap"
+      ],
+      "status": "existing",
+      "source": "unslop README (heydamir/unslop): slop tells — glows, emoji labels, shouty copy, uneven spacing",
+      "confidence": "convention",
+      "note": "Three or more top-level items of one size in a row or column; their gaps may differ by this much."
     }
   }
 }

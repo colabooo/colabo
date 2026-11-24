@@ -70,6 +70,12 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `motion.transitionTypes.max` | 2 | count |
 | `motion.clickBudget` | 1500 | ms |
 | `ko.lineHeight.min` | display 1.15, statement 1.3, title 1.25, body 1.4, none 1.2 | line-height |
+| `effect.shadows.perSlide.max` | 1 | count |
+| `copy.caps.words.max` | 3 | words |
+| `copy.caps.labelSize.max` | 24 | px |
+| `copy.exclaim.perSlide.max` | 1 | count |
+| `margin.side.tolerance` | 16 | px |
+| `layout.gap.tolerance` | 8 | px |
 
 Decks without a recipe: `words.max` 40, `words.target` 30, `type.body.min` 19, `layout.balance.min` 70.
 

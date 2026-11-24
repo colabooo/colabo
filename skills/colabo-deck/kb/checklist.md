@@ -51,5 +51,6 @@ Run this on a finished deck, after `lint` (deck-wide) and after rendering every 
 | S20 | The content fills the slide: no dead band at the bottom or on the right where it ran out (a read page reaches `layout.balance.min` with a figure and its explanation, or two blocks)? | `vertical-balance` |
 | S23 | No component sample text is left ("Source: name, date", "What this step involves")? | `placeholder-text` |
 | S24 | The items of one row or list are one size, and one role (every statement, every hero number) is one size across the deck? | `sibling-size`, `role-size` |
+| S25 | No slop tells: at most one drop shadow and none on a text card, no shouting in capitals or repeated exclamation marks, equal left and right margins, even gaps between same-size items? | `effect-slop`, `shouty-copy`, `side-margins`, `uneven-gap` |
 | S21 | Builds use only add or focus (`dim`), in speaking order, within `motion.clickBudget` per click? | — |
 | S22 | No figures, quotes, customers or logos have been invented, and the hand-over names every figure you derived, every label you supplied (sources, cover date, presenter) and every assumption? | — |

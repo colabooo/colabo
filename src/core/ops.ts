@@ -37,7 +37,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, roleStyle, roleSizes, mainRoleSize, rescrim, layoutIdOf, roleFamily, familyOf, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
+import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, roleStyle, roleSizes, mainRoleSize, rescrim, layoutIdOf, roleFamily, longClaim, familyOf, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
 import { face, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, translate, updated, walk, type Path } from "./tree";
@@ -511,18 +511,23 @@ function numberSlides(d: Draft) {
 
 /** The size a role already has in the deck (its smallest, lint role-size's), for an insert or replace that names none
  * (r4 C5, A6: holding one role at one size took "size" on every later insert): the cap and the slide it comes from. */
-function deckSizeOf(deck: Deck, slide: Slide, id: string, items?: number): { size: number; slide: number } | undefined {
+function deckSizeOf(deck: Deck, slide: Slide, id: string, items?: number, long = false): { size: number; slide: number } | undefined {
   let best: { size: number; slide: number } | undefined;
   deck.slides.forEach((s, i) => {
     if (s === slide || s.stepOf) return;
     for (const e of s.elements) {
       const eid = layoutIdOf(e);
-      if (!eid || familyOf(e, eid) !== roleFamily(id, items)) continue;
+      if (!eid || familyOf(e, eid) !== roleFamily(id, items, long)) continue;
       const z = mainRoleSize(e);
       if (z && (!best || z < best.size)) best = { size: z, slide: i + 1 };
     }
   });
   return best;
+}
+/** Words of the recipe's budget (words.max) a slide has left once `el` is on it, its words outside the head and foot bands. */
+function spare(slide: Slide, el: Element, recipe: string | undefined): number {
+  const texts = walk([...slide.elements, el]).map((n) => n.el).filter((e) => e.type !== "table" && e.type !== "group" && e.y + e.h > 64 && e.y < 620);
+  return kbNum("words.max", recipe) - texts.reduce((n, e) => n + (e.paragraphs ?? []).flatMap((p) => p.runs.map((r) => r.text).join("").split(/\s+/)).filter((w) => /[\p{L}\p{N}]/u.test(w) && !/^0?\d$/.test(w)).length, 0);
 }
 /** The insert result's line on its display sizes (r3 C2: the size a component chose was known only from deck lint):
  * the size each took and, where the same role stands at another size elsewhere in the deck, the size to pass. */
@@ -541,6 +546,25 @@ function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined 
 }
 /** The type role whose largest size bounds a layout's `size` (its main text). */
 const SIZE_ROLE: Record<string, import("./components").Role> = { "hero-stat": "hero", "metric-grid": "hero", "metric-grid-2": "hero", "metric-grid-4": "hero", statement: "statement", "statement-center": "statement", "before-after": "display", pricing: "display" };
+/** The slots of a component group's parts renamed by a build that did not record them (a second group or a pasted copy in an
+ * older deck): where a slot the layout needs is missing by name, a name that is a slot and a number ("title-2",
+ * "metric-1-2") is that slot, and a numbered family without its first ("metric-4", "metric-5") is counted from one. */
+function inferSlots(g: GroupEl, c: Component, slots: string[]) {
+  const parts = walk(g.children).map((n) => n.el), has = new Set(parts.map(slotOf));
+  if (!c.required?.length || c.required.every((s) => has.has(s))) return;
+  const known = new Set(slots), families = new Map<string, Element[]>();
+  for (const e of parts) {
+    if (e.slot !== undefined) continue;
+    const bare = e.name.replace(/-\d+$/, "");
+    if (bare !== e.name && known.has(bare)) e.slot = bare;
+    else if (/\d/.test(e.name)) { const k = family(e.name); families.set(k, [...(families.get(k) ?? []), e]); }
+  }
+  for (const row of families.values()) {
+    const at = (e: Element) => Number(/\d+/.exec(e.name)![0]);
+    if (row.some((e) => at(e) === 1)) continue;
+    row.sort((a, b) => at(a) - at(b)).forEach((e, i) => { e.slot = e.name.replace(/\d+/, String(i + 1)); });
+  }
+}
 /** Roles a hand-added text may take (add {"type":"text","role":…}): the type roles of the deck's scale, and the parts a
  * page is built of. */
 const TEXT_ROLES: Record<string, { role: import("./components").Role; more?: Record<string, unknown>; lh?: number }> = {
@@ -733,6 +757,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // ponytail: the room is the box over the design's 1120px width when w scales it too; a narrower design would need its own width.
       const room = box ? box.h / (geo.w ? geo.w / 1120 : 1) : undefined;
       const slots = slotsOf(c, ts);
+      if (old?.el.component?.id === c.id) inferSlots(old.el, c, [...slots, ...imageSlotsOf(c, ts)]);
       const NONE = /^\s*none\s*$/i;
       // The call's text read once, an older slot name (an alias) as the slots it stands for, before anything reads it (r6
       // review: "source":"none" was recorded as "source" while the hero's footnote stayed drawn, and "source" words after
@@ -841,12 +866,12 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const anchored = (el: ImageEl, assetId: string) => { const a = getAsset(assetId); return anchor && a ? anchorCrop(el, a, anchor) : undefined; };
       for (const k of Object.keys(kept)) if (k in carried) delete kept[k];
       const asked = Object.fromEntries(Object.entries(text).filter(([k, v]) => typeof v === "string" && (OPTION.test(k) || offSlot(k, v)))) as Record<string, string>;
+      const same = (v: unknown) => (typeof v === "string" ? v : Array.isArray(v) ? (v as Paragraph[]).map((p) => p.runs.map((r) => r.text).join("")).join(" ") : "").replace(/\s+/g, " ").trim();
       // With no size given or kept, the main display slot is held at the size the role already has in the deck (r4 C5);
       // a block placed at a width of its own (w) is its own size.
       const hasWords = Object.entries({ ...carried, ...text }).some(([k, v]) => !VALUE.test(k) && (typeof v !== "string" || (v.trim() && !NONE.test(v))));
-      const held = slots.includes("size") && !("size" in asked) && !("size" in kept) && geo.w === undefined && hasWords ? deckSizeOf(deck, slide, c.id, Object.entries({ ...carried, ...text }).filter(([k, v]) => /^metric-[0-9]+$/.test(k) && !left.has(k) && (typeof v !== "string" || (v.trim() && !NONE.test(v)))).length) : undefined;
+      const held = slots.includes("size") && !("size" in asked) && !("size" in kept) && geo.w === undefined && hasWords ? deckSizeOf(deck, slide, c.id, Object.entries({ ...carried, ...text }).filter(([k, v]) => /^metric-[0-9]+$/.test(k) && !left.has(k) && (typeof v !== "string" || (v.trim() && !NONE.test(v)))).length, longClaim(c.id, same(text.claim ?? carried.claim))) : undefined;
       // A cover whose label says what its meta row says draws it once (r6 B4: the organisation in both corners).
-      const same = (v: unknown) => (typeof v === "string" ? v : Array.isArray(v) ? (v as Paragraph[]).map((p) => p.runs.map((r) => r.text).join("")).join(" ") : "").replace(/\s+/g, " ").trim();
       const twice = /^cover(-image)?$/.test(c.id) && slots.includes("meta-left") && !left.has("label") && !left.has("meta-left") && !!same(text.label ?? carried.label) && same(text.label ?? carried.label) === same(text["meta-left"] ?? carried["meta-left"]);
       if (twice) { aliasNotes.push(`insertComponent "${c.id}": "label" and "meta-left" are the same words ("${same(text.label ?? carried.label)}"), drawn once, in the meta row: the label names the event, the series or the kind of document, meta-left who presents it; "meta-left":"none" with a label draws it at the top instead`); left.add("label"); }
       const textIn = Object.fromEntries(Object.entries({ ...kept, ...(held && { size: String(held.size) }), ...carried, ...text }).filter(([slot]) => !left.has(slot)));
@@ -976,9 +1001,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       if (box && !("implicit" in box) && el.type === "group") {
         const parts = walk(el.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e) && !(e.w >= 1200 && e.h >= 600) && !(titledBlock && slotOf(e) === "title"));
         const top = Math.min(...parts.map((e) => e.y)), bottom = Math.max(...parts.map((e) => e.y + e.h)), y0 = box.top ?? top, h = box.h;
-        const lowered = top > y0 + 8;
+        const lowered = top > y0 + 8, items = new Set(parts.map((e) => /^(?:metric|step|year|left|key)-(\d+)$/.exec(slotOf(e))?.[1]).filter(Boolean)).size;
         if (parts.length && bottom - top < FILL_SHARE * h)
-          boxNotes.push(`insertComponent "${c.id}": the block is ${Math.round(bottom - top)}px of the ${Math.round(h)}px box (y ${Math.round(y0)}–${Math.round(y0 + h)}), ${lowered ? `set low in it to end at y ${Math.round(bottom)} (the page's balance line, lint vertical-balance)` : "hung from its top"}: its type is already as large as the deck's scale and its widest item allow. A smaller h sets it tighter; to fill the room give each item a second line (a label's context, a step's description) or use fewer, larger items`);
+          boxNotes.push(`insertComponent "${c.id}": the block is ${Math.round(bottom - top)}px of the ${Math.round(h)}px box (y ${Math.round(y0)}–${Math.round(y0 + h)}), ${lowered ? `set low in it to end at y ${Math.round(bottom)} (the page's balance line, lint vertical-balance)` : "hung from its top"}: its type is already as large as the deck's scale and its widest item allow. A smaller h sets it tighter; ${spare(slide, el, deck.recipe) >= 2 * items ? `${spare(slide, el, deck.recipe)} of the recipe's words for a slide are left: a second line for each item (a label's context, a step's description) fills it` : `the slide's words are at the recipe's budget, so fill the room with fewer or shorter items (they set larger) or another layout, not more words`}`);
         // An h given in this call that the block stops short of by a tenth or more is said too (r6 B8: a comparison given the
         // body area stopped 72px short of it and said nothing).
         else if (parts.length && op.h !== undefined && bottom - y0 < 0.9 * h)
@@ -1032,7 +1057,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           const words = walk((fin as GroupEl).children).map((x) => x.el).filter((e) => (e.paragraphs ?? []).some((p) => p.runs.some((r) => Math.round(r.size ?? 0) === main))).map((e) => e.paragraphs!.map((p) => p.runs.map((r) => r.text).join("")).join(" "));
           const top = role && face(role, ts, words.some((w) => /[가-힯]/.test(w))).size[1];
           const longest = words.sort((a, b) => b.length - a.length)[0];
-          d.notes.push(`insertComponent "${c.id}": "size":"${asked.size}" is the most it may take and is not reached: drawn at ${main}px, ${top && main >= top - 1 ? `the largest the deck's scale sets a ${role} at` : `as large as ${longest ? `"${longest}" fits` : "its words fit"} in the layout's width and room`}; ${top && main >= top - 1 ? `${top}px is the size to hold the deck's at` : `shorten it, or hold the others at ${main}px with "size":"${main}"`}`);
+          d.notes.push(`insertComponent "${c.id}": "size":"${asked.size}" is the most it may take and is not reached: drawn at ${main}px, ${top && main >= top - 1 ? `the ${role} role's largest in this deck's scale` : `as large as ${longest ? `"${longest}" fits` : "its words fit"} in the layout's width and room`}; ${top && main >= top - 1 ? `${top}px is the size to hold the deck's at` : `shorten it, or hold the others at ${main}px with "size":"${main}"`}`);
         }
       }
       // The box kept as drawn: x and y where they were placed (r7 review: "x 80 kept" for a copy at x 680).

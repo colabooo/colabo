@@ -243,7 +243,7 @@ describe("role-size: one role, one size across the deck", () => {
   it("lists the sizes and slides; whole-pixel rounding decides near sizes; a step copy is its run", () => {
     // r5 B14, C4: filed under the slide that is off (slide 2), on its group, not under slide 1.
     const d = deckOf("keynote", claim(64), claim(80), claim(64)), w = only(d, "role-size");
-    expect(w.map((x) => x.message)).toEqual(['statement-center "claim" is 80px here and 64px on slides 1, 3; one role reads as one size across the deck: hold it at one size (the tightest is 64px, slides 1, 3): re-run it with "size":"64" in text (insertComponent with replace; it caps the text)']);
+    expect(w.map((x) => x.message)).toEqual(['statement "claim" is 80px here and 64px on slides 1, 3; one role reads as one size across the deck: hold it at one size (the tightest is 64px, slides 1, 3): re-run it with "size":"64" in text (insertComponent with replace; it caps the text)']);
     expect(w[0].slide).toBe(d.slides[1].id);
     // r3 B12: 80 / 64 = 1.25 is seen side by side (a warning); within 10% it stays info.
     expect(msgs(deckOf("keynote", claim(64), claim(70)), "role-size")[0]).toMatch(/^\(info\) /);

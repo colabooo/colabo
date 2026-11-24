@@ -16,6 +16,8 @@ const group = (d: Deck, name: string, slide = 0) => d.slides[slide].elements.fin
 const part = (g: GroupEl, slot: string) => walk(g.children).map((n) => n.el).find((e) => slotOf(e) === slot) as TextEl | undefined;
 const textOf = (e: Element | undefined) => (e?.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n");
 const notes = (r: { notes?: string[] }) => (r.notes ?? []).join("\n");
+const boxOf = (es: Element[]) => ({ top: Math.min(...es.map((e) => e.y)), bottom: Math.max(...es.map((e) => e.y + e.h)) });
+const sizeOf = (e: Element | undefined) => Math.max(...(e?.paragraphs ?? []).flatMap((p) => p.runs.map((r) => r.size ?? 0)));
 const lint = (d: Deck, rule: string) => lintDeck(d).filter((f) => f.rule === rule);
 const ins = (slide: number, component: string, text?: Record<string, string>, more: Record<string, unknown> = {}) => ({ op: "insertComponent", slide, component, ...(text && { text }), ...more });
 
@@ -60,6 +62,17 @@ describe("r9 7a: the second group of one layout on a slide re-runs (its parts we
     const n = ok(d, [ins(0, "table-clean", { "table-emphasis": "2" }, { replace: "table-clean-2" })]).deck, g = group(n, "table-clean-2");
     expect(walk(g.children).some(({ el }) => el.type === "table" && el.rows.length === 3 && el.emphasisColumn?.index === 1)).toBe(true);
     expect(part(g, "source")!.y).toBeGreaterThanOrEqual(660);
+  });
+  it("a second group or a pasted copy from a deck saved before slots were recorded", () => {
+    const bare = (e: Element): Element => { const { slot: _s, ...x } = e; return (x.type === "group" ? { ...x, children: x.children.map(bare) } : x) as Element; };
+    const d = structuredClone(two());
+    d.slides[0].elements = d.slides[0].elements.map(bare);
+    const g = group(ok(d, [ins(0, "metric-grid", { "metric-2": "12분" }, { replace: "metric-grid-2" })]).deck, "metric-grid-2");
+    expect([textOf(part(g, "metric-1")), textOf(part(g, "label-1")), textOf(part(g, "metric-2")), textOf(part(g, "label-2"))]).toEqual(["91%", "도입 뒤 이행률", "12분", "도입 뒤 대기"]);
+    const T2 = structuredClone(ok(deckFor("forest", "pitch"), [ins(0, "statement-center", { claim: "한 문장", support: "받침" }), ins(0, "statement-center", { claim: "두 번째", support: "둘째 받침" })]).deck);
+    T2.slides[0].elements = T2.slides[0].elements.map(bare);
+    const s = group(ok(T2, [ins(0, "statement-center", { claim: "바뀐 문장" }, { replace: "statement-center-2" })]).deck, "statement-center-2");
+    expect([textOf(part(s, "claim")), textOf(part(s, "support"))]).toEqual(["바뀐 문장", "둘째 받침"]);
   });
   it("update cannot set slot", () => {
     const d = two(), r = applyOps(d, [{ op: "update", slide: 0, target: "label-1", props: { slot: "metric-1" } }]);
@@ -117,7 +130,7 @@ describe("r9 3b, 3c: an h or a size that is not honoured is said, with why", () 
   const hero = (text: Record<string, string>) => ok(deckFor("daylight", "keynote"), [ins(0, "hero-stat", { caption: "첫 탐방로가 다시 열린 해", ...text })]);
   it("hero-stat size 280 over a wide number: drawn smaller, why, and what to hold", () => {
     const r = hero({ number: "2019년", size: "280" });
-    expect(notes(r)).toMatch(/"size":"280" is the most it may take and is not reached: drawn at \d+px, (the largest the deck's scale sets a hero at|as large as "2019년" fits)/);
+    expect(notes(r)).toMatch(/"size":"280" is the most it may take and is not reached: drawn at \d+px, (the hero role's largest in this deck's scale|as large as "2019년" fits)/);
   });
   it("a size reached, and one left out, say nothing of it", () => {
     expect(notes(hero({ number: "62%", size: "200" }))).not.toMatch(/not reached/);
@@ -235,5 +248,125 @@ describe("r9 6f: a cover says who presents it once", () => {
     const r = cover("운영위원회 사전 자료", "한빛도서관");
     expect(els(r.deck).map((e) => e.name)).toContain("label");
     expect(notes(r)).not.toMatch(/drawn once/);
+  });
+});
+
+describe("r9 1: a row of short items fills the body area it is given", () => {
+  const STEPS = { "step-1": "길로만", "step-2": "되가져오기", "step-3": "멀리서 보기", "step-4": "불 끄기" };
+  const block = (d: Deck) => els(d).filter((e) => e.type !== "group" && !["title", "source", "page-number", "section-label", "headline", "deck-name", "rule"].includes(slotOf(e)) && e.y >= 120);
+  const CASES: [string, string, string, string, Record<string, string>][] = [
+    ["daylight", "keynote", "process", "four step names", { title: "산을 지키는 네 가지", ...STEPS }],
+    ["daylight", "keynote", "process", "two step names", { title: "두 가지만", "step-1": "길로만 걷기", "step-2": "쓰레기 되가져오기" }],
+    ["forest", "pitch", "process", "four steps with a line each", { title: "접수되면 4분 안에 끝납니다", "step-1": "접수", "step-1-body": "기존 예약과 연결", "step-2": "자동 배정", "step-2-body": "4분 안에 확정", "step-3": "문자 안내", "step-3-body": "시간과 담당 안내", "step-4": "진료 기록", "step-4-body": "차트로 자동 저장" }],
+    ["forest", "pitch", "metric-grid", "three figures, one-line labels", { title: "6개월 뒤의 숫자", "metric-1": "−31%", "label-1": "대기 시간", "metric-2": "+9%p", "label-2": "예약 이행률", "metric-3": "−72%", "label-3": "배정 업무 시간" }],
+    ["forest", "pitch", "metric-grid-2", "two figures", { title: "두 숫자가 줄어듭니다", "metric-1": "−31%", "label-1": "대기 시간", "metric-2": "−72%", "label-2": "배정 업무 시간" }],
+    ["forest", "pitch", "metric-grid-4", "four figures", { title: "네 숫자", "metric-1": "82%", "label-1": "이행률", "metric-2": "24분", "label-2": "대기", "metric-3": "310시간", "label-3": "빈 시간", "metric-4": "8곳", "label-4": "진료실" }],
+    ["forest", "pitch", "timeline-years", "four dates", { title: "10주면 적용됩니다", "year-1": "1~2주", "event-1": "데이터 연동", "year-2": "3~6주", "event-2": "외래 시범", "year-3": "7~8주", "event-3": "성과 평가", "year-4": "9~10주", "event-4": "전체 확대", current: "2" }],
+    ["daylight", "keynote", "timeline-years", "four years", { title: "길이 열린 해", "year-1": "1998", "event-1": "첫 구간", "year-2": "2007", "event-2": "능선길", "year-3": "2016", "event-3": "계곡길", "year-4": "2024", "event-4": "전 구간", current: "4" }],
+  ];
+  for (const [preset, recipe, component, what, text] of CASES) it(`${recipe} ${component}: ${what}`, () => {
+    const r = ok(deckFor(preset, recipe), [ins(0, component, text)]), b = boxOf(block(r.deck)), t = els(r.deck).find((e) => slotOf(e) === "title")!;
+    const room = 632 - (t.y + t.h);
+    expect((b.bottom - b.top) / room).toBeGreaterThanOrEqual(0.75);
+    expect(b.top - (t.y + t.h)).toBeLessThanOrEqual(64);
+    expect(b.bottom).toBeLessThanOrEqual(648);
+    for (const rule of ["near-align", "text-overlap", "weak-hierarchy", "vertical-balance", "accent-uses", "off-canvas", "sibling-size"]) expect(lint(r.deck, rule), rule).toEqual([]);
+    expect(notes(r)).not.toMatch(/second line/);
+  });
+  const PAGE = ins(0, "report-page", { title: "이용 요약", headline: "방문이 대출보다 빠르게 늘어남", source: "자료: 도서관 집계" });
+  const READ: [string, Record<string, string>][] = [
+    ["process", { "step-1": "설계", "step-1-body": "좌석 412개 배치 확정", "step-2": "시범", "step-2-body": "3층에서 4주 운영", "step-3": "확대", "step-3-body": "모든 층으로 3주" }],
+    ["timeline-years", { "year-1": "25 Q3", "event-1": "동부 착공", "year-2": "26 Q1", "event-2": "서부 개관", "year-3": "26 Q3", "event-3": "동부 개관", "year-4": "27 Q1", "event-4": "남부 개관" }],
+    ["metric-grid", { "metric-1": "41.2만 명", "label-1": "방문자\n전년 대비 +12%", "metric-2": "28.9만 권", "label-2": "대출\n전년 대비 +4.7%", "metric-3": "0.70권", "label-3": "방문당 대출\n전년 0.75권" }],
+    ["metric-grid-2", { "metric-1": "1.4만 명", "label-1": "강좌 신청\n정원 1.1만 명", "metric-2": "34%", "label-2": "앱 예약\n전년 25%" }],
+    ["spec-list", { "key-1": "평일", "value-1": "오전 9시 ~ 밤 9시", "key-2": "주말", "value-2": "오전 9시 ~ 오후 6시", "key-3": "휴관", "value-3": "매월 둘째 월요일" }],
+  ];
+  for (const [component, text] of READ) it(`report ${component}: from the top of the page's body area past the balance line, not sunk to it`, () => {
+    const r = ok(deckFor("ledger", "report"), [PAGE, ins(0, component, text)]), g = group(r.deck, component);
+    const b = boxOf(walk(g.children).map((n) => n.el).filter((e) => e.y < 640));
+    expect(b.top).toBeLessThanOrEqual(252);
+    expect(b.bottom).toBeGreaterThanOrEqual(540);
+    for (const rule of ["vertical-balance", "near-align", "text-overlap", "weak-hierarchy"]) expect(lint(r.deck, rule), rule).toEqual([]);
+  });
+  it("the steps keep their names and parts, so a step run and a replace work as before; focus lights one", () => {
+    const d = ok(deckFor("daylight", "keynote"), [ins(0, "process", { title: "네 가지", ...STEPS, focus: "2" })]).deck;
+    expect(els(d).map((e) => e.name)).toEqual(expect.arrayContaining(["num-1", "track-1", "step-1", "num-4", "track-4", "step-4"]));
+    expect((els(d).find((e) => e.name === "track-2") as ShapeEl).stroke!.color).toBe("accent1");
+    const run = ok(d, [{ op: "stepRun", slide: 0, steps: [1, 2].map((i) => ({ focus: [`num-${i}`, `track-${i}`, `step-${i}`] })) }]);
+    expect(run.deck.slides).toHaveLength(2);
+  });
+  it('variant "columns" keeps the items side by side, recorded for the next replace; "rows" sets a filling row down', () => {
+    const d = ok(deckFor("daylight", "keynote"), [ins(0, "process", { title: "네 가지", ...STEPS, variant: "columns" })]).deck;
+    const ys = (x: Deck) => new Set([1, 2, 3, 4].map((i) => els(x).find((e) => e.name === `step-${i}`)!.y)).size;
+    expect(ys(d)).toBe(1);
+    expect(ys(ok(d, [ins(0, "process", { "step-4": "불 끄고 자기" }, { replace: "process" })]).deck)).toBe(1);
+    expect(ys(ok(d, [ins(0, "process", { variant: "rows" }, { replace: "process" })]).deck)).toBe(4);
+  });
+  it("a page's figures beside its bullets stay a row, and long descriptions keep the columns", () => {
+    const d = ok(deckFor("ledger", "report"), [ins(0, "report-page", { title: "이용", headline: "방문이 늘어남", body: "하나\n둘\n셋" }), ins(0, "metric-grid-2", { "metric-1": "1.4만 명", "label-1": "강좌 신청", "metric-2": "34%", "label-2": "앱 예약" })]).deck;
+    expect(new Set(["metric-1", "metric-2"].map((n) => els(d).find((e) => e.name === n)!.y)).size).toBe(1);
+  });
+  it("a keynote's words at their budget are not told to add a second line", () => {
+    const r = ok(deckFor("daylight", "keynote"), [ins(0, "process", { title: "산을 지키는 네 가지 약속 이야기", ...STEPS, variant: "columns" }, { y: 190, h: 440 })]);
+    expect(notes(r)).toMatch(/at the recipe's budget/);
+    expect(notes(r)).not.toMatch(/second line/);
+  });
+  it("comparison on a read page: its titles stay under the head message", () => {
+    const r = ok(deckFor("ledger", "report"), [PAGE, ins(0, "comparison", { "left-title": "증설", "left-1": "투자 8억 원", "left-2": "분관 3곳", "right-title": "시간", "right-1": "이용 4%", "right-2": "인건비 1,200만 원" }, { y: 244, h: 388 })]);
+    expect(lint(r.deck, "weak-hierarchy")).toEqual([]);
+  });
+});
+
+describe("r9 5: sizes", () => {
+  const PRICES = { title: "구축비 300만 원, 진료실당 월 12,000원입니다", "tier-1": "시범", "price-1": "0원", "includes-1": "진료실 8곳, 4주", "tier-2": "월 계약", "price-2": "28.8만 원", "includes-2": "24곳 × 월 12,000원", "tier-3": "연 계약", "price-3": "25.9만 원", "includes-3": "월 환산, 10% 할인", recommended: "1", source: "자료: 가격 정책" };
+  it("pricing: the prices out-size the title, take `size`, are one role across slides and fill the body area", () => {
+    const r = ok(deckFor("forest", "pitch"), [ins(0, "pricing", PRICES)]), price = sizeOf(els(r.deck).find((e) => e.name === "price-2"));
+    expect(price).toBeGreaterThan(sizeOf(els(r.deck).find((e) => e.name === "title")));
+    expect(lint(r.deck, "weak-hierarchy")).toEqual([]);
+    const b = boxOf(els(r.deck).filter((e) => /^(frame|rule|tier|includes)-/.test(e.name)));
+    expect(b.bottom).toBeGreaterThanOrEqual(504);
+    const two = ok(r.deck, [{ op: "addSlide", index: 1 }, ins(1, "pricing", { ...PRICES, "price-2": "1,288만 원", size: "64" })]);
+    expect(sizeOf(els(two.deck, 1).find((e) => e.name === "price-2"))).toBeLessThanOrEqual(64);
+    expect(lint(two.deck, "role-size").some((f) => /pricing "price-#"/.test(f.message))).toBe(true);
+    const held = ok(two.deck, [{ op: "addSlide", index: 2 }, ins(2, "pricing", PRICES)]);
+    expect(sizeOf(els(held.deck, 2).find((e) => e.name === "price-2"))).toBeLessThanOrEqual(64);
+  });
+  it("a claim is one role in statement and statement-center; a long one set left is its own", () => {
+    const d = ok(deckFor("forest", "pitch"), [ins(0, "statement-center", { claim: "아침 배정 2시간이 20분으로\n줄어드는 시범을 승인해 주십시오" }), { op: "addSlide", index: 1 }]).deck;
+    const first = sizeOf(els(d).find((e) => e.name === "claim"));
+    const r = ok(d, [ins(1, "statement", { claim: "예약 310건을\n매일 손으로" })]);
+    expect(sizeOf(els(r.deck, 1).find((e) => e.name === "claim"))).toBe(first);
+    const free = ok(d, [ins(1, "statement", { claim: "예약 310건을\n매일 손으로", size: "88" })]);
+    expect(lint(free.deck, "role-size").map((f) => f.message).join()).toMatch(/statement "claim" is \d+px here and/);
+    const long = ok(d, [ins(1, "statement", { claim: "예약 310건을 접수대 두 곳에서 매일 아침 손으로 나누는 데 두 시간이 걸리고, 그동안 전화는 받지 못한다고 합니다" })]);
+    expect(lint(long.deck, "role-size")).toEqual([]);
+    expect(notes(long)).not.toMatch(/held at/);
+  });
+});
+
+describe("r9 6: component defects", () => {
+  it("image-full: the credit on one line at its own width, the caption the rest, never over each other", () => {
+    for (const caption of ["새벽 능선에서 본 은하수", "새벽 능선에서 본 은하수와 계곡 아래 마을의 불빛이 만나는 자리, 여름"]) {
+      const d = ok(deckFor("daylight", "keynote"), [ins(0, "image-full", { caption, credit: "사진: 미국 국립공원관리청(NPS), 퍼블릭 도메인" })]).deck;
+      const c = els(d).find((e) => e.name === "caption")!, l = els(d).find((e) => e.name === "label")!;
+      expect(l.w).toBeGreaterThan(340);
+      expect(c.x + c.w).toBeLessThanOrEqual(l.x - 24);
+      expect(l.x + l.w).toBe(1200);
+    }
+    const none = ok(deckFor("daylight", "keynote"), [ins(0, "image-full", { caption: "능선" })]).deck;
+    expect(els(none).find((e) => e.name === "caption")!.w).toBe(1120);
+  });
+  it("metric labels: the first line names the number alike, with one line or two", () => {
+    const look = (label: string) => { const d = ok(deckFor("forest", "pitch"), [ins(0, "metric-grid", { "metric-1": "82%", "label-1": label, "metric-2": "24분", "label-2": label })]).deck; const r = els(d).find((e) => e.name === "label-1")!.paragraphs![0].runs[0]; return [r.color, r.weight]; };
+    expect(look("예약 이행률")).toEqual(look("예약 이행률\n100건 중 18건 취소"));
+    expect(look("예약 이행률")).toEqual(["text", 600]);
+  });
+  it("kpi-verdict: the unit line and chart start under the head, not at a fixed y", () => {
+    const at = (verdict: string) => { const d = ok(deckFor("ledger", "report"), [ins(0, "kpi-verdict", { "metric-label": "방문", verdict, unit: "단위: 만 명", chart: "분기\t방문\n1Q\t35.1\n2Q\t39.4" })]).deck; const v = els(d).find((e) => e.name === "verdict")!, u = els(d).find((e) => e.name === "unit")!; return { gap: u.y - (v.y + v.h), end: ((c) => c.y + c.h)(els(d).find((e) => e.name === "chart")!) }; };
+    for (const v of ["3분기 방문 41.2만 명", "3분기 방문 41.2만 명, 최근 5개 분기 중 최대이며 분관 두 곳의 개관이 늘어난 방문의 대부분을 만들었고 본관은 지난해와 비슷한 수준을 지킴"]) {
+      expect(at(v).gap).toBeGreaterThanOrEqual(24);
+      expect(at(v).gap).toBeLessThanOrEqual(40);
+      expect(at(v).end).toBe(640);
+    }
   });
 });

@@ -255,8 +255,17 @@ const capOf = (f: Fill) => { const n = Number(f.size?.trim()); return Number.isF
 const ROW_AIR = 1;
 /** The pitch of n rows spread over `room` (insertComponent h, r2): their own pitch `min` at least, at most the text
  * (`textH`, at `size` px) with ROW_AIR of air above and below; without a room, `min`. */
-const rowPitch = (n: number, room: number | undefined, min: number, textH: number, size: number) =>
-  room ? Math.max(min, Math.min(Math.floor(room / n), Math.ceil(textH + 2 * ROW_AIR * size))) : min;
+const rowPitch = (n: number, room: number | undefined, min: number, textH: number, size: number) => {
+  if (!room) return min;
+  const p = Math.max(min, Math.min(Math.floor(room / n), Math.ceil(textH + 2 * ROW_AIR * size)));
+  // Rows that stop short of the balance line at that air open a little further toward it (half as much again at most)
+  // rather than the block sinking to it under an empty band (r5: a read page's three rows); in a body area, not a whole
+  // slide's height.
+  return room > ROOM + 16 ? p : Math.max(p, Math.min(Math.floor((ROW_REACH * room) / n), Math.ceil(textH + 3 * ROW_AIR * size)));
+};
+/** The share of its room a block of rows opens to when its air allows: a read page's balance line (77% of the height) is
+ * 0.8 of its body area (y 244–632). */
+const ROW_REACH = 0.8;
 const snap = (v: number) => Math.round(v / 8) * 8;
 /** Top of a block `h` tall centred in the space under a slide title (y 176–624), on the 8px grid; a short block sits a
  * little lower so it still reaches `reach` (70% of the height: lint vertical-balance), as a deliberate, low-centred row. */
@@ -291,6 +300,19 @@ export const rhythmTop = (headEnd: number) => Math.ceil((headEnd + RHYTHM) / 8) 
 export const BODY_END = 632;
 /** Sizes on the fitter's ladder (kb LADDER) above `from`, up to and including `max` (a role's largest), ascending. */
 const above = (from: number, max: number, ok: (z: number) => boolean) => [...new Set([...LADDER, max])].filter((z) => z > from && z <= max && ok(z)).sort((a, b) => a - b);
+/** The share of its room a row of items side by side fills before it is set down the area instead, and the least room that
+ * is done in (a page's share beside its bullets keeps the row). */
+const STACK_UNDER = 0.75, STACK_ROOM = 320;
+/** A row layout given a room (the body area under its title, or a page's) whose items side by side fill less than
+ * STACK_UNDER of it, their type bound by the column's width: the items are set down the area instead (r6 A21–24, C8, C10, C15, C18: a thin
+ * band under the title and the bottom of the slide empty, with no words left in the recipe's budget to fill it with).
+ * `variant` chooses: "columns" keeps them side by side, "rows" sets them down. */
+const stacks = (f: Fill, room: number | undefined, h: number): boolean => {
+  const v = f.variant?.trim().toLowerCase();
+  return room !== undefined && filled(f) && v !== "columns" && (v === "rows" || (room >= STACK_ROOM && h < STACK_UNDER * room));
+};
+/** How far into its row a row's text boxes start: centred in it, clear of its rule (lint near-align) or on it. */
+const rowInset = (P: number, h: number) => { const d = Math.round((P - h) / 2); return d >= 8 ? d : P - h >= 8 ? 8 : 0; };
 /** Plans that step two families up alternately (a first, then b), each through its own ascending sizes. */
 function steps(a0: number, b0: number, as: number[], bs: number[]): { a: number; b: number }[] {
   const out = [{ a: a0, b: b0 }];
@@ -350,7 +372,8 @@ function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: S
   const metric = (i: number) => f[`metric-${i + 1}`] ?? EXAMPLES[i], label = (i: number) => f[`label-${i + 1}`] ?? "What this number measures";
   const labels = range(n).map(label), metrics = range(n).map(metric), hangul = hangulIn(...labels);
   const body = roleStyle("body", scale, hangul), lead = roleStyle("lead", scale, hangul, { weight: undefined });
-  const lab = (size: number) => faceOf(theme, { ...body, size }, wideOf(sq, "label-#"));
+  // Measured at the weight of a label's first line, the one that names the number.
+  const lab = (size: number) => faceOf(theme, { ...body, size, weight: 600 }, wideOf(sq, "label-#"));
   // The glyphs fill their box (line height 1, a little room for the descender), the label 12px under them.
   const cell = (i: number, x: number, y: number, w: number, size: number, labelSize: number, labelH: number, gap = 16) => {
     const mh = Math.ceil(size * 1.12);
@@ -365,6 +388,28 @@ function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: S
     return { lines, h: Math.ceil(lines * size * koLh(labels, body.lh ?? 1.4)) + 4 };
   };
   const bodyLadder = roleLadder("body", scale, hangul), leadSize = lead.size!;
+  // The numbers down the area, one a row under its hairline: the figure left, what it measures beside it on one axis, as
+  // large as the row's share of the room and the widest figure allow.
+  const metricDown = (): Element[] | undefined => {
+    const P0 = Math.floor(room! / n), heroTop = Math.min(heroMax, face("hero", scale, hangulIn(...metrics)).size[1]);
+    const size = range(Math.ceil((heroTop - 56) / 8) + 1).map((k) => heroTop - 8 * k).find((z) => Math.ceil(z * 1.12) + 24 <= P0 && metrics.every((m) => numberWidth(m, z, num) <= 620 * 0.94));
+    if (!size) return undefined;
+    const numW = Math.ceil(Math.max(...metrics.map((m) => numberWidth(m, size, num))) / 0.94) + 8, x = numW + 48 <= 560 ? 640 : snap(80 + numW + 48), w = 1200 - x;
+    const mh = Math.ceil(size * 1.12), read = scale === "read", labs = [...new Set([...(read ? [roleLadder("lead", scale, hangul).at(-1)!] : roleLadder("lead", scale, hangul)), ...bodyLadder])];
+    // A label of one short line reads as a name beside its figure: the title role's smallest, at most the figure's size over
+    // the recipe's focal ratio.
+    const ones = !read && labels.every((t) => !t.includes("\n")) ? roleLadder("title", scale, hangul).slice(-1) : [], under = size / RATIO[scale];
+    const ls = ones.find((z) => z <= under && labels.every((t) => fits(t, z, w, 1, lab(z)))) ?? labs.filter((z) => read || z <= under || z === bodyLadder.at(-1)).find((z) => most(labels, z, w, lab(z)) <= 3 && labelBox(z, w, 3).h <= Math.max(mh, P0 - 24)) ?? bodyLadder.at(-1)!, lb = labelBox(ls, w, 3);
+    const h = Math.max(mh, lb.h), P = Math.min(P0, Math.ceil(h + 2 * ROW_AIR * size)), top = centred(n * P, 176);
+    return [...range(n).flatMap((i) => {
+      const y = top + i * P, ty = y + rowInset(P, h);
+      return [
+        line(`rule-${i + 1}`, 80, y, 1120, 0, i ? "muted" : "text", i ? 1 : 2),
+        unitText(text(`metric-${i + 1}`, 80, ty, x - 80 - 24, h, EXAMPLES[i], number(size, i + 1 === on ? { color: "accent1" } : {}), { verticalAlign: "middle" })),
+        text(`label-${i + 1}`, x, ty, w, h, "What this number measures", { ...body, size: ls, color: "muted" }, { verticalAlign: "middle" }),
+      ];
+    }), footSource(scale, f.source)];
+  };
   // A short row (r1b): numbers up the hero role and labels up the body then lead role, together, until the row fills
   // half the room under the title or reaches the roles' largest; labels at most three lines. Read decks stay dense.
   // Given a room (insertComponent h), the row grows toward it as a short row does; a read deck's numbers only, up to the
@@ -384,11 +429,14 @@ function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: S
       const size0 = inScale([112, 96, 88, 80, 72]).find((s) => metrics.every((m) => numberWidth(m, s, num) <= row.w * 0.94)) ?? 64;
       const ls0 = sizeFor(labels, bodyLadder, row.w, 3, lab(bodyLadder[0]));
       const { a: size, b: ls } = growRow(size0, ls0, row.w);
-      const lb = labelBox(ls, row.w, 3), top = centred(16 + Math.ceil(size * 1.12) + 12 + lb.h);
-      return [...row.xs.flatMap((x, i) => cell(i, x, top, row.w, size, ls, lb.h)), footSource(scale, f.source)];
+      const lb = labelBox(ls, row.w, 3), rh = 16 + Math.ceil(size * 1.12) + 12 + lb.h, top = centred(rh);
+      // One row that fills little of its room goes to the 2 × 2 below.
+      if (!stacks(f, room, rh)) return [...row.xs.flatMap((x, i) => cell(i, x, top, row.w, size, ls, lb.h)), footSource(scale, f.source)];
     }
     // 2 × 2: labels up to three lines under the numbers, the two rows centred under the title.
-    const ls = filled(f) ? sizeFor(labels, bodyLadder, 544, 3, lab(bodyLadder[0])) : bodyLadder[0], lb = labelBox(ls, 544, 3);
+    // Given a room, short labels take the lead role (two lines at most, numbers of 80px or more left their place).
+    const leads = room && filled(f) && scale !== "read" ? roleLadder("lead", scale, hangul).find((z) => most(labels, z, 544 * 0.94, lab(z)) <= 2 && 2 * (16 + Math.ceil(80 * 1.12) + 12 + labelBox(z, 544, 2).h) + 40 <= room) : undefined;
+    const ls = leads ?? (filled(f) ? sizeFor(labels, bodyLadder, 544, 3, lab(bodyLadder[0])) : bodyLadder[0]), lb = labelBox(ls, 544, 3);
     // As large as the widest number allows and both rows fit above the foot band (y 176–648).
     const cellOf = (sz: number) => 16 + Math.ceil(sz * 1.12) + 12 + lb.h;
     // In a read deck the grid also fits a report page's body area (y 244–656, 412px), where its use puts it.
@@ -405,7 +453,11 @@ function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: S
   // One short line each: the lead size; else body sizes, up to three lines.
   const short = labels.every((t) => !t.includes("\n") && fits(t, leadSize, w, 1, lab(leadSize)));
   const { a: size, b: labelSize } = growRow(size0, short ? leadSize : sizeFor(labels, bodyLadder, w, 3, lab(bodyLadder[0])), w), lb = labelBox(labelSize, w, 3);
-  const top = centred(16 + Math.ceil(size * 1.12) + 12 + lb.h, 208);
+  const rh = 16 + Math.ceil(size * 1.12) + 12 + lb.h, top = centred(rh, 208);
+  if (n > 1 && stacks(f, room, rh)) {
+    const down = metricDown();
+    if (down) return down;
+  }
   return [...xs.flatMap((x, i) => cell(i, x, top, w, size, labelSize, lb.h)), footSource(scale, f.source)];
 }
 
@@ -415,7 +467,7 @@ function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: S
 const NUM_OVER = 1.6;
 const STEPS = ["Define the problem", "Try two fixes", "Measure both", "Roll out the winner"];
 function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", _recipe?: string, box?: number): Element[] {
-  const head = ownTitle(f, scale, theme, sq), room = roomUnder(head, box);
+  const head = ownTitle(f, scale, theme, sq), room = roomUnder(head, box), titled = head;
   const n = count(f, /^(?:num|step)-(\d+)/, 2, 4), { xs, w } = columns(n, 32), on = lit(f, "focus", n);
   const names = range(n).map((i) => f[`step-${i + 1}`] ?? STEPS[i]), descs = range(n).map((i) => f[`step-${i + 1}-body`] ?? "What this step involves");
   const bodies = !filled(f) || descs.some((_, i) => f[`step-${i + 1}-body`]?.trim());
@@ -423,6 +475,40 @@ function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "t
   if (filled(f)) {
     const hg = hangulIn(...names), tl = roleStyle("title", scale, hg), ld = roleStyle("lead", scale, hg);
     const head = (st: Style) => faceOf(theme, st, wideOf(sq, "step-#"));
+    // The steps down the area, one a row under its track: the numeral, the name beside it and what the step involves on the
+    // same axis, as large as a row's share of the room allows (r6: in columns the column's width bound the names at 44px and
+    // left a word of a description alone on its line).
+    const processDown = (columnsH: number): Element[] | undefined => {
+      const P0 = Math.floor(room! / n), read = scale === "read", hb = hangulIn(...descs), bs = roleStyle("body", scale, hb, { color: "muted" });
+      const ld0 = roleLadder("lead", scale, hg), names0 = read ? [{ st: { ...ld, weight: 600 }, z: ld0.at(-1)! }]
+        : [...roleLadder("statement", scale, hg).map((z) => ({ st: roleStyle("statement", scale, hg), z })), ...roleLadder("title", scale, hg).map((z) => ({ st: tl, z }))];
+      const bodyLadder = read ? roleLadder("body", scale, hb) : [...new Set([...roleLadder("lead", scale, hb), ...roleLadder("body", scale, hb)])];
+      for (const { st, z } of names0) {
+        // The numeral beside a name is set at its size; on a read page's small names larger, the row's visual.
+        const num = read ? Math.round((z * 1.5) / 8) * 8 : z, nf = faceOf(theme, number()), numW = Math.ceil(Math.max(...range(n).map((i) => numberWidth(`0${i + 1}`, num, nf))) / 0.94) + 4;
+        const x = snap(80 + numW + Math.max(28, 0.5 * num)), nameFace = head(st), nameNeed = Math.ceil(Math.max(...names.map((t) => numberWidth(t, z, nameFace))) / 0.94) + 8;
+        // Descriptions in a column of their own, from the slide's middle or past the longest name.
+        const bx = bodies ? Math.max(read ? 480 : 640, snap(x + nameNeed + 40)) : 1200, nameW = (bodies ? bx - 40 : 1200) - x, bw = 1200 - bx;
+        if (nameNeed > nameW || (bodies && bw < 300)) continue;
+        const cap = read ? Infinity : z / RATIO[scale], copy = faceOf(theme, bs, wideOf(sq, "step-#-body"));
+        const fitsIn = (b: number) => most(descs, b, bw, copy) <= 2, b = bodies ? bodyLadder.find((v) => v <= cap && fitsIn(v)) ?? bodyLadder.filter(fitsIn).at(-1) : 0;
+        if (b === undefined) continue;
+        const bh = bodies ? Math.ceil(most(descs, b, bw, copy) * b * koLh(descs, bs.lh ?? 1.4)) + 4 : 0, nlh = hg ? 1.3 : st.lh ?? 1.2, nh = Math.ceil(z * nlh) + 4, h = Math.max(nh, Math.ceil(num * 1.2), bh);
+        if (h + 0.15 * z > P0) continue;
+        const P = Math.min(P0, Math.ceil(h + 2 * ROW_AIR * num)), top = centred(n * P, 176);
+        if (n * P <= columnsH) return undefined;
+        return range(n).flatMap((i) => {
+          const y = top + i * P, ty = y + rowInset(P, h), mid = { verticalAlign: "middle" as const };
+          return [
+            line(`track-${i + 1}`, 80, y, 1120, 0, i + 1 === on ? "accent1" : i ? "muted" : "text", i + 1 === on ? 4 : i ? 1 : 2),
+            text(`num-${i + 1}`, 80, ty, x - 80 - 8, h, `0${i + 1}`, number(num, { tracking: -10, lh: 1.2, ...(i + 1 === on ? {} : { color: "muted" }) }), mid),
+            text(`step-${i + 1}`, x, ty, nameW, h, STEPS[i], { ...st, size: z, lh: nlh }, mid),
+            ...(bodies && descs[i]?.trim() ? [text(`step-${i + 1}-body`, bx, ty, bw, h, "What this step involves", { ...bs, size: b }, mid)] : []),
+          ];
+        });
+      }
+      return undefined;
+    };
     // One line in the title role, else up to two in the lead role, else three at its smallest. A read page's steps sit
     // under its head message (r2 B17): the lead role's smallest at weight 600.
     const read = scale === "read", one = read ? undefined : roleLadder("title", scale, hg).find((s) => names.every((t) => fits(t, s, w, 1, head(tl))));
@@ -453,6 +539,10 @@ function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "t
       // outweighed the three actions): at most NUM_OVER the names' size.
       if (room && (numH + 16 + 24 + P.titleH + (P.bodyH ? 12 + P.bodyH : 0) > room || z > NUM_OVER * P.nz)) break;
       P = { ...P, num: z, numH, h: numH + 16 + 24 + P.titleH + (P.bodyH ? 12 + P.bodyH : 0) };
+    }
+    if (n > 1 && stacks(f, room, P.h)) {
+      const down = processDown(P.h);
+      if (down) return [...titled, ...down];
     }
     const { nz, z: bodySize, num, numH, titleH, bodyH, h: block } = P, top = centred(block, 192);
     L = { num, numY: top, numH, track: top + numH + 16, title: nz, titleY: top + numH + 40, titleH, body: bodySize, bodyY: top + numH + 52 + titleH, bodyH, bottom: false, st, bs: { ...bs, size: bodySize } };
@@ -491,7 +581,32 @@ function timelineLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "
     const years_ = scale === "read" ? [] : above(year0, face("display", scale, hangulIn(...years)).size[1], (z) => years.every((t) => fits(t, z, w - gap, 1, num)));
     const evs = scale === "read" ? [] : [...new Set([...ladder, ...roleLadder("lead", scale, hb)])].filter((z) => z > ev0 && most(events, z, w, copy) <= 3).sort((a, b) => a - b);
     const plans = steps(year0, ev0, years_, evs).map(plan);
-    const { year, ev, yearH, evH, h } = room ? fitPlan(plans, room) : grow(plans), top = centred(h, 192 + (now ? Math.max(0, nh - 28) : 0));
+    const flat = room ? fitPlan(plans, room) : grow(plans);
+    // Items too small for their room in one row of columns go alternately over and under the axis, each as wide as two of
+    // them (r6 C15: dates held to a column's width, the bottom of the slide empty).
+    const across = !now && n > 1 && stacks(f, room, flat.h) ? (() => {
+      const u = 1120 / (n + 1), iw = 2 * u - gap, half = Math.floor(room! / 2), xs2 = range(n).map((i) => Math.round(80 + i * u));
+      const dates = scale === "read" ? roleLadder("title", scale, hangulIn(...years)) : [...new Set([...roleLadder("display", scale, hangulIn(...years)), 80, 72, 64, 56, 48])].sort((a, b) => b - a);
+      const texts = scale === "read" ? [roleLadder("lead", scale, hb).at(-1)!, ...ladder] : [...new Set([...roleLadder("lead", scale, hb), ...ladder])];
+      // The dates and the events as large together as the half on their side of the axis holds.
+      const pairs = dates.flatMap((year) => texts.map((ev) => ({ year, ev }))).sort((a, b) => b.year / dates[0] + b.ev / texts[0] - (a.year / dates[0] + a.ev / texts[0]));
+      for (const { year, ev } of pairs) {
+        const lines = most(events, ev, iw, copy), yh = Math.round(year * 1.25), eh = Math.ceil(lines * ev * koLh(events, es.lh ?? 1.4)) + 4, bh = yh + 4 + eh;
+        if (lines > 3 || (scale !== "read" && ev > year / RATIO[scale]) || !years.every((t) => fits(t, year, iw, 1, num)) || bh + 32 > half) continue;
+        const tick = Math.min(half - bh - 8, Math.round(0.18 * room!)), axis = 400;
+        return xs2.flatMap((x, i) => {
+          const over = i % 2 === 0, y0 = over ? axis - tick - 8 - bh : axis + tick + 8, at = i + 1 === cur;
+          return [
+            line(`tick-${i + 1}`, x, over ? axis - tick : axis, 0, tick, "text", 1),
+            text(`year-${i + 1}`, x, y0, Math.round(iw), yh, String(2025 + i), number(year, { tracking: -10, ...(at || !cur ? {} : { color: "muted" }) })),
+            text(`event-${i + 1}`, x, y0 + yh + 4, Math.round(iw), eh, "What happens that year", { ...es, size: ev, ...(at || !cur ? {} : { color: "muted" }) }),
+          ];
+        }).concat([line("axis", 80, axis, 1120, 0, "text", 1), ...(cur ? [rect("current-span", xs2[cur - 1], axis - 8, Math.round(u), 8, "accent1")] : [])]);
+      }
+      return undefined;
+    })() : undefined;
+    if (across) return [...head, ...across];
+    const { year, ev, yearH, evH, h } = flat, top = centred(h, 192 + (now ? Math.max(0, nh - 28) : 0));
     L = { year, yearY: top, yearH, axis: top + yearH + 20, ev, evY: top + yearH + 52, evH };
   }
   return [
@@ -939,7 +1054,8 @@ const kpiVerdict: Build = (f, theme, sq, scale = "read") => {
   // r3 B4, B7, B15: the note column was 320px (Korean lines left a word alone) and two thirds of it stayed empty. The
   // chart takes 704px, the note 368px beside it; its lines are bullets (finishInsert), their spacing opened (to a line
   // height of NOTE_LH at most) toward half the column, the block centred on the chart's height.
-  const top = Math.max(244, head.end + 32), ct = top + (unit ? 32 : 0), cw = note ? 704 : 1120;
+  // From under the head, however tall (r6 B5: a fixed y 244 left a 70px band under a one-line verdict on every page).
+  const top = Math.ceil((head.end + 32) / 8) * 8, ct = top + (unit ? 32 : 0), cw = note ? 704 : 1120;
   const nv = valueOf(f, "note", "What moved the number, in two or three short lines"), ns = roleStyle("body", scale, hangulIn(nv)), nfc = faceOf(theme, ns, wideOf(sq, "note"));
   // Its lines counted at the width they lay out in: the column, less a bullet's hanging indent when there are several
   // (r3: 94% of it less 24px wrapped three one-line bullets into six lines and left the box half empty).
@@ -1087,7 +1203,8 @@ function comparisonLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId =
   // The title as drawn: its own (stepped down to fit its words, r6 review: a long title at 44px over rows stepped up to
   // 28 read 1.57×), else the slide's at the role's largest.
   const drawnTitle = ownTitle(f, scale, theme, sq)[0]?.paragraphs[0]?.runs[0]?.size ?? Math.max(...roleLadder("title", scale, hb));
-  const under = Math.floor(drawnTitle / (_recipe ? kbNum("type.focalRatio.min", _recipe) : RATIO[scale]));
+  // On a read page under the head message (lead role, 700) too: its bold column titles at that size read as a second one.
+  const under = Math.min(scale === "read" ? roleLadder("lead", scale, hb).at(-1)! : Infinity, Math.floor(drawnTitle / (_recipe ? kbNum("type.focalRatio.min", _recipe) : RATIO[scale])));
   const ups = room && filled(f) ? [...new Set([...roleLadder("body", scale, hb), ...roleLadder("lead", scale, hb)])].filter((z) => z > size0 && z <= under && blockOf(z).ln <= 2 && blockOf(z).h <= room).sort((a, b) => a - b) : [];
   const size = blockOf(size0).h < room! && ups.length ? ups.at(-1)! : size0;
   const lines = filled(f) ? Math.min(3, most(rows, size, w - 16, fc)) : 1, rowH = Math.ceil(lines * size * koLh(rows, bs.lh ?? 1.4)) + 16;
@@ -1373,23 +1490,37 @@ function teamList(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk")
 /** Two or three tiers side by side (layouts.md: tier-1..3, price, includes-n, recommended): the tier's name (lead role,
  * weight 700), its price as the focal figure (unit at half size), what it includes (body role, muted, one line each); the
  * recommended tier framed by a rule with its price in the accent (never an accent fill). */
-function pricing(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk"): Element[] {
-  const n = count(f, /^(?:tier|price|includes)-(\d+)/, 2, 3), { xs, w } = columns(n, 48), on = lit(f, "recommended", n, 0);
+function pricing(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", _recipe?: string, room?: number): Element[] {
+  const n = count(f, /^(?:tier|price|includes)-(\d+)/, 2, 3), { xs, w } = columns(n, 32), on = lit(f, "recommended", n, 0);
   const plans = range(n).map((i) => f[`tier-${i + 1}`] ?? ["Starter", "Team", "Business"][i]);
   const prices = range(n).map((i) => f[`price-${i + 1}`] ?? ["$0", "$12", "$24"][i]);
   const bodies = range(n).map((i) => f[`includes-${i + 1}`] ?? (filled(f) ? "" : "What it includes\nOne line each"));
   const ps = roleStyle("lead", scale, hangulIn(...plans), { weight: 700 }), pz = sizeFor(plans, [...roleLadder("lead", scale, hangulIn(...plans)), ...roleLadder("body", scale, hangulIn(...plans))], w - 48, 1, faceOf(theme, ps, wideOf(sq, "tier-#")));
   const num = faceOf(theme, number(), wideOf(sq, "price-#"));
-  const vz = [...roleLadder("display", scale, false), 64, 56, 48, 44, 40].find((z) => prices.every((p) => numberWidth(p, z, num) <= (w - 48) * 0.94 && plainEm(p) * z <= w - 48)) ?? 40;
-  const bs = roleStyle("body", scale, hangulIn(...bodies), { color: "muted" }), bz = sizeFor(bodies.map((b) => b || "x"), roleLadder("body", scale, hangulIn(...bodies)), w - 48, 6, faceOf(theme, bs, wideOf(sq, "includes-#")));
-  const ph = Math.ceil(Math.min(3, most(plans, pz, w - 48, faceOf(theme, ps))) * pz * koLh(plans, ps.lh ?? 1.2)) + 4, vh = Math.ceil(vz * 1.2) + 4;
-  const bh = bodies.some(Boolean) ? Math.ceil(Math.min(6, Math.max(...bodies.map((b) => most(b.split("\n"), bz, w - 48, faceOf(theme, bs)) * Math.max(1, b.split("\n").length)))) * bz * koLh(bodies, bs.lh ?? 1.4)) + 4 : 0;
-  const inner = 24 + ph + 12 + vh + (bh ? 16 + bh : 0) + 24, top = centred(inner, 184);
+  // The prices are the slide's figures: the display role, as large as the widest fits with its unit at half size (r6 C8:
+  // counted with the unit at full size they stopped at the title's 56px and tied with it); `size` caps them. A price in
+  // words ("문의") is one line at a plain estimate.
+  // A read page's prices stay under its scale's largest figures (its head message is 28px): 64px, the hero role's smallest, at most.
+  const cap = Math.min(scale === "read" ? 64 : Infinity, capOf(f) ?? Infinity), vl = [...new Set([...roleLadder("display", scale, false), 80, 72, 64, 56, 48, 44, 40])].filter((z) => z <= cap).sort((a, b) => b - a);
+  const wide = vl.filter((z) => prices.every((p) => numberWidth(p, z, num) <= (w - 48) * 0.94 && (figureParts(p) || plainEm(p) * z <= w - 48)));
+  const bs = roleStyle("body", scale, hangulIn(...bodies), { color: "muted" }), bfc = faceOf(theme, bs, wideOf(sq, "includes-#")), bz0 = sizeFor(bodies.map((b) => b || "x"), roleLadder("body", scale, hangulIn(...bodies)), w - 48, 6, bfc);
+  const ph = Math.ceil(Math.min(3, most(plans, pz, w - 48, faceOf(theme, ps))) * pz * koLh(plans, ps.lh ?? 1.2)) + 4, pad0 = on ? 24 : 16;
+  const linesAt = (z: number) => Math.min(6, Math.max(...bodies.map((b) => b.split("\n").reduce((t, l) => t + textLines(l, z, w - 48, bfc), 0))));
+  const plan = (bz: number, vz: number) => { const vh = Math.ceil(vz * 1.2) + 4, bh = bodies.some(Boolean) ? Math.ceil(linesAt(bz) * bz * koLh(bodies, bs.lh ?? 1.4)) + 4 : 0; return { bz, bh, vz, vh, h: pad0 + ph + 12 + vh + (bh ? 16 + bh : 0) + pad0 }; };
+  // Long lists under the prices take the room first from the prices' size, then from their own.
+  const last = roleLadder("body", scale, hangulIn(...bodies)).at(-1)!, tall = room ?? (filled(f) ? 448 : Infinity), widest = wide.length ? wide : [vl.at(-1) ?? Math.max(24, Math.floor(cap))];
+  const P0 = [bz0, last].flatMap((b) => widest.map((v) => plan(b, v))).find((p) => p.h <= tall) ?? plan(last, widest.at(-1)!);
+  // Given a room (under its title, insertComponent h): what each tier includes steps up toward the tier's name while it
+  // takes no more lines, then the tiers open up.
+  const ups = room && filled(f) && bodies.some(Boolean) ? [...new Set([...roleLadder("body", scale, hangulIn(...bodies)), ...roleLadder("lead", scale, hangulIn(...bodies))])].filter((z) => z > P0.bz && z <= pz && linesAt(z) <= linesAt(P0.bz)).sort((a, b) => a - b) : [];
+  const P = room ? fitPlan([P0, ...ups.map((z) => plan(z, P0.vz))], room) : P0, { bz, bh, vz, vh } = P;
+  const air = room && filled(f) && on ? Math.max(0, Math.min(32, Math.floor((room - P.h) / 4))) : 0, pad = pad0 + air, gap = room && filled(f) ? Math.max(0, Math.min(16, Math.floor((room - P.h - 2 * air) / 4))) : 0;
+  const inner = P.h + 2 * air + gap * (bh ? 2 : 1), top = centred(inner, 184), py = top + pad + ph + 12 + gap;
   return xs.flatMap((x, i) => [
     ...(i + 1 === on ? [{ ...at(`frame-${i + 1}`, x, top, w, inner), type: "shape", geometry: "roundRect", radius: 8, stroke: { color: "text", width: 2 } } as ShapeEl] : [line(`rule-${i + 1}`, x, top, w, 0, "text", 2)]),
-    text(`tier-${i + 1}`, x + 24, top + 24, w - 48, ph, plans[i], { ...ps, size: pz }),
-    unitText(text(`price-${i + 1}`, x + 24, top + 24 + ph + 12, w - 48, vh, prices[i], number(vz, { lh: 1.2, ...(i + 1 === on ? { color: "accent1" } : {}) }))),
-    ...(bodies[i] ? [text(`includes-${i + 1}`, x + 24, top + 24 + ph + 12 + vh + 16, w - 48, bh, "What it includes", { ...bs, size: bz })] : []),
+    text(`tier-${i + 1}`, x + 24, top + pad, w - 48, ph, plans[i], { ...ps, size: pz }),
+    unitText(text(`price-${i + 1}`, x + 24, py, w - 48, vh, prices[i], number(vz, { lh: 1.2, ...(i + 1 === on ? { color: "accent1" } : {}) }))),
+    ...(bodies[i] ? [text(`includes-${i + 1}`, x + 24, py + vh + 16 + gap, w - 48, bh, "What it includes", { ...bs, size: bz })] : []),
   ]).concat(filled(f) ? [] : [footSource(scale)]);
 }
 /** A hero tile and four tiles (2 × 1, two 1 × 1, a 4 × 1 band), each title in the lead role over its line in the body
@@ -1457,7 +1588,7 @@ const QUOTE_PREVIEW = [
 /** A text's width in em by the plain estimate lint uses to call it wrapping (a Hangul syllable 0.95, anything else 0.55). */
 const plainEm = (t: string) => [...t].reduce((w, ch) => w + (HANGUL.test(ch) ? 0.95 : 0.55), 0);
 const TABLE_OPTS = ["table-emphasis", "table-columns", "table-align"];
-const METRIC_OPTS: DefOpts = { slots: ["focus", "title", "size"], twoTone: /^label-\d+$/, required: ["metric-1"], centre: "body", heads: ["title"] };
+const METRIC_OPTS: DefOpts = { slots: ["focus", "title", "size", "variant"], twoTone: /^label-\d+$/, required: ["metric-1"], centre: "body", heads: ["title"] };
 export const BUILTIN_COMPONENTS: Component[] = [
   // ---- whole-slide layouts: the deck's skeleton (open, turn, prove, close) ----
   def("cover", "Cover", "title set large and low, subtitle, hairline, meta lines; image: a photo behind it all, under a scrim", [
@@ -1515,7 +1646,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   // ---- body layouts, under a slide title ----
   adaptive("metric-grid", "Numbers", "two or three key numbers over hairlines, each with what it measures; source (numbers as large as the widest allows)", (f, theme, sq, scale, _r, room) => metricGrid(f, undefined, theme, sq, scale, room), METRIC_OPTS),
   adaptive("metric-grid-2", "Two numbers", "two key numbers", (f, theme, sq, scale, _r, room) => metricGrid(f, 2, theme, sq, scale, room), METRIC_OPTS),
-  adaptive("metric-grid-4", "Four numbers", "four key numbers: one row when every label is one short line, else 2 × 2", (f, theme, sq, scale, _r, room) => metricGrid(f, 4, theme, sq, scale, room), METRIC_OPTS),
+  adaptive("metric-grid-4", "Four numbers", "four key numbers: one row when every label is one short line and the row fills its room, else 2 × 2", (f, theme, sq, scale, _r, room) => metricGrid(f, 4, theme, sq, scale, room), METRIC_OPTS),
   // A ruled table for figures: header over a 2px rule, hairlines between rows, figure columns right; filled from
   // tab-separated text, it takes the rows and columns given. At y 244, under a report-page's head message too.
   adaptive("table-clean", "Table", "a ruled table for figures: fill \"table\" with tab-separated rows (first row the header; a last row starting 합계/Total is set as a total); columns as wide as their text needs, or table-columns (relative widths \"2,3,3,4\"); table-emphasis frames a column (1 = first: the current period); table-align \"left,right,right\"; h opens the rows to fill that height (up to 88px a row; a short table then steps its body type up so its rows reach the box); source in the foot band; on a report page use its own table slot instead", (f, _t, _s, scale = "talk") => [
@@ -1531,9 +1662,9 @@ export const BUILTIN_COMPONENTS: Component[] = [
   // Step and year numbers at display size above the track (64px only in the tighter short-text variant), the row a
   // little below the middle of the space under the title.
   adaptive("process", "Steps", "two to four steps in order, numbered; focus: the step lit in the accent (1 = first, 0 = none); step-N-body optional", processLayout,
-    { slots: ["focus", "title"], keep: /^num-\d+$/, required: ["step-1"], foot: true, centre: "body", heads: ["title"] }),
+    { slots: ["focus", "title", "variant"], keep: /^num-\d+$/, required: ["step-1"], foot: true, centre: "body", heads: ["title"] }),
   adaptive("timeline-years", "Timeline", "two to five years, dates or quarters (\"26 Q3\") on an axis, the current span marked (current: its item, 1 = first, 0 = none), or with now (its label, e.g. 지금) and now-at (the item it follows) a now marker between two", timelineLayout,
-    { slots: ["now", "now-at", "current", "title"], aliases: Object.fromEntries(n4.map((i) => [`date-${i + 1}`, [`year-${i + 1}`]])), required: ["year-1"], foot: true, centre: "body", heads: ["title"] }),
+    { slots: ["now", "now-at", "current", "title", "variant"], aliases: Object.fromEntries(n4.map((i) => [`date-${i + 1}`, [`year-${i + 1}`]])), required: ["year-1"], foot: true, centre: "body", heads: ["title"] }),
   // Two to four people: a column each; with fewer, taller photos.
   adaptive("team", "Team", "two to four people: photo, name, role", (f, theme, sq, scale = "talk") => {
     const n = count(f, /^(?:photo|name|role)-(\d+)/, 2, 4), { xs, w } = columns(n, 32), ph = n === 4 ? 256 : 288, y = n === 4 ? 192 : 184;
@@ -1561,12 +1692,18 @@ export const BUILTIN_COMPONENTS: Component[] = [
   ], { kind: "slide", required: ["quote-text"], roles: { "quote-text": "title", attribution: "body" }, twoTone: /^attribution$/ }),
   adaptive("image-full", "Full image", "image across the slide above a caption band: the caption (the slide's words, in the body role) and an optional credit right", (f, theme, sq, scale = "talk") => {
     const cap = valueOf(f, "caption", "What and where this is"), cs = roleStyle("body", scale, hangulIn(cap), { color: "text" });
-    const cz = sizeFor([cap], roleLadder("body", scale, hangulIn(cap)), 840, 1, faceOf(theme, cs, wideOf(sq, "caption")));
-    const lines = Math.min(2, most([cap], cz, 840, faceOf(theme, cs))), ch = Math.ceil(lines * cz * koLh([cap], cs.lh ?? 1.4)) + 4, band = ch + 32;
+    // The credit's box is as wide as its longest line needs on one line (half the band at most) and the caption takes the
+    // rest, a 40px gap between them (r6 A10: a 280px credit box wrapped an ordinary credit, and widened by hand it ran over
+    // an 840px caption box whose caption was short).
+    const cls = roleStyle("caption", scale, hangulIn(f.label), { align: "right", color: "muted" }), credit = f.label?.trim() ?? "";
+    const lw = !filled(f) ? 280 : credit ? Math.min(540, Math.max(160, Math.ceil(Math.max(...credit.split("\n").map((l) => numberWidth(l, cls.size!, faceOf(theme, cls, wideOf(sq, "label"))))) / 0.94) + 16)) : 0;
+    const cw = !filled(f) ? 840 : lw ? 1120 - lw - 40 : 1120;
+    const cz = sizeFor([cap], roleLadder("body", scale, hangulIn(cap)), cw, 1, faceOf(theme, cs, wideOf(sq, "caption")));
+    const lines = Math.min(2, most([cap], cz, cw, faceOf(theme, cs))), ch = Math.ceil(lines * cz * koLh([cap], cs.lh ?? 1.4)) + 4, band = ch + 32;
     return [
       image("image", 0, 0, 1280, 720 - band),
-      text("caption", 80, 720 - band + 16, 840, ch, "What and where this is", { ...cs, size: cz }, { verticalAlign: "middle" }),
-      ...(f.label?.trim() || !filled(f) ? [text("label", 920, 720 - band + 16, 280, ch, "Credit or date", roleStyle("caption", scale, hangulIn(f.label), { align: "right", color: "muted" }), { verticalAlign: "middle" })] : []),
+      text("caption", 80, 720 - band + 16, cw, ch, "What and where this is", { ...cs, size: cz }, { verticalAlign: "middle" }),
+      ...(f.label?.trim() || !filled(f) ? [text("label", 1200 - lw, 720 - band + 16, lw, ch, "Credit or date", cls, { verticalAlign: "middle" })] : []),
     ];
   }, { kind: "slide", required: ["caption"], roles: { caption: "body", label: "caption" }, aliases: { credit: ["label"] } }), // the label is the photo's credit
   adaptive("image-grid", "Image grid", "two or three examples, an image and caption each", (f, theme, sq, scale = "talk") => {
@@ -1713,7 +1850,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     { kind: "slide", limits: { "item-1..7": [18, 36, 1] }, slots: ["current", "title", ...range(7).map((i) => `page-${i + 1}`)], roles: { title: "label" } }),
   adaptive("closing-line", "Closing line", "the end of a shown deck: the line to remember, what is available where, a URL; no thank-you", closingLine,
     { kind: "slide", limits: { line: [28, 56, 2], availability: [20, 40] }, roles: { line: "statement", availability: "lead", url: "label" }, imageSlots: ["image"], required: ["line"] }),
-  adaptive("kpi-verdict", "KPI and verdict", "IR figure on report-page's head: section label, optional deck-name, metric label (the topic), the verdict in figures (the head message), unit line (y 244), the chart from under it to y 640 (704 wide, a 368px note right whose lines are bullets — U+2028 breaks a line inside one; no note: 1120 wide) (fill \"chart\" with tab-separated rows; labelled as the recipe says: every bar in report and review, the ends in IR), a note, source", kpiVerdict,
+  adaptive("kpi-verdict", "KPI and verdict", "IR figure on report-page's head: section label, optional deck-name, metric label (the topic), the verdict in figures (the head message), unit line (32px under the verdict), the chart from under it to y 640 (704 wide, a 368px note right whose lines are bullets — U+2028 breaks a line inside one; no note: 1120 wide) (fill \"chart\" with tab-separated rows; labelled as the recipe says: every bar in report and review, the ends in IR), a note, source", kpiVerdict,
     { kind: "slide", required: ["verdict", "chart"], slots: ["chart", "focus"], limits: { "metric-label": [16, 32], verdict: [30, 50, 2] } }),
   adaptive("exhibit", "Exhibit", "consulting exhibit: figure label, action title (the conclusion as a sentence), metric and unit, the chart or table (replace the data), notes, source", exhibit,
     { kind: "slide", required: ["title", "chart"], keep: /^exhibit-label$/, slots: ["chart", "focus"], limits: { "exhibit-label": [10, 16], "chart-title": [30, 60] }, roles: { "exhibit-label": "label", title: "title", "chart-title": "lead", unit: "caption", notes: "caption", source: "caption" } }),
@@ -1727,8 +1864,8 @@ export const BUILTIN_COMPONENTS: Component[] = [
     { kind: "slide", limits: { "quote-text": [40, 80, 3], attribution: [20, 40] }, roles: { "quote-text": "statement", attribution: "body" } }),
   adaptive("availability", "Availability", "when and where: a small kicker, the date or 'Today' large, the line-up or screens under it", availability,
     { kind: "slide", limits: { kicker: [10, 20], when: [12, 20, 1] }, roles: { kicker: "lead", when: "display" } }),
-  adaptive("pricing", "Pricing", "two or three tiers side by side: tier-N its name, price-N the figure (unit at half size), includes-N what it includes (a line each); recommended: the tier framed (its number), its price in the accent", pricing,
-    { required: ["tier-1", "price-1"], slots: ["recommended"], foot: true, centre: "body", limits: { "tier-1..3": [10, 20], "includes-n": [20, 40] } }),
+  adaptive("pricing", "Pricing", "two or three tiers side by side: tier-N its name, price-N the figure (unit at half size), includes-N what it includes (a line each); recommended: the tier framed (its number), its price in the accent; size: the most px the prices take", pricing,
+    { required: ["tier-1", "price-1"], slots: ["recommended", "size"], foot: true, centre: "body", limits: { "tier-1..3": [10, 20], "includes-n": [20, 40] } }),
   // ---- page furniture: the same small text in the same place on every content slide ----
   adaptive("page-furniture", "Page furniture", "section name, deck name, slide number (always the live number; \"page-number\": \"none\" leaves it off)", (_f, _theme, _sq, scale = "talk") => headBand(scale, "Section name"), { kind: "furniture" }),
   def("deck-mark", "Deck mark", "one small mark (the event or deck name) in the same corner of every slide of a shown deck", [
@@ -1747,7 +1884,7 @@ export const LAYOUT_IDS = new Set([...BUILTIN_COMPONENTS.map((c) => c.id), ...Ob
 // ---- one role, one size: what lint role-size compares and what a later insert is held at ----
 /** A layout's display slots, set at one size across the deck: its claim, number, name, title…; a row of numbers is
  * one ("metric-#"). */
-const ROLE_SLOT = /^(claim|line|name|number|title|message|quote-text|takeaway|verdict|headline|metric-\d+|before|after)$/;
+const ROLE_SLOT = /^(claim|line|name|number|title|message|quote-text|takeaway|verdict|headline|metric-\d+|price-\d+|before|after)$/;
 /** A section or step counter ("01", "2.", "③"), not a figure: "3" or "14" in a number slot is a figure. */
 const COUNTER = /^\s*(0\d|\d{1,2}[.)]|[①-⑳])\s*$/;
 const LAYOUT_ROLES = new Set([...LAYOUT_IDS].filter((id) => BUILTIN_COMPONENTS.find((c) => c.id === (RENAMED[id] ?? id))?.kind !== "furniture"));
@@ -1758,10 +1895,16 @@ export const layoutIdOf = (g: Element) => g.type !== "group" ? undefined
 /** One role's family: two or three numbers in a row are one role (metric-grid, -2); four (metric-grid-4) are another,
  * a denser row whose figures are set by its narrow columns (r5 B4: a summary's three figures held at 80 → 64px by a
  * four-figure page read weaker than the page they summarise, while 96 over 64 read as two kinds of row, not a slip). */
-export const roleFamily = (id: string, items?: number) => (id === "metric-grid-4" && items !== undefined && items <= 3 ? "metric-grid" : id.replace(/^metric-grid(-2)?$/, "metric-grid"));
+/** A claim is one role in both statement layouts (r6 C13: 88px in one beside 72px in the other, on screen the same
+ * thing), apart from a long one set left over more lines (`long`), a page of its own kind. */
+export const roleFamily = (id: string, items?: number, long = false) => (id === "metric-grid-4" && items !== undefined && items <= 3 ? "metric-grid"
+  : /^statement(-center)?$/.test(id) ? (long ? "statement-left" : "statement") : id.replace(/^metric-grid(-2)?$/, "metric-grid"));
+/** Whether an insert's claim is set left over several lines rather than centred (statement only). */
+export const longClaim = (id: string, claim: string | undefined) => id === "statement" && !!claim?.trim() && !centres(claim);
 /** The family a placed layout's numbers are in, by the count it draws (r6 review: a metric-grid-4 given three numbers
  * draws the three-across row metric-grid does, at its x places, and is that row's role). */
-export const familyOf = (g: Element, id: string) => roleFamily(id, g.type === "group" ? walk(g.children).filter(({ el }) => /^metric-\d+$/.test(slotOf(el)) && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim()))).length : undefined);
+export const familyOf = (g: Element, id: string) => roleFamily(id, g.type === "group" && /^metric/.test(id) ? walk(g.children).filter(({ el }) => /^metric-\d+$/.test(slotOf(el)) && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim()))).length : undefined,
+  g.type === "group" && id === "statement" && walk(g.children).some(({ el }) => slotOf(el) === "claim" && (el.paragraphs ?? []).some((p) => p.align !== "center")));
 /** The sizes one placed layout sets its display slots at, by role (`metric-grid "metric-#"`: 80): each slot's largest
  * run. The one definition of "the role's size on that slide" that lint role-size compares and a later insert is held
  * at. A group placed at another width than its design (insertComponent w) has none: its sizes are its box's, and a
@@ -1791,11 +1934,11 @@ export function roleSizes(g: Element): Map<string, number> {
  * a layout's own title steps down to fit its words and has no size option; a main slot whose layout takes `size`
  * (numbers, a claim) by that; another (a quote, a message) only by its length. */
 export function sizeRemedy(key: string, size: number, at: number, here = false): string {
-  const id = key.slice(0, key.indexOf(" ")), slot = key.slice(key.indexOf(" ") + 1), c = getComponent(id);
+  const id = key.slice(0, key.indexOf(" ")).replace(/-left$/, ""), slot = key.slice(key.indexOf(" ") + 1), c = getComponent(id);
   if (slot === '"title"') return size < at
     ? `the title steps down to fit its words (it has no size option): shorten it until it fits at ${at}px`
     : `the titles set smaller are longer and stepped down to fit (a title has no size option): shorten them, or step this one down with "fit":{"title":1} (insertComponent with replace)`;
-  if (c && slotsOf(c).includes("size")) return size > at ? here ? `pass "size":"${at}" here` : `re-run it with "size":"${at}" in text (insertComponent with replace; it caps the ${/metric|number|before/.test(slot) ? "numbers" : "text"})` : `re-run the others with "size":"${size}" in text (insertComponent with replace)`;
+  if (c && slotsOf(c).includes("size")) return size > at ? here ? `pass "size":"${at}" here` : `re-run it with "size":"${at}" in text (insertComponent with replace; it caps the ${/metric|price|number|before/.test(slot) ? "numbers" : "text"})` : `re-run the others with "size":"${size}" in text (insertComponent with replace)`;
   return size > at ? `shorten the longest so all can be set at one size (this layout has no size option)` : `shorten this one so it can be set larger (this layout has no size option)`;
 }
 /** The size of a placed layout's main display slot (its numbers, its claim: what its `size` option caps), its own
@@ -2098,7 +2241,7 @@ export function reachOf(recipe: string | undefined) { return Math.ceil((kbNum("l
 /** Built-ins whose rows an insert's h lays out over that height (r2): row pitch and air grow within ROW_AIR, a short row
  * steps its type up inside the deck's scale, the block hangs from the box's top when it still falls short (dropping only
  * to reach the balance line). */
-export const FILLABLE = new Set(["spec-list", "comparison", "metric-grid", "metric-grid-2", "metric-grid-4", "table-clean", "closing", "process", "timeline-years", "chart-pair"]);
+export const FILLABLE = new Set(["spec-list", "comparison", "metric-grid", "metric-grid-2", "metric-grid-4", "table-clean", "closing", "process", "timeline-years", "chart-pair", "pricing"]);
 /** The children moved so their block (furniture and full-bleed parts aside) starts at `top`, centred in `h` when shorter
  * (h 0: at the top), and low enough to reach `reach` (lint vertical-balance) when the box reaches it (r3 B9: a metric
  * row centred in the body area the balance advice names, y 244 h 388, ended 2px short of a read page's 77%). */
@@ -2163,7 +2306,9 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
     // replace's, an anchor) is the photo's: the calm-crop search below leaves it.
     out = [...photoBehind(scale === "show" || c.id !== "cover" ? "centre" : "low").map((e) => (e.type === "image" && crops.image ? { ...e, crop: crops.image } : e)), ...out.map((e) => (e.type === "text" ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, runs: p.runs.map((r) => (r.color === "muted" ? { ...r, color: "text" } : r)) })) } : e))];
   out = out.map((e) => unmono(e));
-  if (c.twoTone) out = out.map((e) => (e.type === "text" && c.twoTone!.test(e.name) && e.paragraphs.length > 1
+  // A number's label is named alike with one line or several (r6 C9, C10: one line was grey, the first of two dark bold, and
+  // one deck showed both); a quotation's one-line attribution stays muted.
+  if (c.twoTone) out = out.map((e) => (e.type === "text" && c.twoTone!.test(e.name) && (e.paragraphs.length > 1 || e.name !== "attribution")
     ? { ...e, paragraphs: e.paragraphs.map((p, i) => ({ ...p, runs: p.runs.map((r) => ({ ...r, color: i ? "muted" : "text", ...(i ? {} : { weight: Math.max(600, r.weight ?? 400) }) })) })) } : e));
   // A chart takes the recipe's axis and value labels and its scale's data size, as one the agent adds does (rules.json
   // chart.axis / valueLabels, type-scale.json data; r2 B6: kpi-verdict labelled only its ends in a report deck).

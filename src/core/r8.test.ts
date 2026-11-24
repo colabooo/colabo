@@ -6,6 +6,7 @@ import { newDeck, type Deck, type GroupEl, type TableEl, type TextEl } from "./m
 import { applyOps } from "./ops";
 import { walk } from "./tree";
 import { lintDeck } from "../lint/rules";
+import { mixLine } from "./outline";
 import { copyOps } from "../editor/clipboard";
 
 const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
@@ -177,5 +178,23 @@ describe("r8 N5: a slot given by its own name wins over an alias for it, in eith
     }
     const one = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "before-after", text: { before: "3일", "before-note": "월말", after: "2시간" } }]);
     expect(notes(one)).not.toMatch(/own name/);
+  });
+});
+
+describe("r8 N6: the mix line reads the slide's own content, and names an unclear slide after the close both ways", () => {
+  const deckOf = (kinds: [string, Record<string, string>][]) => ok(deckFor("cobalt", "pitch"), kinds.flatMap(([c, text], i) => [...(i ? [{ op: "addSlide", index: i }] : []), { op: "insertComponent", slide: i, component: c, text }])).deck;
+  const HEAD: [string, Record<string, string>][] = [["cover", { title: "섬마을 항로 개편" }], ["statement", { claim: "아침 첫 배가 가장 붐빕니다" }], ["table-clean", { title: "운항편별 정시율", table: TABLE }], ["hero-stat", { number: "3,000", caption: "한 해 운항 횟수" }], ["closing", { message: "새 시간표 시행을 승인해 주십시오" }]];
+  it("page furniture's deck name does not make a Q&A slide the appendix", () => {
+    const d = deckOf([...HEAD, ["statement", { claim: "질문 받겠습니다" }]]);
+    const m = ok(d, [{ op: "insertComponent", slide: 5, component: "page-furniture", text: { "deck-name": "Backup Ferry Plan 2027", "section-label": "마무리" } }]).deck;
+    expect(mixLine(m)).toMatch(/a closing word \(presented, outside the mix\): slide 6/);
+    expect(mixLine(m)).not.toMatch(/appendix/);
+  });
+  it("a centred explainer after the close is not called a closing word outright", () => {
+    const m = mixLine(deckOf([...HEAD, ["statement-center", { claim: "추가 설명: 산식" }], ["table-clean", { title: "산식", table: TABLE }]]));
+    expect(m).not.toMatch(/a closing word \(presented, outside the mix\): slide 6/);
+    expect(m).toMatch(/slide 6/);
+    expect(m).toMatch(/closing word or/);
+    expect(m).toMatch(/an appendix \(not presented, outside the mix\): slide 7/);
   });
 });

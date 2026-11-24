@@ -87,20 +87,25 @@ export function mixLine(deck: Deck): string {
   // mix (r5 C12: the appendix was set aside as the close and the real close counted as evidence).
   // A group is the layout its insert record names (r6 review: a statement's group re-run as a closing keeps the name
   // "statement"), else the one its name is.
-  const idsOf = (s: Slide) => s.elements.flatMap((e) => (e.type === "group" ? [e.component && BUILTIN.has(e.component.id) ? e.component.id : [e.name, e.name.replace(/-\d+$/, "")].find((n) => BUILTIN.has(n))] : []))
-    .filter((x): x is string => !!x && x !== "page-furniture" && x !== "deck-mark" && x !== "agenda-tracker");
+  const layoutOf = (e: Slide["elements"][number]) => e.type !== "group" ? undefined : e.component && BUILTIN.has(e.component.id) ? e.component.id : [e.name, e.name.replace(/-\d+$/, "")].find((n) => BUILTIN.has(n));
+  const FURNITURE = new Set(["page-furniture", "deck-mark", "agenda-tracker"]);
+  const idsOf = (s: Slide) => s.elements.map(layoutOf).filter((x): x is string => !!x && !FURNITURE.has(x));
   const CLOSE = /^(closing|closing-line)$/;
   const counted = countedSlides(deck), isClose = (s: Slide) => idsOf(s).some((id) => CLOSE.test(id));
   const closeAt = counted.map(isClose).lastIndexOf(true), end = closeAt > 0 ? closeAt : counted.length - 1, after = counted.slice(end + 1);
-  // After the close, a closing word or Q&A (a statement with no figures: "감사합니다 / Q&A") is presented and ends the
-  // talk; slides with evidence on them, or named an appendix, are the appendix (r6 review: the Q&A slide was called "not
-  // presented").
-  const APPENDIX = /부록|참고 자료|appendix|backup/i;
-  const words = (s: Slide) => walk(s.elements).flatMap((n) => n.el.paragraphs ?? []).map((p) => p.runs.map((x) => x.text).join("")).join(" ");
-  const ending = (s: Slide) => !APPENDIX.test(words(s)) && !walk(s.elements).some((n) => n.el.type === "table" || n.el.type === "chart") && idsOf(s).length > 0 && idsOf(s).every((id) => MIX_CLASS[id] === "statement" || CLOSE.test(id));
-  const tail = after.findIndex((s) => !ending(s)), closing = tail < 0 ? after : after.slice(0, tail), appendix = tail < 0 ? [] : after.slice(tail);
+  // After the close, a closing word or Q&A ("감사합니다 / Q&A": a statement that says thanks or asks for questions, no
+  // figures) is presented and ends the talk; slides with evidence on them, or named an appendix, are the appendix (r6
+  // review: the Q&A slide was called "not presented"). A statement after the close that says neither (an appendix's
+  // explainer, a last word) is named as both: no rule tells them apart (r7 review: "추가 설명: 산식" was called a closing
+  // word). Only the slide's own content is read, not its furniture (r7 review: a deck name "Backup …" made a Q&A slide
+  // the appendix).
+  const APPENDIX = /부록|참고 ?자료|appendix|backup/i, THANKS = /감사|고맙|질문|문의|Q ?& ?A|thank|question/i;
+  const words = (s: Slide) => walk(s.elements.filter((e) => !FURNITURE.has(layoutOf(e) ?? ""))).flatMap((n) => n.el.paragraphs ?? []).map((p) => p.runs.map((x) => x.text).join("")).join(" ");
+  const quiet = (s: Slide) => !APPENDIX.test(words(s)) && !walk(s.elements).some((n) => n.el.type === "table" || n.el.type === "chart") && idsOf(s).length > 0 && idsOf(s).every((id) => MIX_CLASS[id] === "statement" || CLOSE.test(id));
+  const tail = after.findIndex((s) => !quiet(s)), lead = tail < 0 ? after : after.slice(0, tail), appendix = tail < 0 ? [] : after.slice(tail);
+  const closing = lead.filter((s) => THANKS.test(words(s))), unclear = lead.filter((s) => !THANKS.test(words(s)));
   const nums = (ss: Slide[]) => ss.map((s) => deck.slides.indexOf(s) + 1).join(", ");
-  const afterLine = `${closing.length ? `; after the close, a closing word (presented, outside the mix): slide${closing.length > 1 ? "s" : ""} ${nums(closing)}` : ""}${appendix.length ? `; after the close, an appendix (not presented, outside the mix): slide${appendix.length > 1 ? "s" : ""} ${nums(appendix)}` : ""}`;
+  const afterLine = `${closing.length ? `; after the close, a closing word (presented, outside the mix): slide${closing.length > 1 ? "s" : ""} ${nums(closing)}` : ""}${unclear.length ? `; after the close, a statement that is a closing word or the appendix's opener (outside the mix either way; a thanks or a Q&A line reads as the closing word, an "부록"/"Appendix" title as the appendix): slide${unclear.length > 1 ? "s" : ""} ${nums(unclear)}` : ""}${appendix.length ? `; after the close, an appendix (not presented, outside the mix): slide${appendix.length > 1 ? "s" : ""} ${nums(appendix)}` : ""}`;
   // An earlier closing slide is not evidence: it is a close said twice, outside the mix and named.
   const slides = counted.slice(1, end).filter((s) => !isClose(s)), early = counted.slice(1, end).filter(isClose);
   const earlyLine = early.length ? `; an earlier closing slide (outside the mix; the close is the last one, slide ${deck.slides.indexOf(counted[end]) + 1}): slide${early.length > 1 ? "s" : ""} ${nums(early)}` : "";

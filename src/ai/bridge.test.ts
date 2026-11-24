@@ -892,7 +892,8 @@ describe("agent name", () => {
     ["Claude Desktop", "Claude"],
     ["codex-mcp-client", "Codex"],
     ["CODEX", "Codex"],
-    ["cursor", "AI"],
+    ["cursor", "cursor"],
+    ["  my agent with a very long client name  ", "my agent with a very lon"],
     ["", null],
     [undefined, null],
   ])("%s -> %s", (client, name) => expect(agentName(client)).toBe(name));

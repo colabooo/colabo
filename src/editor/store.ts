@@ -13,14 +13,24 @@ import type { View } from "./viewport";
 
 export type Tool = "V" | "T" | "R" | "O" | "L"; // select, text, rectangle, ellipse, line
 export type Speed = "watch" | "fast" | "instant";
+export type AiCursorAt = { space?: "viewport"; x: number; y: number; slide: string; at: number };
+/** One agent's own cursor, outline and label. `color` is its slot 0-3; -1 is the grey cursor agents past the fourth share. */
+export type AgentMark = { name: string; color: number; cursor: AiCursorAt | null; selection: string[] };
+export const AGENT_COLORS = 4;
+export const SHARED_MARK = "*";
 export type AiState = {
   paused: boolean;
   speed: Speed;
   follow: boolean;
   // Slide coordinates; `at` is Date.now() of the last move.
   // `slide` is a slide id, so inserting or moving slides keeps the cursor on its slide.
-  cursor: { space?: "viewport"; x: number; y: number; slide: string; at: number } | null;
+  // The latest of any agent's (follow and the frame go by it); each agent's own is in `marks`.
+  cursor: AiCursorAt | null;
   selection: string[];
+  // Each agent by its MCP client name ("" when it gave none), and the one whose call is running: its
+  // cursor and selection writes land in its mark.
+  marks: Record<string, AgentMark>;
+  current: string;
   // Display name from the MCP client ("Claude", "Codex", "AI"); null until a client names itself.
   agent: { name: string | null };
   // The apply batch being played; `slide` is the 0-based index of the slide the current op is on.
@@ -71,7 +81,7 @@ let state: State = {
   tableCell: null,
   interaction: null,
   preview: null,
-  ai: { paused: false, speed: "watch", follow: true, cursor: null, selection: [], agent: { name: null }, job: null, lastJob: null },
+  ai: { paused: false, speed: "watch", follow: true, cursor: null, selection: [], marks: {}, current: "", agent: { name: null }, job: null, lastJob: null },
   filePath: null,
   dirty: false,
   imagesBusy: false,
@@ -125,7 +135,7 @@ function withDeck(deck: Deck): Partial<State> {
     selection: keep(state.selection),
     scope: scoped ? state.scope : null,
     editing: state.editing && ids.has(state.editing) ? state.editing : null,
-    ai: { ...state.ai, selection: keep(state.ai.selection) },
+    ai: { ...state.ai, selection: keep(state.ai.selection), marks: Object.fromEntries(Object.entries(state.ai.marks).map(([k, m]) => [k, { ...m, selection: keep(m.selection) }])) },
   };
 }
 
@@ -208,7 +218,32 @@ export const setView = (view: View) => set({ view });
 export const setMode = (mode: State["mode"]) => mode !== state.mode && set({ mode, selection: [], scope: null, editing: null, tableCell: null, previewing: false });
 export const setTool = (tool: Tool) => set({ tool });
 export const setHoverTarget = (hoverTarget: string | null) => set({ hoverTarget });
-export const setAi = (partial: Partial<AiState>) => set({ ai: { ...state.ai, ...partial } });
+/** Cursor and selection writes also go to the running agent's mark. */
+export function setAi(partial: Partial<AiState>) {
+  const ai = { ...state.ai, ...partial };
+  // Clearing either makes no mark for an agent that has none.
+  if ((partial.cursor !== undefined || partial.selection !== undefined) && (ai.marks[ai.current] || partial.cursor || partial.selection?.length)) {
+    const m = ai.marks[ai.current] ?? { name: ai.agent.name ?? "AI", color: nextColor(ai.marks), cursor: null, selection: [] };
+    ai.marks = { ...ai.marks, [ai.current]: { ...m, ...(partial.cursor !== undefined && { cursor: partial.cursor }), ...(partial.selection !== undefined && { selection: partial.selection }) } };
+  }
+  set({ ai });
+}
+const nextColor = (marks: Record<string, AgentMark>) => {
+  const used = new Set(Object.values(marks).map((m) => m.color));
+  return [...Array(AGENT_COLORS).keys()].find((c) => !used.has(c)) ?? -1;
+};
+/** The agent `key` (its MCP client name) starts a call: later cursor and selection writes are its own. The fifth
+ * and later agents share one grey mark, labelled with whichever of them ran last. */
+export function setAgent(key: string, name: string) {
+  const { marks } = state.ai;
+  const own = marks[key] ?? (nextColor(marks) >= 0 ? { name, color: nextColor(marks), cursor: null, selection: [] } : null);
+  const k = own ? key : SHARED_MARK;
+  const m = own ?? marks[SHARED_MARK] ?? { name, color: -1, cursor: null, selection: [] };
+  set({ ai: { ...state.ai, current: k, marks: { ...marks, [k]: { ...m, name } } } });
+}
+/** Change one agent's mark (its idle timeout clears its outline). */
+export const setMark = (key: string, partial: Partial<AgentMark>) =>
+  state.ai.marks[key] && set({ ai: { ...state.ai, marks: { ...state.ai.marks, [key]: { ...state.ai.marks[key], ...partial } } } });
 /** What a page reload carries over (ai/bridge recycles the page between calls): the deck, its undo history (`decks`:
  * the deck, then past, then future), which of them is the saved one (-1: none), the file and where the user is. */
 export type Carried = Pick<State, "filePath" | "dirty" | "slide" | "mode" | "documentGeneration"> & { decks: Deck[]; past: number; saved: number; ai: Pick<AiState, "paused" | "speed" | "follow" | "agent"> };

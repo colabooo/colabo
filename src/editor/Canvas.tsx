@@ -17,7 +17,7 @@ import { chainOf, getAt, normalize, translate, updated, walk } from "../core/tre
 import { lockedIn, nextSlot, pickAt, scopeAt, scopeList, selectSlot, updateEach } from "./policy";
 import { SlideView, type SlideEdit } from "../render/SlideView";
 import { Editable } from "./Editable";
-import { AiCursor } from "../ai/AiCursor";
+import { AiCursor, markColor } from "../ai/AiCursor";
 import { typing } from "../env";
 import { playStep } from "../motion/play";
 import { hiddenAt, stepCount } from "../motion/timeline";
@@ -145,7 +145,7 @@ export function Canvas() {
   const selection = useStore((s) => s.selection);
   const editing = useStore((s) => s.editing);
   const tableCell = useStore((s) => s.tableCell);
-  const aiSelection = useStore((s) => s.ai.selection);
+  const marks = useStore((s) => s.ai.marks);
   const previewing = useStore((s) => s.previewing);
   const presenting = useStore((s) => s.presenting);
   const view = useStore((s) => s.view);
@@ -815,11 +815,11 @@ export function Canvas() {
       <div className="overlay">
         {single && (
           <>
-            {shownAll
-              .filter((el) => aiSelection.includes(el.id))
-              .map((el) => (
-                <div key={"ai" + el.id} className="ai-sel" style={boxStyle(view, el)} />
-              ))}
+            {Object.entries(marks).flatMap(([k, m]) =>
+              shownAll
+                .filter((el) => m.selection.includes(el.id))
+                .map((el) => <div key={`ai${k}:${el.id}`} className="ai-sel" style={{ ...boxStyle(view, el), outlineColor: markColor(m.color) }} />),
+            )}
             <HoverOutline elements={shown.elements} view={view} />
             {selected.map((el) => (
               <div key={el.id} className="sel" style={boxStyle(view, el)} />

@@ -11,7 +11,9 @@
   --bg-canvas: #ececec; --bg-panel: #ffffff; --bg-field: #f5f5f5; --bg-hover: #f0f0f0; --bg-active: #e6e6e6;
   --border: #e6e6e6; --text: #1e1e1e; --text-dim: #666666;
   --select: #0b98ff; --select-soft: #0b98ff1f; --select-fill: #0a6fc2; --on-select: #ffffff;
-  --ai: #f24e1e; --ai-fill: #c4380e; --danger: #d92c0a; --warning: #945400;
+  --ai: #f24e1e; --ai-fill: #c4380e; --agent-1: #0b7a5e; --agent-2: #7b3fd6; --agent-3: #b3246b; --agent-grey: #5f6670; --danger: #d92c0a; --warning: #945400;
+  /* Agent label fills: white text at 5:1 or more in both themes (cursor and outline use --agent-N). */
+  --agent-1-fill: #0b7a5e; --agent-2-fill: #7b3fd6; --agent-3-fill: #b3246b; --agent-grey-fill: #5f6670;
   --pill-bg: #1e1e1e; --pill-fg: #ffffff; --shadow: 0 2px 8px rgb(0 0 0 / 0.10);
   --stage: #000000; --stage-text: #a1a1aa; --handle-bg: #ffffff;
   color-scheme: light;
@@ -20,7 +22,8 @@
   --bg-canvas: #1e1e1e; --bg-panel: #2c2c2c; --bg-field: #383838; --bg-hover: #383838; --bg-active: #444444;
   --border: #444444; --text: #ffffff; --text-dim: #a6a6a6;
   --select: #0c8ce9; --select-soft: #0c8ce933; --select-fill: #0a6fc2; --on-select: #ffffff;
-  --ai: #ff7a45; --ai-fill: #c4380e; --danger: #ff6b4a; --warning: #f5b14c;
+  --ai: #ff7a45; --ai-fill: #c4380e; --agent-1: #14a37f; --agent-2: #9466e8; --agent-3: #d6407f; --agent-grey: #7a828c; --danger: #ff6b4a; --warning: #f5b14c;
+  --agent-1-fill: #0b7a5e; --agent-2-fill: #7b3fd6; --agent-3-fill: #b3246b; --agent-grey-fill: #5f6670;
   --pill-bg: #ffffff; --pill-fg: #1e1e1e; --shadow: 0 2px 8px rgb(0 0 0 / 0.45);
   --stage: #000000; --stage-text: #a1a1aa; --handle-bg: #ffffff;
   color-scheme: dark;

@@ -18,7 +18,7 @@ import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { flushRecovery } from "../editor/recovery-lifecycle";
 import { encodeCarried } from "../editor/carry";
-import { getState, markSaved, setAi, setDeck } from "../editor/store";
+import { getState, markSaved, setAgent, setAi, setDeck } from "../editor/store";
 import { measureText } from "../lint/measure";
 import { lintDeck, textDensity } from "../lint/rules";
 import { prefersReducedMotion } from "../motion/play";
@@ -28,10 +28,12 @@ import { captureSlide, captureTransition, toBytes } from "../render/capture";
 import { withTimeout } from "../render/offscreen";
 import { captureViewport } from "./capture";
 import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
-import { remember, rememberApplied, staleError } from "./seen";
+import { otherWriters, remember, rememberApplied, staleError } from "./seen";
 import type { ToolName } from "./tools";
 
 type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
+/** The calling agent: its MCP client name ("" when it gave none) and display name. */
+export type Agent = { key: string; name: string };
 
 const ok = (text: string): ToolResult => ({ ok: true, text });
 /** What a clean lint does not promise (one line). */
@@ -86,7 +88,7 @@ function movedSlides(before: string[], after: string[]): string[] {
 }
 
 // Replies only after the cursor playback finishes, so a following render matches the screen.
-async function apply(ops: unknown[], label: string): Promise<ToolResult> {
+async function apply(ops: unknown[], label: string, agent?: Agent): Promise<ToolResult> {
   const s = getState();
   if (s.presenting) return err(`op[0]: ${PRESENTING}`);
   if (s.ai.paused) return err(`op[0]: ${PAUSED}`);
@@ -132,7 +134,8 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   const ids = prev.slides.map((s) => s.id);
   const changed = deck.slides.filter((s) => before.get(s.id) !== JSON.stringify(s));
   const shown = new Set([...changed.map((s) => s.id), ...movedSlides(ids, deck.slides.map((s) => s.id))]);
-  remember(deck.slides.filter((s) => shown.has(s.id)));
+  const others = agent ? otherWriters(agent.key, agent.name, prev, changed, deck) : [];
+  remember(deck.slides.filter((s) => shown.has(s.id)), agent?.key);
   const deleted = ids.filter((id) => !deck.slides.some((s) => s.id === id));
   const n = deck.slides.length;
   const summary = `Deck: ${n} slide${n === 1 ? "" : "s"}${shown.size < n ? "; unchanged slides omitted — call outline to see all" : ""}${deleted.length ? `; deleted: ${deleted.join(", ")}` : ""}`;
@@ -144,7 +147,8 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   const wordLine = (b: (typeof budgets)[number]) => [b.exempt ? `${b.words} words (${b.exempt})` : `${b.words} of ${b.max}${b.words >= 0.8 * b.max ? ` (${b.by})` : ""}`,
     ...b.statements.filter((x) => x.words >= 0.8 * x.max).map((x) => `statement "${x.el.name}" ${x.words} of ${x.max}`)].join("; ");
   const counted = budgets.length ? `\n\nWords (text-density, ${deck.recipe ? `a ${deck.recipe} slide carries at most ${budgets[0].max}, aim ${budgets[0].target}` : `aim ≤ ${budgets[0].target}`}; a claim, line or name at most its statement budget):\n${budgets.map((b) => `- slide ${b.i + 1}: ${wordLine(b)}`).join("\n")}` : "";
-  let text = `Applied ${ops.length} ops (${label}). Created: ${created}${saves}${library}${fitted}${counted}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
+  const heads = others.length ? `\n\nOther agents:\n${others.map((n) => `- ${n}`).join("\n")}` : "";
+  let text = `Applied ${ops.length} ops (${label}). Created: ${created}${saves}${library}${heads}${fitted}${counted}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
   try {
     // A theme change can affect every slide (colours, fonts), so lint them all.
     const all = JSON.stringify(deck.theme) !== theme;
@@ -232,7 +236,7 @@ async function exportTool({ format, path, steps, slide: ref, overwrite, fonts }:
   return ok(`Exported ${n} slide${n === 1 ? "" : "s"} to ${path}${pages}${warning ? `\n${warning}` : ""}${handoff}`);
 }
 
-export async function handleTool(tool: string, args: any): Promise<ToolResult> {
+export async function handleTool(tool: string, args: any, agent?: Agent): Promise<ToolResult> {
   args ??= {};
   const name = tool as ToolName; // tsc rejects a case missing from the catalog (tools.ts) and a catalog name without a case
   switch (name) {
@@ -287,17 +291,17 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
         return ok(listComponents(unreadable));
       }
       const s = getState();
-      remember(s.deck.slides);
+      remember(s.deck.slides, agent?.key);
       const style = styleLine(s.deck, matchPreset(s.deck.theme)), mix = mixLine(s.deck);
       return ok([viewLine(s.deck, s), ...callStatus(), ...(style ? [style] : []), ...(mix ? [mix] : []), outline(s.deck), fileLine(s)].join("\n"));
     }
     case "slide_get": {
       const s = findSlide(args.slide);
-      if (s) remember([s]);
+      if (s) remember([s], agent?.key);
       return s ? ok(JSON.stringify(s, null, 2)) : err(`slide not found: ${args.slide}`);
     }
     case "apply":
-      return Array.isArray(args.ops) ? apply(args.ops, String(args.label ?? "")) : err("apply: ops must be an array");
+      return Array.isArray(args.ops) ? apply(args.ops, String(args.label ?? ""), agent) : err("apply: ops must be an array");
     case "lint": {
       const { deck } = getState();
       const slides = args.slide == null ? deck.slides : [findSlide(args.slide)];
@@ -383,23 +387,25 @@ function callStatus(): string[] {
   return [...(now ? [now] : []), ...late.splice(0).map((l) => `Finished after app_timeout: ${l}`)];
 }
 
-const run = (tool: string, args: unknown, start: () => Promise<boolean>): Promise<ToolResult | null> =>
+const run = (tool: string, args: unknown, start: () => Promise<boolean>, agent?: Agent): Promise<ToolResult | null> =>
   start()
-    .then((go) => (go ? handleTool(tool, args) : null))
+    .then((go) => (go ? handleTool(tool, args, agent) : null))
     .catch((e): ToolResult => err(String(e instanceof Error ? e.message : e)));
 
 /** Other calls run one at a time: a render waits for visible apply/pointer work and its commit. `start` says
  * whether the bridge still waits for the call; one it gave up on before its turn is dropped (null). */
-export function enqueue(tool: string, args: unknown, start = async () => true): Promise<ToolResult | null> {
+export function enqueue(tool: string, args: unknown, start = async () => true, agent?: Agent): Promise<ToolResult | null> {
   calls++;
   const answered = <T,>(p: Promise<T>) => p.finally(() => calls--);
-  if (READS.has(tool)) return answered(run(tool, args, start));
+  if (READS.has(tool)) return answered(run(tool, args, start, agent));
   const next = tail.then(() =>
     run(tool, args, async () => {
       if (!(await start())) return false;
       running = { tool, at: Date.now() };
+      // One call runs at a time, so its cursor and outline are this agent's (reads draw nothing).
+      if (agent) setAgent(agent.key, agent.name);
       return true;
-    }).finally(() => (running = null)),
+    }, agent).finally(() => (running = null)),
   );
   tail = next;
   return answered(next);
@@ -429,11 +435,12 @@ export async function recycleIfLarge(reload = restart): Promise<boolean> {
   return true;
 }
 
-/** Display name for an MCP client name; null when the client gave none. */
+/** Display name for an MCP client name; null when the client gave none. Other clients go by their own name (cut to
+ * 24 characters), so two of them on screen can be told apart. */
 export function agentName(client: string | undefined): string | null {
-  const c = client?.toLowerCase();
+  const c = client?.trim().toLowerCase();
   if (!c) return null;
-  return c.startsWith("claude") ? "Claude" : c.startsWith("codex") ? "Codex" : "AI";
+  return c.startsWith("claude") ? "Claude" : c.startsWith("codex") ? "Codex" : [...client!.trim()].slice(0, 24).join("");
 }
 
 export async function startBridge() {
@@ -443,9 +450,10 @@ export async function startBridge() {
   await listen<{ rid: string; tool: string; args: unknown; client?: string }>("ai-request", async ({ payload: { rid, tool, args, client } }) => {
     const name = agentName(client);
     if (name && name !== getState().ai.agent.name) setAi({ agent: { name } });
+    const agent = { key: client?.trim() ?? "", name: name ?? getState().ai.agent.name ?? "AI" };
     // Calls arriving together share one check; when the page reloads, the app sends them to the new page.
     if (recycling || (await (check ??= recycleIfLarge().catch(() => false).finally(() => (check = null))))) return;
-    enqueue(tool, args, () => invoke<boolean>("ai_start", { rid }))
+    enqueue(tool, args, () => invoke<boolean>("ai_start", { rid }), agent)
       .then(async (result) => {
         if (!result || (await invoke<boolean>("ai_respond", { rid, result })) !== false) return;
         const text = result.ok ? `ok: ${result.text?.split("\n")[0] ?? ""}` : `failed: ${result.error}`;

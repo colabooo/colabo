@@ -9,6 +9,11 @@ import type { Touch } from "./batch";
 const elements = new Map<string, Element>();
 const slides = new Map<string, Slide>();
 let generation = -1;
+// Agents share the deck, so another agent's apply is not refused like a user edit; instead each agent's own reads
+// (by its MCP client name) and the agent that last changed each slide give the next apply a notice.
+// ponytail: not carried over a page reload (seenState), so a notice right after a recycle can be missed.
+const agentReads = new Map<string, Map<string, Slide>>();
+const writers = new Map<string, { agent: string; name: string; slide: Slide }>();
 
 const STALE = "changed since you last read it (the user edited it); call outline or slide_get and retry";
 // Slide-level props an op can overwrite.
@@ -24,6 +29,8 @@ function sync() {
   if (g === generation) return;
   elements.clear();
   slides.clear();
+  agentReads.clear();
+  writers.clear();
   generation = g;
 }
 
@@ -36,8 +43,13 @@ export function restoreSeen(s: ReturnType<typeof seenState>) {
 }
 
 /** The agent was shown these slides (outline, slide_get, the outline apply returns). */
-export function remember(shown: Slide[]) {
+export function remember(shown: Slide[], agent?: string) {
   sync();
+  if (agent !== undefined) {
+    const mine = agentReads.get(agent) ?? new Map<string, Slide>();
+    agentReads.set(agent, mine);
+    for (const s of shown) mine.set(s.id, s);
+  }
   for (const s of shown) {
     slides.set(s.id, s);
     for (const { el } of walk(s.elements)) elements.set(el.id, el);
@@ -92,4 +104,19 @@ export function staleError(batch: Touch[]): { index: number; message: string } |
     if (message) return { index, message };
   }
   return null;
+}
+
+/** `agent`'s apply changed `changed` (slides of the deck after it; `prev` the deck before): a line for each one another
+ * agent changed after `agent` last read it (still as that agent left it, so a user edit is not blamed on it). Then
+ * `agent` is these slides' last writer. Nothing is refused. */
+export function otherWriters(agent: string, name: string, prev: Deck, changed: Slide[], deck: Deck): string[] {
+  sync();
+  const notes: string[] = [];
+  for (const s of changed) {
+    const w = writers.get(s.id), read = agentReads.get(agent)?.get(s.id), before = slideAt(prev, s.id);
+    if (w && w.agent !== agent && read && before && !same(read, before) && same(w.slide, before))
+      notes.push(`${w.name} changed slide ${deck.slides.indexOf(s) + 1} [${s.id}] after you last read it; call slide_get to read it again before editing it further`);
+    writers.set(s.id, { agent, name, slide: s });
+  }
+  return notes;
 }

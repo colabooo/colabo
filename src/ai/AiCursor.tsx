@@ -1,20 +1,27 @@
 import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
-import { setAi, useStore } from "../editor/store";
+import { setMark, useStore, type AgentMark } from "../editor/store";
 import { gridRect, toScreen, type View } from "../editor/viewport";
 import { STEP_MS } from "./player";
 
 const IDLE_MS = 3000;
 
+/** An agent's colour: slot 0 keeps the AI orange, 1-3 their own, -1 the shared grey (app.css --agent-N). */
+export const markColor = (color: number) => (color === 0 ? "var(--ai)" : `var(--agent-${color < 0 ? "grey" : color})`);
+const markFill = (color: number) => (color === 0 ? "var(--ai-fill)" : `var(--agent-${color < 0 ? "grey" : color}-fill)`);
+
+// One cursor per agent, each fading on its own.
+export function AiCursor({ view, grid }: { view: View; grid: boolean }) {
+  const marks = useStore((s) => s.ai.marks);
+  return <>{Object.entries(marks).map(([key, mark]) => <AgentCursor key={key} id={key} mark={mark} view={view} grid={grid} />)}</>;
+}
+
 // Drawn in the canvas overlay in screen px (same size at any zoom); purely visual, never touches the OS pointer.
 // Single view shows it only on the current slide; grid view on whichever slide it is on.
-export function AiCursor({ view, grid }: { view: View; grid: boolean }) {
-  const cursor = useStore((s) => s.ai.cursor);
+function AgentCursor({ id, mark: { cursor, selection, name, color }, view, grid }: { id: string; mark: AgentMark; view: View; grid: boolean }) {
   const speed = useStore((s) => s.ai.speed);
   const slide = useStore((s) => s.deck.slides[s.slide]?.id);
   const index = useStore((s) => (cursor ? s.deck.slides.findIndex((x) => x.id === cursor.slide) : -1));
-  const selection = useStore((s) => s.ai.selection);
-  const name = useStore((s) => s.ai.agent.name) ?? "AI";
   const [idle, setIdle] = useState(false);
 
   useEffect(() => {
@@ -27,9 +34,9 @@ export function AiCursor({ view, grid }: { view: View; grid: boolean }) {
   // The orange outline goes with the cursor: clear it once the AI has been idle (instant speed has no cursor).
   useEffect(() => {
     if (!selection.length) return;
-    const timer = setTimeout(() => setAi({ selection: [] }), IDLE_MS);
+    const timer = setTimeout(() => setMark(id, { selection: [] }), IDLE_MS);
     return () => clearTimeout(timer);
-  }, [selection]);
+  }, [selection, id]);
 
   if (!cursor || (cursor.space !== "viewport" && (grid ? index < 0 : cursor.slide !== slide))) return null;
   const viewport = cursor.space === "viewport";
@@ -42,6 +49,7 @@ export function AiCursor({ view, grid }: { view: View; grid: boolean }) {
     <div className="ai-cursor-layer" style={{ ...(viewport && { position: "fixed", inset: 0, zIndex: 1000, pointerEvents: "none" }), transform: `translate(${o.x}px, ${o.y}px) scale(${zoom})` }}>
       <div
         className="ai-cursor"
+        data-agent={name}
         style={{
           transform: `translate(${cursor.x}px, ${cursor.y}px)`,
           transition: `${ms ? `transform ${ms}ms ease-out, ` : ""}opacity 300ms`,
@@ -50,9 +58,9 @@ export function AiCursor({ view, grid }: { view: View; grid: boolean }) {
       >
         <div style={{ transform: `scale(${1 / zoom})`, transformOrigin: "0 0" }}>
           <svg width="18" height="18" viewBox="0 0 18 18">
-            <path d="M1 1 L1 15 L5 11 L8 17 L10.5 16 L7.5 10 L13 10 Z" fill="var(--ai)" stroke="var(--on-select)" strokeWidth="1.2" />
+            <path d="M1 1 L1 15 L5 11 L8 17 L10.5 16 L7.5 10 L13 10 Z" fill={markColor(color)} stroke="var(--on-select)" strokeWidth="1.2" />
           </svg>
-          <span className="ai-name">{name}</span>
+          <span className="ai-name" style={{ background: markFill(color) }}>{name}</span>
         </div>
       </div>
     </div>

@@ -35,7 +35,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, roleStyle, roleSizes, mainRoleSize, layoutIdOf, roleFamily, type Component } from "./components";
+import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, roleStyle, roleSizes, mainRoleSize, layoutIdOf, roleFamily, sizeRemedy, type Component } from "./components";
 import { num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, updated, walk, type Path } from "./tree";
@@ -469,7 +469,7 @@ function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined 
     const slot = key.slice(key.indexOf(" ") + 1);
     if (!other.size) return `${slot} ${size}px`;
     const least = Math.min(size, ...other.keys());
-    return `${slot} ${size}px, but ${[...other].map(([z, ss]) => `${z}px on slide${ss.length > 1 ? "s" : ""} ${ss.join(", ")}`).join(" and ")}: one role, one size — ${least < size ? `pass "size":"${least}" here` : `this is the tightest: re-run the others with "size":"${least}" (replace)`} (lint role-size)`;
+    return `${slot} ${size}px, but ${[...other].map(([z, ss]) => `${z}px on slide${ss.length > 1 ? "s" : ""} ${ss.join(", ")}`).join(" and ")}: one role, one size — ${sizeRemedy(key, size, least < size ? least : Math.max(...other.keys()), true)} (lint role-size)`;
   });
   return `insertComponent "${layoutIdOf(g)}": ${parts.join("; ")}`;
 }

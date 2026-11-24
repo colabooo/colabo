@@ -138,4 +138,47 @@ describe("r6 item 3: the record stays right", () => {
   });
 });
 
+describe("r6 item 5: sizes", () => {
+  const top = (e: Element | undefined) => Math.max(...(e as TextEl).paragraphs.flatMap((p) => p.runs.filter((r) => r.text.trim()).map((r) => r.size ?? 0)));
+  const BA = (b: string, a: string) => ({ title: "예약 부도율이 줄었습니다", before: b, "before-label": "예약 알림 전", after: a, "after-label": "예약 알림 후", source: "자료: 치과 그룹 예약 집계" });
+  it("before-after takes size, is held at the deck's size for its figures, and lint compares them (C11)", () => {
+    const one = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "before-after", text: { ...BA("12%", "4%"), size: "96" } }]).deck;
+    expect(top(named(one, "before"))).toBe(96);
+    expect(top(named(one, "after"))).toBe(96);
+    // A wide figure on one slide, a short one on the next: the second is held at the first's size and the note says so.
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "before-after", text: BA("3시간 10분", "45분") }]).deck;
+    const first = top(named(d, "before"));
+    const r = ok(d, [{ op: "addSlide", index: 1 }, { op: "insertComponent", slide: 1, component: "before-after", text: BA("12%", "4%") }]);
+    expect(top(named(r.deck, "after", 1))).toBe(first);
+    expect(notes(r)).toMatch(/held at \d+px, its size on slide 1/);
+    // set apart by hand, lint sees it
+    const apart = ok(d, [{ op: "addSlide", index: 1 }, { op: "insertComponent", slide: 1, component: "before-after", text: { ...BA("12%", "4%"), size: "160" } }]).deck;
+    expect(top(named(apart, "after", 1))).toBeGreaterThan(first);
+    expect(lintDeck(apart).filter((f) => f.rule === "role-size").map((f) => f.message).join("\n")).toMatch(/before-after "before\/after"/);
+  });
+  it("the role-size advice for a title names no size option (C5): a title steps down to fit its words", () => {
+    const G = (title: string) => ({ title, "metric-1": "96%", "label-1": "정시 출항", "metric-2": "3.1회", "label-2": "하루 왕복", "metric-3": "18분", "label-3": "평균 대기" });
+    const r = ok(deckFor("cobalt", "pitch"), [
+      { op: "insertComponent", slide: 0, component: "metric-grid", text: G("세 항로 모두 정시 출항") },
+      { op: "addSlide", index: 1 },
+      { op: "insertComponent", slide: 1, component: "metric-grid", text: G("섬마을 세 항로가 올해 모두 정시 출항률 목표를 넘겼고 대기 시간도 줄었습니다, 내년에는 항로를 두 개 더 엽니다") },
+    ]);
+    const n = notes(r).split("\n").find((l) => /"title" \d+px, but/.test(l)) ?? "";
+    expect(n).toMatch(/the title steps down to fit its words \(it has no size option\): shorten it/);
+    expect(n).not.toMatch(/"size":/);
+    const lint = lintDeck(r.deck).filter((f) => f.rule === "role-size" && /"title"/.test(f.message)).map((f) => f.message).join("\n");
+    expect(lint).not.toMatch(/"size":/);
+  });
+  it("a four-number row is its own role (B4): it neither holds nor is held by a summary's three figures", () => {
+    const d = ok(deckFor("ledger", "report"), [
+      { op: "insertComponent", slide: 0, component: "metric-grid", text: { "metric-1": "38.4억", "label-1": "매출", "metric-2": "2.1만", "label-2": "환자", "metric-3": "18.3만", "label-3": "객단가" } },
+      { op: "addSlide", index: 1 },
+      { op: "insertComponent", slide: 1, component: "metric-grid-4", text: { "metric-1": "142.5억", "label-1": "분당", "metric-2": "110.9억", "label-2": "강남", "metric-3": "78.4억", "label-3": "수원", "metric-4": "55.1억", "label-4": "일산" } },
+    ]);
+    expect(top(named(d.deck, "metric-1"))).toBeGreaterThan(top(named(d.deck, "metric-1", 1)));
+    expect(lintDeck(d.deck).filter((f) => f.rule === "role-size")).toEqual([]);
+    expect(notes(d)).not.toMatch(/re-run the others/);
+  });
+});
+
 export { type Element };

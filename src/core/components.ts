@@ -1083,7 +1083,9 @@ function beforeAfter(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "tal
   const notes = [f["before-note"] ?? "", f["after-note"] ?? ""], w = 440;
   const numeric = filled(f) && heads.every(isFigure);
   const ds = roleStyle("display", scale, hangulIn(...heads)), dfc = faceOf(theme, ds, wideOf(sq, "before"));
-  const nsize = [...roleLadder("display", scale, hangulIn(...heads)), 64, 56].find((z) => heads.every((x) => numberWidth(x, z, dfc) <= w * 0.94)) ?? 56;
+  // `size` caps the figures (r5 C11: 128px on one slide, 112px on the next, with no way to hold them at one size).
+  const cap = capOf(f) ?? Infinity, nsizes = [...roleLadder("display", scale, hangulIn(...heads)), 64, 56].filter((z) => z <= cap);
+  const nsize = nsizes.find((z) => heads.every((x) => numberWidth(x, z, dfc) <= w * 0.94)) ?? (nsizes.length ? 56 : Math.max(24, Math.floor(cap)));
   const bs = roleStyle("body", scale, hangulIn(...notes), { color: "muted" }), ls = roleStyle("lead", scale, hangulIn(...heads));
   const noteSize = sizeFor(notes.filter(Boolean).concat(notes.every((x) => !x) ? ["x"] : []), roleLadder("body", scale, hangulIn(...notes)), w, 2, faceOf(theme, bs, wideOf(sq, "before-note")));
   const noteH = notes.some(Boolean) ? Math.ceil(Math.min(3, most(notes, noteSize, w, faceOf(theme, bs))) * noteSize * koLh(notes, bs.lh ?? 1.5)) + 4 : 0;
@@ -1613,7 +1615,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   }, { required: ["heading"] }),
   adaptive("spec-list", "Key–value list", "three or four label–value rows", specList, { required: ["key-1", "value-1"], centre: "body", foot: true }),
   adaptive("before-after", "Before and after", "two states, the after side on a panel: before and after each a number with its unit, then a line on it (e.g. \"3일\\n손으로 맞추던 재고 대사\"), or one short sentence; the after number in the accent", beforeAfter,
-    { required: ["before", "after"], centre: "body", slots: ["before-note", "after-note"], aliases: { before: ["before", "before-note"], after: ["after", "after-note"] }, foot: true }),
+    { required: ["before", "after"], centre: "body", slots: ["before-note", "after-note", "size"], aliases: { before: ["before", "before-note"], after: ["after", "after-note"] }, foot: true }),
   adaptive("agenda", "Agenda", "contents list of three to five numbered sections; focus: the section lit (1 = first, 0 = none)", (f, theme, sq, scale = "talk") => {
     const n = count(f, /^(?:number|item)-(\d+)/, 3, 5), on = lit(f, "focus", n);
     const items = range(n).map((i) => f[`item-${i + 1}`] ?? ["Where we are", "What we found", "What we propose", "What it costs", "Next steps"][i]);
@@ -1681,7 +1683,7 @@ export const LAYOUT_IDS = new Set([...BUILTIN_COMPONENTS.map((c) => c.id), ...Ob
 // ---- one role, one size: what lint role-size compares and what a later insert is held at ----
 /** A layout's display slots, set at one size across the deck: its claim, number, name, title…; a row of numbers is
  * one ("metric-#"). */
-const ROLE_SLOT = /^(claim|line|name|number|title|message|quote-text|takeaway|verdict|headline|metric-\d+)$/;
+const ROLE_SLOT = /^(claim|line|name|number|title|message|quote-text|takeaway|verdict|headline|metric-\d+|before|after)$/;
 /** A section or step counter ("01", "2.", "③"), not a figure: "3" or "14" in a number slot is a figure. */
 const COUNTER = /^\s*(0\d|\d{1,2}[.)]|[①-⑳])\s*$/;
 const LAYOUT_ROLES = new Set([...LAYOUT_IDS].filter((id) => BUILTIN_COMPONENTS.find((c) => c.id === (RENAMED[id] ?? id))?.kind !== "furniture"));
@@ -1689,8 +1691,10 @@ const LAYOUT_ROLES = new Set([...LAYOUT_IDS].filter((id) => BUILTIN_COMPONENTS.f
 export const layoutIdOf = (g: Element) => g.type !== "group" ? undefined
   : g.component ? (LAYOUT_ROLES.has(g.component.id) ? g.component.id : undefined)
   : [g.name, g.name.replace(/-\d+$/, "")].find((n) => LAYOUT_ROLES.has(n));
-/** One role's family: a row of numbers is one role however many columns (metric-grid, -2, -4). */
-export const roleFamily = (id: string) => id.replace(/^metric-grid(-\d)?$/, "metric-grid");
+/** One role's family: two or three numbers in a row are one role (metric-grid, -2); four (metric-grid-4) are another,
+ * a denser row whose figures are set by its narrow columns (r5 B4: a summary's three figures held at 80 → 64px by a
+ * four-figure page read weaker than the page they summarise, while 96 over 64 read as two kinds of row, not a slip). */
+export const roleFamily = (id: string) => id.replace(/^metric-grid(-2)?$/, "metric-grid");
 /** The sizes one placed layout sets its display slots at, by role (`metric-grid "metric-#"`: 80): each slot's largest
  * run. The one definition of "the role's size on that slide" that lint role-size compares and a later insert is held
  * at. A group placed at another width than its design (insertComponent w) has none: its sizes are its box's, and a
@@ -1702,10 +1706,24 @@ export function roleSizes(g: Element): Map<string, number> {
     if (!ROLE_SLOT.test(el.name) || (el.type !== "text" && el.type !== "shape")) continue;
     const runs = (el.paragraphs ?? []).flatMap((p) => p.runs).filter((r) => r.text.trim()), t = (el.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n");
     if (!runs.length || COUNTER.test(t)) continue;
-    const key = `${roleFamily(id)} "${el.name.replace(/\d+/, "#")}"`;
+    // A before-after's two figures are one role (a sentence there is lead text, not a display size).
+    const pair = /^(before|after)$/.test(el.name);
+    if (pair && !isFigure(t.split("\n")[0])) continue;
+    const key = `${roleFamily(id)} "${pair ? "before/after" : el.name.replace(/\d+/, "#")}"`;
     out.set(key, Math.max(out.get(key) ?? 0, Math.round(Math.max(...runs.map((r) => r.size ?? RUN_SIZE)))));
   }
   return out;
+}
+/** How a role is set to another size (r5 C5: the advice to hold a grid's titles named "size", which sets its numbers):
+ * a layout's own title steps down to fit its words and has no size option; a main slot whose layout takes `size`
+ * (numbers, a claim) by that; another (a quote, a message) only by its length. */
+export function sizeRemedy(key: string, size: number, at: number, here = false): string {
+  const id = key.slice(0, key.indexOf(" ")), slot = key.slice(key.indexOf(" ") + 1), c = getComponent(id);
+  if (slot === '"title"') return size < at
+    ? `the title steps down to fit its words (it has no size option): shorten it until it fits at ${at}px`
+    : `the titles set smaller are longer and stepped down to fit (a title has no size option): shorten them, or step this one down with "fit":{"title":1} (insertComponent with replace)`;
+  if (c && slotsOf(c).includes("size")) return size > at ? here ? `pass "size":"${at}" here` : `re-run it with "size":"${at}" in text (insertComponent with replace; it caps the ${/metric|number|before/.test(slot) ? "numbers" : "text"})` : `re-run the others with "size":"${size}" in text (insertComponent with replace)`;
+  return size > at ? `shorten the longest so all can be set at one size (this layout has no size option)` : `shorten this one so it can be set larger (this layout has no size option)`;
 }
 /** The size of a placed layout's main display slot (its numbers, its claim: what its `size` option caps), its own
  * title aside. */

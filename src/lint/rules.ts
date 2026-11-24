@@ -10,7 +10,7 @@ import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 import { cellColours, getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
-import { BUILTIN_COMPONENTS, LAYOUT_IDS, roleSizes as layoutRoleSizes, busyShare, calmAdvice, chartLook, designOf, family, inBand, inkOf } from "../core/components";
+import { BUILTIN_COMPONENTS, LAYOUT_IDS, roleSizes as layoutRoleSizes, sizeRemedy, busyShare, calmAdvice, chartLook, designOf, family, inBand, inkOf } from "../core/components";
 import { KB_RECIPES, RULES, covers, flag, koBand, num, pair, readingFloor, readingOfRole, rule as kbRule, scaleOf, type Reading, type ScaleId } from "../kb";
 
 export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch",
@@ -516,8 +516,8 @@ function dimmedLeaves(slide: Slide): Set<string> {
 }
 
 /** The display slots set at another size than the same role's on another slide (lint role-size), by slide (0-based):
- * the slides above the tightest size, with the size to hold. A row of numbers is one role however many columns
- * (metric-grid, -2, -4: "metric-#"), one size a slide (its largest); a step run is one slide. */
+ * the slides above the tightest size, with the size to hold. Two or three numbers in a row are one role (metric-grid,
+ * -2: "metric-#"), four another (components roleFamily), one size a slide (its largest); a step run is one slide. */
 const ROLE_SIZES = new WeakMap<Deck, { slide: number; group: string; message: string }[]>();
 function roleSizes(deck: Deck) {
   const memo = ROLE_SIZES.get(deck);
@@ -533,10 +533,9 @@ function roleSizes(deck: Deck) {
   // tightest slide allows (r3 B12: numbers at 112 and 176px on neighbouring slides, reported as info nobody saw).
   for (const [key, at] of sizes) if (at.size > 1) {
     const least = Math.min(...at.keys()), tight = at.get(least)!.map((x) => x.slide + 1);
-    const slot = /"metric-#"/.test(key) || /"number"/.test(key) ? "numbers" : "text";
     for (const [sz, where] of at) if (sz !== least) for (const w of where) {
       const others = [...at].filter(([z]) => z !== sz).sort((a, b) => a[0] - b[0]).map(([z, ss]) => `${z}px on slide${ss.length > 1 ? "s" : ""} ${ss.map((x) => x.slide + 1).join(", ")}`).join(" and ");
-      out.push({ slide: w.slide, group: w.group, message: `${sz / least > 1.1 ? "" : "(info) "}${key} is ${sz}px here and ${others}; one role reads as one size across the deck: hold it at the size the tightest slide allows (${least}px, slide${tight.length > 1 ? "s" : ""} ${tight.join(", ")}) by re-running this one with "size":"${least}" in text (insertComponent with replace; it caps the ${slot}), or shorten the longest so all can be larger` });
+      out.push({ slide: w.slide, group: w.group, message: `${sz / least > 1.1 ? "" : "(info) "}${key} is ${sz}px here and ${others}; one role reads as one size across the deck: hold it at one size (the tightest is ${least}px, slide${tight.length > 1 ? "s" : ""} ${tight.join(", ")}): ${sizeRemedy(key, sz, least)}` });
     }
   }
   ROLE_SIZES.set(deck, out);

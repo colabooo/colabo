@@ -190,7 +190,7 @@ describe("r3 B12: one role at one size across slides", () => {
     const w = lintDeck(d).filter((x) => x.rule === "role-size");
     // r5 B14: one finding on each slide that is off (2 and 3), none on slide 1.
     expect(w.map((x) => d.slides.findIndex((s) => s.id === x.slide))).toEqual([1, 2]);
-    expect(w[0].message).toMatch(new RegExp(`^metric-grid "metric-#" is ${b}px here and ${a}px on slide 1.*hold it at the size the tightest slide allows \\(${a}px, slide 1\\) by re-running this one with "size":"${a}"`));
+    expect(w[0].message).toMatch(new RegExp(`^metric-grid "metric-#" is ${b}px here and ${a}px on slide 1.*hold it at one size \\(the tightest is ${a}px, slide 1\\): re-run it with "size":"${a}"`));
   });
   it("size caps the numbers: the same deck held at the tightest slide's size reads as one, and lint is quiet", () => {
     const a = sizes(deck3())[0]!, d = deck3(String(a));

@@ -87,6 +87,20 @@ const FURNITURE_HINT = (a: Element, b: Element) => {
   const f = [a, b].find((e) => FURNITURE.has(e.name)), other = f === a ? b : a;
   return f && !FURNITURE.has(other.name) ? ` (${q(f)} is page furniture, in the ${f.y >= 620 ? "foot band y 664–692: a source there ends short of the page number, e.g. at x 1080, on the furniture's y" : "head band y 28–52"})` : "";
 };
+/** A text whose lines run over an edge of a chart (r6 B6: a chart grown by 46px ended inside the bullets under it, and lint
+ * had no issue): its ink (inkOf) crosses the chart's box by CHART_TOUCH px or more without lying inside it, as a label put
+ * on a bar does. */
+const CHART_TOUCH = 4;
+function chartOverlaps(el: Element, below: Element[], seen: (a: string, b: string) => boolean, theme: Theme): [string, string][] {
+  return below.filter((o) => (el.type === "chart") !== (o.type === "chart") && seen(el.id, o.id)).flatMap((o): [string, string][] => {
+    const [c, t] = el.type === "chart" ? [el, o] : [o, el];
+    if (t.type !== "text" || !hasText(t) || t.rotation) return [];
+    // Its ink inside its box: words past their box are text-overflow's.
+    const i = inkOf(t, theme), k = { x: i.x, w: i.w, y: Math.max(i.y, t.y), h: Math.max(0, Math.min(i.y + i.h, t.y + t.h) - Math.max(i.y, t.y)) }, w = Math.min(k.x + k.w, c.x + c.w) - Math.max(k.x, c.x), h = Math.min(k.y + k.h, c.y + c.h) - Math.max(k.y, c.y);
+    const inside = k.x >= c.x - 1 && k.x + k.w <= c.x + c.w + 1 && k.y >= c.y - 1 && k.y + k.h <= c.y + c.h + 1;
+    return w >= CHART_TOUCH && h >= CHART_TOUCH && !inside ? [[t.id, `the chart ${q(c)} (to y ${Math.round(c.y + c.h)}) and the text ${q(t)} (from y ${Math.round(k.y)}) overlap by ${Math.round(w)}×${Math.round(h)}px; make the chart end 16px or more above it (on a report page insertComponent with "replace" and "h", no "y", shares the area again), or move the text`]] : [];
+  });
+}
 function overlaps(el: Element, below: Element[], seen: (a: string, b: string) => boolean): string[] {
   if (!hasText(el)) return [];
   return below.filter((o) => hasText(o) && seen(el.id, o.id)).flatMap((o) => {
@@ -578,7 +592,20 @@ function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: strin
     for (let k = i; k >= 0 && titledBody(deck.slides[k]); k--) if (k === i || runOf(deck.slides[k]) !== runOf(deck.slides[k + 1])) n++;
     const next = deck.slides[i + 1];
     if (n > most && !(next && titledBody(next) && runOf(next) !== runOf(slide)))
-      push("composition-run", `${n} slides in a row open with a title top left over a body block; a ${deck.recipe} deck changes composition every ${most} at most (a centred statement, a hero number, a full image, a screen)`);
+      push("composition-run", `${n} slides in a row open with a title top left over a body block (whatever the block: steps, a table, numbers); ${an(deck.recipe)} deck changes composition every ${most} at most. Move one that this recipe has and that is not a titled page between them, or say one of these as one: ${others(deck.recipe!, "titled")}`);
+    // Claims set as centred text alone on one ground: a run of them, and many of them however spread (r6 A6: ten of a
+    // talk's 22 content slides, never four in a row, read as one slide repeated).
+    const claims = plainClaims(deck), here = claims.indexOf(slide);
+    if (here >= 0) {
+      let k = 1;
+      const counted = deck.slides.filter((s) => runOf(s) === s.id), at = counted.indexOf(slide);
+      while (claims.includes(counted[at - k])) k++;
+      if (k > most && !claims.includes(counted[at + 1]))
+        push("composition-run", `${k} slides in a row are a claim centred alone on the same ground; ${an(deck.recipe)} deck changes composition every ${most} at most: ${others(deck.recipe!, "claim")}`);
+      const content = counted.filter((s, j) => j > 0 && j < counted.length - 1 && !NOT_EXHIBITS.has(layoutOf(s) ?? ""));
+      if (here === claims.length - 1 && claims.length > 2 * most && claims.length > PLAIN_SHARE * content.length)
+        push("composition-run", `${claims.length} of the deck's ${content.length} content slides are a claim centred alone on the same ground (slides ${claims.map((s) => deck.slides.indexOf(s) + 1).join(", ")}): they read as one slide repeated. Keep the few that turn the talk and give the others another composition: ${others(deck.recipe!, "claim")}`);
+    }
   }
   if (i === deck.slides.length - 1 && i > 0 && !(deck.recipe && covers("closing.thanksOnly", deck.recipe) && flag("closing.thanksOnly", deck.recipe))) {
     const said = leaves(slide).filter(hasText).map((e) => paragraphsToText(paras(e)).trim());
@@ -637,14 +664,49 @@ function furnitureMismatch(deck: Deck, slide: Slide): string | undefined {
 const READ_PAGES = new Set(["report-page", "kpi-verdict", "exhibit"]);
 /** The step run a slide belongs to: its first slide's id. */
 const runOf = (s: Slide) => s.stepOf ?? s.id;
-/** A title-top-left-over-body composition: the largest text sits at x < 160, y < 140 at 36–64px, and text or a chart
- * sits under it below y 180 (spec v3 §4.5, measured without the component's name). */
+/** A title-top-left-over-body composition: the slide's topmost text sits at x < 160, y < 140 at 36–64px, and text, a chart
+ * or a table sits under it below y 180 (spec v3 §4.5, measured without the component's name). The body's figures may be
+ * larger than the title (r6 C12: steps, a table, numbers and a before-after, four titled pages in a row, where only the
+ * slide's largest text was looked at). Openers, sections and the close are not. */
 function titledBody(s: Slide): boolean {
+  if (OPENERS.has(layoutOf(s) ?? "")) return false;
   const els = leaves(s).filter((e) => !furnitureBand(e));
-  const texts = els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));
-  if (!texts.length) return false;
-  const top = texts.reduce((a, b) => (maxSize(b) > maxSize(a) ? b : a)), size = maxSize(top);
-  return top.x < 160 && top.y < 140 && size >= 36 && size <= 64 && els.some((e) => e !== top && e.y > 180 && (e.type === "chart" || ((e.type === "text" || e.type === "shape") && hasText(e))));
+  const t = texts(els).filter((e) => !isSeq(e));
+  if (!t.length) return false;
+  const top = t.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a)), size = maxSize(top);
+  return top.x < 160 && top.y < 140 && size >= 36 && size <= 64 && els.some((e) => e !== top && e.y > 180 && (e.type === "chart" || e.type === "table" || ((e.type === "text" || e.type === "shape") && hasText(e))));
+}
+/** The share of a shown deck's content slides that may be a claim alone on one ground before they read as one slide. */
+const PLAIN_SHARE = 1 / 3;
+/** A claim centred alone on the slide: the statement layouts, or the like by hand (up to three texts, all centred, the
+ * largest no figure), with no picture, chart, table or panel. Sections, covers and closes are not. */
+function plainClaim(s: Slide): boolean {
+  const els = leaves(s).filter((e) => !furnitureBand(e) && !FURNITURE.has(e.name)), id = layoutOf(s);
+  if (els.some((e) => e.type === "image" || e.type === "chart" || e.type === "table" || (e.type === "shape" && e.geometry !== "line" && e.fill !== undefined))) return false;
+  if (id !== undefined && id !== "statement" && id !== "statement-center") return false;
+  const t = texts(els);
+  if (!t.length || t.length > 3 || !t.every((e) => paras(e).every((p) => p.align === "center"))) return false;
+  return !isFigure(t.reduce((a, b) => (maxSize(b) > maxSize(a) ? b : a)));
+}
+/** The deck's plain claims on the ground most of them share (a step run once; not the cover or the last slide). */
+const PLAIN = new WeakMap<Deck, Slide[]>();
+function plainClaims(deck: Deck): Slide[] {
+  const memo = PLAIN.get(deck);
+  if (memo) return memo;
+  const all = deck.slides.filter((s, i) => i > 0 && i < deck.slides.length - 1 && runOf(s) === s.id && plainClaim(s)), grounds = new Map<string, Slide[]>();
+  for (const s of all) grounds.set(backState(s), [...(grounds.get(backState(s)) ?? []), s]);
+  const out = [...grounds.values()].sort((a, b) => b.length - a.length)[0] ?? [];
+  PLAIN.set(deck, out);
+  return out;
+}
+/** What else the recipe has to set such a slide as: its own beats' layouts of another composition, by what they need. */
+function others(recipe: string, of: "titled" | "claim"): string {
+  const has = new Set(KB_RECIPES.find((r) => r.id === recipe)?.beats.flatMap((b) => b.layouts) ?? []);
+  const pick = (ids: string[]) => ids.filter((id) => has.has(id)).join(", ");
+  const photo = pick(["split-image", "image-full", "quote-on-image", "quote-portrait", "screenshot", "screen-zoom", "product-stage"]), number = pick(["hero-stat"]), list = pick(["focus-list", "bar-compare", "process", "before-after", "label-list"]), quote = pick(["quote"]);
+  return (of === "titled"
+    ? [pick(["statement-center", "statement"]) && `its conclusion alone as a claim (${pick(["statement-center", "statement"])})`, number && `its one figure (${number})`, photo && `a picture or a screen (${photo})`]
+    : [`a photo behind the words (the "image" slot of statement-center)`, number && `the claim's figure alone (${number})`, photo && `a picture or a screen beside or under the words (${photo})`, list && `the things it names, shown (${list})`, quote && `someone's words (${quote})`, `another ground for the ones that turn the talk (updateSlide background "text" or "surface", its words in "bg" or "text"; deck.backgroundStates.max ${num("deck.backgroundStates.max")})`]).filter(Boolean).join("; ");
 }
 const THANKS = /^(감사합니다|고맙습니다|감사드립니다|thank you|thanks|q\s*&\s*a|questions\??|질문|질의응답|질문 있으신가요\??)[.!]?$/i;
 const NEUTRALS = ["bg", "surface", "text", "muted"];
@@ -916,6 +978,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       const below = els.slice(0, i);
       push("off-canvas", offCanvas(el), el.id);
       for (const m of overlaps(el, below, seen)) push("text-overlap", m, el.id);
+      for (const [id, m] of chartOverlaps(el, below, seen, theme)) push("text-overlap", m, id);
       if (el.type === "table") {
         for (const {row,col,cell} of anchors(el)) {
           const name=`${el.name} cell ${row+1},${col+1}`;

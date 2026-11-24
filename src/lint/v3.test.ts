@@ -24,6 +24,63 @@ const only = (d: Deck, rule: string) => lintDeck(d).filter((w) => w.rule === rul
 const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
 const titled = (size = 56, bodyY = 200) => [text("title", 80, 64, 1120, 80, [p("A title for the page", { size })]), text("body", 80, bodyY, 1120, 300, [p(words(8), { size: 28 })])];
 
+describe("composition-run (r6 A6, C12)", () => {
+  const P = (component: string, body: Record<string, string>) => ({ component, body });
+  const deckFrom = (preset: string, recipe: string, list: { component: string; body: Record<string, string>; images?: Record<string, string> }[], background?: (i: number) => string | undefined) => {
+    const r = applyOps(newDeck(), [{ op: "setTheme", preset, recipe }, ...list.flatMap(({ component, body }, i) => [...(i ? [{ op: "addSlide", index: i, ...(background?.(i) && { background: background(i) }) }] : []), { op: "insertComponent", slide: i, component, text: body }])]);
+    if (!r.ok) throw new Error(r.message);
+    return r.deck;
+  };
+  const T = { title: "예약 이행률은 82%입니다" };
+  const FOUR = [P("process", { ...T, "step-1": "접수", "step-2": "배정", "step-3": "안내" }), P("table-clean", { ...T, table: "대안\t한계\n대형 업체\t구축 7개월\n해외 서비스\t규정에 약함", source: "자료: 자사 정리" }), P("metric-grid", { ...T, "metric-1": "82%", "label-1": "이행률", "metric-2": "24분", "label-2": "대기", "metric-3": "8곳", "label-3": "진료실", source: "자료: 현황 집계" }), P("before-after", { ...T, before: "82%", after: "91%", source: "자료: 현황 집계" })];
+  const COVER = P("cover", { title: "제안" }), CLOSE = P("closing", { message: "시범을 승인해 주십시오", "step-1": "시범" });
+  const CLAIM = (i: number) => P(i % 3 ? "statement-center" : "statement", { claim: `숲은 천천히\n자란다 ${"가나다라마바사아자차카타파하"[i]}` });
+  const NUM = P("hero-stat", { number: "62%", caption: "숲에서 쉬는 사람", footnote: "자료: 시민 조사(2024년)" }), SEC = P("section-panel", { number: "01", title: "숲의 시간" });
+  const talk = (n: number, other: number) => [P("cover", { title: "숲" }), ...Array.from({ length: n }, (_, i) => [CLAIM(i), ...(i < other ? [NUM] : [])]).flat(), P("closing-line", { line: "한 그루를 세어 보세요" })];
+  it("four titled pages in a row in a pitch, whatever their bodies (figures larger than the title): one warning, with the recipe's own alternatives", () => {
+    const w = only(deckFrom("forest", "pitch", [COVER, ...FOUR, CLOSE]), "composition-run");
+    expect(w).toHaveLength(1);
+    expect(w[0]).toMatch(/^4 slides in a row open with a title top left/);
+    expect(w[0]).toMatch(/statement-center, statement.*hero-stat.*split-image/);
+    expect(only(deckFrom("forest", "pitch", [COVER, ...FOUR.slice(0, 3), CLOSE]), "composition-run")).toEqual([]);
+    expect(only(deckFrom("forest", "pitch", [COVER, ...FOUR.slice(0, 2), NUM, ...FOUR.slice(2), CLOSE]), "composition-run")).toEqual([]);
+    expect(only(deckFrom("ledger", "report", [COVER, ...FOUR, CLOSE]), "composition-run")).toEqual([]);
+  });
+  it("ten claims alone on one ground, spread out, in a keynote: one warning listing them; alternatives it has", () => {
+    const d = deckFrom("daylight", "keynote", talk(10, 9)), w = only(d, "composition-run");
+    expect(w).toHaveLength(1);
+    expect(w[0]).toMatch(/^10 of the deck's 19 content slides are a claim centred alone on the same ground \(slides 2, 4,/);
+    expect(w[0]).toMatch(/the "image" slot of statement-center.*hero-stat.*split-image, image-full.*focus-list/);
+  });
+  it("six of them, or a third of the content, or some on another ground or over a photo, are fine", () => {
+    expect(only(deckFrom("daylight", "keynote", talk(6, 6)), "composition-run")).toEqual([]);
+    expect(only(deckFrom("daylight", "keynote", [...talk(8, 8).slice(0, -1), ...Array.from({ length: 10 }, () => [NUM, SEC]).flat(), P("closing-line", { line: "끝" })]), "composition-run")).toEqual([]);
+    const list = talk(10, 9);
+    expect(only(deckFrom("daylight", "keynote", list, (i) => (list[i].component.startsWith("statement") && i % 4 === 1 ? "surface" : undefined)), "composition-run")).toEqual([]);
+  });
+  it("four in a row", () => {
+    const w = only(deckFrom("daylight", "keynote", [P("cover", { title: "숲" }), NUM, CLAIM(0), CLAIM(1), CLAIM(2), CLAIM(3), NUM, P("closing-line", { line: "끝" })]), "composition-run");
+    expect(w).toHaveLength(1);
+    expect(w[0]).toMatch(/^4 slides in a row are a claim centred alone/);
+  });
+});
+
+describe("text-overlap: a chart that runs into the text beside it (r6 B6)", () => {
+  const chart = (h: number): Element => ({ id: "c", name: "chart", type: "chart", kind: "bar", x: 80, y: 244, w: 1120, h, categories: ["1Q", "2Q"], series: [{ name: "방문", values: [1, 2] }] }) as Element;
+  const body = text("body", 80, 528, 1120, 104, [p("문학 16.8만 권, 아동 6.4만 권", { size: 20 }), p("성인 밖 이용은 8.4만 권", { size: 20 })]);
+  it("6px into the bullets under it is said, with how to share the area; ending above them is not", () => {
+    const w = only(deckOf("report", [chart(290), body]), "text-overlap");
+    expect(w).toHaveLength(1);
+    expect(w[0]).toMatch(/the chart "chart" \(to y 534\) and the text "body" \(from y 528\) overlap by \d+×6px/);
+    expect(only(deckOf("report", [body, chart(290)]), "text-overlap")).toHaveLength(1);
+    expect(only(deckOf("report", [chart(280), body]), "text-overlap")).toEqual([]);
+  });
+  it("a label put on the chart, and a box that reaches over it while its words do not, are fine", () => {
+    expect(only(deckOf("report", [chart(290), text("note", 300, 300, 200, 40, [p("최대", { size: 20 })])]), "text-overlap")).toEqual([]);
+    expect(only(deckOf("report", [text("head", 80, 180, 1120, 100, [p("머리", { size: 20 })]), chart(290)]), "text-overlap")).toEqual([]);
+  });
+});
+
 describe("furniture-mismatch", () => {
   const body = () => [text("t", 80, 64, 1120, 80, [p("결론을 말하는 제목입니다", { size: 40 })]), text("b", 80, 200, 1120, 300, [p(words(30), { size: 20 })])];
   const num = text("page-number", 1120, 666, 80, 24, [{ runs: [{ text: "2", field: "slideNumber", size: 14 }] }]);

@@ -1,0 +1,141 @@
+// @vitest-environment happy-dom
+// Round 6 fixes (W4, fix/r5-frictions): what the round-5 blind decks and the re-review found. Examples from other
+// trades (a city library, a dental clinic chain, a ferry line), never the test briefs.
+import { describe, expect, it } from "vitest";
+import { newDeck, type Deck, type Element, type GroupEl, type TextEl } from "./model";
+import { applyOps } from "./ops";
+import { walk } from "./tree";
+import { BUILTIN_COMPONENTS, imageSlotsOf, slotsOf } from "./components";
+import { decodeDeck, encodeDeck } from "./file";
+import { lintDeck } from "../lint/rules";
+import { scaleOf } from "../kb";
+
+const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
+const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]).deck;
+const els = (d: Deck, slide = 0) => walk(d.slides[slide].elements).map((n) => n.el);
+const named = (d: Deck, name: string, slide = 0) => els(d, slide).find((e) => e.name === name) as TextEl | undefined;
+const group = (d: Deck, slide = 0, i = 0) => d.slides[slide].elements[i] as GroupEl;
+const notes = (r: { notes?: string[] }) => (r.notes ?? []).join("\n");
+const runs = (d: Deck, slide = 0) => els(d, slide).flatMap((e) => (e.paragraphs ?? []).flatMap((p) => p.runs));
+const bottom = (d: Deck, slide = 0) => Math.max(...els(d, slide).filter((e) => e.type !== "group" && e.y < 640).map((e) => e.y + e.h));
+
+const EXHIBIT = { "exhibit-label": "그림 3", title: "치료 대기 시간이 분원 세 곳 모두에서 줄었습니다", "chart-title": "분원별 평균 대기 시간", chart: "분원\t작년\t올해\n강남\t32\t21\n분당\t28\t19\n일산\t35\t24", source: "자료: 치과 그룹 예약 집계(2026년 9월)" };
+const TABLE = "운항편\t정시율\t비고\n아침 첫 배\t96%\t날씨 영향 적음\n오후 배\t88%\t물때 영향\n저녁 배\t91%\t승객 많음";
+
+describe("r6 item 1: \"none\" stays off and the result never claims a removal it did not do", () => {
+  it("exhibit-label none on a replace (B8) is not drawn — not even the layout's own sample label — and a later replace keeps it off", () => {
+    const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "exhibit", text: EXHIBIT }]).deck;
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "exhibit", replace: "exhibit", text: { "exhibit-label": "none" } }]);
+    expect(named(r.deck, "exhibit-label")).toBeUndefined();
+    expect(notes(r)).toMatch(/left off "exhibit-label"/);
+    const again = ok(r.deck, [{ op: "insertComponent", slide: 0, component: "exhibit", replace: "exhibit", text: { title: "대기 시간이 세 분원 모두 줄었습니다" } }]).deck;
+    expect(named(again, "exhibit-label")).toBeUndefined();
+    // and on a first insert
+    const fresh = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "exhibit", text: { ...EXHIBIT, "exhibit-label": "none" } }]).deck;
+    expect(named(fresh, "exhibit-label")).toBeUndefined();
+  });
+  it("gradient none on a replace (A10) clears the name's gradient, as a fresh insert with none draws it", () => {
+    const d = ok(deckFor("daylight", "keynote"), [{ op: "insertComponent", slide: 0, component: "feature-name", text: { kicker: "둘", name: "조용한 바다", gradient: "hero" } }]).deck;
+    expect(runs(d).some((r) => String(r.color).startsWith("gradient."))).toBe(true);
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "feature-name", replace: "feature-name", text: { gradient: "none" } }]).deck;
+    expect(runs(r).some((x) => String(x.color).startsWith("gradient."))).toBe(false);
+    expect(lintDeck(r).filter((f) => f.rule === "gradient-use")).toEqual([]);
+  });
+  it("a recorded page-number none stays off through a later replace", () => {
+    const d = ok(deckFor("ledger", "report"), [{ op: "insertComponent", slide: 0, component: "page-furniture", text: { "section-label": "02 진료 실적", "page-number": "none" } }]).deck;
+    expect(named(d, "page-number")).toBeUndefined();
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "page-furniture", replace: "page-furniture", text: { "section-label": "03 다음 분기" } }]).deck;
+    expect(named(r, "page-number")).toBeUndefined();
+  });
+  // Every built-in, every optional text slot it draws: "none" on a replace leaves it off and a further replace keeps it off.
+  const VALUE = /^(focus(-\d)?|current|accent|recommend|recommended|size|gradient|variant|now-at|anchor|bar-\d+|spec-\d+-at|table-(emphasis|columns|align)|page-number)$/;
+  const sample = (c: string, slot: string): string | undefined => {
+    if (VALUE.test(slot)) return undefined;
+    if (slot === "table") return TABLE;
+    if (/^chart(-\d)?$/.test(slot)) return "구분\t값\n봄\t3\n여름\t5\n가을\t4";
+    if (/^(metric-\d|number|price-\d|figure|value-\d)$/.test(slot) || (c === "before-after" && /^(before|after)$/.test(slot))) return "12%";
+    if (/^(year|date)-\d$/.test(slot)) return "2027";
+    if (/^(num|number)-\d$/.test(slot)) return "01";
+    if (/^mark-\d-\d$/.test(slot)) return "●";
+    return /^(title|claim|message|line|takeaway|verdict|headline)$/.test(slot) ? "배가 제시간에 떠납니다" : "아침 첫 배";
+  };
+  for (const c of BUILTIN_COMPONENTS) {
+    it(`${c.id}: every optional text slot set to "none" on a replace stays off`, () => {
+      const base = deckFor("cobalt", "pitch"), sc = scaleOf(base.recipe);
+      const images = new Set(imageSlotsOf(c, sc));
+      const text = Object.fromEntries(slotsOf(c, sc).filter((s) => !images.has(s)).flatMap((s) => { const v = sample(c.id, s); return v === undefined ? [] : [[s, v]]; }));
+      const r0 = applyOps(base, [{ op: "insertComponent", slide: 0, component: c.id, text }]);
+      if (!r0.ok) return; // a combination the layout refuses (its limits) is not this test's
+      const g0 = group(r0.deck);
+      const drawn = new Set(walk(g0.children).map((n) => n.el.name));
+      for (const slot of Object.keys(text).filter((s) => drawn.has(s) && !(c.required ?? []).includes(s) && s !== "title" || (s === "title" && !(c.required ?? []).includes(s) && drawn.has(s)))) {
+        const r = applyOps(r0.deck, [{ op: "insertComponent", slide: 0, component: c.id, replace: g0.id, text: { [slot]: "none" } }]);
+        if (!r.ok) continue;
+        expect(walk(group(r.deck).children).some((n) => n.el.name === slot), `${c.id} ${slot}`).toBe(false);
+        const again = applyOps(r.deck, [{ op: "insertComponent", slide: 0, component: c.id, replace: g0.id, text: {} }]);
+        if (again.ok) expect(walk(group(again.deck).children).some((n) => n.el.name === slot), `${c.id} ${slot} after a second replace`).toBe(false);
+      }
+    });
+  }
+});
+
+describe("r6 item 2: a replace keeps the box its earlier calls gave", () => {
+  it("a table given the body area keeps it when a replace changes only its title (B11, C10)", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "table-clean", y: 244, h: 388, text: { title: "세 운항편의 정시율", table: TABLE } }]).deck;
+    const end = bottom(d);
+    expect(end).toBeGreaterThan(600);
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "table-clean", replace: "table-clean", text: { title: "아침 첫 배가 가장 정확합니다" } }]);
+    expect(bottom(r.deck)).toBe(end);
+    expect(notes(r)).toMatch(/its box kept from its earlier calls: h 388/);
+    expect(group(r.deck).component?.box).toEqual({ y: 244, h: 388 });
+  });
+  it("a group placed narrow (w) keeps its width and scale through a replace that gives no w", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "metric-grid", w: 560, text: { "metric-1": "96%", "label-1": "아침 첫 배", "metric-2": "88%", "label-2": "오후 배" } }]).deck;
+    const w0 = group(d).w, s0 = group(d).component?.scale;
+    expect(s0).toBeCloseTo(0.5, 2);
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "metric-grid", replace: "metric-grid", text: { "label-2": "오후 배(물때)" } }]).deck;
+    expect(group(r).w).toBeCloseTo(w0, 0);
+    expect(group(r).component?.scale).toBeCloseTo(s0!, 2);
+  });
+});
+
+describe("r6 item 3: the record stays right", () => {
+  const GRID = (a: string) => ({ "metric-1": a, "label-1": "예약 이행률", "metric-2": "41%", "label-2": "재방문", "metric-3": "5.1×", "label-3": "회전" });
+  it("(a) a group narrowed later with update w + scaleText records its scale and does not set the deck's size", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [
+      { op: "insertComponent", slide: 0, component: "metric-grid", text: { ...GRID("15곳"), title: "올해 분원 실적" } },
+      { op: "addSlide", index: 1 },
+      { op: "insertComponent", slide: 1, component: "metric-grid", text: { ...GRID("12곳"), title: "작년 분원 실적" } },
+      { op: "update", target: "metric-grid", slide: 1, props: { w: 560, scaleText: true } },
+    ]).deck;
+    expect(group(d, 1).component?.scale).toBeCloseTo(0.5, 2);
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "metric-grid", replace: "metric-grid", text: { "label-2": "재방문율" } }]);
+    expect(notes(r)).not.toMatch(/held at|its size on slide 2|on slide 2/);
+    expect(lintDeck(r.deck).filter((f) => f.rule === "role-size")).toEqual([]);
+  });
+  it("(b) a recorded focus whose slot was left off is dropped, not noted as kept", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { ...GRID("15곳"), focus: "3" } }]).deck;
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "metric-grid", replace: "metric-grid", text: { "metric-3": "none" } }]);
+    expect(notes(r)).not.toMatch(/options kept from its earlier calls: focus 3/);
+    expect(notes(r)).toMatch(/dropped: focus 3/);
+    expect(group(r.deck).component?.options.focus).toBeUndefined();
+  });
+  it("(c) a bad record value never blocks the file: it is read as text or dropped", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "hero-stat", text: { number: "3,000", caption: "한 해 운항 횟수", size: "120" } }]).deck;
+    const bad = structuredClone(d) as unknown as { slides: { elements: Record<string, unknown>[] }[] };
+    (bad.slides[0].elements[0].component as Record<string, unknown>) = { id: "hero-stat", options: { size: 120, focus: { x: 1 }, tag: true }, scale: -2, box: { h: "tall", y: 200 } };
+    const bytes = encodeDeck(bad as unknown as Deck, () => undefined);
+    const back = decodeDeck(bytes).deck;
+    expect((back.slides[0].elements[0] as GroupEl).component).toEqual({ id: "hero-stat", options: { size: "120", tag: "true" }, box: { y: 200 } });
+    (bad.slides[0].elements[0].component as unknown) = "hero-stat";
+    expect((decodeDeck(encodeDeck(bad as unknown as Deck, () => undefined)).deck.slides[0].elements[0] as GroupEl).component).toBeUndefined();
+  });
+  it("(d) update cannot write the record", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: GRID("15곳") }]).deck;
+    const r = applyOps(d, [{ op: "update", target: "metric-grid", slide: 0, props: { component: { id: "hero-stat", options: { size: "40" } } } }]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/'component' is the app's record/);
+  });
+});
+
+export { type Element };

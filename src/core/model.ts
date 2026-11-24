@@ -245,8 +245,25 @@ type Base = { id: string; name: string; x: number; y: number; w: number; h: numb
  * saved with the deck: what a replace into the same component keeps of what its call leaves out. `scale` is the type's
  * scale when the group was placed at another width than its design's (insertComponent w): a size it draws there is
  * its box's, not the role's. */
-export const ComponentRecordSchema = z.strictObject({ id: z.string().min(1), options: z.record(z.string(), z.string()), scale: z.number().positive().optional() });
+export const ComponentRecordSchema = z.strictObject({
+  id: z.string().min(1), options: z.record(z.string(), z.string()), scale: z.number().positive().optional(),
+  // The box its calls gave (insertComponent x, y, w, h), kept by a replace that gives none (r5 B11, C10).
+  box: z.strictObject({ x: z.number().optional(), y: z.number().optional(), w: z.number().positive().optional(), h: z.number().positive().optional() }).optional(),
+});
 export type ComponentRecord = z.infer<typeof ComponentRecordSchema>;
+/** A saved record as a hint, not data the deck needs (r5 review: a numeric "size" made the whole deck refuse to open):
+ * a value of another type is read as its text when it is a number or a flag, else dropped; a record with no id goes. */
+export function recordOf(raw: unknown): ComponentRecord | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== "string" || !r.id) return undefined;
+  const options = Object.fromEntries(Object.entries(r.options && typeof r.options === "object" && !Array.isArray(r.options) ? r.options : {})
+    .flatMap(([k, v]): [string, string][] => (typeof v === "string" ? [[k, v]] : (typeof v === "number" && Number.isFinite(v)) || typeof v === "boolean" ? [[k, String(v)]] : [])));
+  const fine = (v: unknown, positive = false) => typeof v === "number" && Number.isFinite(v) && (!positive || v > 0);
+  const b = r.box && typeof r.box === "object" && !Array.isArray(r.box) ? (r.box as Record<string, unknown>) : {};
+  const box = Object.fromEntries((["x", "y", "w", "h"] as const).filter((k) => fine(b[k], k === "w" || k === "h")).map((k) => [k, b[k] as number]));
+  return { id: r.id, options, ...(fine(r.scale, true) && { scale: r.scale as number }), ...(Object.keys(box).length && { box }) };
+}
 /** Children use slide coordinates; x·y·w·h are the union of the children's unrotated boxes (core keeps it so). */
 // paragraphs?: undefined lets `el.paragraphs ?? []` read any element.
 export type GroupEl = Base & { type: "group"; children: Element[]; component?: ComponentRecord; paragraphs?: undefined };
@@ -258,7 +275,7 @@ export const GroupElSchema = z
     ...base,
     type: z.literal("group"),
     children: z.lazy((): z.ZodType<Element[]> => z.array(ElementSchema).min(1, "a group needs at least one child")),
-    component: ComponentRecordSchema.optional(),
+    component: z.preprocess(recordOf, ComponentRecordSchema.optional()).optional(),
   })
   .superRefine((g, ctx) => {
     if (g.rotation) ctx.addIssue({ code: "custom", path: ["rotation"], message: "groups cannot be rotated; rotate the children or ungroup" });

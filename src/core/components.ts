@@ -1900,7 +1900,10 @@ function centreBlock(children: Element[], area: "slide" | "body", heads: string[
   const head = children.filter((e) => heads.includes(e.name) && e.type === "text");
   const parts = children.filter((e) => !heads.includes(e.name) && !FOOT.test(e.name) && !(e.w >= 1200 && e.h >= 600));
   if (!parts.length) return children;
-  const boxes = parts.map((e) => (e.type === "text" ? inkOf(e, theme) : e));
+  // Ink inside its box: a built-in's box holds the lines its text lays out in (the measuring pass steps type that
+  // overflows down and loosens a box laid out for more lines than real layout takes), where the estimate inkOf counts
+  // at 94% of the width can run a line or two longer and centre the block that much high (split-image, 40px).
+  const boxes = parts.map((e) => { if (e.type !== "text") return e; const k = inkOf(e, theme), y = Math.max(k.y, e.y); return { y, h: Math.min(k.y + k.h, e.y + e.h) - y }; });
   const top = Math.min(...boxes.map((b) => b.y)), bottom = Math.max(...boxes.map((b) => b.y + b.h)), boxBottom = Math.max(...parts.map((e) => e.y + e.h));
   const [a0, a1] = area === "slide" ? [64, 656] : [176, 624];
   const from = Math.max(below, head.length ? Math.max(a0, ...head.map((e) => { const k = inkOf(e as TextEl, theme); return k.y + k.h + 32; })) : a0);

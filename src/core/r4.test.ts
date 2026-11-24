@@ -516,3 +516,13 @@ describe("renders after r4: a squeezed row's boxes follow its smaller type", () 
     }
   });
 });
+
+describe("renders after r4: split-image centres its words on the photo by the lines they lay out in", () => {
+  // In real layout the title takes two lines (the measuring pass loosened its estimate, fit -1) and the body three; the
+  // centring counted lines at 94% of the width (three and four) and set the block 20px above the photo's middle.
+  it("the title and body boxes centre on y 360", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "split-image", fit: { title: -1 }, text: { title: "A driver covers twelve stops a day", body: "Today a dispatcher plans the routes in a spreadsheet every morning. A late order means starting over while the trucks wait." } }]).deck;
+    const t = named(d, "title")!, b = named(d, "body")!;
+    expect(Math.abs((t.y + b.y + b.h) / 2 - 360)).toBeLessThanOrEqual(8);
+  });
+});

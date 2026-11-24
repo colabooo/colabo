@@ -102,6 +102,20 @@ describe("r8 N2: a group moved since its record was written replaces where it is
     const g2 = r2.deck.slides[0].elements.find((e) => e.id === copy) as GroupEl;
     expect(walk(g2.children).map((n) => n.el).find((e) => e.type === "table")!.y).toBeGreaterThan(390);
   });
+  it("a copy of a table whose rows the app grew after the insert (real-layout refit) moves its box with it, and an unmoved one keeps it", () => {
+    // The app measures the inserted table with its fonts and grows rows to their text (drawn 202 for a 200 box): the
+    // body's height changes after the record was written, its top-left corner does not.
+    const d = structuredClone(base()), g = d.slides[0].elements[0] as GroupEl, t = g.children.find((e) => e.type === "table") as TableEl;
+    t.rows = [...t.rows.slice(0, -1), t.rows.at(-1)! + 2]; t.h += 2; g.h += 2;
+    const same = ok(d, [{ op: "insertComponent", slide: 0, component: "table-clean", replace: g.id, text: { table: `${TABLE}${ROW}` } }]);
+    expect(tables(same.deck)[0].y).toBe(100);
+    expect(notes(same)).not.toMatch(/moved with the group|no longer the shape/);
+    const c = ok(d, copyOps(d.slides[0], [g], 0, 300)), copy = c.created[0];
+    const r = ok(c.deck, [{ op: "insertComponent", slide: 0, component: "table-clean", replace: copy, text: { table: `${TABLE}${ROW}` } }]);
+    const cg = r.deck.slides[0].elements.find((e) => e.id === copy) as GroupEl;
+    expect(walk(cg.children).map((n) => n.el).find((e) => e.type === "table")!.y).toBe(400);
+    expect(notes(r)).toMatch(/h 200 \(y 400–600\) \(moved with the group since: where it is now\)/);
+  });
   it("an unmoved group still keeps its recorded box (r6: the box as drawn)", () => {
     const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "table-clean", y: 100, h: 532, text: { title: "정시율", table: TABLE } }]).deck;
     const t0 = tables(d)[0];

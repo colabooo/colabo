@@ -221,19 +221,19 @@ const bodyOf = (g: GroupEl) => normalize([{ ...g, children: g.children.filter((e
 const round2 = (v: number) => Math.round(v * 100) / 100;
 /** The recorded box true to where the group is drawn now (r7 review: a copy pasted 300px lower, its record unchanged,
  * replaced back onto the original): moved by as much as the group's body has moved since the record was written, by any
- * path (update, the editor's copy and paste, a group added by hand). A record with no drawn place (an older deck), or a
- * group that is no longer the shape it was drawn (a part deleted or added by hand), keeps only its size: x and y are
- * where the block is drawn now. */
+ * path (update, the editor's copy and paste, a group added by hand). The move is read from the body's top-left corner:
+ * the app's own refit after an insert (a table's rows grown to their text in real layout) changes its height, not that
+ * corner. A record with no drawn place (an older deck), or a group whose width changed since without update (not a
+ * move), keeps only its size: x and y are where the block is drawn now. */
 function liveBox(rec: ComponentRecord, g: GroupEl): { box?: NonNullable<ComponentRecord["box"]>; moved?: { dx: number; dy: number }; lost?: boolean } {
   const b = rec.box;
   if (!b) return {};
   const body = bodyOf(g), at = rec.at, near = (p: number, q: number) => Math.abs(p - q) <= 1;
-  if (at && near(body.w, at.w) && near(body.h, at.h)) {
+  if (at && near(body.x, at.x) && near(body.y, at.y)) return { box: b };
+  if (at && near(body.w, at.w)) {
     const dx = near(body.x, at.x) ? 0 : body.x - at.x, dy = near(body.y, at.y) ? 0 : body.y - at.y;
-    if (!dx && !dy) return { box: b };
     return { box: { ...b, ...(b.x !== undefined && { x: round2(b.x + dx) }), ...(b.y !== undefined && { y: round2(b.y + dy) }) }, moved: { dx, dy } };
   }
-  if (at && near(body.x, at.x) && near(body.y, at.y)) return { box: b };
   const { x, y, ...size } = b;
   return { box: size, lost: x !== undefined || y !== undefined };
 }

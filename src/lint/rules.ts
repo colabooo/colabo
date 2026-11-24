@@ -655,9 +655,9 @@ function furnitureMismatch(deck: Deck, slide: Slide): string | undefined {
   const i = deck.slides.indexOf(slide), content = i > 0 && i < deck.slides.length - 1 && !OPENERS.has(layoutOf(slide) ?? "") && !sparseSlide(slide) && !bleed;
   // One rule (r2 B8): a content page carries the section label and the page number, once; a deck name is optional.
   const twice = (["section-label", "page-number"] as const).find((n) => leaves(slide).filter((e) => e.name === n || (n === "page-number" && paras(e).some((p) => p.runs.some((r) => r.field === "slideNumber")))).length > 1);
-  if (twice) return `this page draws its ${twice} twice (a page layout's own and page-furniture's): report-page and kpi-verdict carry the section label, the page number and an optional deck name (their deck-name slot); delete the page-furniture group`;
+  if (twice) return `this page draws its ${twice} twice (a page layout's own and page-furniture's): report-page, kpi-verdict and exhibit carry the section label, the page number and an optional deck name (their deck-name slot); delete the page-furniture group`;
   if (f.pageNumber && content && !number) return `${an(deck.recipe)} deck numbers every content page; insert page-furniture (or a page-number run with field slideNumber) at the same place as on the other pages (a slide whose photo bleeds to the bottom right corner is a picture slide and needs none)`;
-  if (f.pageNumber && f.sectionLabel && content && !label) return `${an(deck.recipe)} deck puts the section label on every content page (with the page number; a deck name is optional); fill section-label (report-page, kpi-verdict) or insert page-furniture with it`;
+  if (f.pageNumber && f.sectionLabel && content && !label) return `${an(deck.recipe)} deck puts the section label on every content page (with the page number; a deck name is optional); fill section-label (report-page, kpi-verdict, exhibit) or insert page-furniture with it`;
 }
 
 // A read deck's running pages, repeated on purpose (rules.json deck.layoutRepeat.max note).

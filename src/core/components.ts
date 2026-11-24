@@ -1076,11 +1076,15 @@ const kpiVerdict: Build = (f, theme, sq, scale = "read") => {
 const exhibit: Build = (f, theme, sq, scale = "read") => {
   const t = roleSize("title", scale, [valueOf(f, "title", "Teams that review drafts together ship decks in half the time")], 1120, 2, theme, wideOf(sq, "title"));
   const th = Math.ceil(Math.min(2, most([valueOf(f, "title", "Teams that review drafts together ship decks in half the time")], t.size, 1120, t.fc)) * t.size * (t.st.lh ?? 1.15)) + 4;
+  const sec = scale === "read" ? f["section-label"]?.trim() : undefined, secW = sec ? Math.min(360, Math.ceil(numberWidth(sec, 14, faceOf(theme, label(14, { weight: 700 }))) / 0.9) + 12) : 0;
   const ct = 64 + th + 16, metric = valueOf(f, "chart-title", "Time to a finished deck");
   const cs = roleStyle("lead", scale, hangulIn(metric)), cw = numberWidth(metric, cs.size!, faceOf(theme, cs)), ctH = Math.ceil(cs.size! * koLh([metric], cs.lh ?? 1.25)) + 4;
   return [
-    ...readFurniture(scale).filter((e) => e.name !== "section-label" && e.name !== "deck-name"),
-    ((st: Style) => { const h = scale === "read" ? 24 : Math.ceil(st.size! * 1.4) + 4; return text("exhibit-label", 80, Math.min(30, 64 - h), 400, h, hangulIn(f.title) ? "그림 1" : "Figure 1", st); })(roleStyle("label", scale, hangulIn(f.title, f["exhibit-label"]), { color: "muted" })),
+    // A read deck's section label and deck name, when given, where its other pages draw them (r6 B10: exhibit drew its page
+    // number and no section label, and page-furniture on top drew the number twice); the figure label then follows the
+    // section name in the head band.
+    ...readFurniture(scale).filter((e) => e.name === "page-number" || !!f[e.name]?.trim()).map((e) => (e.name === "section-label" ? { ...e, w: secW } : e)),
+    ((st: Style) => { const h = scale === "read" ? 24 : Math.ceil(st.size! * 1.4) + 4; return text("exhibit-label", secW ? 80 + secW + 24 : 80, Math.min(30, 64 - h), 400, h, hangulIn(f.title) ? "그림 1" : "Figure 1", st); })(roleStyle("label", scale, hangulIn(f.title, f["exhibit-label"]), { color: "muted" })),
     text("title", 80, 64, 1120, th, "Teams that review drafts together ship decks in half the time", { ...t.st, size: t.size }),
     text("chart-title", 80, ct, Math.min(900, Math.ceil(cw / 0.94) + 8), ctH, "Time to a finished deck", cs, { verticalAlign: "bottom" }),
     text("unit", 80 + Math.min(900, Math.ceil(cw / 0.94) + 16), ct, 1120 - Math.min(900, Math.ceil(cw / 0.94) + 16), ctH, "hours, median", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" }), { verticalAlign: "bottom" }),
@@ -1853,7 +1857,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   adaptive("kpi-verdict", "KPI and verdict", "IR figure on report-page's head: section label, optional deck-name, metric label (the topic), the verdict in figures (the head message), unit line (32px under the verdict), the chart from under it to y 640 (704 wide, a 368px note right whose lines are bullets — U+2028 breaks a line inside one; no note: 1120 wide) (fill \"chart\" with tab-separated rows; labelled as the recipe says: every bar in report and review, the ends in IR), a note, source", kpiVerdict,
     { kind: "slide", required: ["verdict", "chart"], slots: ["chart", "focus"], limits: { "metric-label": [16, 32], verdict: [30, 50, 2] } }),
   adaptive("exhibit", "Exhibit", "consulting exhibit: figure label, action title (the conclusion as a sentence), metric and unit, the chart or table (replace the data), notes, source", exhibit,
-    { kind: "slide", required: ["title", "chart"], keep: /^exhibit-label$/, slots: ["chart", "focus"], limits: { "exhibit-label": [10, 16], "chart-title": [30, 60] }, roles: { "exhibit-label": "label", title: "title", "chart-title": "lead", unit: "caption", notes: "caption", source: "caption" } }),
+    { kind: "slide", required: ["title", "chart"], keep: /^exhibit-label$/, slots: ["chart", "focus", "section-label", "deck-name"], limits: { "exhibit-label": [10, 16], "chart-title": [30, 60] }, roles: { "exhibit-label": "label", title: "title", "chart-title": "lead", unit: "caption", notes: "caption", source: "caption" } }),
   adaptive("screen-zoom", "Screen and zoom", "a real screen on a stage panel, the part being discussed framed and shown enlarged (fill image and zoom with the same picture, crop the zoom to the frame); optional title", screenZoom,
     { kind: "slide", limits: { label: [16, 32] }, slots: ["title"], roles: { label: "body" } }),
   adaptive("spec-callout", "Spec callouts", "a product detail on the right, up to three specs (spec-N-label small, spec-N the name) on thin leader lines to the point each names (spec-N-at: \"x,y\", fractions of the image, e.g. \"0.4,0.3\")", specCallout,

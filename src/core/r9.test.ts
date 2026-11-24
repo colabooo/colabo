@@ -246,6 +246,23 @@ describe("r9 7b: closing words are read as what a line says", () => {
   it.each(["들어 주셔서 감사합니다", "감사의 말", "질문 있으신가요?", "질문과 답변", "궁금하신 점은 언제든 물어봐 주세요", "Q&A 시간", "Thank you", "Thanks for listening", "Any questions?", "We welcome your questions"])("%s is a closing word", (c) => expect(word(c)).toBe(true));
 });
 
+describe("r9 more: exhibit carries a read deck's section label (B10)", () => {
+  const X = { title: "분관 개관이 방문 증가의 대부분을 만들었음(+4.4만 명)", "chart-title": "분관별 방문 증가", unit: "만 명", chart: "분관\t증가\n본관\t0.9\n동부\t2.6", source: "자료: 집계" };
+  it("at the report page's place, the figure label after it, one page number; without one as before", () => {
+    const page = ok(deckFor("ledger", "report"), [ins(0, "report-page", { title: "이용", headline: "방문이 늘어남", "section-label": "01 실적", "deck-name": "3분기 리뷰" })]).deck;
+    const d = ok(deckFor("ledger", "report"), [ins(0, "exhibit", { ...X, "section-label": "01 실적", "deck-name": "3분기 리뷰" })]).deck;
+    const at = (x: Deck, n: string) => { const e = els(x).find((k) => k.name === n)!; return [e.x, e.y]; };
+    for (const n of ["section-label", "deck-name", "page-number"]) expect(at(d, n), n).toEqual(at(page, n));
+    const s = els(d).find((e) => e.name === "section-label")!, l = els(d).find((e) => e.name === "exhibit-label")!;
+    expect(l.x).toBeGreaterThanOrEqual(s.x + s.w + 16);
+    expect(els(d).filter((e) => e.name === "page-number")).toHaveLength(1);
+    expect(lint(d, "furniture-mismatch")).toEqual([]);
+    const none = ok(deckFor("ledger", "report"), [ins(0, "exhibit", X)]).deck;
+    expect(els(none).map((e) => e.name)).not.toContain("section-label");
+    expect(at(none, "exhibit-label")[0]).toBe(80);
+  });
+});
+
 describe("r9 6f: a cover says who presents it once", () => {
   const cover = (label: string, meta: string) => ok(deckFor("ledger", "report"), [ins(0, "cover", { label, title: "3분기 운영 리뷰", "meta-left": meta, "meta-right": "2026년 11월" })]);
   it("the same words in the label and the meta row are drawn once, and the result says what each is for", () => {

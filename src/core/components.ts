@@ -1091,7 +1091,8 @@ const exhibit: Build = (f, theme, sq, scale = "read") => {
   // figure label as wide as its words need, the section label the room that leaves it.
   const figs = roleStyle("label", scale, hangulIn(f.title, f["exhibit-label"]), { color: "muted" }), bandEnd = scale === "read" && f["deck-name"]?.trim() ? 836 : 1200;
   // Hangul is drawn in the body face, Latin in the label's own (unmono): measured in it, the figure label keeps its 24px.
-  const bandW = (t: string, st: Style) => Math.ceil(numberWidth(t, st.size!, faceOf(theme, hangulIn(t) ? { size: st.size, weight: Math.max(600, st.weight ?? 0) } : st)) / 0.97) + 24; // a short label ("02 이용") is drawn wider than its estimate by more than a share of it
+  // Plain words: as a figure, "02 이용 현황" would be a number with a unit at half size (numberWidth).
+  const bandW = (t: string, st: Style) => Math.ceil(width(t, st.size!, faceOf(theme, hangulIn(t) ? { size: st.size, weight: Math.max(600, st.weight ?? 0) } : st)) / 0.94) + 12;
   const figW = Math.min(400, bandW(f["exhibit-label"]?.trim() || "Figure 1", figs));
   const sec = scale === "read" ? f["section-label"]?.trim() : undefined, secW = sec ? Math.min(Math.max(360, bandEnd - 80 - 24 - figW), bandW(sec, label(14, { weight: 700 }))) : 0;
   const ct = 64 + th + 16, metric = valueOf(f, "chart-title", "Time to a finished deck");

@@ -219,6 +219,20 @@ describe("r9 7c: a layout that places itself stays where its copy was put", () =
       expect(textOf(part(n, "metric-2"))).toBe("22분");
     }
   });
+  it("one moved by update, once and again, and a copy moved by update", () => {
+    const d = ok(deckFor("forest", "pitch"), [ins(0, "metric-grid-4", FOUR, { w: 520 })]).deck, g = group(d, "metric-grid-4");
+    const move = (x: Deck, name: string, dx: number, dy: number) => { const e = group(x, name); return ok(x, [{ op: "update", slide: 0, target: name, props: { x: e.x + dx, y: e.y + dy } }]).deck; };
+    const re = (x: Deck, name: string) => group(ok(x, [ins(0, "metric-grid-4", { "metric-2": "22분" }, { replace: name })]).deck, name);
+    const a = re(move(d, "metric-grid-4", 600, 0), "metric-grid-4");
+    expect([Math.abs(a.x - g.x - 600) <= 2, Math.abs(a.y - g.y) <= 2]).toEqual([true, true]);
+    const b = re(move(move(d, "metric-grid-4", 500, 0), "metric-grid-4", 100, 24), "metric-grid-4");
+    expect([Math.abs(b.x - g.x - 600) <= 2, Math.abs(b.y - g.y - 24) <= 2]).toEqual([true, true]);
+    const c = ok(d, copyOps(d.slides[0], [g], 400, 0)).deck, name = c.slides[0].elements.at(-1)!.name, n = re(move(c, name, 200, 0), name);
+    expect(Math.abs(n.x - g.x - 600)).toBeLessThanOrEqual(2);
+    // Replaced, it stays there at the next replace too.
+    const twice = ok(move(d, "metric-grid-4", 600, 0), [ins(0, "metric-grid-4", { "metric-2": "22분" }, { replace: "metric-grid-4" })]).deck;
+    expect(Math.abs(re(twice, "metric-grid-4").x - g.x - 600)).toBeLessThanOrEqual(2);
+  });
   it("one nobody moved is centred again as before", () => {
     const d = ok(deckFor("forest", "pitch"), [ins(0, "metric-grid", { "metric-1": "82%", "label-1": "이행률", "metric-2": "24분", "label-2": "대기" })]).deck, g = group(d, "metric-grid");
     const r = ok(d, [ins(0, "metric-grid", { "metric-2": "22분" }, { replace: "metric-grid" })]);
@@ -339,6 +353,13 @@ describe("r9 1: a row of short items fills the body area it is given", () => {
     expect((els(d).find((e) => e.name === "track-2") as ShapeEl).stroke!.color).toBe("accent1");
     const run = ok(d, [{ op: "stepRun", slide: 0, steps: [1, 2].map((i) => ({ focus: [`num-${i}`, `track-${i}`, `step-${i}`] })) }]);
     expect(run.deck.slides).toHaveLength(2);
+  });
+  it("a row set over its area is said, with how to keep it side by side; columns, or a variant given, say nothing", () => {
+    const say = (more: Record<string, string>, component = "process") => notes(ok(deckFor("daylight", "keynote"), [ins(0, component, { title: "네 가지", ...STEPS, ...more })]));
+    expect(say({})).toMatch(/its items go down the body area, one a row: .*"variant":"columns"/);
+    expect(say({ variant: "columns" })).not.toMatch(/its items go/);
+    expect(say({ variant: "rows" })).not.toMatch(/its items go/);
+    expect(notes(ok(deckFor("daylight", "keynote"), [ins(0, "process", STEPS)]))).not.toMatch(/its items go/);
   });
   it('variant "columns" keeps the items side by side, recorded for the next replace; "rows" sets a filling row down', () => {
     const d = ok(deckFor("daylight", "keynote"), [ins(0, "process", { title: "네 가지", ...STEPS, variant: "columns" })]).deck;

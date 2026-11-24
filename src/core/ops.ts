@@ -546,6 +546,8 @@ function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined 
   });
   return `insertComponent "${layoutIdOf(g)}": ${parts.join("; ")}`;
 }
+/** The row layouts that may go over their area instead of side by side (components stacks). */
+const STACKS = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2"]);
 /** The built-in a group was inserted as. */
 const layoutOfGroup = (e: Element) => e.type !== "group" ? undefined : e.component && BUILTIN_IDS.has(e.component.id) ? e.component.id : componentIdOf(e.name);
 /** The type role whose largest size bounds a layout's `size` (its main text). */
@@ -1044,13 +1046,20 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // The box as drawn (r6 review: a y given above the title's end recorded the raw y): a box moved under its title is
       // recorded where it was laid out.
       const drawnBox = box && !("implicit" in box) ? { ...geo, ...(geo.y !== undefined && box.top !== undefined && { y: box.top }), ...(geo.h !== undefined && { h: box.h }) } : geo;
-      const boxRec = Object.fromEntries(Object.entries(nested ? was ?? {} : drawnBox).filter(([, v]) => v !== undefined).map(([key, v]) => [key, Math.round(v! * 100) / 100])) as NonNullable<GroupEl["component"]>["box"];
+      // A place it was moved to (shift) is its box's from here on.
+      const moved = { ...(shift.dx && geo.x === undefined && { x: at.x }), ...(shift.dy && geo.y === undefined && !box && { y: at.y }) };
+      const boxRec = Object.fromEntries(Object.entries(nested ? was ?? {} : { ...drawnBox, ...moved }).filter(([, v]) => v !== undefined).map(([key, v]) => [key, Math.round(v! * 100) / 100])) as NonNullable<GroupEl["component"]>["box"];
       // With it, where the body is drawn, so a later move of the group (by any path) moves the box with it.
       (el as GroupEl).component = { id: c.id, options: { ...kept, ...lit, ...(nested ? {} : Object.fromEntries(Object.entries(asked).filter(([k, v]) => applies(k, v)))) }, ...(Math.abs(k - 1) > 0.01 && { scale: Math.round(k * 1000) / 1000 }), ...(boxRec && Object.keys(boxRec).length && { box: boxRec }), at: atOf(el as GroupEl) };
       // A replaced group keeps its id (animations and references stay) and its name.
       if (old) { el.id = old.el.id; if (op.name === undefined) el.name = old.el.name; }
       slide.elements.splice(index, 0, el);
       created.push(el.id);
+      // A row layout set over its area rather than side by side is said, with how to keep the row (a replace of an older
+      // deck's row re-flows it).
+      const firsts = [1, 2].map((i) => drawn.find((e) => slotOf(e) === `${lights}-${i}`));
+      if (!nested && STACKS.has(c.id) && !("variant" in text) && !("variant" in kept) && firsts[0] && firsts[1] && Math.abs(firsts[0].y - firsts[1].y) > 8 && Math.abs(firsts[0].x - firsts[1].x) < (c.id === "timeline-years" ? Infinity : 8))
+        d.notes.push(`insertComponent "${c.id}": its items ${c.id === "timeline-years" ? "go over and under the axis" : "go down the body area, one a row"}: side by side they would leave a quarter of it empty or more ("variant":"columns" keeps them side by side)`);
       const keptPhotos = Object.keys(imagesIn).filter((k) => !(op.images && k in op.images));
       // A block placed by hand (y given in this call) stays where it was put; one whose box is its record's shares a report
       // page's body area again (r6 review: a grid re-laid into its recorded 244–632 box ran over the bullets), and one given
@@ -1157,7 +1166,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // its recorded box moves and resizes with it.
       if (next.type === "group" && el.type === "group" && el.component && ["x", "y", "w", "h"].some((p) => p in props)) {
         // The box first where the group is now (a copy moved by paste before this update, r7 review), then moved with it.
-        const rec = el.component, sx = el.w ? next.w / el.w : 1, sy = el.h ? next.h / el.h : 1, b = liveBox(rec, el).box;
+        const rec = el.component, sx = el.w ? next.w / el.w : 1, sy = el.h ? next.h / el.h : 1, live = liveBox(rec, el), b = live.box;
         const bodyW = (g: GroupEl) => bodyOf(g).w;
         const s1 = (rec.scale ?? 1) * k;
         // A width that scales its type, or a recorded width resized without (r6 review: the editor's resize kept w 560 in
@@ -1169,7 +1178,11 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           x: b?.x === undefined ? undefined : next.x + (b.x - el.x) * sx, y: b?.y === undefined ? undefined : next.y + (b.y - el.y) * sy,
           w: natural ? undefined : w1, h: b?.h === undefined ? undefined : b.h * sy,
         }).filter(([, v]) => v !== undefined).map(([key, v]) => [key, Math.round((v as number) * 100) / 100]));
-        const at = atOf(next as GroupEl);
+        // A plain move along an axis the box does not hold stays read from the drawn place (a layout that places itself goes
+        // where its group went at the next replace): that axis of the place recorded is not moved with it.
+        const plain = k === 1 && Math.abs(sx - 1) < 1e-6 && Math.abs(sy - 1) < 1e-6, at0 = atOf(next as GroupEl);
+        const ox = plain && b?.x === undefined ? next.x - el.x + (live.moved?.dx ?? 0) : 0, oy = plain && b?.y === undefined ? next.y - el.y + (live.moved?.dy ?? 0) : 0;
+        const at = { ...at0, x: round2(at0.x - ox), y: round2(at0.y - oy), ...(at0.parts && { parts: at0.parts.map(([t, x, y, w]): [string, number, number, number] => [t, round2(x - ox), round2(y - oy), w]) }) };
         next = { ...next, component: { id: rec.id, options: rec.options, ...(Math.abs(s1 - 1) > 0.01 && { scale: Math.round(s1 * 1000) / 1000 }), ...(Object.keys(box).length && { box }), at } };
       }
       elements[ei] = next;

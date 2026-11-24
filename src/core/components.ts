@@ -1076,7 +1076,7 @@ const kpiVerdict: Build = (f, theme, sq, scale = "read") => {
 const exhibit: Build = (f, theme, sq, scale = "read") => {
   const t = roleSize("title", scale, [valueOf(f, "title", "Teams that review drafts together ship decks in half the time")], 1120, 2, theme, wideOf(sq, "title"));
   const th = Math.ceil(Math.min(2, most([valueOf(f, "title", "Teams that review drafts together ship decks in half the time")], t.size, 1120, t.fc)) * t.size * (t.st.lh ?? 1.15)) + 4;
-  const sec = scale === "read" ? f["section-label"]?.trim() : undefined, secW = sec ? Math.min(360, Math.ceil(numberWidth(sec, 14, faceOf(theme, label(14, { weight: 700 }))) / 0.9) + 12) : 0;
+  const sec = scale === "read" ? f["section-label"]?.trim() : undefined, secW = sec ? Math.min(360, Math.ceil(Math.max(numberWidth(sec, 14, faceOf(theme, label(14, { weight: 700 }))), numberWidth(sec, 14, faceOf(theme, { size: 14, weight: 700 }))) / 0.85) + 16) : 0;
   const ct = 64 + th + 16, metric = valueOf(f, "chart-title", "Time to a finished deck");
   const cs = roleStyle("lead", scale, hangulIn(metric)), cw = numberWidth(metric, cs.size!, faceOf(theme, cs)), ctH = Math.ceil(cs.size! * koLh([metric], cs.lh ?? 1.25)) + 4;
   return [

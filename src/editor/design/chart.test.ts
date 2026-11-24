@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { newDeck, type ChartEl } from "../../core/model";
-import { addCategory, removeCategory, setValue } from "../../core/chart";
+import { addCategory, addSeries, removeCategory, setValue } from "../../core/chart";
 import { Inspector } from "../Inspector";
 import { commit, getState, setDeck, undo } from "../store";
 import { updateEach } from "../policy";
@@ -82,5 +82,15 @@ describe("chart data grid in the DOM", () => {
     act(() => i.focus());
     key(i, "ArrowUp");
     expect(only().series[0].values).toEqual([2, 2, 3]);
+  });
+
+  it("the values select's All labels every point of every series, as the recipe's \"all\" does", () => {
+    updateEach([only()], (el) => addSeries(el as ChartEl));
+    act(() => { commit([{ op: "update", target: only().id, props: { highlight: ["Series 1"] } }]); });
+    const field = [...document.querySelectorAll("label.field")].find((l) => l.querySelector("span")?.textContent === "Values")!;
+    const select = field.querySelector("select")!;
+    act(() => { select.value = "all"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(only().labels).toBe("all");
+    expect(select.value).toBe("all");
   });
 });

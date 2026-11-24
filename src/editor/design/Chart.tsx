@@ -38,7 +38,7 @@ export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {
       {c.kind !== "pie" ? (
         <div className="grid2">
           <Select label={t("values")} value={c.labels === true ? "all" : c.labels || "off"} options={named(["off", "all", "ends", "focus"] as const, (k) => t(`values.${k}`))}
-            onChange={(k) => set({ labels: k === "off" ? null : k === "all" ? true : k })} />
+            onChange={(k) => set({ labels: k === "off" ? null : k })} />
           <Select label={t("axis")} value={c.axis ?? "full"} options={named(["full", "minimal", "none"] as const, (k) => t(`axis.${k}`))}
             onChange={(k) => set({ axis: k === "full" ? null : k })} />
         </div>

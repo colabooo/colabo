@@ -8,6 +8,7 @@ import { walk } from "./tree";
 import { copyOps } from "../editor/clipboard";
 import { getAsset, putAsset } from "./assets";
 import { lintDeck } from "../lint/rules";
+import { mixLine } from "./outline";
 
 const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
 const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]).deck;
@@ -235,6 +236,14 @@ describe("r9 7b: a group whose parts were all replaced by hand is not read as mo
     const r = ok(n, [ins(0, "spec-list", { "key-1": "첫 배", "value-1": "오전 6시" }, { replace: "spec-list" })]);
     expect(notes(r)).not.toMatch(/moved with the group since/);
   });
+});
+
+describe("r9 7b: closing words are read as what a line says", () => {
+  const deckOf = (kinds: [string, Record<string, string>][]) => ok(deckFor("cobalt", "pitch"), kinds.flatMap(([c, text], i) => [...(i ? [{ op: "addSlide", index: i }] : []), ins(i, c, text)])).deck;
+  const HEAD: [string, Record<string, string>][] = [["cover", { title: "섬마을 항로 개편" }], ["statement", { claim: "아침 첫 배가 가장 붐빕니다" }], ["hero-stat", { number: "3,000", caption: "한 해 운항 횟수" }], ["closing", { message: "새 시간표 시행을 승인해 주십시오" }]];
+  const word = (claim: string) => /a closing word \(presented, outside the mix\): slide 5/.test(mixLine(deckOf([...HEAD, ["statement", { claim }]])));
+  it.each(["2026년 내부 감사", "Q&A 412건 분석", "고객이 궁금해한 점 다섯 가지", "질문 12개의 응답률", "Thanks to three partners, sales doubled", "Questions about billing fell 30%", "물어보는 고객이 늘었다"])("%s is not", (c) => expect(word(c)).toBe(false));
+  it.each(["들어 주셔서 감사합니다", "감사의 말", "질문 있으신가요?", "질문과 답변", "궁금하신 점은 언제든 물어봐 주세요", "Q&A 시간", "Thank you", "Thanks for listening", "Any questions?", "We welcome your questions"])("%s is a closing word", (c) => expect(word(c)).toBe(true));
 });
 
 describe("r9 6f: a cover says who presents it once", () => {

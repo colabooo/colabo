@@ -64,7 +64,7 @@ async function lintLines(deck: Deck, slides: Slide[]): Promise<string[]> {
   const lines = lintDeck(deck, { slides: slides.map((s) => s.id), overflow: (id) => measured.get(id)?.overflow ?? [], orphans: (id) => measured.get(id)?.orphans ?? [] }).map((w) => {
     const i = deck.slides.findIndex((s) => s.id === w.slide);
     const el = w.element && walk(deck.slides[i].elements).find((n) => n.el.id === w.element)?.el;
-    return `- [${w.rule}] slide ${i + 1} [${w.slide}]${el ? ` "${el.name}" [${el.id}]` : ""}: ${w.message}`;
+    return `- [${w.rule}] slide ${i + 1} [${w.slide}] index ${i}${el ? ` "${el.name}" [${el.id}]` : ""}: ${w.message}`;
   });
   if (unmeasured !== undefined) lines.push(`- [text-overflow] not checked: ${unmeasured}`);
   return lines;
@@ -143,7 +143,7 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   const budgets = changed.filter((s) => !s.stepOf).map((s) => ({ i: deck.slides.indexOf(s), ...textDensity(deck, s) })).filter((b) => b.words > 0);
   const wordLine = (b: (typeof budgets)[number]) => [b.exempt ? `${b.words} words (${b.exempt})` : `${b.words} of ${b.max}${b.words >= 0.8 * b.max ? ` (${b.by})` : ""}`,
     ...b.statements.filter((x) => x.words >= 0.8 * x.max).map((x) => `statement "${x.el.name}" ${x.words} of ${x.max}`)].join("; ");
-  const counted = budgets.length ? `\n\nWords (text-density, ${deck.recipe ? `a ${deck.recipe} slide carries at most ${budgets[0].max}, aim ${budgets[0].target}` : `aim ≤ ${budgets[0].target}`}; a claim, line or name at most its statement budget):\n${budgets.map((b) => `- slide ${b.i + 1}: ${wordLine(b)}`).join("\n")}` : "";
+  const counted = budgets.length ? `\n\nWords (text-density, ${deck.recipe ? `a ${deck.recipe} slide carries at most ${budgets[0].max}, aim ${budgets[0].target}` : `aim ≤ ${budgets[0].target}`}; a claim, line or name at most its statement budget):\n${budgets.map((b) => `- slide ${b.i + 1} (index ${b.i}): ${wordLine(b)}`).join("\n")}` : "";
   let text = `Applied ${ops.length} ops (${label}). Created: ${created}${saves}${library}${fitted}${counted}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
   try {
     // A theme change can affect every slide (colours, fonts), so lint them all.
@@ -328,7 +328,7 @@ export async function handleTool(tool: string, args: any): Promise<ToolResult> {
       try {
         return await savePng("render", args, async () => {
           const image = at != null ? await captureTransition(deck.slides[i - 1], s, deck.theme, at) : await captureSlide(s, deck.theme, { hidden: k == null ? undefined : hiddenAt(s, k) });
-          const head = `Slide ${i + 1} of ${deck.slides.length} [${s.id}]`;
+          const head = `Slide ${i + 1} of ${deck.slides.length} [${s.id}] index ${i}`;
           const { effect, duration } = s.transition;
           // The presenter swaps every transition for a short fade under reduced motion; so does this frame.
           const text =

@@ -78,8 +78,8 @@ describe("handleTool", () => {
     select([t.id, b.id]);
     setEditing(b.id);
     const r = await handleTool("outline", {});
-    expect(r.ok && r.text!.split("\n")[0]).toBe(`Viewing: slide 2 [${deck.slides[1].id}]; selected: "title" [${t.id}], "body" [${b.id}]; editing: "body" [${b.id}]`);
-    expect(r.ok && r.text!.split("\n")[1]).toBe(`Slide 1 [${deck.slides[0].id}] bg=bg`);
+    expect(r.ok && r.text!.split("\n")[0]).toBe(`Viewing: slide 2 [${deck.slides[1].id}] index 1; selected: "title" [${t.id}], "body" [${b.id}]; editing: "body" [${b.id}]`);
+    expect(r.ok && r.text!.split("\n")[1]).toBe(`Slide 1 [${deck.slides[0].id}] index 0 bg=bg`);
   });
 
   it("slide_get by index, id, unknown", async () => {
@@ -113,7 +113,7 @@ describe("handleTool", () => {
     // "①" is an item marker, not a word; "(two more)" is two. A claim is a statement too, with its own budget (r5 review:
     // the result never showed it while lint fired on it).
     const most = (await import("../kb")).num("words.statement.max", "latin");
-    expect(r.ok && r.text).toContain(`- slide 1: ${max} of ${max} (claim ${max}); statement "claim" ${max} of ${most}`);
+    expect(r.ok && r.text).toContain(`- slide 1 (index 0): ${max} of ${max} (claim ${max}); statement "claim" ${max} of ${most}`);
   });
   // r5 review: the result counted a recap grid against the budget lint exempts it from.
   it("apply's word count follows lint: a recap grid has no budget", async () => {
@@ -123,7 +123,7 @@ describe("handleTool", () => {
     const r = await handleTool("apply", { label: "t", ops: [{ op: "insertComponent", slide: 0, component: "recap-grid", text: names }] });
     const n = 12 * 4;
     expect(n).toBeGreaterThan(max);
-    expect(r.ok && r.text).toContain(`- slide 1: ${n} words (a recap grid names everything: no word budget)`);
+    expect(r.ok && r.text).toContain(`- slide 1 (index 0): ${n} words (a recap grid names everything: no word budget)`);
     expect(lintDeck(getState().deck).filter((w) => w.rule === "text-density")).toEqual([]);
   });
 
@@ -140,7 +140,7 @@ describe("handleTool", () => {
       const r = await handleTool("apply", { ops: [{ op: "update", target: "b", props: { x: 10 } }], label: "x" });
       const text = (r.ok && r.text) || "";
       expect(text).toContain("\n\nDeck: 3 slides; unchanged slides omitted — call outline to see all\n");
-      expect(slideLines(text)).toEqual([`Slide 2 [${b}] bg=bg`]);
+      expect(slideLines(text)).toEqual([`Slide 2 [${b}] index 1 bg=bg`]);
     });
 
     it("created and moved slides are listed; deleted ones are named in the summary", async () => {
@@ -152,7 +152,7 @@ describe("handleTool", () => {
       const added = getState().deck.slides.at(-1)!.id;
       expect(getState().deck.slides.map((s) => s.id)).toEqual([d, a, c, added]);
       expect(text).toContain(`Deck: 4 slides; unchanged slides omitted — call outline to see all; deleted: ${b}\n`);
-      expect(slideLines(text)).toEqual([`Slide 1 [${d}] bg=bg`, `Slide 4 [${added}] bg=bg`]);
+      expect(slideLines(text)).toEqual([`Slide 1 [${d}] index 0 bg=bg`, `Slide 4 [${added}] index 3 bg=bg`]);
     });
 
     it("no omission note when every slide changed", async () => {
@@ -391,7 +391,7 @@ describe("handleTool", () => {
       const applied = enqueue("apply", { ops, label: "Adding three" });
       await vi.advanceTimersByTimeAsync(300); // into the playback
       const view = await enqueue("outline", {});
-      expect(view?.ok && view.text).toMatch(/^Viewing: slide 1 \[.*\]\nRunning: apply "Adding three" \(\d of 3 ops\), started 0 s ago\nSlide 1/);
+      expect(view?.ok && view.text).toMatch(/^Viewing: slide 1 \[.*\] index 0\nRunning: apply "Adding three" \(\d of 3 ops\), started 0 s ago\nSlide 1/);
       expect((await enqueue("slide_get", { slide: 0 }))?.ok).toBe(true);
       expect((await enqueue("lint", {}))?.ok).toBe(true);
       expect(await enqueue("screenshot", {})).toMatchObject({ ok: true, image: "shot" });
@@ -445,7 +445,7 @@ describe("handleTool", () => {
       it("captures the transition into the slide, from the slide before it, at the given progress", async () => {
         const deck = morphed();
         const r = await handleTool("render", { slide: 1, transition: 0.25 });
-        expect(r).toEqual({ ok: true, text: `Slide 2 of 2 [${deck.slides[1].id}], morph 700 ms from slide 1 at 0.25, 1280×720`, image: "MID" });
+        expect(r).toEqual({ ok: true, text: `Slide 2 of 2 [${deck.slides[1].id}] index 1, morph 700 ms from slide 1 at 0.25, 1280×720`, image: "MID" });
         expect(captureTransition).toHaveBeenCalledWith(deck.slides[0], deck.slides[1], deck.theme, 0.25);
         expect(captureSlide).not.toHaveBeenCalled();
       });
@@ -468,7 +468,7 @@ describe("handleTool", () => {
       vi.mocked(captureSlide).mockResolvedValue("PNG");
       const { deck } = getState();
       const r = await handleTool("render", {});
-      expect(r).toEqual({ ok: true, text: `Slide 2 of 2 [${deck.slides[1].id}], 1280×720`, image: "PNG" });
+      expect(r).toEqual({ ok: true, text: `Slide 2 of 2 [${deck.slides[1].id}] index 1, 1280×720`, image: "PNG" });
       expect(captureSlide).toHaveBeenCalledWith(deck.slides[1], deck.theme, { hidden: undefined });
     });
 
@@ -477,7 +477,7 @@ describe("handleTool", () => {
       setAi({ paused: true });
       vi.mocked(captureSlide).mockResolvedValue("PNG");
       const { deck } = getState();
-      expect(await handleTool("render", { slide: 0 })).toMatchObject({ ok: true, text: `Slide 1 of 2 [${deck.slides[0].id}], 1280×720` });
+      expect(await handleTool("render", { slide: 0 })).toMatchObject({ ok: true, text: `Slide 1 of 2 [${deck.slides[0].id}] index 0, 1280×720` });
       expect(await handleTool("render", { slide: deck.slides[1].id })).toMatchObject({ ok: true, text: expect.stringContaining("Slide 2 of 2") });
     });
 
@@ -506,7 +506,7 @@ describe("handleTool", () => {
       it("captures the click state with the hidden set", async () => {
         const { s, a, b } = animated();
         const r = await handleTool("render", { slide: 0, step: 0 });
-        expect(r).toEqual({ ok: true, text: `Slide 1 of 1 [${s.id}], step 0 of 2 (clicks), 1280×720`, image: "PNG" });
+        expect(r).toEqual({ ok: true, text: `Slide 1 of 1 [${s.id}] index 0, step 0 of 2 (clicks), 1280×720`, image: "PNG" });
         expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, { hidden: new Set([a, b]) });
         await handleTool("render", { slide: 0, step: 1 });
         expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, { hidden: new Set([b]) });
@@ -515,7 +515,7 @@ describe("handleTool", () => {
       it("clamps to the last click", async () => {
         const { s } = animated();
         const r = await handleTool("render", { slide: 0, step: 9 });
-        expect(r).toMatchObject({ ok: true, text: `Slide 1 of 1 [${s.id}], step 2 of 2 (clicks), 1280×720` });
+        expect(r).toMatchObject({ ok: true, text: `Slide 1 of 1 [${s.id}] index 0, step 2 of 2 (clicks), 1280×720` });
         expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, { hidden: new Set() });
       });
 
@@ -530,7 +530,7 @@ describe("handleTool", () => {
       it("without step, shows everything and counts the clicks", async () => {
         const { s } = animated();
         const r = await handleTool("render", { slide: 0 });
-        expect(r).toMatchObject({ ok: true, text: `Slide 1 of 1 [${s.id}], 1280×720, 2 click steps` });
+        expect(r).toMatchObject({ ok: true, text: `Slide 1 of 1 [${s.id}] index 0, 1280×720, 2 click steps` });
         expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, { hidden: undefined });
       });
     });
@@ -552,8 +552,8 @@ describe("handleTool", () => {
       expect(r.ok).toBe(true);
       const lines = (r.ok && r.text!.split("\n")) || [];
       const s = getState().deck.slides[0];
-      expect(lines).toContain(`- [off-canvas] slide 1 [${s.id}] "Title" [${s.elements[0].id}]: "Title" extends off the slide (left 50px); move or resize it to fit 0..1280×0..720`);
-      expect(lines).toContain(`- [text-density] slide 1 [${s.id}]: 45 words (Title 45); aim for ≤ 30 per slide, move detail to notes`);
+      expect(lines).toContain(`- [off-canvas] slide 1 [${s.id}] index 0 "Title" [${s.elements[0].id}]: "Title" extends off the slide (left 50px); move or resize it to fit 0..1280×0..720`);
+      expect(lines).toContain(`- [text-density] slide 1 [${s.id}] index 0: 45 words (Title 45); aim for ≤ 30 per slide, move detail to notes`);
     });
 
     it("No issues.", async () => {
@@ -592,7 +592,7 @@ describe("handleTool", () => {
       vi.mocked(measureText).mockImplementation(async (s) => ({ overflow: s.id === deck.slides[1].id ? [body.id] : [], orphans: [] }));
       setAi({ paused: true });
       const r = await handleTool("lint", { slide: deck.slides[1].id });
-      expect(r).toEqual({ ok: true, text: `- [text-overflow] slide 2 [${deck.slides[1].id}] "Body" [${body.id}]: "Body" text overflows its box; shorten it, lower the font size or enlarge the box` });
+      expect(r).toEqual({ ok: true, text: `- [text-overflow] slide 2 [${deck.slides[1].id}] index 1 "Body" [${body.id}]: "Body" text overflows its box; shorten it, lower the font size or enlarge the box` });
       expect(measureText).toHaveBeenCalledTimes(1);
       expect(measureText).toHaveBeenCalledWith(deck.slides[1], deck.theme);
       expect(await handleTool("lint", { slide: 9 })).toEqual({ ok: false, error: "slide not found: 9" });
@@ -606,14 +606,14 @@ describe("handleTool", () => {
       expect(measureText).toHaveBeenCalledTimes(1);
       const bad = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: text("Off", -20) }], label: "y" });
       const s = getState().deck.slides[0];
-      expect(bad.ok && bad.text).toContain(`\n\nLint:\n- [off-canvas] slide 1 [${s.id}] "Off" [${s.elements[1].id}]: "Off" extends off the slide (left 20px)`);
+      expect(bad.ok && bad.text).toContain(`\n\nLint:\n- [off-canvas] slide 1 [${s.id}] index 0 "Off" [${s.elements[1].id}]: "Off" extends off the slide (left 20px)`);
       expect(bad.ok && bad.text!.split("Lint:")[1]).not.toContain("Stray");
     });
 
     it("apply after a theme change lints every slide, deck-level rules included", async () => {
       commit([{ op: "addSlide" }]);
       const r = await handleTool("apply", { ops: [{ op: "setTheme", theme: { colors: { accent1: "#7c3aed" } } }], label: "x" });
-      expect(r.ok && r.text!.split("Lint:")[1]).toContain(`- [ai-palette] slide 1 [${getState().deck.slides[0].id}]: theme accent1 #7c3aed`);
+      expect(r.ok && r.text!.split("Lint:")[1]).toContain(`- [ai-palette] slide 1 [${getState().deck.slides[0].id}] index 0: theme accent1 #7c3aed`);
       expect(measureText).toHaveBeenCalledTimes(2);
     });
 
@@ -621,7 +621,7 @@ describe("handleTool", () => {
       vi.mocked(measureText).mockImplementation(async (s) => ({ overflow: s.elements.map((e) => e.id), orphans: [] }));
       const r = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: text("Long", 40) }], label: "x" });
       const s = getState().deck.slides[0];
-      expect(r.ok && r.text).toContain(`\n\nLint:\n- [text-overflow] slide 1 [${s.id}] "Long" [${s.elements[0].id}]: "Long" text overflows its box`);
+      expect(r.ok && r.text).toContain(`\n\nLint:\n- [text-overflow] slide 1 [${s.id}] index 0 "Long" [${s.elements[0].id}]: "Long" text overflows its box`);
     });
 
     it("a measure failure keeps the other rules and says overflow was not checked", async () => {

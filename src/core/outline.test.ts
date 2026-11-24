@@ -32,7 +32,7 @@ describe("outline", () => {
     };
     expect(outline(deck)).toBe(
       [
-        "Slide 1 [s_ab12] bg=bg",
+        "Slide 1 [s_ab12] index 0 bg=bg",
         '  text "title" [e_x] (64,64 1152×120): 분기 실적',
         '  shape:rect "box-1" [e_y] (100,200 300×150) fill=accent1: hi',
         '  shape:line "line" [e_z] (0,0 10×0)',
@@ -41,7 +41,7 @@ describe("outline", () => {
         '  text "empty" [e_e] (0,0 1×1): ""',
         '  shape:ellipse "blank" [e_s] (0,0 1×1) fill=#fff',
         '  shape:rect "card" [e_d] (0,0 1×1) fill=bg shadow=#00000040 0,4 blur 8',
-        "Slide 2 [s_cd34] bg=#000000",
+        "Slide 2 [s_cd34] index 1 bg=#000000",
         "  (empty)",
       ].join("\n"),
     );
@@ -71,14 +71,14 @@ describe("outline", () => {
     };
     expect(outline(deck)).toBe(
       [
-        "Slide 1 [s_1] bg=bg",
+        "Slide 1 [s_1] index 0 bg=bg",
         "  transition: morph 700ms",
         '  text "title" [e_t] (0,0 1×1): hi',
         '  shape:rect "box" [e_b] (0,0 1×1)',
         '  anim 1: "title" entrance fade (onClick, 500ms)',
         '  anim 2: "box" entrance fly from bottom (afterPrevious, +200ms, 500ms)',
         '  anim 3: "title" emphasis pulse (withPrevious, 800ms)',
-        "Slide 2 [s_2] bg=bg",
+        "Slide 2 [s_2] index 1 bg=bg",
         "  transition: push 400ms from right",
         "  (empty)",
       ].join("\n"),
@@ -106,7 +106,7 @@ describe("outline", () => {
     };
     expect(outline(deck)).toBe(
       [
-        "Slide 1 [s_1] bg=bg",
+        "Slide 1 [s_1] index 0 bg=bg",
         '  group "cards" [e_g] (0,0 30×10)',
         '    shape:rect "a" [a] (0,0 10×10)',
         '    group "inner" [e_h] (20,0 10×10)',
@@ -119,7 +119,7 @@ describe("outline", () => {
   it("lists only the slides a filter keeps, with their deck numbers", () => {
     const base = newDeck();
     const deck: Deck = { ...base, slides: ["s_1", "s_2", "s_3"].map((id) => ({ ...base.slides[0], id })) };
-    expect(outline(deck, (s) => s.id !== "s_2")).toBe(["Slide 1 [s_1] bg=bg", "  (empty)", "Slide 3 [s_3] bg=bg", "  (empty)"].join("\n"));
+    expect(outline(deck, (s) => s.id !== "s_2")).toBe(["Slide 1 [s_1] index 0 bg=bg", "  (empty)", "Slide 3 [s_3] index 2 bg=bg", "  (empty)"].join("\n"));
     expect(outline(deck, () => false)).toBe("");
   });
 
@@ -141,7 +141,7 @@ describe("outline", () => {
     };
     expect(outline(deck)).toBe(
       [
-        "Slide 1 [s_1] bg=bg",
+        "Slide 1 [s_1] index 0 bg=bg",
         '  image "photo" [e_i] (0,0 10×10) locked fit=cover asset=a_9f',
         '  text "title" [e_t] (0,0 1×1): hi',
         '  group "g" [e_g] (0,0 1×1) locked',
@@ -164,12 +164,12 @@ describe("viewLine", () => {
 
   it("names the slide, the selection and the element being edited", () => {
     expect(viewLine(deck, { slide: 1, selection: ["e_y", "e_z"], editing: "e_z" }))
-      .toBe('Viewing: slide 2 [s_b]; selected: "title" [e_y], "body" [e_z]; editing: "body" [e_z]');
+      .toBe('Viewing: slide 2 [s_b] index 1; selected: "title" [e_y], "body" [e_z]; editing: "body" [e_z]');
   });
 
   it("omits empty parts and ids it cannot resolve", () => {
-    expect(viewLine(deck, { slide: 0, selection: [], editing: null })).toBe("Viewing: slide 1 [s_a]");
-    expect(viewLine(deck, { slide: 1, selection: ["gone"], editing: "gone" })).toBe("Viewing: slide 2 [s_b]");
+    expect(viewLine(deck, { slide: 0, selection: [], editing: null })).toBe("Viewing: slide 1 [s_a] index 0");
+    expect(viewLine(deck, { slide: 1, selection: ["gone"], editing: "gone" })).toBe("Viewing: slide 2 [s_b] index 1");
   });
 });
 

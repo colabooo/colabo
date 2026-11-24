@@ -57,7 +57,7 @@ const applied = await call("apply", {
   ],
 });
 step("apply", !applied.isError, text(applied).split("\n")[0]);
-step("apply reports the overflow", /\[text-overflow\] slide 1 \[s_\w+\] "cramped" \[e_\w+\]: /.test(text(applied)), text(applied).split("Lint:")[1]?.trim());
+step("apply reports the overflow", /\[text-overflow\] slide 1 \[s_\w+\] index 0 "cramped" \[e_\w+\]: /.test(text(applied)), text(applied).split("Lint:")[1]?.trim());
 
 const lint = await call("lint");
 step("lint returns text", !lint.isError && text(lint).length > 0, text(lint).split("\n")[0]);

@@ -2070,8 +2070,8 @@ function tableOptions(t: TableEl, given: Fill): TableEl {
   if (al.length === n && al.every(Boolean)) out.columnAlign = al;
   return out;
 }
-/** A chart as a deck with `recipe` sets it: the recipe's axis and value labels ("all" is labels true: every point, the
- * highlighted series' with several), its scale's data size (type-scale.json data: shown and talk decks at the reading
+/** A chart as a deck with `recipe` sets it: the recipe's axis and value labels ("all" every point: of every series when
+ * there are several, so a prior period's bars are labelled beside the current's), its scale's data size (type-scale.json data: shown and talk decks at the reading
  * floor). In shown and talk decks a chart of chart.labelAll.max categories or fewer with one series labels every value
  * and so draws no grid (r3 B13: the other bars' values had to be said aloud; unlabelled grid lines read as decoration). */
 export function chartDefaults<T extends { axis?: string; labels?: unknown; fontSize?: number; categories?: unknown; series?: unknown }>(e: T, recipe: string, scale: ScaleId): T {
@@ -2083,7 +2083,7 @@ export function chartLook(e: { categories?: unknown; series?: unknown; kind?: un
   const n = Array.isArray(e.categories) ? e.categories.length : undefined, one = !Array.isArray(e.series) || e.series.length <= 1;
   if (covers("chart.labelAll.max", recipe) && e.kind !== "pie" && n !== undefined && n <= kbNum("chart.labelAll.max", recipe) && one)
     return { labels: true, axis: axis === "minimal" ? "none" : axis };
-  return { axis, labels: l === "all" ? true : l };
+  return { axis, labels: l === "all" ? (one ? true : "all") : l };
 }
 /** Furniture inserted on a slide with a photo keeps off it (r1 C19: the slide number on a white façade): text that would
  * sit on a picture ends 24px short of its left edge, right-aligned text (the deck name, the slide number) moved there. */

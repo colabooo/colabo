@@ -9,7 +9,7 @@ import { applyOps } from "./ops";
 import { walk } from "./tree";
 import { lintDeck } from "../lint/rules";
 import { textLines } from "./components";
-import { chartPaint } from "./chart";
+import { chartPaint, valueLabelShown } from "./chart";
 import { resolveColor, type ChartEl } from "./model";
 import { runAdvances } from "../fonts/registry";
 
@@ -556,4 +556,16 @@ describe("renders after r4: kpi-verdict's note box holds the lines its bullets l
     for (const p of n.paragraphs) expect(textLines(p.runs.map((x) => x.text).join(""), r.size!, n.w - 30, (s) => runAdvances({ ...r, size: s }, d.theme))).toBe(1);
     expect(n.h).toBe(Math.ceil(3 * r.size! * n.paragraphs[0].lineHeight!) + 4);
   });
+});
+
+describe("renders after r4: kpi-verdict with two series labels both, as the recipe's value labels say", () => {
+  // rules.json chart.valueLabels: all = every point, ends = first, last and highlighted. With a prior and a current
+  // year only the current (highlighted) series was labelled, so the year-on-year change could not be read off the bars.
+  const kpi = (recipe: string) => {
+    const d = ok(deckFor("ledger", recipe), [{ op: "insertComponent", slide: 0, component: "kpi-verdict", text: { "metric-label": "분기 매출", verdict: "3분기 매출 18억 원", chart: "분기\t2025\t2026\n1Q\t14\t15\n2Q\t15\t16\n3Q\t16\t18", note: "신규 매장이 매출을 이끌었다" } }]).deck;
+    const c = els(d).find((e) => e.type === "chart") as ChartEl;
+    return c.series.map((_, j) => c.categories.map((_, i) => valueLabelShown(c, j, i)));
+  };
+  it("report (all): every bar of both years", () => expect(kpi("report")).toEqual([[true, true, true], [true, true, true]]));
+  it("ir (ends): both years at the first and last quarter, the highlighted current year throughout", () => expect(kpi("ir")).toEqual([[true, false, true], [true, true, true]]));
 });

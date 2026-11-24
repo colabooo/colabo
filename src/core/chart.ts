@@ -237,13 +237,13 @@ export function cartesianLayout(c: ChartEl, theme?: Theme): CartesianLayout {
   return { scale, ticks, horiz, left, top, right, base, band, mid, pos, ends, endX: mid(last) + END_GAP };
 }
 
-/** Whether value label (series j, category i) is wanted: with several series, only on what is highlighted. */
+/** Whether value label (series j, category i) is wanted: true labels, with several series, only what is highlighted. */
 function labelAt(c: ChartEl, j: number, i: number): boolean {
   if (!c.labels || c.kind === "pie" || c.labels === "all") return !!c.labels;
   const many = c.series.length > 1, mode = highlightMode(c), last = c.categories.length - 1;
   const lit = mode === "series" ? c.highlight!.includes(c.series[j].name) : mode === "category" ? highlighted(c, i) : false;
-  // ends: first, last and what is highlighted (a highlighted series at its ends); focus: the highlight only.
-  if (c.labels === "ends") return mode === "series" ? lit && (i === 0 || i === last) : i === 0 || i === last || lit;
+  // ends: first, last (of every series) and what is highlighted; focus: the highlight only.
+  if (c.labels === "ends") return i === 0 || i === last || lit;
   if (c.labels === "focus") return mode === "series" ? lit && i === last : mode === "category" ? lit : i === last;
   if (mode === "series") return lit;
   if (mode === "category") return !many || lit;

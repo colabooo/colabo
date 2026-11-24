@@ -522,7 +522,7 @@ function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined 
     const slot = key.slice(key.indexOf(" ") + 1);
     if (!other.size) return `${slot} ${size}px`;
     const least = Math.min(size, ...other.keys());
-    return `${slot} ${size}px, but ${[...other].map(([z, ss]) => `${z}px on slide${ss.length > 1 ? "s" : ""} ${ss.join(", ")}`).join(" and ")}: one role, one size — pass "size":"${least}" here${least < size ? "" : " and re-run the others with it (replace)"} (lint role-size)`;
+    return `${slot} ${size}px, but ${[...other].map(([z, ss]) => `${z}px on slide${ss.length > 1 ? "s" : ""} ${ss.join(", ")}`).join(" and ")}: one role, one size — ${least < size ? `pass "size":"${least}" here` : `this is the tightest: re-run the others with "size":"${least}" (replace)`} (lint role-size)`;
   });
   return `insertComponent "${componentIdOf(g.name)}": ${parts.join("; ")}`;
 }

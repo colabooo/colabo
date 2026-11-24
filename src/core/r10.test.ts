@@ -286,3 +286,42 @@ describe("r10 m3: an h on a block that shares a report page's body area is drawn
     expect(notes(r)).toMatch(new RegExp(`is ${Math.round(drawnH(group(r.deck, "metric-grid")))}px`));
   });
 });
+
+describe("r10 m4: a cover's label left off as the same words as its meta row comes back when they differ", () => {
+  const ORG = "한빛 도서관", C = { label: ORG, title: "2026 이용 리뷰", "meta-left": ORG, "meta-right": "2026.11" };
+  const made = (id = "cover", recipe = "report") => ok(deckFor("ledger", recipe), [ins(0, id, C)]).deck;
+  const drawn = (d: Deck) => els(d).filter((e) => textOf(e) === ORG).map((e) => slotOf(e));
+  for (const recipe of ["report", "pitch"]) it(`${recipe}: a new meta row draws the label again`, () => {
+    const d = made("cover", recipe);
+    expect(drawn(d)).toEqual(["meta-left"]);
+    const r = ok(d, [ins(0, "cover", { "meta-left": "기획팀 김하늘" }, { replace: "cover" })]);
+    expect(drawn(r.deck)).toEqual(["label"]);
+    expect(notes(r)).toMatch(/keeping[^;]*"label"/);
+  });
+  it("after re-runs that change nothing, a save, and a meta row edited or deleted by hand", () => {
+    let d = made();
+    for (let i = 0; i < 2; i++) { const r = ok(d, [ins(0, "cover", undefined, { replace: "cover" })]); expect(drawn(r.deck)).toEqual(["meta-left"]); expect(notes(r)).toMatch(/drawn once/); d = decodeDeck(encodeDeck(r.deck, getAsset)).deck; }
+    const edited = ok(d, [{ op: "update", slide: 0, target: "meta-left", props: { text: "기획팀 김하늘" } }, ins(0, "cover", { title: "2026 이용 리뷰와 계획" }, { replace: "cover" })]).deck;
+    expect(drawn(edited)).toEqual(["label"]);
+    expect(drawn(ok(d, [{ op: "delete", slide: 0, target: "meta-left" }, ins(0, "cover", undefined, { replace: "cover" })]).deck)).toEqual(["label"]);
+    expect(drawn(ok(d, [ins(0, "cover", { "meta-left": "none" }, { replace: "cover" })]).deck)).toEqual(["label"]);
+  });
+  it("a label drawn again is the deck's own words from then on: edited or deleted by hand it stays so", () => {
+    const d = ok(made(), [ins(0, "cover", { "meta-left": "기획팀 김하늘" }, { replace: "cover" })]).deck;
+    expect(group(d, "cover").component!.options).not.toHaveProperty("label");
+    expect(drawn(ok(d, [{ op: "delete", slide: 0, target: "label" }, ins(0, "cover", undefined, { replace: "cover" })]).deck)).toEqual([]);
+    const own = ok(d, [{ op: "update", slide: 0, target: "label", props: { text: "정기 보고" } }, ins(0, "cover", undefined, { replace: "cover" })]).deck;
+    expect(els(own).some((e) => textOf(e) === "정기 보고")).toBe(true);
+    expect(drawn(own)).toEqual([]);
+  });
+  it("a label given in the call, or turned off, wins over the one left off", () => {
+    expect(drawn(ok(made(), [ins(0, "cover", { label: "정기 보고", "meta-left": "기획팀" }, { replace: "cover" })]).deck)).toEqual([]);
+    const off = ok(made(), [ins(0, "cover", { label: "none" }, { replace: "cover" })]).deck;
+    expect(drawn(ok(off, [ins(0, "cover", { "meta-left": "기획팀" }, { replace: "cover" })]).deck)).toEqual([]);
+  });
+  it("replaced by the other cover, the words come along", () => {
+    const d = ok(made(), [ins(0, "cover-image", { "meta-left": "기획팀 김하늘" }, { replace: "cover" })]).deck;
+    expect(drawn(d)).toEqual(["label"]);
+    expect(drawn(ok(made(), [ins(0, "cover-image", undefined, { replace: "cover" })]).deck)).toEqual(["meta-left"]);
+  });
+});

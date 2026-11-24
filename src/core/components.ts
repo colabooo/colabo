@@ -1158,9 +1158,12 @@ function beforeAfter(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "tal
       ...(noteH ? [text(`${k}-note`, x, y + labH + 16 + headH + 12, w, noteH, "", { ...bs, size: noteSize })] : []),
     ];
   };
+  // The arrow at the panel's middle, or on the heads' top when that is a few px off it (lint near-align: a sentence pair's
+  // middle fell 1–2px from its heads' top).
+  const mid = top + Math.round(panelH / 2), headY = top + 40 + labH + 16;
   return [
     ...side("before", 80),
-    ...arrow("arrow", 556, top + Math.round(panelH / 2), 56, "text"),
+    ...arrow("arrow", 556, Math.abs(mid - headY) <= 6 ? headY : mid, 56, "text"),
     rect("after-panel", 640, top, 560, panelH, "surface", { radius: 4 }),
     ...side("after", 700),
   ];

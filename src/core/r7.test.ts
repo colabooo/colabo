@@ -296,3 +296,14 @@ describe("r7 finding 12: the insertComponent tool text", () => {
     expect(tools).not.toMatch(/stays off through later replaces — the way to add a slot/);
   });
 });
+
+describe("r7 extra: a before-after set as sentences gives no near-align of its own", () => {
+  it("the arrow sits on the heads' top when the panel's middle is a few px off it", () => {
+    const found: string[] = [];
+    for (const [p, r] of [["cobalt", "pitch"], ["daylight", "keynote"], ["ledger", "report"]]) for (const [b, a] of [["3일", "실시간"], ["예전엔 손으로 맞췄습니다", "지금은 자동입니다"], ["12%", "4%"]]) {
+      const d = ok(deckFor(p, r), [{ op: "insertComponent", slide: 0, component: "before-after", text: { title: "재고 대사", before: b, after: a } }]).deck;
+      found.push(...lint(d, "near-align").map((f) => `${p} ${b}/${a}: ${f.message}`));
+    }
+    expect(found).toEqual([]);
+  });
+});

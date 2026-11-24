@@ -692,13 +692,22 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // lines over them, the last taking the rest (a slot that is its own first alias, before-after's "before", fills its
       // note from a second line only). A key that is no slot and no alias fails here, "none" or not.
       const text: Record<string, string | Paragraph[]> = {};
+      // A slot given by its own name wins over an alias that would fill it too, in any key order, and the result says so
+      // (r7 review: "footnote" words with "source":"none" went by the keys' order, silently): the alias fills only the
+      // slots the call does not name ("source" none beside "footnote" words is not used; a second line in before-after's
+      // "before" beside "before-note" is not drawn).
+      const named = new Set(Object.keys(op.text ?? {}).filter((k) => !c.aliases?.[k] || c.aliases[k][0] === k));
+      const aliasNotes: string[] = [];
       for (const [slot, value] of Object.entries(op.text ?? {})) {
         const to = c.aliases?.[slot];
         if (!to) { if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`); text[slot] = value; continue; }
-        if (typeof value !== "string") { text[to[0]] = value; continue; }
-        if (NONE.test(value)) { for (const s of to) text[s] = value; continue; }
-        const lines = value.split("\n"), self = to[0] === slot;
-        to.forEach((s, i) => { if (!self || i === 0 || i < lines.length) text[s] = (i < to.length - 1 ? lines.slice(i, i + 1) : lines.slice(i)).join("\n"); });
+        const self = to[0] === slot, mine = (s: string) => (self && s === slot) || !named.has(s);
+        const overruled = to.filter((s) => !mine(s) && (typeof value !== "string" ? s === to[0] : NONE.test(value) || !self || to.indexOf(s) < value.split("\n").length));
+        if (overruled.length) aliasNotes.push(`insertComponent "${c.id}": ${overruled.map((s) => `"${s}"`).join(", ")} ${overruled.length > 1 ? "are" : "is"} given by ${overruled.length > 1 ? "their own names" : "its own name"}, which ${overruled.length > 1 ? "win" : "wins"} over ${self ? `the further lines of "${slot}"` : `"${slot}" (an older name for ${to.map((x) => `"${x}"`).join(", ")})`}: ${self ? `"${slot}"'s line${overruled.length > 1 ? "s" : ""} for ${overruled.map((s) => `"${s}"`).join(", ")} ${overruled.length > 1 ? "are" : "is"} not drawn` : `${NONE.test(typeof value === "string" ? value : "") ? `"${slot}":"none" ${overruled.length < to.length ? `leaves off only ${to.filter(mine).map((x) => `"${x}"`).join(", ")}` : "is not used"}` : `the words given as "${slot}" ${overruled.length < to.length ? `fill only ${to.filter(mine).map((x) => `"${x}"`).join(", ")}` : "are not used"}`}`}`);
+        if (typeof value !== "string") { if (mine(to[0])) text[to[0]] = value; continue; }
+        if (NONE.test(value)) { for (const s of to) if (mine(s)) text[s] = value; continue; }
+        const lines = value.split("\n");
+        to.forEach((s, i) => { if (mine(s) && (!self || i === 0 || i < lines.length)) text[s] = (i < to.length - 1 ? lines.slice(i, i + 1) : lines.slice(i)).join("\n"); });
       }
       // "none" leaves a drawn slot off (r3 A9: removing a placed slot took a delete per child and a re-fit); a value slot
       // (focus, accent…) reads "none" itself, and a field slot (page-number) keeps its own handling below.
@@ -732,6 +741,19 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           const ps = (el.paragraphs ?? []).map((p) => ({ ...(p.align && { align: p.align }), runs: p.runs.map(({ size: _s, font: _f, tracking: _t, ...r }) => (relit ? (({ color: _c, ...x }) => x)(r) : r)) })) as Paragraph[];
           if (ps.some((p) => p.runs.some((r) => r.text.trim()))) carried[el.name] = ps;
         }
+      }
+      // A before-after side whose head changes between a figure and a sentence leaves its old note off (r7 review: two
+      // sentences drew the old figures' notes under them): under a figure the note says what it counts, under a sentence it
+      // is a line on it, so a note written for the other form is not carried. A note given in the call is drawn.
+      const formNotes: string[] = [];
+      if (old && c.id === "before-after") for (const side of ["before", "after"]) {
+        const note = `${side}-note`, now = text[side], headEl = walk(old.el.children).map((n) => n.el).find((e) => e.name === side);
+        const head = (v: string | Paragraph[]) => (typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")).split("\n")[0].trim();
+        const prev = headEl?.paragraphs ? head(headEl.paragraphs) : "";
+        if (now === undefined || note in text || !(note in carried) || !prev || isFigure(prev) === isFigure(head(now))) continue;
+        const words = head(carried[note]);
+        delete carried[note];
+        formNotes.push(`insertComponent "before-after": "${note}" ("${words}") was written under ${isFigure(prev) ? `the figure "${prev}"` : `the sentence "${prev}"`} and is left off now "${side}" is ${isFigure(head(now)) ? "a figure" : "a sentence"}; give "${note}" (or a second line in "${side}") to set one`);
       }
       // The replaced group's photos (r3 A13: a replace without images dropped the photo and its scrim): each image slot the
       // call leaves out keeps its picture and crop; "none" removes it.
@@ -928,6 +950,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const keptOpts = Object.entries(kept).filter(([k, v]) => !(k in carried) && !offSlot(k, v));
       if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).filter((k) => !left.has(k)).map((k) => `"${k}"`).join(", ")}` : ""}${keptOpts.length ? `; options kept from its earlier calls: ${keptOpts.map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}${dropped.length ? `; dropped: ${dropped.map(([k, v]) => `${k} ${v} (${/^table-/.test(k) ? `the new table has ${tab ? tab.columns.length : "no"} columns` : `there is no item ${v.trim()} now`})`).join(", ")}` : ""}${old.el.component && old.el.component.id !== c.id && Object.keys(old.el.component.options).length ? `; its options (${Object.entries(old.el.component.options).map(([k, v]) => `${k} ${v}`).join(", ")}) were "${old.el.component.id}"'s and do not carry into "${c.id}"` : ""}${box && op.y === undefined && op.h !== undefined ? `; its top stays at y ${Math.round(box.top ?? 0)}` : ""}${keptBox.length ? `; its box kept from its earlier calls: ${keptBox.join(", ")}${boxWhere}` : ""}${keptPhotos.length ? `; its photo${keptPhotos.length > 1 ? "s" : ""} ${keptPhotos.map((k) => `"${k}"`).join(", ")} kept with ${keptPhotos.length > 1 ? "their" : "its"} crop (images {"${keptPhotos[0]}":"none"} removes it)` : ""}${left.size ? `; left off ${[...left].map((k) => `"${k}"`).join(", ")}` : ""}`);
       else if (left.size) d.notes.push(`insertComponent "${c.id}": left off ${[...left].map((k) => `"${k}"`).join(", ")}`);
+      d.notes.push(...aliasNotes, ...formNotes);
       if (op.over === "previous") {
         const si = deck.slides.indexOf(slide);
         if (si === 0) fail("insertComponent: over previous needs a slide before this one");

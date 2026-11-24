@@ -133,3 +133,49 @@ describe("r8 N3: after a report page re-shares its body, the result describes th
     expect(notes(r)).toMatch(/share the body area/);
   });
 });
+
+describe("r8 N4: a before-after side that changes between a figure and a sentence drops the old note", () => {
+  const FIG = { before: "3일\n손으로 맞추던 대사", after: "2시간\n자동 대사" };
+  it("figures with notes replaced by sentences: the notes go, and the result says so", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "before-after", text: FIG }]).deck;
+    expect(named(d, "before-note")).toBeDefined();
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "before-after", replace: "before-after", text: { before: "일주일 넘게 걸렸습니다", after: "그날 바로 맞춥니다" } }]);
+    expect(named(r.deck, "before-note")).toBeUndefined();
+    expect(named(r.deck, "after-note")).toBeUndefined();
+    expect(notes(r)).toMatch(/"before-note".*figure/);
+  });
+  it("a figure replaced by a figure keeps its note, and a note given in the call is drawn", () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "before-after", text: FIG }]).deck;
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "before-after", replace: "before-after", text: { before: "5일" } }]);
+    expect((named(r.deck, "before-note")?.paragraphs ?? []).map((p) => p.runs.map((x) => x.text).join("")).join("")).toBe("손으로 맞추던 대사");
+    const s = ok(d, [{ op: "insertComponent", slide: 0, component: "before-after", replace: "before-after", text: { before: "일주일 넘게 걸렸습니다", "before-note": "월말마다" } }]);
+    expect((named(s.deck, "before-note")?.paragraphs ?? []).map((p) => p.runs.map((x) => x.text).join("")).join("")).toBe("월말마다");
+  });
+});
+
+describe("r8 N5: a slot given by its own name wins over an alias for it, in either key order, and the result says so", () => {
+  const word = (d: Deck, n: string) => (named(d, n)?.paragraphs ?? []).map((p) => p.runs.map((x) => x.text).join("")).join("\n");
+  it("footnote words with source none, and the other way round", () => {
+    for (const text of [{ number: "3,000", caption: "한 해 운항 횟수", footnote: "자료: 항만청", source: "none" }, { number: "3,000", caption: "한 해 운항 횟수", source: "none", footnote: "자료: 항만청" }]) {
+      const r = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "hero-stat", text }]);
+      expect(word(r.deck, "footnote")).toBe("자료: 항만청");
+      expect(notes(r)).toMatch(/"footnote" is given by its own name, which wins over "source" \(an older name for "footnote"\): "source":"none" is not used/);
+      expect(notes(r)).not.toMatch(/left off "footnote"/);
+    }
+    for (const text of [{ number: "3,000", caption: "한 해 운항 횟수", footnote: "none", source: "자료: 항만청" }, { number: "3,000", caption: "한 해 운항 횟수", source: "자료: 항만청", footnote: "none" }]) {
+      const r = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "hero-stat", text }]);
+      expect(named(r.deck, "footnote")).toBeUndefined();
+      expect(notes(r)).toMatch(/the words given as "source" are not used/);
+    }
+  });
+  it("a two-line before with before-note: the note given by name is drawn, in either order, and the second line is said not drawn", () => {
+    for (const text of [{ before: "3일\n손으로", "before-note": "월말", after: "2시간" }, { "before-note": "월말", before: "3일\n손으로", after: "2시간" }]) {
+      const r = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "before-after", text }]);
+      expect(word(r.deck, "before-note")).toBe("월말");
+      expect(word(r.deck, "before")).toMatch(/^3일/);
+      expect(notes(r)).toMatch(/"before-note" is given by its own name, which wins over the further lines of "before"/);
+    }
+    const one = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "before-after", text: { before: "3일", "before-note": "월말", after: "2시간" } }]);
+    expect(notes(one)).not.toMatch(/own name/);
+  });
+});

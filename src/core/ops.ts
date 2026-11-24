@@ -555,23 +555,50 @@ const layoutOfGroup = (e: Element) => e.type !== "group" ? undefined : e.compone
 /** The type role whose largest size bounds a layout's `size` (its main text). */
 const SIZE_ROLE: Record<string, import("./components").Role> = { "hero-stat": "hero", "metric-grid": "hero", "metric-grid-2": "hero", "metric-grid-4": "hero", statement: "statement", "statement-center": "statement", "before-after": "display", pricing: "display" };
 /** The slots of a component group's parts renamed by a build that did not record them (a second group or a pasted copy in an
- * older deck): where a slot the layout needs is missing by name, a name that is a slot and a number ("title-2",
- * "metric-1-2") is that slot, and a numbered family without its first ("metric-4", "metric-5") is counted from one. */
-function inferSlots(g: GroupEl, c: Component, slots: string[]) {
-  const parts = walk(g.children).map((n) => n.el), has = new Set(parts.map(slotOf));
-  if (!c.required?.length || c.required.every((s) => has.has(s))) return;
-  const known = new Set(slots), families = new Map<string, Element[]>();
+ * older deck), where a slot the layout needs is missing by name: a name that is a slot and a number ("title-2") is that slot;
+ * a numbered family (its figures, "metric-4" to "metric-6") is counted from one by its main part, and every other numbered
+ * part takes the number of the main part it lies beside or under. Only where the rename shows (the missing name is taken on
+ * the slide, or the group is numbered itself), and only where every part has one clear place: one deleted by hand leaves the
+ * rest out of step (W5 review: "metric-1" deleted, the other figures slipped one label along), so nothing is read and the
+ * replace says what it needs. Returns how the parts were read. */
+function inferSlots(g: GroupEl, c: Component, slots: string[], taken: Set<string>): string | undefined {
+  const parts = walk(g.children).map((n) => n.el).filter((e) => e.type !== "group"), names = new Set(parts.map(slotOf));
+  const missing = (c.required ?? []).filter((s) => !names.has(s));
+  // A build that records slots recorded them all: what is missing was deleted.
+  if (!missing.length || parts.some((e) => e.slot !== undefined)) return undefined;
+  if (!missing.some((s) => taken.has(s)) && !(g.name.startsWith(`${c.id}-`) && /^\d+$/.test(g.name.slice(c.id.length + 1)))) return undefined;
+  const known = new Set(slots), families = new Map<string, Element[]>(), as = new Map<Element, string>();
   for (const e of parts) {
-    if (e.slot !== undefined) continue;
-    const bare = e.name.replace(/-\d+$/, "");
-    if (bare !== e.name && known.has(bare)) e.slot = bare;
-    else if (/\d/.test(e.name)) { const k = family(e.name); families.set(k, [...(families.get(k) ?? []), e]); }
+    const bare = e.name.replace(/-\d+$/, ""), fam = family(e.name);
+    if (!known.has(e.name) && known.has(bare)) { if (names.has(bare)) return undefined; as.set(e, bare); }
+    else if (/\d/.test(e.name) && slots.some((s) => family(s) === fam)) families.set(fam, [...(families.get(fam) ?? []), e]);
   }
-  for (const row of families.values()) {
-    const at = (e: Element) => Number(/\d+/.exec(e.name)![0]);
-    if (row.some((e) => at(e) === 1)) continue;
-    row.sort((a, b) => at(a) - at(b)).forEach((e, i) => { e.slot = e.name.replace(/\d+/, String(i + 1)); });
+  // A numbered slot with a number after it ("step-2-body-2") says its item itself: it must lie by that item too.
+  const fixed = new Map<string, Element[]>();
+  for (const [e, s] of as) if (/\d/.test(s)) fixed.set(family(s), [...(fixed.get(family(s)) ?? []), e]);
+  const at = (e: Element) => Number(/\d+/.exec(e.name)![0]), lead = families.get((c.required ?? []).map(family).find((f) => families.has(f)) ?? "") ?? [...families.values()].sort((a, b) => b.length - a.length)[0] ?? [];
+  lead.sort((a, b) => at(a) - at(b));
+  const mid = (e: Element) => [e.x + e.w / 2, e.y + e.h / 2], far = (a: Element, b: Element) => Math.hypot(mid(a)[0] - mid(b)[0], mid(a)[1] - mid(b)[1]);
+  const beside = (a: Element, b: Element) => (a.x < b.x + b.w && b.x < a.x + a.w) || (a.y < b.y + b.h && b.y < a.y + a.h);
+  for (const row of [...families.values(), ...fixed.values()]) {
+    const given = fixed.get(family(as.get(row[0]) ?? "")) === row ? row.map((e) => Number(/\d+/.exec(as.get(e)!)![0]) - 1) : undefined;
+    // A grid's marks ("mark-2-3") have two numbers.
+    if (/\d\D+\d/.test(as.get(row[0]) ?? row[0].name)) return undefined;
+    if (!given) row.sort((a, b) => at(a) - at(b));
+    const of = row.map((e) => (row === lead ? lead.indexOf(e) : lead.reduce((best, l, i) => (far(l, e) < far(lead[best], e) ? i : best), 0)));
+    const off = row.map((e, k) => [e.x - lead[of[k]].x, e.y - lead[of[k]].y]);
+    if (given?.some((i, k) => i !== of[k])) return undefined;
+    if (of.some((i, k) => (k > 0 && i <= of[k - 1]) || !beside(row[k], lead[i]) || Math.abs(off[k][0] - off[0][0]) > 4 || Math.abs(off[k][1] - off[0][1]) > 4)) return undefined;
+    if (!given) row.forEach((e, k) => as.set(e, e.name.replace(/\d+/, String(of[k] + 1))));
   }
+  // The item its record lights is the one drawn lit (two items gone with their words leave the numbers out of step).
+  const lit = lead.find((e) => (e.paragraphs ?? []).some((p) => p.runs.some((r) => r.color === "accent1"))), rec = g.component?.options;
+  const focus = rec?.focus ?? rec?.current ?? rec?.recommended;
+  if (lit && focus && /^[1-9]\d*$/.test(focus.trim()) && Number(focus) !== lead.indexOf(lit) + 1) return undefined;
+  if ([...as.values()].some((s) => !known.has(s)) || new Set(as.values()).size !== as.size || missing.some((s) => ![...as.values()].includes(s))) return undefined;
+  const read = [...as].filter(([e, s]) => e.name !== s);
+  for (const [e, s] of read) e.slot = s;
+  return `"${g.name}" was placed by an older build that renamed its parts; they are read as ${read.slice(0, 4).map(([e, s]) => `"${e.name}" is "${s}"`).join(", ")}${read.length > 4 ? `, and ${read.length - 4} more` : ""}`;
 }
 /** Roles a hand-added text may take (add {"type":"text","role":…}): the type roles of the deck's scale, and the parts a
  * page is built of. */
@@ -775,7 +802,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // ponytail: the room is the box over the design's 1120px width when w scales it too; a narrower design would need its own width.
       const room = box ? box.h / (geo.w ? geo.w / 1120 : 1) : undefined;
       const slots = slotsOf(c, ts);
-      if (old?.el.component?.id === c.id) inferSlots(old.el, c, [...slots, ...imageSlotsOf(c, ts)]);
+      const readAs = old?.el.component?.id === c.id ? inferSlots(old.el, c, [...slots, ...imageSlotsOf(c, ts)], namesOn(slide)) : undefined;
       const NONE = /^\s*none\s*$/i;
       // The call's text read once, an older slot name (an alias) as the slots it stands for, before anything reads it (r6
       // review: "source":"none" was recorded as "source" while the hero's footnote stayed drawn, and "source" words after
@@ -888,6 +915,10 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // With no size given or kept, the main display slot is held at the size the role already has in the deck (r4 C5);
       // a block placed at a width of its own (w) is its own size.
       const hasWords = Object.entries({ ...carried, ...text }).some(([k, v]) => !VALUE.test(k) && (typeof v !== "string" || (v.trim() && !NONE.test(v))));
+      // A re-run that carries none of the group's words would draw the layout's samples over them (W5 review: the parts of a
+      // renamed copy, some deleted, read as no slot).
+      const sameWords = old?.el.component?.id === c.id, lost = sameWords && walk(old!.el.children).some(({ el }) => (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim() && !r.field)));
+      if (lost && !hasWords) fail(`insertComponent: component '${c.id}' needs ${c.required?.length ? `${c.required.map((s) => `'${s}'`).join(", ")} filled` : "words"}: none of the parts left in "${old!.el.name}" is one of its slots (${walk(old!.el.children).map((n) => n.el).filter((e) => e.paragraphs).map((e) => `"${slotOf(e)}"`).slice(0, 8).join(", ")}); give its words in text`);
       const held = slots.includes("size") && !("size" in asked) && !("size" in kept) && geo.w === undefined && hasWords ? deckSizeOf(deck, slide, c.id, Object.entries({ ...carried, ...text }).filter(([k, v]) => /^metric-[0-9]+$/.test(k) && !left.has(k) && (typeof v !== "string" || (v.trim() && !NONE.test(v)))).length, longClaim(c.id, same(text.claim ?? carried.claim))) : undefined;
       // A cover whose label says what its meta row says draws it once (r6 B4: the organisation in both corners).
       const twice = /^cover(-image)?$/.test(c.id) && slots.includes("meta-left") && !left.has("label") && !left.has("meta-left") && !!same(text.label ?? carried.label) && same(text.label ?? carried.label) === same(text["meta-left"] ?? carried["meta-left"]);
@@ -939,7 +970,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       if (BUILTIN_IDS.has(c.id)) {
         const photo = imagesIn.image && anchor ? anchored({ ...walk(children).map((n) => n.el).find((e): e is ImageEl => e.type === "image" && e.name === "image") ?? { id: "", name: "image", type: "image", x: 0, y: 0, w: 1280, h: 720, fit: "cover" } }, imagesIn.image) : undefined;
         const done = finishInsert(titled ? { ...c, heads: [...(c.heads ?? []), "title"] } : c, children, given, imagesIn, ts, deck.theme, deck.recipe, slide.elements, box, d.notes, { ...crops, ...(photo && { image: photo }) });
-        children = typeof done === "string" ? fail(done) : done;
+        // A slot the layout needs whose part was deleted by hand: the words left are other items', so nothing is moved along.
+        const gone = old?.el.component?.id === c.id ? (c.required ?? []).filter((r) => !given[r]?.trim() && !left.has(r)) : [];
+        children = typeof done === "string" ? fail(`${done}${gone.length ? ` (${gone.map((r) => `"${r}"`).join(", ")} was deleted from "${old!.el.name}"; give its words in text to set it again beside the ones left)` : ""}`) : done;
         // A carried table keeps its cells' fills and run styles (a row set apart with updateCell, bold words).
         const was = old && "table" in carried ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
         if (was) fillIn("table", (el) => el.type === "table" && el.rows.length === was.rows.length && el.columns.length === was.columns.length ? { ...el, cells: el.cells.map((row, r) => row.map((cell, k) => {
@@ -1092,6 +1125,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const keptOpts = Object.entries(kept).filter(([k, v]) => !(k in carried) && !offSlot(k, v));
       if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).filter((k) => !left.has(k)).map((k) => `"${k}"`).join(", ")}` : ""}${keptOpts.length ? `; options kept from its earlier calls: ${keptOpts.map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}${dropped.length ? `; dropped: ${dropped.map(([k, v]) => `${k} ${v} (${/^table-/.test(k) ? `the new table has ${tab ? tab.columns.length : "no"} columns` : `there is no item ${v.trim()} now`})`).join(", ")}` : ""}${old.el.component && old.el.component.id !== c.id && Object.keys(old.el.component.options).length ? `; its options (${Object.entries(old.el.component.options).map(([k, v]) => `${k} ${v}`).join(", ")}) were "${old.el.component.id}"'s and do not carry into "${c.id}"` : ""}${box && op.y === undefined && op.h !== undefined ? `; its top stays at y ${Math.round(box.top ?? 0)}` : ""}${keptBox.length ? `; its box kept from its earlier calls: ${keptBox.join(", ")}${boxWhere}` : shift.dx || shift.dy ? `; placed where its group was moved to (by ${Math.round(shift.dx)}, ${Math.round(shift.dy)})` : ""}${keptPhotos.length ? `; its photo${keptPhotos.length > 1 ? "s" : ""} ${keptPhotos.map((k) => `"${k}"`).join(", ")} kept with ${keptPhotos.length > 1 ? "their" : "its"} crop (images {"${keptPhotos[0]}":"none"} removes it)` : ""}${left.size ? `; left off ${[...left].map((k) => `"${k}"`).join(", ")}` : ""}`);
       else if (left.size) d.notes.push(`insertComponent "${c.id}": left off ${[...left].map((k) => `"${k}"`).join(", ")}`);
+      if (readAs) d.notes.push(`insertComponent "${c.id}": ${readAs}`);
       d.notes.push(...aliasNotes, ...formNotes, ...litNotes);
       if (op.over === "previous") {
         const si = deck.slides.indexOf(slide);

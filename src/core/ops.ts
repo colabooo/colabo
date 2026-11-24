@@ -37,7 +37,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, layoutIdOf, roleFamily, longClaim, familyOf, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
+import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
 import { face, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, translate, updated, walk, type Path } from "./tree";
@@ -827,6 +827,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const lines = value.split("\n");
         to.forEach((s, i) => { if (mine(s) && (!self || i === 0 || i < lines.length)) text[s] = (i < to.length - 1 ? lines.slice(i, i + 1) : lines.slice(i)).join("\n"); });
       }
+      const variantOf = (v: unknown) => (typeof v === "string" ? v : Array.isArray(v) ? (v as Paragraph[]).map((p) => p.runs.map((r) => r.text).join("")).join(" ") : "").trim().toLowerCase();
+      const variants = VARIANTS[c.id], hasVariant = (v: string) => !v || v === "none" || !!variants?.includes(v);
+      if (text.variant !== undefined && !hasVariant(variantOf(text.variant))) fail(`insertComponent: component '${c.id}' has no variant '${variantOf(text.variant)}'; variants: ${variants?.join(", ") ?? "none"}`);
       // "none" leaves a drawn slot off (r3 A9: removing a placed slot took a delete per child and a re-fit); a value slot
       // (focus, accent…) reads "none" itself, and a field slot (page-number) keeps its own handling below.
       const VALUE =/^(focus(-\d)?|current|accent|recommend|recommended|size|gradient|variant|now-at|anchor|chart(-\d)?|bar-\d+|spec-\d+-at|table-(emphasis|columns|align))$/;
@@ -1071,7 +1074,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // The item an index option lights is its layout's main slot of that number (a grid's metric-3, a process's step-3):
       // with that slot left off, the option names nothing (r5 review: "metric-3":"none" kept "focus 3").
       const lights = c.required?.find((r) => /-1$/.test(r))?.replace(/-1$/, "");
-      const applies = (k: string, v: string) => /^table-/.test(k) ? !!tab && (k === "table-emphasis" ? tab.emphasisColumn?.index === Number(v) - 1 : list(v) === tab.columns.length)
+      const applies = (k: string, v: string) => k === "variant" ? hasVariant(variantOf(v)) : /^table-/.test(k) ? !!tab && (k === "table-emphasis" ? tab.emphasisColumn?.index === Number(v) - 1 : list(v) === tab.columns.length)
         : /^(focus|current|recommend|recommended)$/.test(k) && /^[1-9]\d*$/.test(v.trim()) && c.id !== "comparison" ? drawn.some((e) => slotOf(e) === `${lights}-${v.trim()}` || (!lights && new RegExp(`^[a-z]+(-[a-z]+)?-${v.trim()}$`).test(slotOf(e)))) : true;
       const dropped = Object.entries(kept).filter(([k, v]) => !applies(k, v));
       for (const [k] of dropped) delete kept[k];
@@ -1109,6 +1112,16 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const n = roleSizeNote(deck, s2, fin), main = mainRoleSize(fin), holds = held && main !== undefined && main >= held.size - 1;
         const hold = holds ? `held at ${held.size}px, its size on slide ${held.slide}: one role, one size; "size" sets another` : undefined;
         if (n || hold) d.notes.push(n ? `${n}${hold ? ` (${hold})` : ""}` : `insertComponent "${c.id}": ${hold}`);
+        // So is a variant (W5 review: "rows" recorded and columns drawn).
+        const variant = variantOf(asked.variant ?? kept.variant), drawnAs = variants?.includes("rows") ? arrangementOf(fin) : undefined;
+        if (/^(rows|columns)$/.test(variant) && drawnAs !== variant) {
+          const items = walk([fin]).filter((x) => /^(metric|step|year)-\d+$/.test(slotOf(x.el))).length;
+          d.notes.push(`insertComponent "${c.id}": "variant":"${variant}" is not drawn: ${drawnAs === undefined ? "it has one item" : variant === "columns" ? `${items} figures with labels this long go two by two; shorter labels (one or two short lines) keep them in one row`
+            : walk([fin]).some((x) => slotOf(x.el) === "now") ? "a now marker sits between two columns; leave \"now\" out for rows"
+            : shared ? `its share of the page's body area, beside the bullets, has no room for ${items} rows at the deck's smallest type; a larger h gives it more of the area`
+            : box ? `its ${Math.round(box.h)}px box has no room for ${items} rows at the deck's smallest type; give it a larger h, or shorter or fewer items`
+            : `it has no area to go down; give it a "title" (the body area under it) or y and h`}`);
+        }
         // A size asked for that is not the size drawn is said, with why (r6 A11: "size":"280" drew 240 and said only 240).
         const want = Number(asked.size), role = SIZE_ROLE[c.id];
         if (want > 0 && main !== undefined && want > main + 1 && Math.abs(k - 1) <= 0.01) {
@@ -1123,7 +1136,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const keptBox = (["x", "y", "w", "h"] as const).filter((k) => op[k] === undefined && geo[k] !== undefined && (k !== "y" || !box) && !(shared && (k === "y" || k === "h"))).map((k) => k === "h" && box ? `h ${Math.round(box.h)} (y ${Math.round(box.top ?? 0)}–${Math.round((box.top ?? 0) + box.h)})` : `${k} ${Math.round((k === "x" || k === "y" ? usedAt[k] : geo[k])!)}`);
       const boxWhere = live.moved ? " (moved with the group since: where it is now)" : live.lost ? " (x and y where the block is drawn now: the group is no longer the shape it was drawn)" : "";
       const keptOpts = Object.entries(kept).filter(([k, v]) => !(k in carried) && !offSlot(k, v));
-      if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).filter((k) => !left.has(k)).map((k) => `"${k}"`).join(", ")}` : ""}${keptOpts.length ? `; options kept from its earlier calls: ${keptOpts.map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}${dropped.length ? `; dropped: ${dropped.map(([k, v]) => `${k} ${v} (${/^table-/.test(k) ? `the new table has ${tab ? tab.columns.length : "no"} columns` : `there is no item ${v.trim()} now`})`).join(", ")}` : ""}${old.el.component && old.el.component.id !== c.id && Object.keys(old.el.component.options).length ? `; its options (${Object.entries(old.el.component.options).map(([k, v]) => `${k} ${v}`).join(", ")}) were "${old.el.component.id}"'s and do not carry into "${c.id}"` : ""}${box && op.y === undefined && op.h !== undefined ? `; its top stays at y ${Math.round(box.top ?? 0)}` : ""}${keptBox.length ? `; its box kept from its earlier calls: ${keptBox.join(", ")}${boxWhere}` : shift.dx || shift.dy ? `; placed where its group was moved to (by ${Math.round(shift.dx)}, ${Math.round(shift.dy)})` : ""}${keptPhotos.length ? `; its photo${keptPhotos.length > 1 ? "s" : ""} ${keptPhotos.map((k) => `"${k}"`).join(", ")} kept with ${keptPhotos.length > 1 ? "their" : "its"} crop (images {"${keptPhotos[0]}":"none"} removes it)` : ""}${left.size ? `; left off ${[...left].map((k) => `"${k}"`).join(", ")}` : ""}`);
+      if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).filter((k) => !left.has(k)).map((k) => `"${k}"`).join(", ")}` : ""}${keptOpts.length ? `; options kept from its earlier calls: ${keptOpts.map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}${dropped.length ? `; dropped: ${dropped.map(([k, v]) => `${k} ${v} (${/^table-/.test(k) ? `the new table has ${tab ? tab.columns.length : "no"} columns` : k === "variant" ? "it has no such variant" : `there is no item ${v.trim()} now`})`).join(", ")}` : ""}${old.el.component && old.el.component.id !== c.id && Object.keys(old.el.component.options).length ? `; its options (${Object.entries(old.el.component.options).map(([k, v]) => `${k} ${v}`).join(", ")}) were "${old.el.component.id}"'s and do not carry into "${c.id}"` : ""}${box && op.y === undefined && op.h !== undefined ? `; its top stays at y ${Math.round(box.top ?? 0)}` : ""}${keptBox.length ? `; its box kept from its earlier calls: ${keptBox.join(", ")}${boxWhere}` : shift.dx || shift.dy ? `; placed where its group was moved to (by ${Math.round(shift.dx)}, ${Math.round(shift.dy)})` : ""}${keptPhotos.length ? `; its photo${keptPhotos.length > 1 ? "s" : ""} ${keptPhotos.map((k) => `"${k}"`).join(", ")} kept with ${keptPhotos.length > 1 ? "their" : "its"} crop (images {"${keptPhotos[0]}":"none"} removes it)` : ""}${left.size ? `; left off ${[...left].map((k) => `"${k}"`).join(", ")}` : ""}`);
       else if (left.size) d.notes.push(`insertComponent "${c.id}": left off ${[...left].map((k) => `"${k}"`).join(", ")}`);
       if (readAs) d.notes.push(`insertComponent "${c.id}": ${readAs}`);
       d.notes.push(...aliasNotes, ...formNotes, ...litNotes);

@@ -196,3 +196,58 @@ describe("r10 m1: a crop update sets the app's own scrim again, and only that", 
     expect(p.component!.scrim).toBeUndefined();
   });
 });
+
+describe("r10 m2: a variant is one the layout has, and one it cannot draw is said", () => {
+  const P = { "step-1": "듣기", "step-2": "고르기", "step-3": "바꾸기" }, M = { "metric-1": "82%", "label-1": "이행률", "metric-2": "24분", "label-2": "평균 대기", "metric-3": "3.1배", "label-3": "회전율" };
+  const T = { "year-1": "2024", "event-1": "개관", "year-2": "2025", "event-2": "증축", "year-3": "2026", "event-3": "야간 개방" }, M4 = { ...M, "metric-4": "12곳", "label-4": "분관" };
+  const LAYOUTS = [["process", P], ["metric-grid", M], ["metric-grid-4", M4], ["timeline-years", T]] as const;
+  const leads = (g: GroupEl) => walk(g.children).map((n) => n.el).filter((e) => /^(metric|step|year)-[0-9]+$/.test(slotOf(e)));
+  const across = (g: GroupEl) => { const ys = leads(g).map((e) => e.y); return Math.max(...ys) - Math.min(...ys) <= 8; };
+  it("an unknown variant fails and names the ones there are, on an insert and a replace", () => {
+    for (const [id, t] of LAYOUTS) expect(failure(deckFor("forest", "pitch"), [ins(0, id, { ...t, variant: "grid" })])).toMatch(new RegExp(`component '${id}' has no variant 'grid'; variants: columns, rows`));
+    const d = ok(deckFor("forest", "pitch"), [ins(0, "process", P)]).deck;
+    for (const v of ["inset", "row", "열"]) expect(failure(d, [ins(0, "process", { variant: v }, { replace: "process" })])).toMatch(/has no variant/);
+    expect(failure(deckFor("forest", "pitch"), [ins(0, "split-image", { title: "능선", variant: "columns" })])).toMatch(/component 'split-image' has no variant 'columns'; variants: inset, bleed/);
+    for (const v of ["rows", "Columns", " rows ", "none"]) expect(failure(deckFor("forest", "pitch"), [ins(0, "process", { ...P, title: "세 단계", variant: v })])).toBe("");
+    for (const v of ["inset", "bleed", "none"]) expect(failure(deckFor("forest", "pitch"), [ins(0, "split-image", { title: "능선", variant: v })])).toBe("");
+  });
+  for (const [id, t] of LAYOUTS) for (const recipe of ["pitch", "keynote", "report"])
+    it(`${id} in ${recipe}: asked for rows or columns it draws them or says why not, in every box`, () => {
+      for (const [title, geo] of [["", {}], ["", { y: 400, h: 200 }], ["", { y: 480, h: 130 }], ["", { y: 300, h: 300 }], ["한 줄 제목", {}]] as const) for (const v of ["rows", "columns"]) {
+        const r = ok(deckFor("forest", recipe), [ins(0, id, { ...t, variant: v, ...(title && { title }) }, geo)]), said = notes(r).includes(`"variant":"${v}" is not drawn`);
+        expect([v, title, geo, said]).toEqual([v, title, geo, across(group(r.deck, id)) !== (v === "columns")]);
+        if (said && v === "rows") expect(notes(r)).toMatch(/give it a "title"|larger h/);
+      }
+    });
+  it("a kept variant that is not drawn is said at the replace too, and one that is drawn is not", () => {
+    const d = ok(deckFor("forest", "pitch"), [ins(0, "process", { ...P, variant: "rows" })]).deck;
+    expect(notes(ok(d, [ins(0, "process", undefined, { replace: "process" })]))).toMatch(/"variant":"rows" is not drawn/);
+    const r = ok(d, [ins(0, "process", { title: "세 단계" }, { replace: "process" })]);
+    expect(notes(r)).not.toMatch(/is not drawn/);
+    expect(across(group(r.deck, "process"))).toBe(false);
+  });
+  it("rows asked for are drawn wherever they fit, also where the columns would fill as much of the box", () => {
+    for (const h of [300, 340, 388]) expect(across(group(ok(deckFor("forest", "pitch"), [ins(0, "process", { ...P, "step-1-body": "열 지점 면담", "step-2-body": "두 안 비교", "step-3-body": "한 지점 시범", variant: "rows" }, { y: 220, h })]).deck, "process"))).toBe(false);
+  });
+  it("four figures whose labels are too long for one row draw 2 × 2, and columns asked for are said", () => {
+    const long = Object.fromEntries(Object.entries(M4).map(([k, v]) => [k, /^label/.test(k) ? `${v} 한 해 동안 모든 분관을 합친 값\n지난해 같은 기간과 견준 것\n세 번째 줄` : v]));
+    const r = ok(deckFor("forest", "pitch"), [ins(0, "metric-grid-4", { ...long, title: "네 지표", variant: "columns" })]);
+    expect(across(group(r.deck, "metric-grid-4"))).toBe(false);
+    expect(notes(r)).toMatch(/"variant":"columns" is not drawn.*labels/);
+  });
+  it("a timeline with a now marker keeps its columns and says so", () => {
+    expect(notes(ok(deckFor("forest", "pitch"), [ins(0, "timeline-years", { ...T, title: "세 해", now: "지금", variant: "rows" })]))).toMatch(/"variant":"rows" is not drawn.*now marker/);
+  });
+  it("a deck that recorded a variant the layout does not have: the replace drops it and says so", () => {
+    const d = structuredClone(ok(deckFor("forest", "pitch"), [ins(0, "process", { ...P, title: "세 단계" })]).deck);
+    group(d, "process").component!.options.variant = "grid";
+    const r = ok(d, [ins(0, "process", undefined, { replace: "process" })]);
+    expect(notes(r)).toMatch(/dropped: variant grid \(it has no such variant\)/);
+    expect(group(r.deck, "process").component!.options).not.toHaveProperty("variant");
+  });
+  it("on a report page that shares its area with bullets, rows that do not fit there are said", () => {
+    const base = ok(deckFor("ledger", "report"), [ins(0, "report-page", { title: "이행", headline: "이행률이 올랐습니다", body: "하나\n둘\n셋\n넷", source: "자료: 병원 집계" })]).deck;
+    const r = ok(base, [ins(0, "metric-grid", { ...M, variant: "rows" })]);
+    expect(notes(r).includes('"variant":"rows" is not drawn')).toBe(across(group(r.deck, "metric-grid")));
+  });
+});

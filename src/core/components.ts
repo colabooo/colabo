@@ -312,6 +312,14 @@ const stacks = (f: Fill, room: number | undefined, h: number): boolean => {
   const v = f.variant?.trim().toLowerCase();
   return room !== undefined && filled(f) && v !== "columns" && (v === "rows" || (room >= STACK_ROOM && (h < STACK_UNDER * room || h > room)));
 };
+/** The values the `variant` option takes, by layout ("none": the layout's own choice). */
+export const VARIANTS: Record<string, string[]> = { ...Object.fromEntries(["process", "timeline-years", "metric-grid", "metric-grid-2", "metric-grid-4"].map((id) => [id, ["columns", "rows"]])), "split-image": ["inset", "bleed"] };
+/** How a placed row layout's items lie: side by side, or over its area (one a row, two by two, or over and under an axis);
+ * undefined with fewer than two. */
+export function arrangementOf(g: Element): "columns" | "rows" | undefined {
+  const ys = walk([g]).map((n) => n.el).filter((e) => e.type !== "group" && /^(metric|step|year)-\d+$/.test(slotOf(e))).map((e) => e.y);
+  return ys.length < 2 ? undefined : Math.max(...ys) - Math.min(...ys) > 8 ? "rows" : "columns";
+}
 /** How far into its row a row's text boxes start: centred in it, clear of its rule (lint near-align) or on it. */
 const rowInset = (P: number, h: number) => { const d = Math.round((P - h) / 2); return d >= 8 ? d : P - h >= 8 ? 8 : 0; };
 /** Plans that step two families up alternately (a first, then b), each through its own ascending sizes. */
@@ -497,7 +505,7 @@ function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "t
         const bh = bodies ? Math.ceil(most(descs, b, bw, copy) * b * koLh(descs, bs.lh ?? 1.4)) + 4 : 0, nlh = hg ? (z < 32 ? 1.45 : 1.3) : st.lh ?? 1.2, nh = Math.ceil(z * nlh) + 4, h = Math.max(nh, Math.ceil(num * 1.2), bh);
         if (h + 0.15 * z > P0) continue;
         const P = Math.min(P0, Math.ceil(h + 2 * ROW_AIR * num)), top = centred(n * P, 176);
-        if (n * P <= columnsH && columnsH <= room!) return undefined;
+        if (n * P <= columnsH && columnsH <= room! && f.variant?.trim().toLowerCase() !== "rows") return undefined;
         return range(n).flatMap((i) => {
           const y = top + i * P, ty = y + rowInset(P, h), mid = { verticalAlign: "middle" as const };
           return [

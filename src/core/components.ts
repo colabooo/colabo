@@ -1678,6 +1678,42 @@ const RENAMED: Record<string, string> = { "section-title": "section-panel", "cha
 /** Every id an insert accepts: the built-ins and the older ids they replaced. */
 export const LAYOUT_IDS = new Set([...BUILTIN_COMPONENTS.map((c) => c.id), ...Object.keys(RENAMED)]);
 
+// ---- one role, one size: what lint role-size compares and what a later insert is held at ----
+/** A layout's display slots, set at one size across the deck: its claim, number, name, title…; a row of numbers is
+ * one ("metric-#"). */
+const ROLE_SLOT = /^(claim|line|name|number|title|message|quote-text|takeaway|verdict|headline|metric-\d+)$/;
+/** A section or step counter ("01", "2.", "③"), not a figure: "3" or "14" in a number slot is a figure. */
+const COUNTER = /^\s*(0\d|\d{1,2}[.)]|[①-⑳])\s*$/;
+const LAYOUT_ROLES = new Set([...LAYOUT_IDS].filter((id) => BUILTIN_COMPONENTS.find((c) => c.id === (RENAMED[id] ?? id))?.kind !== "furniture"));
+/** The layout a top-level group is (its insert record, else its name: "metric-grid-2" is itself, "process-2" process). */
+export const layoutIdOf = (g: Element) => g.type !== "group" ? undefined
+  : g.component ? (LAYOUT_ROLES.has(g.component.id) ? g.component.id : undefined)
+  : [g.name, g.name.replace(/-\d+$/, "")].find((n) => LAYOUT_ROLES.has(n));
+/** One role's family: a row of numbers is one role however many columns (metric-grid, -2, -4). */
+export const roleFamily = (id: string) => id.replace(/^metric-grid(-\d)?$/, "metric-grid");
+/** The sizes one placed layout sets its display slots at, by role (`metric-grid "metric-#"`: 80): each slot's largest
+ * run. The one definition of "the role's size on that slide" that lint role-size compares and a later insert is held
+ * at. A group placed at another width than its design (insertComponent w) has none: its sizes are its box's, and a
+ * narrow box must not set the size of wider ones. */
+export function roleSizes(g: Element): Map<string, number> {
+  const out = new Map<string, number>(), id = layoutIdOf(g);
+  if (!id || g.type !== "group" || (g.component?.scale !== undefined && Math.abs(g.component.scale - 1) > 0.01)) return out;
+  for (const { el } of walk(g.children)) {
+    if (!ROLE_SLOT.test(el.name) || (el.type !== "text" && el.type !== "shape")) continue;
+    const runs = (el.paragraphs ?? []).flatMap((p) => p.runs).filter((r) => r.text.trim()), t = (el.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n");
+    if (!runs.length || COUNTER.test(t)) continue;
+    const key = `${roleFamily(id)} "${el.name.replace(/\d+/, "#")}"`;
+    out.set(key, Math.max(out.get(key) ?? 0, Math.round(Math.max(...runs.map((r) => r.size ?? RUN_SIZE)))));
+  }
+  return out;
+}
+/** The size of a placed layout's main display slot (its numbers, its claim: what its `size` option caps), its own
+ * title aside. */
+export function mainRoleSize(g: Element): number | undefined {
+  const sizes = [...roleSizes(g)].filter(([k]) => !/ "title"$/.test(k)).map(([, z]) => z);
+  return sizes.length ? Math.max(...sizes) : undefined;
+}
+
 // ---- the user's library, registered by src/editor/library.ts once read from disk ----
 const mine = new Map<string, Component>();
 export const userComponents = () => [...mine.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -1962,8 +1998,17 @@ export function growTable(t: TableEl, room: number, scale: ScaleId, theme?: Them
   const ups = [...new Set([...roleLadder("body", scale, hg), ...roleLadder("lead", scale, hg)])].filter((z) => z > base && keeps(z)).sort((a, b) => a - b);
   const z = ups.find((x) => 4 * x >= want) ?? ups.at(-1);
   if (!z) return t;
-  const rowH = Math.min(4 * z, want), rows = [head, ...t.rows.slice(1).map(() => rowH)];
-  const cells = t.cells.map((row, r) => (r === 0 ? row : row.map((c) => ({ ...c, paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, size: z })) })) }))));
+  // The header row keeps the table's proportion to its body (18 : 22), its label type stepping up with it (r5 review:
+  // a 32px body under its 18px header read as two tables), its row taller by its type's growth.
+  // A header label that would take another line at that size steps back down (a narrow figure column).
+  const heads = t.cells[0].map((c, k) => ({ t: c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n"), w: t.columns[k] - 2 * (t.padding ?? 12) }));
+  const headKeeps = (s: number) => heads.every((x) => !x.t.trim() || textLines(x.t, s, x.w, fc) <= textLines(x.t, 18, x.w, fc));
+  let hz = t.header ? Math.max(18, Math.round((z * 18) / base / 2) * 2) : undefined;
+  while (hz !== undefined && hz > 18 && !headKeeps(hz)) hz -= 2;
+  const top = hz ? head + Math.ceil((hz - 18) * 1.25) : head;
+  const rowH = Math.min(4 * z, Math.floor((room - top) / (R - 1))), rows = [top, ...t.rows.slice(1).map(() => rowH)];
+  const sized = (row: TableEl["cells"][number], size: number) => row.map((c) => ({ ...c, paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, size })) })) }));
+  const cells = t.cells.map((row, r) => (r > 0 ? sized(row, z) : hz ? sized(row, hz) : row));
   return { ...t, rows, cells, h: rows.reduce((a, b) => a + b, 0) };
 }
 /** Slots a built-in sets as bullets when given several lines (finishInsert), after their type is fitted. */
@@ -2310,7 +2355,8 @@ export function snapshot(theme: Theme, els: Element[], name: string, id: string)
   const strip = (el: Element): Element => {
     const { locked: _l, ...e } = el;
     const fonts = (ps: Paragraph[]) => ps.map((p) => ({ ...p, runs: p.runs.map(({ font, ...r }) => (font === undefined || font === theme.fonts.body ? r : { ...r, font })) }));
-    if (e.type === "group") return { ...e, children: e.children.map(strip) };
+    // A group's insert record is the deck's, not the saved component's (its own insert records it again).
+    if (e.type === "group") { const { component: _c, ...g } = e; return { ...g, children: g.children.map(strip) }; }
     if (e.type === "table") return keepGrid({ ...e, cells: e.cells.map((row) => row.map((c) => ({ ...c, paragraphs: fonts(c.paragraphs) }))) });
     return e.paragraphs ? ({ ...e, paragraphs: fonts(e.paragraphs) } as Element) : (e as Element);
   };

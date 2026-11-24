@@ -241,9 +241,15 @@ export const ChartElSchema = z.strictObject({
 export type ChartEl = z.infer<typeof ChartElSchema> & { paragraphs?: undefined };
 
 type Base = { id: string; name: string; x: number; y: number; w: number; h: number; rotation?: number; opacity?: number; locked?: boolean };
+/** The component a group was inserted as and the options its insert calls gave ("size", "focus", "table-columns"…),
+ * saved with the deck: what a replace into the same component keeps of what its call leaves out. `scale` is the type's
+ * scale when the group was placed at another width than its design's (insertComponent w): a size it draws there is
+ * its box's, not the role's. */
+export const ComponentRecordSchema = z.strictObject({ id: z.string().min(1), options: z.record(z.string(), z.string()), scale: z.number().positive().optional() });
+export type ComponentRecord = z.infer<typeof ComponentRecordSchema>;
 /** Children use slide coordinates; x·y·w·h are the union of the children's unrotated boxes (core keeps it so). */
 // paragraphs?: undefined lets `el.paragraphs ?? []` read any element.
-export type GroupEl = Base & { type: "group"; children: Element[]; paragraphs?: undefined };
+export type GroupEl = Base & { type: "group"; children: Element[]; component?: ComponentRecord; paragraphs?: undefined };
 export type Element = TextEl | ShapeEl | ImageEl | TableEl | ChartEl | GroupEl;
 
 // ponytail: groups never rotate; a rotated group needs children stored relative to the group to stay consistent.
@@ -252,6 +258,7 @@ export const GroupElSchema = z
     ...base,
     type: z.literal("group"),
     children: z.lazy((): z.ZodType<Element[]> => z.array(ElementSchema).min(1, "a group needs at least one child")),
+    component: ComponentRecordSchema.optional(),
   })
   .superRefine((g, ctx) => {
     if (g.rotation) ctx.addIssue({ code: "custom", path: ["rotation"], message: "groups cannot be rotated; rotate the children or ungroup" });

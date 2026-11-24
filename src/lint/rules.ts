@@ -10,7 +10,7 @@ import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 import { cellColours, getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
-import { BUILTIN_COMPONENTS, LAYOUT_IDS, busyShare, calmAdvice, chartLook, designOf, family, inBand, inkOf } from "../core/components";
+import { BUILTIN_COMPONENTS, LAYOUT_IDS, roleSizes as layoutRoleSizes, busyShare, calmAdvice, chartLook, designOf, family, inBand, inkOf } from "../core/components";
 import { KB_RECIPES, RULES, covers, flag, koBand, num, pair, readingFloor, readingOfRole, rule as kbRule, scaleOf, type Reading, type ScaleId } from "../kb";
 
 export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch",
@@ -172,10 +172,11 @@ function nearAlign(el: Element, below: Element[]): string[] {
 // Largest run size in an element's text (empty runs ignored).
 const maxSize = (el: Element) => Math.max(0, ...paras(el).flatMap((p) => p.runs).filter((r) => r.text.trim()).map((r) => r.size ?? RUN_SIZE));
 /** Words as the skills define them (numbers.md): what lies between spaces, a Korean 어절 one ("출생아 수(2024)" is two,
- * "승인(투자 11억 원)" three: a bracket counts with the word it touches). A mark with no letter or digit (a dash, a
- * slash, a bullet typed by hand) and an item marker ("①", "1.", "(2)") are not words (r5 B16: "①" and "②" counted). */
-const ITEM_MARK = /^(\(?\d{1,2}[.)]|\(\d{1,2}\)|[①-⑳])$/u;
-export const wordCount = (s: string) => s.split(/\s+/).filter((t) => t && /[\p{L}\p{N}]/u.test(t) && !ITEM_MARK.test(t)).length;
+ * "승인(투자 11억 원)" three: a bracket counts with the word it touches). Not words: a mark with no letter or digit (a
+ * dash, a slash, a bullet typed by hand), a circled numeral ("①": r5 B16) and the item marker that starts a line
+ * ("1.", "2)", "(3)"); the same figure inside a line is one ("rose to 12." is four words, "(up from 10)" three). */
+const ITEM_MARK = /^(\d{1,2}[.)]|\(\d{1,2}\))$/, CIRCLED = /^[①-⑳]$/u;
+export const wordCount = (s: string) => s.split(/\r?\n/).reduce((n, line) => n + line.split(/\s+/).filter(Boolean).filter((t, i) => /[\p{L}\p{N}]/u.test(t) && !CIRCLED.test(t) && !(i === 0 && ITEM_MARK.test(t))).length, 0);
 const fullSlide = (el: Element) => el.w * el.h >= 0.9 * SLIDE_W * SLIDE_H;
 
 // Page furniture (spec v2 §2: a head band above y 64, a foot band from y 620): small and repeated by design, so it
@@ -477,8 +478,6 @@ function accentUses(theme: Theme, els: Element[], groupOf: (id: string) => strin
   if (places.size > most) return `accent1 marks ${places.size} things on this slide (${[...places.values()].map((v) => v.join(" + ")).join("; ")}); the accent marks the one thing the slide is about (color.accentUsesPerSlide.max ${most}): keep it there and set the rest in text or muted (a chart highlight and the word naming it count as one; a slide with two charts highlights the same thing in both, or in one)`;
 }
 const layoutOf = (s: Slide) => s.elements.flatMap((e) => (e.type === "group" ? [LAYOUTS.has(e.name) ? e.name : e.name.replace(/-\d+$/, "")] : [])).find((n) => LAYOUTS.has(n));
-/** Display slots of a layout (its claim, number, name, title): set at one size across the deck (role-size). */
-const ROLE_SLOTS = /^(claim|line|name|number|title|message|quote-text|takeaway|verdict|headline)$/;
 // Opening, turning and image slides: what breaks a run of content slides (deck-rhythm).
 const BREAKS = new Set(["cover", "cover-image", "statement", "section", "section-panel", "split-image", "image-full", "quote-portrait", "screenshot", "closing", "big-number",
   "hero-stat", "statement-center", "feature-name", "agenda-progress", "closing-line", "availability", "spec-callout", "screen-zoom", "recap-grid", "product-stage", "quote-on-image"]);
@@ -494,12 +493,15 @@ const backState = (s: Slide) => {
 const words = (els: Element[]) => els.filter((e) => e.type !== "table" && !isSeq(e)).reduce((n, e) => n + wordCount(paragraphsToText(paras(e))), 0);
 /** Where a slide's counted words are, most first ("body 31, title 9"), for a budget that is near or past. */
 const wordsBy = (els: Element[]) => els.filter((e) => e.type !== "table" && !isSeq(e)).map((e) => [e.name, wordCount(paragraphsToText(paras(e)))] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ");
-/** A slide's word count against its recipe's budget (lint text-density, rules.json words.max and words.target), with
- * where the words are: what an insert or apply result shows for each slide it changed, before lint has to say it (r5
- * B16, C10: the budget was seen only after apply, three or four re-applies a slide). */
-export function wordBudget(deck: Deck, slide: Slide): { words: number; max: number; target: number; by: string } {
-  const dimmed = dimmedLeaves(slide), els = leaves(slide).filter((e) => !dimmed.has(e.id) && !furnitureBand(e));
-  return { words: words(els), max: num("words.max", deck.recipe), target: num("words.target", deck.recipe), by: wordsBy(els) };
+/** A slide's text density as lint text-density judges it, the one rule lint and the apply result use (r5 B16, C10: the
+ * budget was seen only after apply; r5 review: the result counted a recap grid lint exempts and never showed the
+ * statement budget): the words outside the furniture bands against the recipe's words.max and words.target (none on a
+ * recap grid, the one slide that names everything: `exempt` says why), where they are, and each statement slot (a
+ * claim, line or name) against words.statement.max. */
+export function textDensity(deck: Deck, slide: Slide, els = (() => { const dimmed = dimmedLeaves(slide); return leaves(slide).filter((e) => !dimmed.has(e.id)); })()) {
+  const body = els.filter((e) => !furnitureBand(e)), recipe = deck.recipe;
+  const statements = els.filter((e) => STATEMENT_SLOTS.has(e.name)).map((e) => { const t = paragraphsToText(paras(e)); return { el: e, words: wordCount(t), max: num("words.statement.max", HANGUL.test(t) ? "hangul" : "latin") }; }).filter((x) => x.words > 0);
+  return { words: words(body), max: num("words.max", recipe), target: num("words.target", recipe), by: wordsBy(body), exempt: layoutOf(slide) === "recap-grid" ? "a recap grid names everything: no word budget" : undefined, statements };
 }
 const isRich = (els: Element[]) => els.some((e) => e.type === "image" || e.type === "chart" || e.type === "table");
 /** A cover, section or statement slide: little text and no chart, table or image. */
@@ -520,19 +522,11 @@ const ROLE_SIZES = new WeakMap<Deck, { slide: number; group: string; message: st
 function roleSizes(deck: Deck) {
   const memo = ROLE_SIZES.get(deck);
   if (memo) return memo;
+  // Each layout's display sizes as the insert holds them (components roleSizes: one definition for both).
   const sizes = new Map<string, Map<number, { slide: number; group: string }[]>>();
   deck.slides.forEach((s, k) => {
     if (s.stepOf) return;
-    for (const g of s.elements) {
-      const id = g.type === "group" ? componentId(g.name) : undefined;
-      if (!id || !LAYOUTS.has(id)) continue;
-      const fam = id.replace(/^metric-grid(-\d)?$/, "metric-grid"), here = new Map<string, number>();
-      for (const e of leaves({ elements: [g] })) if ((ROLE_SLOTS.test(e.name) || /^metric-\d+$/.test(e.name)) && hasText(e) && !isSeq(e)) {
-        const key = `${fam} "${e.name.replace(/\d+/, "#")}"`;
-        here.set(key, Math.max(here.get(key) ?? 0, Math.round(maxSize(e))));
-      }
-      for (const [key, sz] of here) { const at = sizes.get(key) ?? sizes.set(key, new Map()).get(key)!; at.set(sz, [...(at.get(sz) ?? []), { slide: k, group: g.id }]); }
-    }
+    for (const g of s.elements) for (const [key, sz] of layoutRoleSizes(g)) { const at = sizes.get(key) ?? sizes.set(key, new Map()).get(key)!; at.set(sz, [...(at.get(sz) ?? []), { slide: k, group: g.id }]); }
   });
   const out: { slide: number; group: string; message: string }[] = [];
   // A difference the eye sees side by side (more than 10%) is a warning, with the remedy: hold the role at the size the
@@ -994,13 +988,9 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     for (const m of gradientUse(theme, slide, els)) push("gradient-use", m);
     for (const [id, m] of textOnImage(theme, slide, els, !!deck.recipe)) push("text-on-image", m, id);
     if ((!opts.slides || opts.slides.length === deck.slides.length) && slide === deck.slides[0]) push("photo-treatment", photoTreatment(deck));
-    const n = words(els.filter((e) => !furnitureBand(e))), recipe = deck.recipe, report = recipe === "report";
-    // A recap grid is the one slide that names everything (rules.json words.max applies elsewhere).
-    if (n > num("words.max", recipe) && layoutOf(slide) !== "recap-grid") push("text-density", `${n} words (${wordsBy(els.filter((e) => !furnitureBand(e)))}); ${recipe ? `${an(recipe)} slide carries at most ${num("words.max", recipe)} (aim ${num("words.target", recipe)})` : `aim for ≤ ${num("words.target")} per slide`}, move detail to notes`);
-    for (const e of els.filter((e) => STATEMENT_SLOTS.has(e.name))) {
-      const t = paragraphsToText(paras(e)), w = wordCount(t), most = num("words.statement.max", HANGUL.test(t) ? "hangul" : "latin");
-      if (w > most) push("text-density", `${q(e)} is a ${w}-word statement; keep it to ${most} (split it over two slides or move the rest to notes)`, e.id);
-    }
+    const density = textDensity(deck, slide, els), n = density.words, recipe = deck.recipe, report = recipe === "report";
+    if (n > density.max && !density.exempt) push("text-density", `${n} words (${density.by}); ${recipe ? `${an(recipe)} slide carries at most ${density.max} (aim ${density.target})` : `aim for ≤ ${density.target} per slide`}, move detail to notes`);
+    for (const st of density.statements) if (st.words > st.max) push("text-density", `${q(st.el)} is a ${st.words}-word statement; keep it to ${st.max} (split it over two slides or move the rest to notes)`, st.el.id);
     // kpi-verdict's verdict is its head message (r3 B3: its page was told to add a "headline" it has no slot for).
     if (report && n > 40 && !leaves(slide).some((e) => (e.name === "headline" || e.name === "verdict") && hasText(e)))
       push("text-density", `a ${n}-word report page without a head message; add a "headline" text under the title that states the page's conclusion`);

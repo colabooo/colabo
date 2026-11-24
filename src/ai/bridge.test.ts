@@ -110,8 +110,21 @@ describe("handleTool", () => {
     const words = (n: number) => Array.from({ length: n }, (_, i) => `ferry${i}`).join(" ");
     const r = await handleTool("apply", { label: "t", ops: [{ op: "add", slide: 0, element: { type: "text", name: "claim", x: 80, y: 200, w: 1120, h: 300, paragraphs: [{ runs: [{ text: `① ${words(max - 2)} (two more)` }] }] } }] });
     expect(r.ok && r.text).toContain(`Words (text-density, a pitch slide carries at most ${max}, aim `);
-    // "①" is an item marker, not a word; "(two more)" is two.
-    expect(r.ok && r.text).toContain(`- slide 1: ${max} of ${max} (claim ${max})`);
+    // "①" is an item marker, not a word; "(two more)" is two. A claim is a statement too, with its own budget (r5 review:
+    // the result never showed it while lint fired on it).
+    const most = (await import("../kb")).num("words.statement.max", "latin");
+    expect(r.ok && r.text).toContain(`- slide 1: ${max} of ${max} (claim ${max}); statement "claim" ${max} of ${most}`);
+  });
+  // r5 review: the result counted a recap grid against the budget lint exempts it from.
+  it("apply's word count follows lint: a recap grid has no budget", async () => {
+    commit([{ op: "setTheme", preset: "cobalt", recipe: "pitch" }]);
+    const max = (await import("../kb")).num("words.max", "pitch");
+    const names = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`item-${i + 1}`, `Clinic ${i + 1} evening hours`]));
+    const r = await handleTool("apply", { label: "t", ops: [{ op: "insertComponent", slide: 0, component: "recap-grid", text: names }] });
+    const n = 12 * 4;
+    expect(n).toBeGreaterThan(max);
+    expect(r.ok && r.text).toContain(`- slide 1: ${n} words (a recap grid names everything: no word budget)`);
+    expect(lintDeck(getState().deck).filter((w) => w.rule === "text-density")).toEqual([]);
   });
 
   describe("apply outlines only what the batch touched", () => {

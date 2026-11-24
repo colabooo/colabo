@@ -63,10 +63,16 @@ describe("r5 C7/A9: a replace keeps what its call leaves out", () => {
     expect(t.columns).toEqual(before.columns);
     expect(t.cells[3].map((c) => c.fill)).toEqual(["surface", "surface"]);
   });
-  it("process: size and focus survive a replace that changes one step's text", () => {
-    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "hero-stat", text: { number: "3,000", caption: "Crossings a year on the new ferry", size: "200" } }]).deck;
-    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "hero-stat", replace: "hero-stat", text: { caption: "Crossings a year on the new ferry line" } }]).deck;
+  it("hero-stat and process: size and focus survive a replace that changes another slot's text", () => {
+    // A long number fitted small, no size given (the review: size "200" was the default for "3,000", so the old test
+    // passed on any code): a replace keeping the number keeps its size, and one given a size keeps that.
+    const long = { number: "1,234,567,890", caption: "Tickets sold on the ferry line" };
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "hero-stat", text: long }]).deck;
+    const r = ok(d, [{ op: "insertComponent", slide: 0, component: "hero-stat", replace: "hero-stat", text: { caption: "Tickets sold on the ferry line since 2019" } }]).deck;
     expect(top(named(r, "number"))).toBe(top(named(d, "number")));
+    const sized = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "hero-stat", text: { ...long, number: "3,000", size: "120" } }]).deck;
+    const resized = ok(sized, [{ op: "insertComponent", slide: 0, component: "hero-stat", replace: "hero-stat", text: { caption: "Crossings a year" } }]).deck;
+    expect(top(named(resized, "number"))).toBe(120);
     const p = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "process", text: { "step-1": "Book", "step-2": "See", "step-3": "Follow up", focus: "2" } }]).deck;
     const q = ok(p, [{ op: "insertComponent", slide: 0, component: "process", replace: "process", text: { "step-3": "Call back" } }]).deck;
     expect((els(q).find((e) => e.name === "track-2") as { stroke?: { color: string } }).stroke?.color).toBe("accent1");
@@ -74,13 +80,15 @@ describe("r5 C7/A9: a replace keeps what its call leaves out", () => {
 });
 
 describe("r5 C9: updateCell takes null to remove a prop, as update does", () => {
-  it("fill null removes the cell's fill", () => {
+  it("fill and verticalAlign null remove the cell's fill and alignment", () => {
     const d = ok(deckFor("cobalt", "pitch"), [
       { op: "insertComponent", slide: 0, component: "table-clean", text: { table: ROWS } },
-      { op: "updateCell", slide: 0, target: "table", row: 1, col: 0, props: { fill: "surface" } },
+      { op: "updateCell", slide: 0, target: "table", row: 1, col: 0, props: { fill: "surface", verticalAlign: "middle" } },
     ]).deck;
+    expect(table(d).cells[1][0]).toMatchObject({ fill: "surface", verticalAlign: "middle" });
     const r = ok(d, [{ op: "updateCell", slide: 0, target: "table", row: 1, col: 0, props: { fill: null, verticalAlign: null } }]).deck;
     expect("fill" in table(r).cells[1][0]).toBe(false);
+    expect("verticalAlign" in table(r).cells[1][0]).toBe(false);
   });
 });
 

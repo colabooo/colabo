@@ -122,11 +122,9 @@ export function rowType(t: TableEl, row: number): { size: number; weight?: numbe
 }
 
 /** Whether a ruled table has a filled cell in an outer column (a row set apart with updateCell, a framed first or last
- * column with a fill). */
-const outerFill = (t: TableEl) => t.cells.some((row, r) => row.some((c, k) => {
-  const a = anchorAt(t, r, k);
-  return a?.row === r && a.col === k && (k === 0 || k + (c.colSpan ?? 1) === t.columns.length) && !!cellFill(t, c, k);
-}));
+ * column with a fill): one pass over its anchors (r5 review: a lookup per cell made every cellStyle call cubic, a 30×10
+ * table's full pass 2.9 s). */
+const outerFill = (t: TableEl) => anchors(t).some(({ col, cell }) => (col === 0 || col + (cell.colSpan ?? 1) === t.columns.length) && !!cellFill(t, cell, col));
 /** How the cell anchored at (row, col) is laid out: padding (px; a ruled table's outer columns take none at the sides
  * unless it has side rules or a filled outer cell, so their text lines up with the table's edges), the default
  * alignment, size, weight and colour of its text, and whether figures are tabular. A plain grid table gets exactly what

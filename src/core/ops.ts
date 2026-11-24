@@ -157,6 +157,8 @@ export const OpSchema = z.discriminatedUnion("op", [
     fit: z.record(z.string(), z.number().int().min(-1).max(SQUEEZE_MAX)).optional(),
     // "previous": the slide before is copied underneath, dimmed, so the component (a number) reads as its result
     over: z.enum(["previous"]).optional(),
+    // Page furniture: the other slides that take the same one (a section's pages in one op, r6 C5).
+    slides: z.array(SlideRef).min(1).optional(),
     // A placed component's group (id or name) re-run in its place (r3 B15): slots left out of text keep its words, a
     // body layout its place and width, the group its id, name and z-order; one op, one undo step.
     replace: z.string().optional(),
@@ -544,6 +546,8 @@ function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined 
   });
   return `insertComponent "${layoutIdOf(g)}": ${parts.join("; ")}`;
 }
+/** The built-in a group was inserted as. */
+const layoutOfGroup = (e: Element) => e.type !== "group" ? undefined : e.component && BUILTIN_IDS.has(e.component.id) ? e.component.id : componentIdOf(e.name);
 /** The type role whose largest size bounds a layout's `size` (its main text). */
 const SIZE_ROLE: Record<string, import("./components").Role> = { "hero-stat": "hero", "metric-grid": "hero", "metric-grid-2": "hero", "metric-grid-4": "hero", statement: "statement", "statement-center": "statement", "before-after": "display", pricing: "display" };
 /** The slots of a component group's parts renamed by a build that did not record them (a second group or a pasted copy in an
@@ -656,6 +660,16 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       break;
     }
     case "insertComponent": {
+      if (op.slides) {
+        const kind = getComponent(op.component)?.kind;
+        if (kind !== "furniture" || op.replace !== undefined) fail(`insertComponent: slides is for page furniture (${BUILTIN_COMPONENTS.filter((c) => c.kind === "furniture").map((c) => c.id).join(", ")}), not ${kind === "furniture" ? "a replace" : `'${op.component}'`}`);
+        // Resolved before the first insert; each slide once, and one that has the furniture already is left as it is.
+        for (const si of [...new Set([op.slide, ...op.slides].map((s) => slideIndex(deck, s)))]) {
+          if (deck.slides[si].elements.some((e) => layoutOfGroup(e) === op.component)) { d.notes.push(`insertComponent "${op.component}": slide ${si + 1} (index ${si}) has one already, left as it is (replace re-runs it)`); continue; }
+          apply(d, { ...op, slide: si, slides: undefined }, created, saved, nested, clamp);
+        }
+        break;
+      }
       if (clamp === "retry" && !nested) {
         const si = slideIndex(deck, op.slide), s0 = deck.slides[si], owned = d.owned.has(s0), snap = owned ? structuredClone(s0) : s0;
         const counts = [d.notes.length, created.length, saved.length] as const;

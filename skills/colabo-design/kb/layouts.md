@@ -93,7 +93,7 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 
 | Content shape | Layout | Slots | Common misuse |
 |---|---|---|---|
-| Section, deck name, page number on read-deck pages | `page-furniture` | `section-label` · `deck-name` · `page-number` (always the live slide number, whatever you pass or if you leave it out; "none" leaves it off) | On keynote / launch slides (the recipe's Furniture line in `numbers.md`: page numbers) |
+| Section, deck name, page number on read-deck pages (one op for a section's pages: `"slide":4,"slides":[5,6,8]`) | `page-furniture` | `section-label` · `deck-name` · `page-number` (always the live slide number, whatever you pass or if you leave it out; "none" leaves it off) | On keynote / launch slides (the recipe's Furniture line in `numbers.md`: page numbers) |
 | One small deck mark on shown-deck slides | `deck-mark` | `mark` 12 / 24 (top-left or top-right, fixed) | Changing corners between slides |
 | The deck's sections across the top | `agenda-tracker` | `item-1..5` (the current one in the text colour) | In a keynote or launch deck |
 

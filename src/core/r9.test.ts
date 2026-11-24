@@ -263,6 +263,25 @@ describe("r9 more: exhibit carries a read deck's section label (B10)", () => {
   });
 });
 
+describe("r9 more: page furniture on a section's pages in one op (C5)", () => {
+  const deck = () => ok(deckFor("forest", "pitch"), [{ op: "addSlide" }, { op: "addSlide" }, { op: "addSlide" }]).deck;
+  it("puts the same one on each slide named, once, with its live number; a slide that has one is left and said", () => {
+    const d = ok(deck(), [ins(2, "page-furniture", { "section-label": "손으로" })]).deck;
+    const r = ok(d, [ins(1, "page-furniture", { "section-label": "01 오늘" }, { slides: [1, 2, d.slides[3].id] })]);
+    expect(r.deck.slides.map((s) => s.elements.length)).toEqual([0, 1, 1, 1]);
+    expect([1, 3].map((i) => textOf(els(r.deck, i).find((e) => e.name === "section-label")))).toEqual(["01 오늘", "01 오늘"]);
+    expect([1, 3].map((i) => textOf(els(r.deck, i).find((e) => e.name === "page-number")))).toEqual(["2", "4"]);
+    expect(textOf(els(r.deck, 2).find((e) => e.name === "section-label"))).toBe("손으로");
+    expect(notes(r)).toMatch(/slide 3 \(index 2\) has one already/);
+    expect(r.created).toHaveLength(2);
+  });
+  it("is for furniture only, and an unknown slide fails the whole op", () => {
+    expect(applyOps(deck(), [ins(0, "statement", { claim: "한 문장" }, { slides: [1] })]).ok).toBe(false);
+    const d = deck();
+    expect(applyOps(d, [ins(0, "page-furniture", { "section-label": "x" }, { slides: [9] })]).ok).toBe(false);
+  });
+});
+
 describe("r9 6f: a cover says who presents it once", () => {
   const cover = (label: string, meta: string) => ok(deckFor("ledger", "report"), [ins(0, "cover", { label, title: "3분기 운영 리뷰", "meta-left": meta, "meta-right": "2026년 11월" })]);
   it("the same words in the label and the meta row are drawn once, and the result says what each is for", () => {

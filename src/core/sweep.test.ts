@@ -381,7 +381,7 @@ describe("built-in sweep: every layout × recipe × content looks finished out o
       record(bad.map((b) => ({ component: c.id, violation: b })));
       const unexplained = bad.filter((b) => { const hit = EXPECTED.find(([re]) => re.test(`${c.id} (${b.replace(/: /, "): ")}`)); if (hit) used.add(hit[0]); return !hit; });
       expect(unexplained).toEqual([]);
-    });
+    }, 20_000); // every recipe × length × mode in one test: ~5 s under a full parallel run on the Windows PC
   }
   it("every known limit is still met (an entry no violation needs any more is removed)", () => {
     expect(EXPECTED.filter(([re]) => !used.has(re)).map(([, why]) => why)).toEqual([]);

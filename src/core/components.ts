@@ -1087,7 +1087,11 @@ const kpiVerdict: Build = (f, theme, sq, scale = "read") => {
 const exhibit: Build = (f, theme, sq, scale = "read") => {
   const t = roleSize("title", scale, [valueOf(f, "title", "Teams that review drafts together ship decks in half the time")], 1120, 2, theme, wideOf(sq, "title"));
   const th = Math.ceil(Math.min(2, most([valueOf(f, "title", "Teams that review drafts together ship decks in half the time")], t.size, 1120, t.fc)) * t.size * (t.st.lh ?? 1.15)) + 4;
-  const sec = scale === "read" ? f["section-label"]?.trim() : undefined, secW = sec ? Math.min(360, Math.ceil(Math.max(numberWidth(sec, 14, faceOf(theme, label(14, { weight: 700 }))), numberWidth(sec, 14, faceOf(theme, { size: 14, weight: 700 }))) / 0.85) + 16) : 0;
+  // The head band's parts side by side, up to the deck name (W5 review: the figure label's 400px box ran into it): the
+  // figure label as wide as its words need, the section label the room that leaves it.
+  const figs = roleStyle("label", scale, hangulIn(f.title, f["exhibit-label"]), { color: "muted" }), bandEnd = scale === "read" && f["deck-name"]?.trim() ? 836 : 1200;
+  const figW = Math.min(400, Math.ceil(numberWidth(f["exhibit-label"]?.trim() || "Figure 1", figs.size!, faceOf(theme, figs)) / 0.85) + 16);
+  const sec = scale === "read" ? f["section-label"]?.trim() : undefined, secW = sec ? Math.min(Math.max(360, bandEnd - 80 - 24 - figW), Math.ceil(Math.max(numberWidth(sec, 14, faceOf(theme, label(14, { weight: 700 }))), numberWidth(sec, 14, faceOf(theme, { size: 14, weight: 700 }))) / 0.85) + 16) : 0;
   const ct = 64 + th + 16, metric = valueOf(f, "chart-title", "Time to a finished deck");
   const cs = roleStyle("lead", scale, hangulIn(metric)), cw = numberWidth(metric, cs.size!, faceOf(theme, cs)), ctH = Math.ceil(cs.size! * koLh([metric], cs.lh ?? 1.25)) + 4;
   return [
@@ -1095,7 +1099,7 @@ const exhibit: Build = (f, theme, sq, scale = "read") => {
     // number and no section label, and page-furniture on top drew the number twice); the figure label then follows the
     // section name in the head band.
     ...readFurniture(scale).filter((e) => e.name === "page-number" || !!f[e.name]?.trim()).map((e) => (e.name === "section-label" ? { ...e, w: secW } : e)),
-    ((st: Style) => { const h = scale === "read" ? 24 : Math.ceil(st.size! * 1.4) + 4; return text("exhibit-label", secW ? 80 + secW + 24 : 80, Math.min(30, 64 - h), 400, h, hangulIn(f.title) ? "그림 1" : "Figure 1", st); })(roleStyle("label", scale, hangulIn(f.title, f["exhibit-label"]), { color: "muted" })),
+    (() => { const h = scale === "read" ? 24 : Math.ceil(figs.size! * 1.4) + 4, x = secW ? 80 + secW + 24 : 80; return text("exhibit-label", x, Math.min(30, 64 - h), Math.min(400, bandEnd - x), h, hangulIn(f.title) ? "그림 1" : "Figure 1", figs); })(),
     text("title", 80, 64, 1120, th, "Teams that review drafts together ship decks in half the time", { ...t.st, size: t.size }),
     text("chart-title", 80, ct, Math.min(900, Math.ceil(cw / 0.94) + 8), ctH, "Time to a finished deck", cs, { verticalAlign: "bottom" }),
     text("unit", 80 + Math.min(900, Math.ceil(cw / 0.94) + 16), ct, 1120 - Math.min(900, Math.ceil(cw / 0.94) + 16), ctH, "hours, median", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" }), { verticalAlign: "bottom" }),

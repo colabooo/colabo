@@ -415,3 +415,24 @@ describe("r10 m6: an error counts slides as results do: the number from 1, the i
       expect([f, readFileSync(f, "utf8").split("\n").filter((l) => /slide \$\{(?:si|op\.slide|hit\.slideIndex|deck\.slides\.indexOf\([a-z0-9]+\))\}/.test(l))]).toEqual([f, []]);
   });
 });
+
+describe("r10 m7: exhibit's head band holds its own parts apart", () => {
+  const E = { title: "분관 예약이 본관보다 빨리 늘었습니다", "chart-title": "분기별 예약", unit: "건", chart: "\t본관\n1분기\t900\n2분기\t1000", source: "자료: 도서관 집계" };
+  const LONG = "02 이용 현황과 다음 분기 계획, 그리고 지점별 예약 이행률의 변화", DECK = "한빛 도서관 2026 이용 현황 리뷰 및 내년 계획";
+  const band = (text: Record<string, string>) => { const d = ok(deckFor("ledger", "report"), [ins(0, "exhibit", { ...E, ...text })]).deck, g = group(d, "exhibit"); return { d, sec: part(g, "section-label"), fig: part(g, "exhibit-label")!, deck: part(g, "deck-name") }; };
+  for (const sec of ["", "02 이용", "02 이용 현황과 다음 분기 계획", LONG, `${LONG} ${LONG}`]) for (const deck of ["", "이용 리뷰", DECK]) for (const fig of ["", "그림 12", "그림 12. 부록의 표 3을 다시 그림"])
+    it(`section ${sec.length}, deck name ${deck.length}, figure label ${fig.length} characters`, () => {
+      const b = band({ ...(sec && { "section-label": sec }), ...(deck && { "deck-name": deck }), ...(fig && { "exhibit-label": fig }) });
+      expect(lint(b.d, "text-overlap")).toEqual([]);
+      const parts = [b.sec, b.fig, b.deck].filter((e): e is TextEl => !!e);
+      for (let i = 1; i < parts.length; i++) expect(parts[i].x - (parts[i - 1].x + parts[i - 1].w)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...parts.map((e) => e.x + e.w))).toBeLessThanOrEqual(1200);
+      // The figure label has room for its words (14px bold Hangul is about 14px a character), and starts by the section's.
+      expect(b.fig.w).toBeGreaterThanOrEqual(Math.min(400, (fig || "그림 1").length * 10));
+    });
+  it("a section label a report page holds on one line has the room here too, and a short one keeps the figure label beside it", () => {
+    expect(band({ "section-label": LONG, "deck-name": DECK }).sec!.w).toBeGreaterThan(440);
+    const b = band({ "section-label": "02 이용", "deck-name": DECK });
+    expect(b.fig.x).toBeLessThan(260);
+  });
+});

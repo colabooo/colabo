@@ -11,7 +11,7 @@ import { getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { LAYOUT_IDS, QUALIFIER_LEAD, isLead, inBand, inkOf } from "../core/components";
 import { KB_RECIPES, num, readingFloor, scaleOf } from "../kb";
-import { type RuleId, paras, hasText, q, an, fmt, together, maxSize, furnitureBand, textLeaves, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, sparseSlide, dimmedLeaves } from "./common";
+import { type RuleId, paras, hasText, q, an, fmt, together, maxSize, furnitureBand, textLeaves, mainText, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, sparseSlide, dimmedLeaves } from "./common";
 import { hexOf, paintHexes, contrast, isPurple, PURPLE } from "./paint";
 import { gradientUse, textOnImage, photoTreatment } from "./photo";
 import { placeholders, readingRole, readingSize, siblingSizes, unevenCells } from "./reading";
@@ -227,7 +227,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       const accent = leaves(slide).filter((e) => e.type === "shape" && e.geometry !== "line" && e.fill === "accent1").reduce((a, e) => a + e.w * e.h, slide.background === "accent1" ? SLIDE_W * SLIDE_H : 0);
       if (accent > (num("color.accentArea.max") / 100) * SLIDE_W * SLIDE_H) push("accent-area", `accent1 fills ${Math.round((accent / (SLIDE_W * SLIDE_H)) * 100)}% of a content slide; keep large accent areas for covers and section slides and use the accent for one mark`);
       if (texts.length) {
-        const title = texts.reduce((a, b) => (maxSize(b) > maxSize(a) || (maxSize(b) === maxSize(a) && b.y < a.y) ? b : a));
+        const title = mainText(texts);
         const t = paragraphsToText(paras(title)).trim(), w = t.split(/\s+/).length;
         const verb = HANGUL.test(t) ? /(다|요|함|임|음|됨|까|죠|자|라)[.!?]?$/.test(t) : false;
         // A report page's title is its topic; its head message ("headline") carries the conclusion.

@@ -7,7 +7,7 @@ import { RUN_SIZE } from "../core/textLayout";
 import { runType } from "../fonts/registry";
 import { QUALIFIER_LEAD, chartLook, inkOf } from "../core/components";
 import { covers, flag, koBand, num, rule as kbRule, scaleOf } from "../kb";
-import { type RuleId, paras, hasText, q, an, fmt, maxSize, wordCount, fullSlide, furnitureBand, isSeq, inkRight, textLeaves, isFigure, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, words, wordsBy, isRich, dimmedLeaves } from "./common";
+import { type RuleId, paras, hasText, q, an, fmt, maxSize, wordCount, fullSlide, furnitureBand, isSeq, inkRight, textLeaves, mainText, isFigure, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, words, wordsBy, isRich, dimmedLeaves } from "./common";
 
 /** Per-recipe slide checks of spec v3: focal size, the verdict line, the unit line, the chart's axis. */
 export function slideRules(deck: Deck, slide: Slide, els: Element[], push: (rule: RuleId, message: string | undefined, element?: string) => void) {
@@ -25,7 +25,7 @@ export function slideRules(deck: Deck, slide: Slide, els: Element[], push: (rule
   const evidence = charts.length || els.some((e) => e.type === "table");
   if (evidence && covers("verdict.required", recipe) && flag("verdict.required", recipe)) {
     const verdict = leaves(slide).some((e) => /^(headline|verdict|takeaway)$/.test(e.name) && hasText(e));
-    const title = t.length ? t.reduce((a, b) => (maxSize(b) > maxSize(a) || (maxSize(b) === maxSize(a) && b.y < a.y) ? b : a)) : undefined;
+    const title = t.length ? mainText(t) : undefined;
     const tt = title ? paragraphsToText(paras(title)).trim() : "", hangul = HANGUL.test(tt);
     const [lo] = kbRule("words.actionTitle", hangul ? "hangul" : "latin") as [number, number];
     const action = !!title && wordCount(tt) >= lo && (/\d/.test(tt) || (hangul ? /(다|요|함|임|음|됨)[.!?]?$/.test(tt) : true));
@@ -62,7 +62,7 @@ const STATEMENT_SLOTS = new Set(["claim", "line", "name"]);
 export function composition(els: Element[], recipe: string | undefined, theme: Theme, centred = false, drawn = els, floorOf: (e: Element) => number = () => 0, opener = false): [RuleId, string, string?][] {
   const texts = textLeaves(els);
   if (!texts.length) return [];
-  const title = texts.reduce((a, b) => (maxSize(b) > maxSize(a) || (maxSize(b) === maxSize(a) && b.y < a.y) ? b : a));
+  const title = mainText(texts);
   // A bar comparison's bars are its chart.
   const rich = els.some((e) => e.type === "image" || e.type === "chart" || e.type === "table" || /^fill-\d+$/.test(e.name));
   const out: [RuleId, string, string?][] = [];

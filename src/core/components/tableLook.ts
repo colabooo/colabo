@@ -2,8 +2,8 @@
 import { parsed, type TableEl, type Theme } from "../model";
 import { CELL_PAD, LINE_HEIGHT, linePx } from "../textLayout";
 import { flatLine, paragraphsToText } from "../text";
-import { LADDER, face, roleLadder, type ScaleId } from "../../kb";
-import { roleStyle, faceOf, textLines, hangulIn } from "./type";
+import { LADDER, face, type ScaleId } from "../../kb";
+import { roleStyle, faceOf, textLines, hangulIn, bodyToLead } from "./type";
 import type { Fill } from "./parts";
 
 const sizedRow = (row: TableEl["cells"][number], size: number) => row.map((c) => ({ ...c, paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, size })) })) }));
@@ -28,7 +28,7 @@ export function growTable(t: TableEl, room: number, scale: ScaleId, theme?: Them
   const texts = t.cells.slice(1).flatMap((row) => row.map((c, k) => ({ t: paragraphsToText(c.paragraphs), w: t.columns[k] - 2 * (t.padding ?? 12) })));
   const hg = hangulIn(...texts.map((x) => x.t)), st = roleStyle("body", scale, hg), fc = faceOf(theme, st);
   const keeps = (z: number) => texts.every((x) => !x.t.trim() || textLines(x.t, z, x.w, fc) <= textLines(x.t, base, x.w, fc));
-  const ups = [...new Set([...roleLadder("body", scale, hg), ...roleLadder("lead", scale, hg)])].filter((z) => z > base && keeps(z)).sort((a, b) => a - b);
+  const ups = bodyToLead(scale, hg).filter((z) => z > base && keeps(z));
   const z = ups.find((x) => 4 * x >= want) ?? ups.at(-1);
   if (!z) return t;
   // The header row keeps the table's proportion to its body (18 : 22), its label type stepping up with it (r5 review:

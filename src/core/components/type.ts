@@ -5,7 +5,7 @@ import { CELL_RUN_SIZE, RUN_SIZE } from "../textLayout";
 import { GENERIC_ADVANCES, runAdvances, textAdvance, type Advances } from "../../fonts/registry";
 import { HANGUL, paragraphsToText } from "../text";
 import { walk } from "../tree";
-import { face, koBand, num as kbNum, type ScaleId } from "../../kb";
+import { face, koBand, num as kbNum, roleLadder, type ScaleId } from "../../kb";
 
 export type Role = "hero" | "display" | "statement" | "title" | "lead" | "body" | "label" | "caption" | "data";
 /** Steps an insert takes its text down by, per slot family (`family`): each step estimates that family's text 15% wider,
@@ -92,6 +92,8 @@ export const evenSize = (texts: string[], ladder: number[], width: number, lines
 /** Lines the longest of `texts` takes at the box's width: what a box is laid out to hold (r3 C13: counted inside the
  * estimate's 6% margin, a one-line title near the width got a two-line box). Sizes keep the margin (fits). */
 export const most = (texts: string[], size: number, width: number, face?: Face) => Math.max(1, ...texts.map((t) => textLines(t, size, width, face)));
+/** The sizes of the body and lead roles together, ascending: what a text steps up through when its block has room. */
+export const bodyToLead = (scale: ScaleId, hangul: boolean) => [...new Set([...roleLadder("body", scale, hangul), ...roleLadder("lead", scale, hangul)])].sort((a, b) => a - b);
 export const koLh = (texts: string[], latin: number) => (texts.some((t) => HANGUL.test(t)) ? KO_LINE[String(latin)] ?? latin : latin);
 export const hangulIn = (...t: (string | undefined)[]) => t.some((x) => !!x && HANGUL.test(x));
 /** A short figure with its unit ("3일", "1,200만 원", "+11%p"): a number line, not a sentence. */

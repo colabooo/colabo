@@ -267,6 +267,8 @@ export const footLine = (name: string, x: number, w: number, placeholder: string
   text(name, x, FOOT_LINE.y, w, FOOT_LINE.h, placeholder, { ...roleStyle("caption", scale, hangulIn(value), { color: "muted" }), lh: FOOT_LINE.lh, ...more });
 /** A source line in the foot band, flush left (the slide number keeps the right). */
 export const footSource = (scale: ScaleId, value = "") => footLine("source", 80, 960, "Source: name, date", scale, value);
+/** The source line of a layout that draws one only when it is given (and in its preview). */
+export const sourceLine = (f: Fill, scale: ScaleId) => (f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []);
 /** The live slide number, right on the foot line in the source's size and face (one baseline with it). */
 export const pageNumber = (scale: ScaleId) => footLine("page-number", 1120, 80, "", scale, "", { align: "right", field: "slideNumber" });
 /** The focal ratio a scale's recipes keep (rules.json type.focalRatio.min): show 2.5, talk 2, read 1.3. */

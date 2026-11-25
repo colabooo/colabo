@@ -5,9 +5,9 @@ import type { Element, ShapeEl, Theme } from "../model";
 import { listIndent } from "../textLayout";
 import { HANGUL } from "../text";
 import { face, num as kbNum, roleLadder, type ScaleId } from "../../kb";
-import { wideOf, roleStyle, centres, faceOf, textLines, fits, width, numberWidth, sizeFor, evenSize, most, koLh, hangulIn, isFigure, plainEm, figureParts, type Role, type Squeeze, type Style } from "./type";
+import { wideOf, roleStyle, centres, faceOf, textLines, fits, width, numberWidth, sizeFor, evenSize, most, koLh, hangulIn, isFigure, plainEm, figureParts, bodyToLead, type Role, type Squeeze, type Style } from "./type";
 import { tightScale, chartData } from "./chartLook";
-import { at, text, rect, line, image, arrow, display, title, number, lead, body, label, centredBlock, unitText, filled, count, range, capOf, ROW_AIR, rowPitch, snap, centred, ROOM, FILL, grow, fitPlan, BODY_END, above, stacks, rowInset, steps, columns, footLine, footSource, pageNumber, RATIO, DIM, smallRead, roleSize, valueOf, ownTitle, underTitle, roomUnder, indexOf, lit, reachOf, type Build, type Fill } from "./parts";
+import { at, text, rect, line, image, arrow, display, title, number, lead, body, label, centredBlock, unitText, filled, count, range, capOf, ROW_AIR, rowPitch, snap, centred, ROOM, FILL, grow, fitPlan, BODY_END, above, stacks, rowInset, steps, columns, footLine, footSource, sourceLine, pageNumber, RATIO, DIM, smallRead, roleSize, valueOf, ownTitle, underTitle, roomUnder, indexOf, lit, reachOf, type Build, type Fill } from "./parts";
 
 // Two, three or four numbers. A row of two or three (four when every label is one short line), the numbers as large as
 // the widest one allows, the block centred under the title; four with longer labels as 2 × 2. A label's first line names
@@ -74,7 +74,7 @@ function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: S
     const hero = Math.min(face("hero", scale, hangulIn(...metrics)).size[1], heroMax), leadMax = scale === "read" ? ls : roleLadder("lead", scale, hangul)[0];
     // Numbers in 16px steps (the fitter's ladder jumps 128 → 160 → 200, too coarse for a width-bound row).
     const nums = range(Math.max(0, Math.floor((hero - size) / 16))).map((k) => size + 16 * (k + 1)).filter((z) => metrics.every((m) => numberWidth(m, z, num) <= w * 0.94));
-    const labs = [...new Set([...roleLadder("body", scale, hangul), ...roleLadder("lead", scale, hangul)])].filter((z) => z > ls && z <= leadMax && most(labels, z, w, lab(z)) <= 3).sort((a, b) => a - b);
+    const labs = bodyToLead(scale, hangul).filter((z) => z > ls && z <= leadMax && most(labels, z, w, lab(z)) <= 3);
     const plans = steps(ls, size, labs, nums).map(({ a, b }) => ({ a: b, b: a, h: 16 + Math.ceil(b * 1.12) + 12 + labelBox(a, w, 3).h }));
     return room ? fitPlan(plans, room) : grow(plans);
   };
@@ -207,7 +207,7 @@ export function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: Scale
     // A short row (r1b): the names step up into the statement role while each keeps to one line, and the descriptions up
     // the body then lead role (three lines at most), together, until the row fills half the room under the title.
     const nameUps = scale === "read" || !one ? [] : roleLadder("statement", scale, hg).filter((z) => z > one && names.every((t) => fits(t, z, w, 1, nameFaceOf(tl)))).sort((a, b) => a - b);
-    const ups = scale === "read" || !bodies ? [] : [...new Set([...roleLadder("body", scale, hb), ...roleLadder("lead", scale, hb)])].filter((z) => z > body0 && most(descs, z, w, copy) <= 3).sort((a, b) => a - b);
+    const ups = scale === "read" || !bodies ? [] : bodyToLead(scale, hb).filter((z) => z > body0 && most(descs, z, w, copy) <= 3);
     const plans = steps(st.size!, body0, nameUps, ups).map(plan);
     let P = room ? fitPlan(plans, room) : grow(plans);
     // Still short of the room (names held to a line by the column's width): the numerals grow on their own, in 8px
@@ -258,7 +258,7 @@ export function timelineLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: Scal
     // A short row (r1b): dates up the display role (one line, a gap's width clear) and events up the body then lead role
     // (three lines at most), together, until the row fills half the room under the title.
     const years_ = scale === "read" ? [] : above(year0, face("display", scale, hangulIn(...years)).size[1], (z) => years.every((t) => fits(t, z, w - gap, 1, num)));
-    const evs = scale === "read" ? [] : [...new Set([...ladder, ...roleLadder("lead", scale, hb)])].filter((z) => z > ev0 && most(events, z, w, copy) <= 3).sort((a, b) => a - b);
+    const evs = scale === "read" ? [] : bodyToLead(scale, hb).filter((z) => z > ev0 && most(events, z, w, copy) <= 3);
     const plans = steps(year0, ev0, years_, evs).map(plan);
     const flat = room ? fitPlan(plans, room) : grow(plans);
     // Items too small for their room in one row of columns go alternately over and under the axis, each as wide as two of
@@ -398,7 +398,7 @@ export const chartFocusShow: Build = (f, theme, sq, _scale, recipe) => {
     text("takeaway", 80, 64, 1120, th, "What the chart shows", { ...t.st, size: t.size }),
     ...(f.unit?.trim() ? [text("unit", 80, top, 1120, 28, "Unit", roleStyle("caption", "show", hangulIn(f.unit), { color: "muted" }))] : []),
     { ...at("chart", 80, top + (f.unit?.trim() ? 36 : 0), 1120, BODY_END - top - (f.unit?.trim() ? 36 : 0)), type: "chart", kind: "bar", labels: "focus", axis: "none", ...tightScale(chartData(f, { categories: ["A", "B", "C", "D"], series: [{ name: "Placeholder", values: [1, 2, 3, 4], color: "accent1" }], highlight: ["D"] }), f, recipe) } as Element,
-    ...(f.source?.trim() || !filled(f) ? [footSource("show", f.source)] : []),
+    ...sourceLine(f, "show"),
   ];
 };
 
@@ -700,7 +700,7 @@ export const kpiVerdict: Build = (f, theme, sq, scale = "read") => {
     ...(unit ? [text("unit", 80, top, 760, 24, "$ in billions", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" }))] : []),
     quarterChart(80, ct, cw, 640 - ct, { axis: "minimal", labels: "ends", ...chartData(f, { categories: ["3Q25", "4Q25", "1Q26", "2Q26", "3Q26"], highlight: ["3Q26"], series: [{ name: "Placeholder", values: [79, 81, 80, 86, 93], color: "accent1" }] }) }),
     ...(note ? [text("note", 832, ct + snap((640 - ct - nh) / 2), NOTE_W, nh, "What moved the number, in two or three short lines", { ...ns, lh: Math.round(nlh * 100) / 100 })] : []),
-    ...(f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []),
+    ...sourceLine(f, scale),
   ];
 };
 
@@ -729,7 +729,7 @@ export const exhibit: Build = (f, theme, sq, scale = "read") => {
     text("unit", 80 + Math.min(900, Math.ceil(cw / 0.94) + 16), ct, 1120 - Math.min(900, Math.ceil(cw / 0.94) + 16), ctH, "hours, median", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" }), { verticalAlign: "bottom" }),
     quarterChart(80, ct + ctH + 8, 1120, 616 - ct - ctH - 8, { axis: "minimal", labels: true, ...chartData(f, { categories: ["Alone", "Pairs", "Team review"], highlight: ["Team review"], series: [{ name: "Hours", values: [9.5, 6.8, 4.6], color: "accent1" }] }) }),
     ...(f.notes?.trim() || !filled(f) ? [text("notes", 80, 624, 1120, 32, "Note: 310 decks, 2026", roleStyle("caption", scale, hangulIn(f.notes), { color: "muted" }))] : []),
-    ...(f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []),
+    ...sourceLine(f, scale),
   ];
 };
 
@@ -848,7 +848,7 @@ export function comparisonLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: Sc
   const drawnTitle = ownTitle(f, scale, theme, sq)[0]?.paragraphs[0]?.runs[0]?.size ?? Math.max(...roleLadder("title", scale, hb));
   // On a read page under the head message (lead role, 700) too: its bold column titles at that size read as a second one.
   const under = Math.min(scale === "read" ? roleLadder("lead", scale, hb).at(-1)! : Infinity, Math.floor(drawnTitle / (recipe ? kbNum("type.focalRatio.min", recipe) : RATIO[scale])));
-  const ups = room && filled(f) ? [...new Set([...roleLadder("body", scale, hb), ...roleLadder("lead", scale, hb)])].filter((z) => z > size0 && z <= under && blockOf(z).ln <= 2 && blockOf(z).h <= room).sort((a, b) => a - b) : [];
+  const ups = room && filled(f) ? bodyToLead(scale, hb).filter((z) => z > size0 && z <= under && blockOf(z).ln <= 2 && blockOf(z).h <= room) : [];
   const size = blockOf(size0).h < room! && ups.length ? ups.at(-1)! : size0;
   const lines = filled(f) ? Math.min(3, most(rows, size, w - 16, fc)) : 1, rowH = Math.ceil(lines * size * koLh(rows, bs.lh ?? 1.4)) + 16;
   // Column titles at the rows' size, set apart by weight and the rule (one text level under the slide title).
@@ -974,7 +974,7 @@ export const chartPair: Build = (f, theme, sq, scale = "talk", _recipe, room) =>
       { ...at(`chart-${k + 1}`, 80 + k * 576, cy, 544, ch), type: "chart", kind: "bar", horizontal: true, labels: true, axis: "none", ...data[k], min: sc.min, max: sc.max, labelWidth } as Element,
     ]),
     ...(unit ? [text("unit", 80, top + th + 8, 1120, 24, "Unit", roleStyle("caption", scale, hangulIn(f.unit), { color: "muted" }))] : []),
-    ...(f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []),
+    ...sourceLine(f, scale),
   ];
 };
 /** A talk or read deck's chart beside its takeaway: the chart left, the takeaway (lead role, bold) and a note (body) right,
@@ -995,7 +995,7 @@ export const chartFocus: Build = (f, theme, sq, scale = "talk", recipe) => {
     { ...at("chart", 80, top + uh, 760, chartH - uh), type: "chart", kind: "bar", labels: true, ...tightScale(chartData(f, { categories: ["A", "B", "C", "D"], series: [{ name: "Placeholder", values: [1, 2, 3, 4], color: "accent1" }], highlight: ["D"] }), f, recipe) } as Element,
     text("takeaway", 880, textTop, 320, th, "What the chart shows, as a sentence", { ...ts, size: tz }),
     ...(note ? [text("note", 880, textTop + th + 24, 320, nh, "One line on why it matters", { ...ns, size: nz })] : []),
-    ...(f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []),
+    ...sourceLine(f, scale),
   ];
 };
 /** The photo half: the picture bleeds to the right edge (furniture inserted later keeps off it), or `variant: inset`
@@ -1143,7 +1143,7 @@ export function pricing(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "
   const P0 = [bz0, last].flatMap((b) => widest.map((v) => plan(b, v))).find((p) => p.h <= tall) ?? plan(last, widest.at(-1)!);
   // Given a room (under its title, insertComponent h): what each tier includes steps up toward the tier's name while it
   // takes no more lines, then the tiers open up.
-  const ups = room && filled(f) && bodies.some(Boolean) ? [...new Set([...roleLadder("body", scale, hangulIn(...bodies)), ...roleLadder("lead", scale, hangulIn(...bodies))])].filter((z) => z > P0.bz && z <= pz && linesAt(z) <= linesAt(P0.bz)).sort((a, b) => a - b) : [];
+  const ups = room && filled(f) && bodies.some(Boolean) ? bodyToLead(scale, hangulIn(...bodies)).filter((z) => z > P0.bz && z <= pz && linesAt(z) <= linesAt(P0.bz)) : [];
   const P = room ? fitPlan([P0, ...ups.map((z) => plan(z, P0.vz))], room) : P0, { bz, bh, vz, vh } = P;
   const air = room && filled(f) && on ? Math.max(0, Math.min(32, Math.floor((room - P.h) / 4))) : 0, pad = pad0 + air, gap = room && filled(f) ? Math.max(0, Math.min(16, Math.floor((room - P.h - 2 * air) / 4))) : 0;
   const inner = P.h + 2 * air + gap * (bh ? 2 : 1), top = centred(inner, 184), py = top + pad + ph + 12 + gap;

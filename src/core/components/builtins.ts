@@ -1,7 +1,7 @@
 // The built-in components: every layout with its slots, its limits and what the agent is told of it.
 import { roleLadder } from "../../kb";
 import { wideOf, roleStyle, centres, faceOf, fits, numberWidth, sizeFor, most, koLh, hangulIn, type Role, type Style } from "./type";
-import { text, rect, line, dot, image, display, title, number, lead, body, label, caption, centredBlock, def, adaptive, filled, count, range, capOf, centred, columns, footSource, RATIO, smallRead, roleSize, valueOf, ownTitle, underTitle, lit, reachOf, type Component, type DefOpts } from "./parts";
+import { text, rect, line, dot, image, display, title, number, lead, body, label, caption, centredBlock, def, adaptive, filled, count, range, capOf, centred, columns, sourceLine, RATIO, smallRead, roleSize, valueOf, ownTitle, underTitle, lit, reachOf, type Component, type DefOpts } from "./parts";
 import { metricGrid, processLayout, timelineLayout, labelList, ruledTable, showCover, showStatement, statementBuild, showSection, HERO_ROLES, heroStat, chartFocusShow, statementCenter, featureName, focusList, barCompare, recapGrid, agendaProgress, closingLine, headBand, kpiVerdict, exhibit, screenZoom, specCallout, productStage, quoteOnImage, availability, comparisonLayout, specList, beforeAfter, chartPair, chartFocus, splitImage, sectionPanel, closingPage, reportPage, teamList, pricing, bento, quoteSize } from "./layouts";
 
 const CALLOUT_PREVIEW = [
@@ -78,7 +78,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   // A ruled table for figures: header over a 2px rule, hairlines between rows, figure columns right; filled from
   // tab-separated text, it takes the rows and columns given. At y 244, under a report-page's head message too.
   adaptive("table-clean", "Table", "a ruled table for figures: fill \"table\" with tab-separated rows (first row the header; a last row starting 합계/Total is set as a total); columns as wide as their text needs, or table-columns (relative widths \"2,3,3,4\"); focus lights a row (its number, 1 = the first under the header, or its first cell); table-emphasis frames a column (1 = first: the current period); table-align \"left,right,right\"; h opens the rows to fill that height (up to 88px a row; a short table then steps its body type up so its rows reach the box); source in the foot band; on a report page use its own table slot instead", (f, _t, _s, scale = "talk") => [
-    ruledTable(), ...(f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []),
+    ruledTable(), ...sourceLine(f, scale),
   ], { required: ["table"], slots: TABLE_OPTS }),
   adaptive("chart-focus", "Chart with takeaway", "bar chart with one highlighted category beside its takeaway: fill \"chart\" with tab-separated rows (header: label, series names; then category and values) and focus (the category lit, its name or number, default the last; with several series the series lit, its name, default the last: the current period); unit (over the chart: left out, the unit every series header gives in brackets, none for no line), note and source optional", chartFocus,
     { required: ["takeaway", "chart"], slots: ["chart", "focus", "unit"], keep: /^unit$/,

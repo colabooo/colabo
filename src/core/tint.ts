@@ -23,14 +23,17 @@ export function fromOklch({ l, c, h }: Lch): string {
 /** Where a colour no longer reads as an accent: too little chroma (a grey, or a hue as dull as marigold's green, which looked
  * like a fainter word beside its yellow ones), or a lightness near the words' white or black (a neon mint for a deep green). */
 const CHROMA = { up: 0.075, down: 0.055 }, LIGHTEST = 0.86, DARKEST = 0.3;
-/** `hex` moved toward white (`up`) or black in its own hue, no further than `ok` needs; undefined where it is a grey, or no
- * longer looks itself before it is ok. */
+/** `hex` moved toward white (`up`) or black in its own hue, no further than `ok` needs (which the further is the truer);
+ * undefined where it is a grey, or no longer looks itself before it is ok. */
 export function shade(hex: string, up: boolean, ok: (hex: string) => boolean): string | undefined {
-  const at = oklch(hex);
+  const at = oklch(hex), all: string[] = [];
   for (let l = at.l; l === at.l || (up ? l <= LIGHTEST : l >= DARKEST); l += up ? 0.01 : -0.01) {
     const next = l === at.l ? hex : fromOklch({ ...at, l });
-    if (oklch(next).c < CHROMA[up ? "up" : "down"]) return undefined;
-    if (ok(next)) return next;
+    if (oklch(next).c < CHROMA[up ? "up" : "down"]) break;
+    all.push(next);
   }
-  return undefined;
+  if (!all.length || !ok(all.at(-1)!)) return undefined;
+  let lo = 0, hi = all.length - 1;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (ok(all[m])) hi = m; else lo = m + 1; }
+  return all[lo];
 }

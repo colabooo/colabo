@@ -392,7 +392,7 @@ describe("handleTool", () => {
       for (const tool of ["deck_new", "deck_open"]) {
         vi.mocked(readDeckFile).mockResolvedValue(newDeck());
         const before = getState(), r = await handleTool(tool, { path: "/tmp/a.colabo" });
-        expect(!r.ok && r.error, tool).toMatch(/^unsaved_changes: the open document \(not saved yet \[d_\w+\]\) has (unsaved changes|work in its undo history); /);
+        expect(!r.ok && r.error, tool).toMatch(/^unsaved_changes: the open document \(not saved yet \[d_\w+\]\) (has (unsaved changes|work in its undo history)|is empty but has work in its undo history, which deck_save does not keep .*ask the user)/);
         expect(getState()).toBe(before);
       }
     };
@@ -442,6 +442,21 @@ describe("handleTool", () => {
       await refused();
     });
 
+    it("a file of the empty deck keeps none of it: the work is still refused after deck_save (W6 re-review n5)", async () => {
+      addText("a");
+      commit([{ op: "delete", target: "a" }]);
+      expect((await handleTool("deck_save", { path: "/tmp/empty.colabo" })).ok).toBe(true);
+      expect(getState()).toMatchObject({ dirty: false, filePath: "/tmp/empty.colabo" });
+      for (const tool of ["deck_new", "deck_open"]) {
+        const r = await handleTool(tool, { path: "/tmp/a.colabo" });
+        expect(!r.ok && r.error, tool).toMatch(/^unsaved_changes: the open document \(empty\.colabo \[d_\w+\]\) is empty but has work in its undo history, which deck_save does not keep \(a file holds the slides as they are, not the undo history\): ask the user/);
+      }
+      // Undone by the user, saved with its content: a document like any other.
+      undo();
+      expect((await handleTool("deck_save", {})).ok).toBe(true);
+      expect((await handleTool("deck_new", {})).ok).toBe(true);
+    });
+
     it("themes an apply set, undone or not, are nothing to keep", async () => {
       await handleTool("apply", { ops: [{ op: "setTheme", preset: "ink", theme: { colors: { accent1: "#c0392b" } }, recipe: "pitch" }], label: "x" });
       await handleTool("apply", { ops: [{ op: "setTheme", minutes: 20 }], label: "y" });
@@ -456,10 +471,17 @@ describe("handleTool", () => {
     it("another session's apply is not undone under the same label, its own is", async () => {
       await handleTool("apply", { ops: [{ op: "addSlide" }], label }, a);
       const after = getState().deck, r = await handleTool("undo", { label }, b);
-      expect(!r.ok && r.error).toBe(`undo: the last apply, "${label}", is another agent's; nothing was undone`);
+      expect(!r.ok && r.error).toBe(`undo: the last apply, "${label}", was made in another session (a reconnect counts as another); nothing was undone`);
       expect((await handleTool("undo", { label })).ok).toBe(false);
       expect(getState().deck).toBe(after);
       expect((await handleTool("undo", { label }, a)).ok).toBe(true);
+    });
+
+    it("a label given as a number is the label (W6 re-review n10)", async () => {
+      await handleTool("apply", { ops: [{ op: "addSlide" }], label: 5 }, a);
+      const none = await handleTool("undo", {}, a);
+      expect(!none.ok && none.error).toContain('the last apply is "5"');
+      expect((await handleTool("undo", { label: 5 }, a)).ok).toBe(true);
     });
 
     it("an apply with no label cannot be undone", async () => {
@@ -518,6 +540,22 @@ describe("handleTool", () => {
       vi.mocked(invoke).mockClear();
       for (const deck of ["//host/share/a.colabo", "\\\\host\\share\\a.colabo"]) expect((await handleTool("render", { slide: 0, deck })).ok).toBe(false);
       expect(vi.mocked(invoke)).not.toHaveBeenCalled();
+    });
+
+    it("on Windows two Unicode forms of a name are two files: one is no other spelling of the open one (W6 re-review n8)", async () => {
+      const open = "C:/docs/발표.colabo", other = open.normalize("NFD");
+      setDeck(startingDeck(), open);
+      addText("t");
+      vi.mocked(pathExists).mockResolvedValue(false);
+      const r = await handleTool("deck_save", { path: other });
+      expect(r.ok && r.text).toContain(`Saved a COPY only: what was written to ${other}`);
+      expect(vi.mocked(writeDeckFile).mock.calls.at(-1)![0]).toBe(other);
+      expect(getState()).toMatchObject({ filePath: open, dirty: true });
+      expect((await handleTool("render", { slide: 0, deck: other })).ok).toBe(false);
+      // So is a letter only a lower-casing makes another.
+      expect((await handleTool("render", { slide: 0, deck: "C:/docs/발표.colabo".replace("docs", "DOCS") })).ok).toBe(true);
+      setDeck(startingDeck(), "C:/docs/ẞ.colabo");
+      expect((await handleTool("render", { slide: 0, deck: "C:/docs/ß.colabo" })).ok).toBe(false);
     });
 
     it("another document opened while the file system answered is not the one expected", async () => {
@@ -640,7 +678,7 @@ describe("handleTool", () => {
       for (const r of await tryReplace())
         expect(r).toEqual({
           ok: false,
-          error: `unsaved_changes: the open document (not saved yet [${getState().documentId}]) has unsaved changes; if it is yours keep them with deck_save (with a path to a new file: it has none yet), else ask the user`,
+          error: `unsaved_changes: the open document (not saved yet [${getState().documentId}]) has unsaved changes; if it is yours keep them with deck_save (with a path to a new file: it has none yet), which keeps the slides as they are, not the undo history; else ask the user`,
         });
       expect(getState().deck).toBe(before);
       expect(readDeckFile).not.toHaveBeenCalled();

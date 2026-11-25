@@ -1,7 +1,7 @@
 [
   {
     "name": "deck_new",
-    "description": "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user; a never-saved empty deck with only its theme set does not count, unless its undo or redo still holds work or it is a recovered draft). The answer names the new document's id.",
+    "description": "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user; an empty deck with only its theme set does not count, unless its undo or redo still holds work, which a save does not keep, or it is a recovered draft). The answer names the new document's id.",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -109,7 +109,7 @@
   },
   {
     "name": "undo",
-    "description": "Take back the last apply as one step, as the user's undo does (they can redo it). Only while it is the document's last change: refused after an edit or undo by the user, when the last apply is another agent's or had no label, and when label is not its label. The answer says what is as it was. Repeat with the label of the one before to go further back.",
+    "description": "Take back the last apply as one step, as the user's undo does (they can redo it). Only while it is the document's last change: refused after an edit or undo by the user, when the last apply was made in another session (a reconnect counts as another) or had no label, and when label is not its label. The answer says what is as it was. Repeat with the label of the one before to go further back.",
     "inputSchema": {
       "type": "object",
       "properties": {

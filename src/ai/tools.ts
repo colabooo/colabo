@@ -59,7 +59,7 @@ Element fields: id (generated), name (unique per slide, groups included; optiona
 Validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. A batch is one undo step for the user. Errors start with op[i] (the failing op index) and usually suggest the fix. The result lists the created ids, each changed slide's words against the recipe's budget as lint text-density judges them (where the words are once it is near; a claim, line or name against its statement budget; a recap grid has none), a deck summary (slide count, deleted slides) and the outline of only the slides this batch changed, added or moved; call outline to see the rest.`;
 
 export const TOOLS = [
-  tool("deck_new", "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user; a never-saved empty deck with only its theme set does not count, unless its undo or redo still holds work or it is a recovered draft). The answer names the new document's id."),
+  tool("deck_new", "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user; an empty deck with only its theme set does not count, unless its undo or redo still holds work, which a save does not keep, or it is a recovered draft). The answer names the new document's id."),
   tool("deck_open", "Open a .colabo file.", { path: { type: "string", description: "Absolute path ending in .colabo" } }, ["path"]),
   tool("deck_save", "Save the deck to a .colabo file. path is required the first time. Once the document has a path, saving to a different path only writes a copy of whatever document is open; that one stays open under its own path, and later calls go to it. Replacing another existing file requires overwrite: true, which replaces it permanently; pass it only with the user's explicit OK.", {
     path: { type: "string", description: "Absolute local path ending in .colabo" },
@@ -75,7 +75,7 @@ export const TOOLS = [
     label: { type: "string", description: "Short present-tense description shown next to your cursor, e.g. 'Adding title'" },
     deck: deckGuard,
   }, ["ops", "label"]),
-  tool("undo", "Take back the last apply as one step, as the user's undo does (they can redo it). Only while it is the document's last change: refused after an edit or undo by the user, when the last apply is another agent's or had no label, and when label is not its label. The answer says what is as it was. Repeat with the label of the one before to go further back.", {
+  tool("undo", "Take back the last apply as one step, as the user's undo does (they can redo it). Only while it is the document's last change: refused after an edit or undo by the user, when the last apply was made in another session (a reconnect counts as another) or had no label, and when label is not its label. The answer says what is as it was. Repeat with the label of the one before to go further back.", {
     label: { type: "string", description: "The label of the apply to undo" },
     deck: deckGuard,
   }, ["label"]),

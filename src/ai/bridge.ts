@@ -56,10 +56,14 @@ const applied = new WeakMap<Deck, { label: string; by: string }>();
  * or Ctrl+Shift+Z can reach is that one or differs from it in nothing but the theme (a preset's, or one an apply set),
  * recipe and minutes. A first deck fallen off the end of the history counts as work: what followed it may have too. */
 const nothingToKeep = ({ deck, history }: State) => {
-  const saved = savedDeck(), all = [deck, ...history.past, ...history.future], bare = ({ slides }: Deck) => JSON.stringify(slides.map(({ id: _, ...s }) => s));
-  const fresh = bare(startingDeck());
-  return !!saved && all.includes(saved) && all.every((d) => d === saved || (bare(d) === fresh && (applied.has(d) || !!matchPreset(d.theme))));
+  const saved = savedDeck(), all = [deck, ...history.past, ...history.future];
+  return !!saved && all.includes(saved) && all.every((d) => d === saved || (isEmpty(d) && (applied.has(d) || !!matchPreset(d.theme))));
 };
+const bare = ({ slides }: Deck) => JSON.stringify(slides.map(({ id: _, ...s }) => s));
+const isEmpty = (d: Deck) => d.slides.length === 1 && bare(d) === bare(startingDeck());
+/** An empty deck with work only Ctrl+Z or Ctrl+Shift+Z brings back. A file of it keeps none of that, so saving it lets no
+ * deck_new drop the work (W6 re-review n5); a saved deck with content loses its undo history with the document, as ever. */
+const workOnlyInUndo = ({ deck, history }: State) => isEmpty(deck) && [...history.past, ...history.future].some((d) => !isEmpty(d));
 const err = (error: string): ToolResult => ({ ok: false, error });
 
 // deck_new / deck_open throw the current deck away; refuse unless that is safe.
@@ -68,8 +72,10 @@ function replaceBlocked(): ToolResult | null {
   if (presenting) return err(PRESENTING);
   if (ai.paused) return err(PAUSED);
   if (editing || interaction || imagesBusy) return err("user_editing: the user is editing right now; retry shortly");
+  if (workOnlyInUndo(getState()))
+    return err(`unsaved_changes: the open document (${docName()}) is empty but has work in its undo history, which deck_save does not keep (a file holds the slides as they are, not the undo history): ask the user, who can bring it back with undo or redo, or let it go by opening another document themselves`);
   if (filePath ? dirty : !nothingToKeep(getState()))
-    return err(`unsaved_changes: the open document (${docName()}) has ${dirty ? "unsaved changes" : "work in its undo history"}; if it is yours keep them with deck_save (${filePath ? "no path: it has one" : "with a path to a new file: it has none yet"}), else ask the user`);
+    return err(`unsaved_changes: the open document (${docName()}) has ${dirty ? "unsaved changes" : "work in its undo history"}; if it is yours keep them with deck_save (${filePath ? "no path: it has one" : "with a path to a new file: it has none yet"}), which keeps the slides as they are, not the undo history; else ask the user`);
   return null;
 }
 
@@ -348,12 +354,12 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
       if (presenting) return err(PRESENTING);
       if (ai.paused) return err(PAUSED);
       if (editing || interaction || imagesBusy) return err("user_editing: the user is editing right now; retry shortly");
-      // Only an apply nothing followed, by the session that made it, named by its label: never the user's edit, nor another agent's.
+      // Only an apply nothing followed, by the session that made it, named by its label: never the user's edit, nor another session's.
       if (!last) return err("undo: the last change is not an apply (the user edited or undid since, or nothing was applied); nothing was undone");
       const { label, by } = last;
-      if (by !== (agent?.key ?? "")) return err(`undo: the last apply, "${label}", is another agent's; nothing was undone`);
+      if (by !== (agent?.key ?? "")) return err(`undo: the last apply, "${label}", was made in another session (a reconnect counts as another); nothing was undone`);
       if (!label) return err("undo: the last apply had no label to name it by; nothing was undone (give each apply a label)");
-      if (label !== args.label) return err(`undo: the last apply is "${label}", not "${args.label}"; nothing was undone (pass the label of the apply to undo)`);
+      if (args.label == null || label !== String(args.label)) return err(`undo: the last apply is "${label}", not "${args.label}"; nothing was undone (pass the label of the apply to undo)`);
       undo();
       const now = getState().deck, { back, said } = undone(deck, now);
       remember(back);

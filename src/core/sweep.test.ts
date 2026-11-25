@@ -2,8 +2,6 @@
 // content (and Latin), filled as an agent fills it (every slot, or only the core ones), checked from the elements the
 // insert produces. Expected values come from the kb's recipe numbers (rules.json via kb/index.ts) and from the numbers
 // worked out by hand in the comments, never from a component's own output.
-// SWEEP_OUT=<file> writes every violation as a JSON line (the before/after lists of the r1 fix).
-import { appendFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { KB_RECIPES, num as kbNum, scaleOf, type ScaleId } from "../kb";
 import { putAsset } from "./assets";
@@ -378,7 +376,6 @@ const EXPECTED: [RegExp, string][] = [
 ];
 const RECIPES = KB_RECIPES.map((r) => ({ id: r.id, theme: r.themes[0] }));
 const LAYOUTS = BUILTIN_COMPONENTS;
-const record = (lines: object[]) => { if (process.env.SWEEP_OUT) appendFileSync(process.env.SWEEP_OUT, lines.map((l) => JSON.stringify(l) + "\n").join("")); };
 
 const used = new Set<RegExp>();
 describe("built-in sweep: every layout × recipe × content looks finished out of the box", () => {
@@ -389,7 +386,6 @@ describe("built-in sweep: every layout × recipe × content looks finished out o
         if (len === "latin" && mode === "core") continue;
         for (const v of check(c, recipe, len, mode, theme as ThemeId)) bad.push(`${recipe}/${len}/${mode}: ${v}`);
       }
-      record(bad.map((b) => ({ component: c.id, violation: b })));
       const unexplained = bad.filter((b) => { const hit = EXPECTED.find(([re]) => re.test(`${c.id} (${b.replace(/: /, "): ")}`)); if (hit) used.add(hit[0]); return !hit; });
       expect(unexplained).toEqual([]);
     }, 20_000); // every recipe × length × mode in one test: ~5 s under a full parallel run on the Windows PC
@@ -432,7 +428,6 @@ describe("built-in sweep: composition with report-page and the foot band", () =>
         if (FILLABLE.has(id) && (Math.min(...parts.map((e) => e.y)) < 244 || end > 632)) bad.push(`${id}: block ${Math.min(...parts.map((e) => e.y))}–${end} outside the body area 244–632`);
         if ((id === "spec-list" || id === "table-clean") && end < 554) bad.push(`${id}: ends at y ${end}, short of 554`);
       }
-      record(bad.map((b) => ({ component: "report-page+", violation: `${recipe}: ${b}` })));
       expect(bad).toEqual([]);
     });
   }
@@ -453,7 +448,6 @@ describe("built-in sweep: composition with report-page and the foot band", () =>
       if (!r.ok) { bad.push(`${recipe} ${id}: ${r.message}`); continue; }
       for (const w of lintDeck(r.deck).filter((x) => x.rule === "vertical-balance")) bad.push(`${recipe} ${id}/${len}: ${w.message.slice(0, 90)}`);
     }
-    record(bad.map((b) => ({ component: "body-area", violation: b })));
     expect(bad).toEqual([]);
   });
   it("kpi-verdict and report-page share one page head (same sizes, same y)", () => {
@@ -476,7 +470,6 @@ describe("built-in sweep: composition with report-page and the foot band", () =>
         if (p.y !== k.y || sizeOf(p) !== sizeOf(k)) bad.push(`${recipe}: report-page ${a} y ${p.y} ${sizeOf(p)}px vs kpi-verdict ${b} y ${k.y} ${sizeOf(k)}px`);
       }
     }
-    record(bad.map((b) => ({ component: "page-head", violation: b })));
     expect(bad).toEqual([]);
   });
   it("every source or footnote sits in the foot band (y 656–700) clear of the page number, on the page number's baseline", () => {
@@ -500,7 +493,6 @@ describe("built-in sweep: composition with report-page and the foot band", () =>
       const key = (t: TextEl) => { const r = t.paragraphs[0].runs[0]; return `top ${t.y} size ${r.size} lh ${t.paragraphs[0].lineHeight} font ${r.font ?? "body"}`; };
       if (new Set(foot.map(key)).size > 1) bad.push(`${c.id}/${recipe}: foot lines on different baselines: ${foot.map((t) => `${t.name} ${key(t)}`).join("; ")}`);
     }
-    record(bad.map((b) => ({ component: "foot", violation: b })));
     expect(bad).toEqual([]);
   });
 });
@@ -546,7 +538,6 @@ describe("built-in sweep: insertComponent y and h", () => {
         }
       }
     }
-    record(bad.map((b) => ({ component: "y-h", violation: `${recipe}: ${b}` })));
     expect(bad).toEqual([]);
   });
 });
@@ -582,7 +573,6 @@ describe("built-in sweep: insertComponent replace and size keep each text's run 
       const a = ratios((capped.deck.slides[0].elements.find((e) => e.id === g.id) as GroupEl).children), b = ratios((direct.deck.slides[0].elements.find((e) => e.type === "group") as GroupEl).children);
       for (const [k, v] of Object.entries(b)) if (a[k] !== v) bad.push(`${c.id}: replace size ${size} ${k} ${a[k]} vs fresh ${v}`);
     }
-    record(bad.map((b) => ({ component: "replace", violation: `${recipe}: ${b}` })));
     expect(bad).toEqual([]);
   });
 });
@@ -618,7 +608,6 @@ describe("built-in sweep: titles are laid out for the lines they draw on", () =>
         if (box > n && box <= 4) bad.push(`${c.id}/${len}: ${e.name} draws on ${n} line${n > 1 ? "s" : ""} in a box laid out for ${box}`);
       }
     }
-    record(bad.map((b) => ({ component: "lines", violation: `${recipe}: ${b}` })));
     expect(bad).toEqual([]);
   });
 });

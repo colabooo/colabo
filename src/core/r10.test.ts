@@ -3,7 +3,7 @@
 // system, a city library, a ferry line), never the test briefs.
 import { describe, expect, it } from "vitest";
 import { strToU8, zipSync } from "fflate";
-import { DeckSchema, newDeck, slotOf, type Deck, type Element, type GroupEl, type ImageEl, type ShapeEl, type TableEl, type TextEl } from "./model";
+import { DeckSchema, newDeck, slotOf, type Deck, type Element, type GroupEl, type ShapeEl, type TableEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
 import { decodeDeck, encodeDeck } from "./file";

@@ -82,7 +82,7 @@ The `apply` tool's `ops` description lists every op with an example and the imag
 - A figure the user cites without naming its source (a fact about the world, not their own data, e.g. "국내 기준 40%"): write what they told you as its source line, starting with "자료:" as every source line does ("자료: 발표자 제공 수치(국내 성인 기준)"; lint `missing-source` reads a line as a source by that start), never a document or survey you did not see, and list it in the hand-over as a figure to source. Their own figures take a plain label ("자료: 회사 내부 집계").
 - One message per chart, and put the conclusion in the slide title ("Q4 revenue doubled"), not "Revenue chart".
 - After adding a chart, `render` the slide and check the axis and labels read clearly.
-- Label format: `format` writes value labels with fixed decimals, a prefix or suffix and a sign (`{"decimals":1,"suffix":"%","sign":true}`: "+4.2%", "−2.8%", "118.0"), in the app and the PPTX chart alike; `labels: "all"` labels every series, not only the highlighted one; `fontSize` sets the chart's text (on stage the recipe sets 24).
+- Label format: `format` writes value labels with fixed decimals, a prefix or suffix and a sign (`{"decimals":1,"suffix":"%","sign":true}`: "+4.2%", "−2.8%", "118.0"), in the app and the PPTX chart alike; `labels: "all"` labels every series, not only the highlighted one; `fontSize` sets the chart's text (on stage the recipe sets 28).
 - Tables: a column whose cells are mostly figures is right-aligned; set `columnAlign` (one of left, center, right per column) to choose. Table cells do not count toward the word budget; keep tables to `table.rows.max` rows.
 
 ## Visual fallback

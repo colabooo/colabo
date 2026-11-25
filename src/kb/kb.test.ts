@@ -46,6 +46,18 @@ describe("design knowledge base", () => {
     expect(named?.split(", ")).toEqual([...RECIPE_IDS]);
   });
 
+  it("the server's instructions name undo and every export format", () => {
+    const text = /const INSTRUCTIONS: &str = "(.*)";/.exec(read("src-tauri/src/mcp.rs"))![1];
+    expect(text).toMatch(/\bundo\b/);
+    for (const f of ["pptx", "pdf", "mp4"]) expect(text, f).toContain(f);
+  });
+
+  it("what the chart text is said to be on stage is the stage scale's data size", () => {
+    const size = face("data", "show", false).size[1];
+    expect(read("skills/colabo-deck/SKILL.md")).toContain(`on stage the recipe sets ${size}`);
+    expect(read("src/ai/tools.ts")).toContain(`data size: ${size} on stage`);
+  });
+
   it("every layout a recipe names is in the registry", () => {
     for (const r of KB_RECIPES) for (const b of r.beats) for (const id of b.layouts) expect(LAYOUTS.has(id), `${r.id}.${b.id}: no component '${id}'`).toBe(true);
   });

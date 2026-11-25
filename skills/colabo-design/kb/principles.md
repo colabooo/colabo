@@ -85,7 +85,7 @@ The distilled rules for decks Colabo builds. Imperative, one reason each, a meas
 ## 7. Pacing, builds, motion
 
 34. **Build in speaking order using two moves only: add (a line, a step) or focus (the rest dims).**
-    - Use the `dim` emphasis or step slides; never fly, spin or bounce.
+    - Use a step run (`stepRun`: one item lit, the rest dimmed) or step slides; never fly, spin or bounce.
     - A step run is one slide for rhythm purposes. → `deck.stepRun.max`
 35. **Show a number over the dimmed previous diagram when the number is that diagram's result.** It keeps the context and makes the number the focus.
 36. **Default transitions per recipe.** → the recipe's Motion line in `numbers.md`, `motion.entrance.duration`, `motion.followDelay`

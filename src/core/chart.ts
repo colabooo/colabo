@@ -1,5 +1,5 @@
 import { updated } from "./tree";
-import { familyAdvances, textAdvance, type Advances } from "../fonts/registry";
+import { familyAdvances, figuresAdvance, textAdvance, type Advances } from "../fonts/registry";
 import { ChartElSchema, highlightMode, resolveColor, type ChartEl, type ChartKind, type Color, type Theme } from "./model";
 
 type Scale = { min: number; max: number; step: number };
@@ -73,13 +73,14 @@ export const chartFont = (c: Pick<ChartEl, "fontSize">) => c.fontSize ?? CHART_F
 /** Fraction of each category band the bars fill (side by side); the rest is the gap. Bars whose value labels would touch
  * each other, or run into a taller bar beside them, fill more of it (barFill), up to BAR_FILL_MAX. */
 export const BAR_FILL = 0.6, BAR_FILL_MAX = 0.9;
-/** The upright bars as drawn at `fill`: box, its end and, where one shows, its value label's text and width (px). */
+/** The upright bars as drawn at `fill`: box, its end and, where one shows, its value label's text and width (px): `tw` the
+ * estimate a little over, `lw` by the font's own figures, 2% over (W6 re-review n3: labels 10px apart were said to touch). */
 const bars = (c: ChartEl, L: CartesianLayout, fill: number, theme?: Theme) => {
   const F = chartFont(c), k = c.series.length, w = (L.band * fill) / k, a = theme && familyAdvances(theme.fonts.body);
   return c.categories.flatMap((_, i) => c.series.map((s, j) => {
     const v = L.pos(s.values[i]), t = valueLabelShown(c, j, i) ? labelValue(c, s.values[i]) : undefined, x = L.mid(i) - (L.band * fill) / 2 + w * j;
     const top = Math.min(L.origin, v), bottom = Math.max(L.origin, v), under = s.values[i] < 0;
-    return { x, w, top, bottom, end: under ? bottom : top, mid: (under ? bottom : top) + (under ? 1 : -1) * 0.75 * F, t: t ?? "", tw: t === undefined ? 0 : endLabelW(t, F, a), i };
+    return { x, w, top, bottom, end: under ? bottom : top, mid: (under ? bottom : top) + (under ? 1 : -1) * 0.75 * F, t: t ?? "", tw: t === undefined ? 0 : endLabelW(t, F, a), lw: t === undefined ? 0 : theme ? figuresAdvance(t, theme.fonts.body) * F * 1.02 : endLabelW(t, F), i };
   }));
 };
 /** The first value label on upright bars that touches another (under 2px apart at about one height), or runs into a bar
@@ -88,7 +89,7 @@ const bars = (c: ChartEl, L: CartesianLayout, fill: number, theme?: Theme) => {
 export function touchingLabels(c: ChartEl, theme?: Theme, L = cartesianLayout(c, theme), fill = barFill(c, L, theme)): { label: string; other: string; category: string; by: "label" | "bar" } | undefined {
   if (c.kind !== "bar" || c.horizontal || !c.labels) return undefined;
   const F = chartFont(c), all = bars(c, L, fill, theme).sort((p, q) => p.x - q.x), shown = all.filter((p) => p.t), mid = (p: (typeof all)[number]) => p.x + p.w / 2;
-  const at = shown.findIndex((p, n) => { const q = shown[n + 1]; return !!q && mid(q) - mid(p) < (p.tw + q.tw) / 2 + 2 && Math.abs(q.end - p.end) < F; });
+  const at = shown.findIndex((p, n) => { const q = shown[n + 1]; return !!q && mid(q) - mid(p) < (p.lw + q.lw) / 2 + 2 && Math.abs(q.end - p.end) < F; });
   if (at >= 0) return { label: shown[at].t, other: shown[at + 1].t, category: c.categories[shown[at].i], by: "label" };
   // A label stands 0.75 of its type off its bar's end (render/Chart), its figures about 0.8 of it high.
   for (const p of shown) {

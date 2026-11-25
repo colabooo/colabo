@@ -249,6 +249,31 @@ describe("r13 n2: a block over locked bullets", () => {
   });
 });
 
+describe("r13 n3: labels are as wide as the font's own figures", () => {
+  const chart = (w: number, v = 1234567) => {
+    const d = ok(deckFor("ink", "report"), [{ op: "add", slide: 0, element: { type: "chart", name: "c", kind: "bar", x: 80, y: 120, w, h: 480, categories: Array.from({ length: 12 }, (_, i) => i + 1 + "월"), series: [{ name: "a", values: Array.from({ length: 12 }, (_, i) => v + i * 1000) }], labels: "all" } }]).deck;
+    return touchingLabels(d.slides[0].elements[0] as ChartEl, d.theme);
+  };
+  it("twelve of nine figures 10px apart do not touch; 70px narrower they do", () => {
+    expect(chart(1120)).toBeUndefined();
+    expect(chart(960)).toMatchObject({ by: "label" });
+    // Wide figures are no narrower than they are: 4s and 0s.
+    expect(chart(1040, 4040400)).toMatchObject({ by: "label" });
+  });
+});
+
+describe("r13 n6: the unit line is every series'", () => {
+  const unit = (head: string) => { const r = ok(deckFor("ink", "report"), [ins(0, "chart-focus", { takeaway: "늘었다", chart: `해\t${head}\n2024\t${head.split("\t").map(() => 12).join("\t")}\n2025\t${head.split("\t").map(() => 19).join("\t")}` })]); return (part(group(r.deck, "chart-focus"), "unit")?.paragraphs ?? []).map((p) => p.runs.map((x) => x.text).join("")).join(); };
+  it("one heading with a unit and one without draws none", () => {
+    expect(unit("올해(억 원)\t작년")).toBe("");
+    expect(unit("작년\t올해(억 원)")).toBe("");
+    expect(unit("올해(억 원)\t작년(연결)")).toBe("");
+    expect(unit("올해(억 원)\t작년(억 원)")).toBe("단위: 억 원");
+  });
+  it.each([["매출(€ bn)", "단위: € bn"], ["단가(원/kg)", "단위: 원/kg"], ["단가(원/㎡)", "단위: 원/㎡"]])("%s: %s", (h, line) => expect(unit(h)).toBe(line));
+  it.each(["무게(kg)", "속도(km/h)", "전력(kWh)", "금액(USD)", "금액(bn)"])("%s, which unit-missing does not know either: no line", (h) => expect(unit(h)).toBe(""));
+});
+
 describe("r13 n7: the lit row of a table is the one that looks lit", () => {
   const T = { title: "관별 수", table: "관\t수\n강변\t1\n중앙\t2\n북부\t3" };
   const lit = (d: Deck) => { const t = part<TableEl>(group(d, "table-clean"), "table"); return t.cells.map((r, i) => [i, r[0].fill, r[0].paragraphs[0].runs[0].text] as const).filter((x) => x[1] === "surface").map((x) => x[2]); };

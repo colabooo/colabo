@@ -178,6 +178,38 @@ export function shareBody(d: Draft, si: number, saved: Component[], fresh?: stri
   return true;
 }
 
+/** The call's text read once, an older slot name (an alias) as the slots it stands for, before anything reads it (r6
+ * review: "source":"none" was recorded as "source" while the hero's footnote stayed drawn, and "source" words after
+ * "footnote":"none" were eaten by the recorded none). "none" leaves every slot it stands for off; words spread their
+ * lines over them, the last taking the rest (a slot that is its own first alias, before-after's "before", fills its
+ * note from a second line only). A key that is no slot and no alias fails here, "none" or not. */
+function readText(c: Component, slots: string[], given: InsertOp["text"]) {
+  const text: Record<string, string | Paragraph[]> = {};
+  // A slot given by its own name wins over an alias that would fill it too, in any key order, and the result says so
+  // (r7 review: "footnote" words with "source":"none" went by the keys' order, silently): the alias fills only the
+  // slots the call does not name ("source" none beside "footnote" words is not used; a second line in before-after's
+  // "before" beside "before-note" is not drawn).
+  const named = new Set(Object.keys(given ?? {}).filter((k) => !c.aliases?.[k] || c.aliases[k][0] === k));
+  const aliasNotes: string[] = [];
+  for (const [slot, value] of Object.entries(given ?? {})) {
+    const to = c.aliases?.[slot];
+    if (!to) { if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`); text[slot] = value; continue; }
+    const self = to[0] === slot, mine = (s: string) => (self && s === slot) || !named.has(s);
+    const overruled = to.filter((s) => !mine(s) && (typeof value !== "string" ? s === to[0] : NONE_TEXT.test(value) || !self || to.indexOf(s) < value.split("\n").length));
+    if (overruled.length) aliasNotes.push(`insertComponent "${c.id}": ${overruled.map((s) => `"${s}"`).join(", ")} ${overruled.length > 1 ? "are" : "is"} given by ${overruled.length > 1 ? "their own names" : "its own name"}, which ${overruled.length > 1 ? "win" : "wins"} over ${self ? `the further lines of "${slot}"` : `"${slot}" (an older name for ${to.map((x) => `"${x}"`).join(", ")})`}: ${self ? `"${slot}"'s line${overruled.length > 1 ? "s" : ""} for ${overruled.map((s) => `"${s}"`).join(", ")} ${overruled.length > 1 ? "are" : "is"} not drawn` : `${NONE_TEXT.test(typeof value === "string" ? value : "") ? `"${slot}":"none" ${overruled.length < to.length ? `leaves off only ${to.filter(mine).map((x) => `"${x}"`).join(", ")}` : "is not used"}` : `the words given as "${slot}" ${overruled.length < to.length ? `fill only ${to.filter(mine).map((x) => `"${x}"`).join(", ")}` : "are not used"}`}`}`);
+    if (typeof value !== "string") { if (mine(to[0])) text[to[0]] = value; continue; }
+    if (NONE_TEXT.test(value)) { for (const s of to) if (mine(s)) text[s] = value; continue; }
+    const lines = value.split("\n");
+    to.forEach((s, i) => { if (mine(s) && (!self || i === 0 || i < lines.length)) text[s] = (i < to.length - 1 ? lines.slice(i, i + 1) : lines.slice(i)).join("\n"); });
+  }
+  // An item's number written another way ("02", "2.0") is that number: some layouts read it, others silently did not (a table
+  // or a chart names its rows by their words, "02" too).
+  if (!slots.some((s) => /^(table|chart(-\d)?)$/.test(s))) for (const k of ["focus", "current", "recommend", "recommended"]) {
+    const v = text[k], n = typeof v === "string" && /^\d+(\.0*)?$/.test(v.trim()) ? String(Number(v)) : undefined;
+    if (n !== undefined && n !== (v as string).trim()) { text[k] = n; aliasNotes.push(`insertComponent "${c.id}": "${k}":"${v}" is read as ${n}`); }
+  }
+  return { text, aliasNotes };
+}
 /** `clamp`: "retry" runs an insert with the slide-title clamp and, when the clamp leaves the block no room, again without
  * it; "on" is that first run (it throws ClampMiss), "off" the second. */
 export function insertComponent(d: Draft, op: InsertOp, created: string[], saved: Component[], nested = false, clamp: "retry" | "on" | "off" = "retry") {
@@ -294,35 +326,7 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   const slots = slotsOf(c, ts);
   const readAs = old?.el.component?.id === c.id ? inferSlots(old.el, c, [...slots, ...imageSlotsOf(c, ts)], namesOn(slide)) : undefined;
   const swapped: Record<string, string> = {}, look: Record<string, string> = {}, drawnCharts = new Map<string, Record<string, unknown>>();
-  // The call's text read once, an older slot name (an alias) as the slots it stands for, before anything reads it (r6
-  // review: "source":"none" was recorded as "source" while the hero's footnote stayed drawn, and "source" words after
-  // "footnote":"none" were eaten by the recorded none). "none" leaves every slot it stands for off; words spread their
-  // lines over them, the last taking the rest (a slot that is its own first alias, before-after's "before", fills its
-  // note from a second line only). A key that is no slot and no alias fails here, "none" or not.
-  const text: Record<string, string | Paragraph[]> = {};
-  // A slot given by its own name wins over an alias that would fill it too, in any key order, and the result says so
-  // (r7 review: "footnote" words with "source":"none" went by the keys' order, silently): the alias fills only the
-  // slots the call does not name ("source" none beside "footnote" words is not used; a second line in before-after's
-  // "before" beside "before-note" is not drawn).
-  const named = new Set(Object.keys(op.text ?? {}).filter((k) => !c.aliases?.[k] || c.aliases[k][0] === k));
-  const aliasNotes: string[] = [];
-  for (const [slot, value] of Object.entries(op.text ?? {})) {
-    const to = c.aliases?.[slot];
-    if (!to) { if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`); text[slot] = value; continue; }
-    const self = to[0] === slot, mine = (s: string) => (self && s === slot) || !named.has(s);
-    const overruled = to.filter((s) => !mine(s) && (typeof value !== "string" ? s === to[0] : NONE_TEXT.test(value) || !self || to.indexOf(s) < value.split("\n").length));
-    if (overruled.length) aliasNotes.push(`insertComponent "${c.id}": ${overruled.map((s) => `"${s}"`).join(", ")} ${overruled.length > 1 ? "are" : "is"} given by ${overruled.length > 1 ? "their own names" : "its own name"}, which ${overruled.length > 1 ? "win" : "wins"} over ${self ? `the further lines of "${slot}"` : `"${slot}" (an older name for ${to.map((x) => `"${x}"`).join(", ")})`}: ${self ? `"${slot}"'s line${overruled.length > 1 ? "s" : ""} for ${overruled.map((s) => `"${s}"`).join(", ")} ${overruled.length > 1 ? "are" : "is"} not drawn` : `${NONE_TEXT.test(typeof value === "string" ? value : "") ? `"${slot}":"none" ${overruled.length < to.length ? `leaves off only ${to.filter(mine).map((x) => `"${x}"`).join(", ")}` : "is not used"}` : `the words given as "${slot}" ${overruled.length < to.length ? `fill only ${to.filter(mine).map((x) => `"${x}"`).join(", ")}` : "are not used"}`}`}`);
-    if (typeof value !== "string") { if (mine(to[0])) text[to[0]] = value; continue; }
-    if (NONE_TEXT.test(value)) { for (const s of to) if (mine(s)) text[s] = value; continue; }
-    const lines = value.split("\n");
-    to.forEach((s, i) => { if (mine(s) && (!self || i === 0 || i < lines.length)) text[s] = (i < to.length - 1 ? lines.slice(i, i + 1) : lines.slice(i)).join("\n"); });
-  }
-  // An item's number written another way ("02", "2.0") is that number: some layouts read it, others silently did not (a table
-  // or a chart names its rows by their words, "02" too).
-  if (!slots.some((s) => /^(table|chart(-\d)?)$/.test(s))) for (const k of ["focus", "current", "recommend", "recommended"]) {
-    const v = text[k], n = typeof v === "string" && /^\d+(\.0*)?$/.test(v.trim()) ? String(Number(v)) : undefined;
-    if (n !== undefined && n !== (v as string).trim()) { text[k] = n; aliasNotes.push(`insertComponent "${c.id}": "${k}":"${v}" is read as ${n}`); }
-  }
+  const { text, aliasNotes } = readText(c, slots, op.text);
   const variantOf = (v: unknown) => asLine(v).trim().toLowerCase();
   const variants = VARIANTS[c.id], hasVariant = (v: string) => !v || v === "none" || !!variants?.includes(v);
   if (variants && text.variant !== undefined && !hasVariant(variantOf(text.variant))) fail(`insertComponent: component '${c.id}' has no variant '${variantOf(text.variant)}'; variants: ${variants?.join(", ") ?? "none"}`);

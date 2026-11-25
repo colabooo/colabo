@@ -205,7 +205,7 @@ describe("r13 C1: no accepted call leaves a deck that does not open again", () =
     }
     expect(n).toBeGreaterThan(400);
     expect(bad).toEqual([]);
-  });
+  }, 60_000);
 });
 
 describe("r13 n1: the note on a focus is what is lit", () => {

@@ -8,6 +8,9 @@ import { walk } from "./tree";
 import { decodeDeck, encodeDeck } from "./file";
 import { getAsset } from "./assets";
 import { lintDeck } from "../lint/rules";
+import { cellParagraphs, cellStyle } from "./table";
+import { linePx } from "./textLayout";
+import { fitInsert } from "../ai/fit";
 
 const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
 const deckFor = (preset: string, recipe: string, more: object = {}) => ok(newDeck(), [{ op: "setTheme", preset, recipe, ...more }]).deck;
@@ -169,5 +172,44 @@ describe("r11 item 3: bullets that share a report page with a block keep inside 
     expect(need(r.deck)).toBeLessThanOrEqual(body(r.deck).h);
     // The page's own op sets what its fit chose, and bullets set by hand at two sizes stay.
     expect(size(ok(tight, [ins(0, "report-page", { body: four }, { replace: "report-page", fit: { body: 3 } })]).deck)).toBe(size(tight));
+  });
+});
+
+describe("r11 item 3: a table's rows hold their type as laid out (B6)", () => {
+  type Table = Extract<Element, { type: "table" }>;
+  const rows = (n: number) => ["관\t목표\t실적\t달성률", ...Array.from({ length: n }, (_, i) => `${"강변 중앙 북부 서부 역전 시청 남부 동부 포구 언덕".split(" ")[i]}\t${13 - i}\t14\t108%`)].join("\n");
+  const table = (d: Deck) => walk(d.slides[0].elements).map((n) => n.el).find((e): e is Table => e.type === "table")!;
+  // The height one line of each row's type needs with its padding (what the app grows a lower row to on commit).
+  const least = (t: Table) => t.rows.map((_, r) => linePx(1.2, Math.max(...cellParagraphs(t, r, 1).flatMap((p) => p.runs.map((x) => x.size!)))) + cellStyle(t, r, 1).pad.t * 2);
+
+  for (const n of [2, 3, 4, 5, 6, 8, 10])
+    it(`${n} rows beside bullets, alone on a page, in a box and free: no row is lower than its line`, () => {
+      const pages: [string, Deck][] = [
+        ["shared", ok(deckFor("ink", "report"), [ins(0, "report-page", PAGE), ins(0, "table-clean", { table: rows(n) })]).deck],
+        ["page", ok(deckFor("ink", "report"), [ins(0, "report-page", { ...PAGE, body: "none" }), ins(0, "table-clean", { table: rows(n) })]).deck],
+        ["slot", ok(deckFor("ink", "report"), [ins(0, "report-page", { title: "관별 실적", headline: "두 관이 넘었다", table: rows(n) })]).deck],
+        ["free", ok(deckFor("forest", "pitch"), [ins(0, "table-clean", { title: "관별 실적", table: rows(n) })]).deck],
+        ["box", ok(deckFor("ink", "report"), [ins(0, "table-clean", { table: rows(n) }, { y: 244, h: 231 })]).deck],
+      ];
+      for (const [what, d] of pages) { const t = table(d); t.rows.forEach((h, r) => expect(h, `${what} row ${r}`).toBeGreaterThanOrEqual(least(t)[r])); }
+    });
+
+  it("a share 2px short of the rows takes them: the header's air, then the body type down to its role's least", () => {
+    for (const n of [3, 4, 5, 6]) {
+      const r = ok(deckFor("ink", "report"), [ins(0, "report-page", PAGE), ins(0, "table-clean", { table: rows(n) })]);
+      expect(notes(r), `${n} rows`).not.toContain("the block needs");
+      expect(Math.min(...cellParagraphs(table(r.deck), 1, 1).flatMap((p) => p.runs.map((x) => x.size!)))).toBeGreaterThanOrEqual(18);
+    }
+  });
+
+  it("the fit never says to shorten a table's text: its rows grow", async () => {
+    const d = ok(deckFor("ink", "report"), [ins(0, "report-page", PAGE)]).deck;
+    const r = await fitInsert(d, ins(0, "table-clean", { table: rows(6) }), async (_s, _t, ids) => ({ overflow: new Set(ids), lines: new Map() }));
+    expect(r.notes.join("\n")).not.toContain('"table"');
+  });
+
+  it("lint sees a table that runs over a text under it, as it does a chart", () => {
+    const d = ok(deckFor("ink", "report"), [ins(0, "table-clean", { table: rows(5) }, { y: 200, h: 300 }), { op: "add", slide: 0, element: { type: "text", name: "under", x: 80, y: 480, w: 1120, h: 60, paragraphs: [{ runs: [{ text: "네 관 가운데 두 관이 목표를 넘었다", size: 20 }] }] } }]).deck;
+    expect(lint(d, "text-overlap").map((f) => f.message).join()).toContain('the table "table"');
   });
 });

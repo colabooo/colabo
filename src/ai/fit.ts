@@ -38,6 +38,8 @@ async function trial(deck: Deck, op: any, sq: Squeeze, measure: Measure): Promis
     && paragraphsToText(el.type === "table" ? el.cells.flat().flatMap((c) => c.paragraphs) : el.paragraphs ?? []).trim());
   const m = await measure(slide, r.deck.theme, parts.map((el) => el.id));
   if (!m) return null;
+  // A table's rows grow to their text when the op is committed: no words of it are too long (round r7 B6).
+  for (const el of parts) if (el.type === "table") m.overflow.delete(el.id);
   const overSlots = parts.filter((el) => m.overflow.has(el.id)).map((el) => el.name);
   // A slot that overflows on one line is the box's fault, not the text's: the height one line of its type needs.
   const short = new Map(parts.flatMap((el) => { const need = m.overflow.has(el.id) && m.lines.get(el.id) === 1 ? lineTaller(el) : undefined; return need ? [[el.name, need] as const] : []; }));

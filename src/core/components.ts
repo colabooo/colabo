@@ -8,7 +8,7 @@ import { contrastRatio } from "../lint/color";
 import { CHART_PAD, chartTextW, niceScale } from "./chart";
 import { MB, readAssets, unzipCapped } from "./file";
 import { ElementSchema, HexColor, mapPaint, resolveColor, slotOf, type Element, type Gradient, type ImageEl, type Paragraph, type Run, type ShapeEl, type TableEl, type TextEl, type Theme } from "./model";
-import { CELL_RUN_SIZE, listIndent, RUN_SIZE } from "./textLayout";
+import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, linePx, listIndent, RUN_SIZE } from "./textLayout";
 import { GENERIC_ADVANCES, runAdvances, runType, textAdvance, type Advances } from "../fonts/registry";
 import { keepGrid } from "./table";
 import { normalize, walk } from "./tree";
@@ -2285,6 +2285,18 @@ function placeBlock(children: Element[], top: number, h: number, reach = 0, fixe
   // dropping only as far as reaching the balance line needs.
   const dy = Math.max(top, low) - y0;
   return dy ? children.map((e) => (parts.includes(e) ? { ...e, y: e.y + dy } : e)) : children;
+}
+/** A ruled table whose rows are lower than one line of their type with its padding (the app grows those on commit: round r7
+ * B6, a table 2px over its share of a page, its words one line each, was told to shorten them): its header row gives up its
+ * air first, then in a read deck the body type steps down from 22 inside its body role, so the rows drawn are the rows kept. */
+export function tightTable(t: TableEl, room: number, scale: ScaleId): TableEl {
+  const n = t.rows.length - 1, line = (z: number) => linePx(LINE_HEIGHT, z) + 2 * CELL_PAD, total = t.rows.reduce((a, b) => a + b, 0);
+  if (!t.rules || n < 1 || (total <= room && t.rows.slice(1).every((h) => h >= line(22)))) return t;
+  const sizes = scale === "read" ? [22, ...LADDER.filter((z) => z < 22 && z >= face("body", "read", true).size[0])] : [22];
+  const least = (z: number) => line(z < 22 ? 16 : 18) + n * line(z), z = sizes.find((s) => least(s) <= room) ?? sizes.at(-1)!;
+  const head = Math.max(line(z < 22 ? 16 : 18), Math.min(t.rows[0], room - n * line(z))), body = Math.max(line(z), Math.min(Math.max(...t.rows.slice(1)), Math.floor((room - head) / n)));
+  const rows = [head, ...t.rows.slice(1).map(() => body)], sized = (row: TableEl["cells"][number], size: number) => row.map((c) => ({ ...c, paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, size })) })) }));
+  return { ...t, rows, ...(z < 22 && { cells: t.cells.map((row, r) => sized(row, r ? z : t.header ? 16 : z)) }), h: rows.reduce((a, b) => a + b, 0) };
 }
 /** A ruled table filled into a box it cannot reach with its rows at their most (fillTable: 88px, four lines of air at
  * 22px): its body type steps up the body then lead role, the rows with it (four times the size at most), while every

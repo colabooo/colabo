@@ -459,7 +459,7 @@ describe("r11 item 8: left from the W5 re-review", () => {
 
   const G = { "metric-1": "14년", "label-1": "운영", "metric-2": "62곳", "label-2": "병원", "metric-3": "9명", "label-3": "인력" };
   const second = () => ok(deckFor("forest", "pitch"), [ins(0, "metric-grid", G, { y: 120, h: 200 }), ins(0, "metric-grid", G, { y: 400, h: 200 })]).deck;
-  for (const [what, slot] of [["padded", " metric-1 "], ["unknown", "bogus"], ["a duplicate", "metric-2"], ["another part's", "title"], ["an item it has not", "metric-9"]])
+  for (const [what, slot] of [["padded", " metric-1 "], ["unknown", "bogus"], ["a duplicate", "metric-2"], ["an item it has not", "metric-9"]])
     it(`a slot that is ${what} in a file: the group's replace reads the part by its place (n2)`, () => {
       const raw = structuredClone(second()) as Deck, g = raw.slides[0].elements[1] as GroupEl, names = g.children.map(slotOf);
       (g.children.find((e) => slotOf(e) === "metric-1") as Element).slot = slot;
@@ -469,6 +469,12 @@ describe("r11 item 8: left from the W5 re-review", () => {
       expect([1, 2, 3].map((k) => words(`metric-${k}`))).toEqual(["14년", "62곳", "9명"]);
       expect([1, 2, 3].map((k) => words(`label-${k}`))).toEqual(["운영 햇수", "병원", "인력"]);
     });
+  it("a slot that is another part's, and no part's here, is the recorded one: the replace says what is missing", () => {
+    const raw = structuredClone(second()) as Deck;
+    ((raw.slides[0].elements[1] as GroupEl).children.find((e) => slotOf(e) === "metric-1") as Element).slot = "title";
+    const r = applyOps(decodeDeck(encodeDeck(raw, getAsset)).deck, [ins(0, "metric-grid", {}, { replace: "metric-grid-2" })]);
+    expect(!r.ok && r.message).toContain("needs 'metric-1' filled");
+  });
   it("a part renamed by hand keeps its recorded slot", () => {
     const d = ok(second(), [{ op: "update", target: "metric-4", props: { name: "햇수" } }]).deck;
     const r = ok(d, [ins(0, "metric-grid", undefined, { replace: "metric-grid-2" })]);

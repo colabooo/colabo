@@ -616,19 +616,19 @@ const layoutOfGroup = (e: Element) => e.type !== "group" ? undefined : e.compone
 /** The type role whose largest size bounds a layout's `size` (its main text). */
 const SIZE_ROLE: Record<string, import("./components").Role> = { "hero-stat": "hero", "metric-grid": "hero", "metric-grid-2": "hero", "metric-grid-4": "hero", statement: "statement", "statement-center": "statement", "before-after": "display", pricing: "display" };
 /** Recorded slots that cannot be (W5 re-review n2: a file edited by hand, its group's replace failed): one the layout has not,
- * one two parts claim, or another family's than a part's own name. Such a part is read by its name's number, off by as much as
- * the group's other parts are; where nothing says by how much its slot is dropped and the group is read by rank. Returns how
- * they were read. */
+ * or one two parts claim. Such a part is read by its name's number, off by as much as the group's other parts are (of two
+ * that claim one slot and no name says which, the first has it); where nothing says by how much its slot is dropped and the
+ * group is read by rank. Any other recorded slot is the app's and wins over the name, which is the user's (W6 review M3: a
+ * part renamed in Layers lost its words). Returns how they were read. */
 function cleanSlots(parts: Element[], slots: string[]): string | undefined {
   const known = new Set(slots), fams = new Set(slots.map(family)), count = new Map<string, number>();
   for (const e of parts) count.set(slotOf(e), (count.get(slotOf(e)) ?? 0) + 1);
-  const bad = parts.filter((e) => e.slot !== undefined && (!known.has(e.slot) ? fams.has(family(e.slot)) || fams.has(family(e.name)) || known.has(e.name.replace(/-\d+$/, ""))
-    : count.get(e.slot)! > 1 || (family(e.name) !== family(e.slot) && e.name.replace(/-\d+$/, "") !== e.slot && fams.has(family(e.name)))));
+  const bad = parts.filter((e) => e.slot !== undefined && (!known.has(e.slot) ? fams.has(family(e.slot)) || fams.has(family(e.name)) || known.has(e.name.replace(/-\d+$/, "")) : count.get(e.slot)! > 1));
   if (!bad.length) return undefined;
   const num = (t: string) => Number(/\d+/.exec(t)?.[0] ?? NaN), off = new Map<number, number>();
   for (const e of parts) if (e.slot !== undefined && !bad.includes(e) && /\d/.test(e.slot) && family(e.name) === family(e.slot)) { const d = num(e.name) - num(e.slot); off.set(d, (off.get(d) ?? 0) + 1); }
   const by = [...off].sort((a, b) => b[1] - a[1])[0]?.[0];
-  const said: string[] = [];
+  const said: string[] = [], claims = bad.map((e) => [e, e.slot!] as const);
   for (const e of bad) delete e.slot;
   const used = new Set(parts.filter((e) => e.slot !== undefined).map(slotOf));
   if (by !== undefined) for (const e of bad) {
@@ -638,6 +638,7 @@ function cleanSlots(parts: Element[], slots: string[]): string | undefined {
     used.add(s);
     said.push(`"${e.name}" is "${s}"`);
   }
+  for (const [e, s] of claims) if (e.slot === undefined && known.has(s) && !used.has(s)) { e.slot = s; used.add(s); }
   return said.length ? `a recorded slot of its parts was none the layout could have; they are read as ${said.slice(0, 4).join(", ")}` : undefined;
 }
 /** The slots of a component group's parts renamed by a build that did not record them (a second group or a pasted copy in an

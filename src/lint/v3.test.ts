@@ -1,4 +1,4 @@
-// The spec v3 lint rules at their edges: each case is set up so that one threshold, branch or exemption decides it,
+// The design system's lint rules at their edges: each case is set up so that one threshold, branch or exemption decides it,
 // with the expected numbers worked out by hand in the comments (rules.json values: words.actionTitle hangul [6, 14],
 // contrast.text.min large 3, deck.compositionRun.max keynote 3, deck.stepRun.max 6, type.focal.min keynote 64,
 // type.focalRatio.min keynote 2.5, color.accentHues.max keynote 1, emphasis.dimOpacity max 0.35).

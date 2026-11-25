@@ -2,7 +2,7 @@ export type ThemePref = "system" | "light" | "dark";
 const KEY = "colabo.theme";
 const media = () => (typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null);
 
-// Set to "system" for this session when the preference can't be persisted (spec: failure means system).
+// Set to "system" for this session when the preference can't be persisted.
 let unsaved: ThemePref | null = null;
 
 export function getThemePref(): ThemePref {

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// Design system v3 at its edges, against numbers worked out by hand (comments) or stated in the spec's implementation
-// notes, never against the code's own output: gradient stops in PPTX and CSS, pictures, the first-line shift and
+// The design system at its edges, against numbers worked out by hand (comments) or stated in the plan repo's
+// specs/design-system.md, never against the code's own output: gradient stops in PPTX and CSS, pictures, the first-line shift and
 // line boxes in PPTX, the talk's pace, layouts, chart axes and type size.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";

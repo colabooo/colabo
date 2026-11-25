@@ -37,7 +37,7 @@ export const NS = {
   p: "http://schemas.openxmlformats.org/presentationml/2006/main",
 };
 
-/** Deck theme token → theme slot (context.md colour mapping). */
+/** Deck theme token → theme slot. */
 const SCHEME_SLOT: Record<string, string> = {
   bg: "lt1",
   text: "dk1",

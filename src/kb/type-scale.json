@@ -32,7 +32,7 @@
       }
     },
     "talk": {
-      "source": "spec v2 §2 role table (as built); statement Hangul line height from study §4.2 H2; r3 B13: chart values and categories on a meeting-room TV were the smallest text on the slide (16–18px): at the reading floor (22)",
+      "source": "plan repo specs/design-system.md 3.1 (roles, as built); statement Hangul line height from study §4.2 H2; r3 B13: chart values and categories on a meeting-room TV were the smallest text on the slide (16–18px): at the reading floor (22)",
       "roles": {
         "hero":      { "latin": { "size": [160, 200], "weight": 700, "lineHeight": 1.0,  "tracking": -20 }, "hangul": { "size": [128, 200], "weight": 700, "lineHeight": 1.0,  "tracking": -10 } },
         "display":   { "latin": { "size": [88, 128],  "weight": 700, "lineHeight": 0.95, "tracking": -20 }, "hangul": { "size": [72, 112],  "weight": 700, "lineHeight": 1.2,  "tracking": -10 } },

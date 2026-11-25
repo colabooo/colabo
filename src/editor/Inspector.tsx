@@ -19,7 +19,7 @@ import { faceName, Text } from "./design/Text";
 import { SectionHead } from "./SectionHead";
 import { commit, useStore } from "./store";
 
-// Section order (design §6). A section returns null when the selection has nothing for it;
+// Section order. A section returns null when the selection has nothing for it;
 // new element types add their own sections here.
 const SECTIONS = [Position, Layer, Image, Table, Chart, Fill, Stroke, Effects, Text];
 

@@ -393,7 +393,7 @@
         "lint:composition-run"
       ],
       "status": "existing",
-      "source": "spec v3 §2.1 (keynote-noir: 7 of 10 slides share title-top-left + body); study §7.1",
+      "source": "plan repo specs/design-system.md 2 (keynote-noir: 7 of 10 slides share title-top-left + body); study §7.1",
       "confidence": "estimated",
       "note": "Consecutive slides whose biggest text sits top-left at title size over a body block. Recipes not listed are exempt (report, ir, review pages are meant to repeat)."
     },
@@ -557,7 +557,7 @@
       "status": "existing",
       "source": "study §5.2 R2 (first and last bar only), R3 (YoY on the latest bar), §3.1 K2 (values at bar ends)",
       "confidence": "measured",
-      "note": "focus = only highlighted categories/series; ends = first, last and highlighted; all = every point. Needs chart `labels` modes (spec v3 §4.1)."
+      "note": "focus = only highlighted categories/series; ends = first, last and highlighted; all = every point. These are the chart's `labels` modes."
     },
     "chart.labelAll.max": {
       "value": {
@@ -678,7 +678,7 @@
         "fitter"
       ],
       "status": "existing",
-      "source": "r4 A4, A12: calibrated on round 3 tester A's slides 1 (a label over stars), 27, 30 (photo credits over trees and a ridge) and 31 (a line over the Milky Way) and round 2 tester A's slides 1, 8 and 30, all legible: none is flagged in the app (they were, by the spread's range), against round 2's photo 09 (the Joshua tree under a centred statement: its support line over the crown, 100%), a facade of lit apartment windows (91%) and a flock of birds at dusk (62%), each flagged (rounds/r4/fix/tools/cases.py and positives.json)",
+      "source": "r4 A4, A12: calibrated on round 3 tester A's slides 1 (a label over stars), 27, 30 (photo credits over trees and a ridge) and 31 (a line over the Milky Way) and round 2 tester A's slides 1, 8 and 30, all legible: none is flagged in the app (they were, by the spread's range), against round 2's photo 09 (the Joshua tree under a centred statement: its support line over the crown, 100%), a facade of lit apartment windows (91%) and a flock of birds at dusk (62%), each flagged",
       "confidence": "convention",
       "note": "How strong a photo's edges may be behind words (luminance change across 2 of 512 pixels, the 90th percentile over a cell, after a 5 × 5 median removes stars and specks), as they show through the scrim, before the words read as crossing a texture rather than a calm area."
     },
@@ -751,7 +751,7 @@
       "status": "existing",
       "source": "study §7.2 item 6 (never on data marks, cards or buttons)",
       "confidence": "measured",
-      "note": "Gradients elsewhere (charts, tables, bento tiles, report pages) warn. Purple-band stops warn everywhere (lint:ai-palette). recap-grid takes a background gradient (haze or floor, spec v3 §4.3)."
+      "note": "Gradients elsewhere (charts, tables, bento tiles, report pages) warn. Purple-band stops warn everywhere (lint:ai-palette). recap-grid takes a background gradient (haze or floor)."
     },
     "glow.perSlide.max": {
       "value": 1,

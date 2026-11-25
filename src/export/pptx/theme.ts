@@ -24,7 +24,7 @@ export function themeXml(theme: Theme): string {
   ];
   // a:ea: the font itself, or Pretendard for a bundled Latin-only one (as the app draws Hangul). No script="Hang"
   // entry: PowerPoint sets ko-KR text in it instead of a:ea, so a Malgun Gothic one replaced Pretendard even where
-  // Pretendard is installed (PowerPoint 2016, Windows; spec v2 4.3.7 assumed it was a fallback).
+  // Pretendard is installed (PowerPoint 2016, Windows).
   const font = (tag: string, face: string, ea = eaFont(face)) => el(tag, {}, [
     el("a:latin", { typeface: face }), el("a:ea", { typeface: ea }), el("a:cs", { typeface: face }),
   ]);

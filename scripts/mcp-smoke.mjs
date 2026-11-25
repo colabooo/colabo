@@ -274,7 +274,7 @@ step("table-clean takes the rows given as a ruled table with a total row", ruled
   const chart = parts["ppt/charts/chart1.xml"] ? strFromU8(parts["ppt/charts/chart1.xml"]) : "";
   step("PPTX chart carries the app's plot area layout", chart.includes('<c:layoutTarget val="inner"/>'));
 }
-// Design system v3 (spec 2026-11-20): the talk's length and slide count, a hero number at stage size, a step run, a
+// Design system v3: the talk's length and slide count, a hero number at stage size, a step run, a
 // chart with no value axis and its ends labelled, a framed table column; PPTX deletes the axis and frames the column.
 {
   const timed = await call("apply", { label: "Smoke minutes", ops: [{ op: "setTheme", minutes: 15 }] });

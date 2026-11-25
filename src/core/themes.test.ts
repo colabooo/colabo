@@ -42,7 +42,7 @@ describe("built-in themes", () => {
       const t = runType({ text: "", font: "heading" }, presetTheme(id));
       // b="1" is one flag for a:latin and a:ea: both faces must be bold-style or neither (else PowerPoint fakes bold).
       expect(pptxFace(t.font, t.weight).bold, id).toBe(pptxFace(t.ea, t.eaWeight).bold);
-      // Korean never lighter than 400 (spec 4.2 rule 4)
+      // Korean never lighter than 400 (plan repo specs/design-system.md 4.3, rule 4)
       expect(t.eaWeight).toBeGreaterThanOrEqual(400);
     });
     it(`${id}: has a name in both languages`, () => {

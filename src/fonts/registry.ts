@@ -1,6 +1,6 @@
 import type { Run, Theme } from "../core/model";
 
-// The fonts Colabo ships (design system v2, Tier 1). Everything font-specific comes from here: the @font-face CSS,
+// The fonts Colabo ships (plan repo specs/design-system.md 4.1). Everything font-specific comes from here: the @font-face CSS,
 // the Inspector's font and weight lists, the PPTX typeface per weight, the export warning and the font hand-off.
 // Files live in public/fonts/<id>/ as the foundries publish them (never subset or converted; RFN fonts must stay so),
 // each folder with its licence as OFL.txt; registry.test.ts checks every file against its SHA-256.

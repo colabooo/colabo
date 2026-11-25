@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Design system v3 depth (V3-3): gradient paints, greyscale and shadowed pictures, the night/daylight/ledger themes,
+// Depth: gradient paints, greyscale and shadowed pictures, the night/daylight/ledger themes,
 // product-stage and quote-on-image, and the gradient-use, text-on-image and photo-treatment lint.
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";

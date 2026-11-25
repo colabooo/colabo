@@ -7,7 +7,7 @@ export const SLIDE_H = 720;
 export const HexColor = z.string().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/, "expected #hex");
 export const Color = z.union([z.string().regex(/^[A-Za-z][\w-]*$/), HexColor], { error: "expected a theme token or #hex" });
 export type Color = z.infer<typeof Color>;
-/** A gradient (spec v3 M1): linear (angle 0 = left → right, 90 = bottom → top) or radial (from the centre out to the
+/** A gradient: linear (angle 0 = left → right, 90 = bottom → top) or radial (from the centre out to the
  * box's corners), 2–3 stops, each a colour at a position 0–1 with an optional alpha. PPTX a:gradFill. */
 const GradientSchema = z.strictObject({
   kind: z.enum(["linear", "radial"]),

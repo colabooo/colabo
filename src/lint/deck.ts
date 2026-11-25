@@ -3,7 +3,7 @@ import { chartColors } from "../core/chart";
 import { paragraphsToText } from "../core/text";
 import { leaves, walk } from "../core/tree";
 import { hue } from "./color";
-import { arrangementOf, layoutIdOf, roleSizes as layoutRoleSizes, sizeRemedy } from "../core/components";
+import { arrangementOf, layoutIdOf, roleSizes, sizeRemedy } from "../core/components";
 import { KB_RECIPES, covers, flag, num, pair } from "../kb";
 import { type RuleId, paras, hasText, q, an, fmt, maxSize, fullSlide, furnitureBand, isSeq, textLeaves, isFigure, layoutOf, FURNITURE, sparseSlide } from "./common";
 import { paintHexes } from "./paint";
@@ -24,14 +24,14 @@ const backState = (s: Slide) => {
  * the slides above the tightest size, with the size to hold. Two or three numbers in a row are one role (metric-grid,
  * -2: "metric-#"), four another (components roleFamily), one size a slide (its largest); a step run is one slide. */
 const ROLE_SIZES = new WeakMap<Deck, { slide: number; group: string; message: string }[]>();
-function roleSizes(deck: Deck) {
+function roleSizeWarnings(deck: Deck) {
   const memo = ROLE_SIZES.get(deck);
   if (memo) return memo;
   // Each layout's display sizes as the insert holds them (components roleSizes: one definition for both).
   const sizes = new Map<string, Map<number, { slide: number; group: string }[]>>();
   deck.slides.forEach((s, k) => {
     if (s.stepOf) return;
-    for (const g of s.elements) for (const [key, sz] of layoutRoleSizes(g)) { const at = sizes.get(key) ?? sizes.set(key, new Map()).get(key)!; at.set(sz, [...(at.get(sz) ?? []), { slide: k, group: g.id }]); }
+    for (const g of s.elements) for (const [key, sz] of roleSizes(g)) { const at = sizes.get(key) ?? sizes.set(key, new Map()).get(key)!; at.set(sz, [...(at.get(sz) ?? []), { slide: k, group: g.id }]); }
   });
   const out: { slide: number; group: string; message: string }[] = [];
   // A difference the eye sees side by side (more than 10%) is a warning, with the remedy: hold the role at the size the
@@ -136,7 +136,7 @@ export function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message
     push("blank-slide", "nothing is on this slide; fill it or delete it (deleteSlide)");
   // One role, one size (r5 B14, C4: the finding was filed under slide 1, the cover): on each slide whose role stands
   // larger than the tightest slide's, on its group.
-  if (whole && !slide.stepOf) for (const f of roleSizes(deck).filter((x) => x.slide === i)) push("role-size", f.message, f.group);
+  if (whole && !slide.stepOf) for (const f of roleSizeWarnings(deck).filter((x) => x.slide === i)) push("role-size", f.message, f.group);
   // Filed on the first slide that has the extra hue, which names it (round r7 A16: on slide 1 for a colour on slide 23).
   if (whole && deck.recipe && covers("color.accentHues.max", deck.recipe)) {
     const hues = deckHues(deck), most = num("color.accentHues.max", deck.recipe);

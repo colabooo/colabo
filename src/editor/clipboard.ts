@@ -18,10 +18,12 @@ export function copyOps(slide: Slide, els: Element[], dx: number, dy: number) {
   const all = walk(slide.elements);
   const names = all.map((n) => ({ name: n.el.name }));
   // Every name in a copied subtree is reserved before the next root is planned, so core keeps them as given.
-  const rename = (e: Element): Element => {
+  // A component's renamed part keeps the slot it is, so the copy re-runs (insertComponent replace) as its original does.
+  const rename = (e: Element, part = false): Element => {
     const name = uniqueName({ elements: names }, e.name, e.type);
     names.push({ name });
-    return e.type === "group" ? { ...e, name, children: e.children.map(rename) } : keepGrid({ ...e, name });
+    const as = { name, ...(part && name !== e.name && { slot: e.slot ?? e.name }) };
+    return e.type === "group" ? { ...e, ...as, children: e.children.map((c) => rename(c, part || !!e.component)) } : keepGrid({ ...e, ...as });
   };
   return els.map((src) => {
     const { id: _id, ...el } = rename(translate(src, dx, dy));

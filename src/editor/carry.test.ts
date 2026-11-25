@@ -34,7 +34,7 @@ describe("a page reload carries the editor's state (r2: the web process is recyc
     const s = getState();
     expect(json(s.deck)).toBe(json(before.deck));
     expect([s.history.past.length, s.history.future.length]).toEqual([3, 1]);
-    expect([s.filePath, s.dirty, s.slide, s.documentGeneration]).toEqual(["/docs/talk.colabo", true, 1, before.documentGeneration]);
+    expect([s.filePath, s.dirty, s.slide, s.documentGeneration, s.documentId]).toEqual(["/docs/talk.colabo", true, 1, before.documentGeneration, before.documentId]);
     expect(getAsset(id)?.bytes).toEqual(WIDE_PNG);
     // Slides untouched between steps stay one object, as copy-on-write left them.
     expect(s.history.past[2].slides[0]).toBe(s.deck.slides[0]);

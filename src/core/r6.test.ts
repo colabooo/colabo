@@ -163,7 +163,8 @@ describe("r6 item 5: sizes", () => {
       { op: "addSlide", index: 1 },
       { op: "insertComponent", slide: 1, component: "metric-grid", text: G("섬마을 세 항로가 올해 모두 정시 출항률 목표를 넘겼고 대기 시간도 줄었습니다, 내년에는 항로를 두 개 더 엽니다") },
     ]);
-    const n = notes(r).split("\n").find((l) => /"title" \d+px, but/.test(l)) ?? "";
+    // The title's own part of the line (its numbers, set smaller under a two-line title, take "size").
+    const n = (notes(r).split("\n").find((l) => /"title" \d+px, but/.test(l)) ?? "").split('; "metric-#"')[0];
     expect(n).toMatch(/the title steps down to fit its words \(it has no size option\): shorten it/);
     expect(n).not.toMatch(/"size":/);
     const lint = lintDeck(r.deck).filter((f) => f.rule === "role-size" && /"title"/.test(f.message)).map((f) => f.message).join("\n");

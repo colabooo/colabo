@@ -62,6 +62,10 @@ const base = {
   rotation: z.number().optional(),
   opacity: z.number().min(0).max(1).optional(),
   locked: z.boolean().optional(),
+  /** A component part whose name was taken when it was placed or copied (names are unique on a slide): the slot it is
+   * ("metric-1" drawn as "metric-4"). Unset, its name is its slot. The app's own; slotOf reads it. A hint, not data the
+   * deck needs (as a component record is, recordOf): a value that is no name is dropped, never a deck that does not open. */
+  slot: z.preprocess((v) => (typeof v === "string" && v.trim() ? v.trim() : undefined), z.string().optional()).optional(),
 };
 
 export const TextElSchema = z.strictObject({
@@ -210,7 +214,7 @@ export const ChartElSchema = z.strictObject({
   fontSize: z.number().min(10).max(48).optional(),
   /** The value axis: "full" (gridlines and tick labels, the default), "minimal" (gridlines only), "none" (a baseline). */
   axis: z.enum(["full", "minimal", "none"]).optional(),
-  /** Category names, or series names, kept in colour while the rest recede (bar, line); see core/chart chartPaint. */
+  /** Category names (a pie's slices), or series names, kept in colour while the rest recede; see core/chart chartPaint. */
   highlight: z.array(z.string()).optional(),
   /** The value axis's ends (bar, line): two charts side by side on one measure share them. Unset: from the data
    * (core/chart valueScale); a value past an end widens the axis to it. PPTX c:scaling c:min / c:max. */
@@ -231,7 +235,7 @@ export const ChartElSchema = z.strictObject({
   if (c.min !== undefined && c.max !== undefined && !(c.min < c.max)) issue(`min ${c.min} must be under max ${c.max}`);
   if ((c.min !== undefined || c.max !== undefined) && c.kind === "pie") issue("min and max apply only to bar and line charts");
   if (c.donut && c.kind !== "pie") issue("donut applies only to pie charts");
-  if (c.highlight?.length && c.kind === "pie") issue("highlight applies only to bar and line charts (pie colours every slice)");
+  if (c.highlight?.length && c.kind === "pie" && highlightMode(c) !== "category") issue("a pie's highlight names its categories (the slices it is about)");
   else if (highlightIssue(c)) issue(highlightIssue(c));
   if (c.kind === "pie") {
     if (c.series.length !== 1) issue(`a pie chart takes exactly one series (got ${c.series.length})`);
@@ -240,7 +244,9 @@ export const ChartElSchema = z.strictObject({
 });
 export type ChartEl = z.infer<typeof ChartElSchema> & { paragraphs?: undefined };
 
-type Base = { id: string; name: string; x: number; y: number; w: number; h: number; rotation?: number; opacity?: number; locked?: boolean };
+type Base = { id: string; name: string; x: number; y: number; w: number; h: number; rotation?: number; opacity?: number; locked?: boolean; slot?: string };
+/** The component slot a part is: its name, unless it was renamed when it was placed (a slide's second group of a layout). */
+export const slotOf = (e: { name: string; slot?: string }) => e.slot ?? e.name;
 /** The component a group was inserted as and the options its insert calls gave ("size", "focus", "table-columns"…),
  * saved with the deck: what a replace into the same component keeps of what its call leaves out. `scale` is the type's
  * scale when the group was placed at another width than its design's (insertComponent w): a size it draws there is
@@ -255,6 +261,10 @@ export const ComponentRecordSchema = z.strictObject({
   // `parts`: each body part's type, x, y and w then, so a move is read from the parts that are still there (r8 review: a
   // title deleted by hand lowered the body's top and read as a move).
   at: z.strictObject({ x: z.number(), y: z.number(), w: z.number().nonnegative(), h: z.number().nonnegative(), parts: z.array(z.tuple([z.string(), z.number(), z.number(), z.number()])).optional() }).optional(),
+  // The fill the app set the scrim over the group's photo to: a scrim that has another now was set by hand.
+  scrim: GradientSchema.optional(),
+  // How the app drew each chart (its slot; chartKept as JSON): what its chart has otherwise now was set by hand.
+  look: z.record(z.string(), z.string()).optional(),
 });
 export type ComponentRecord = z.infer<typeof ComponentRecordSchema>;
 /** A saved record as a hint, not data the deck needs (r5 review: a numeric "size" made the whole deck refuse to open):
@@ -271,7 +281,9 @@ export function recordOf(raw: unknown): ComponentRecord | undefined {
   const a = r.at && typeof r.at === "object" && !Array.isArray(r.at) ? (r.at as Record<string, unknown>) : {};
   const parts = Array.isArray(a.parts) ? (a.parts as unknown[]).filter((q): q is [string, number, number, number] => Array.isArray(q) && q.length === 4 && typeof q[0] === "string" && fine(q[1]) && fine(q[2]) && fine(q[3])) : [];
   const at = fine(a.x) && fine(a.y) && fine(a.w) && fine(a.h) && (a.w as number) >= 0 && (a.h as number) >= 0 ? { x: a.x as number, y: a.y as number, w: a.w as number, h: a.h as number, ...(parts.length && { parts }) } : undefined;
-  return { id: r.id, options, ...(fine(r.scale, true) && { scale: r.scale as number }), ...(Object.keys(box).length && { box }), ...(at && { at }) };
+  const scrim = GradientSchema.safeParse(r.scrim);
+  const look = typeof r.look === "object" && r.look && !Array.isArray(r.look) ? Object.fromEntries(Object.entries(r.look).filter((e): e is [string, string] => typeof e[1] === "string")) : undefined;
+  return { id: r.id, options, ...(fine(r.scale, true) && { scale: r.scale as number }), ...(Object.keys(box).length && { box }), ...(at && { at }), ...(scrim.success && { scrim: scrim.data }), ...(look && Object.keys(look).length && { look }) };
 }
 /** Children use slide coordinates; x·y·w·h are the union of the children's unrotated boxes (core keeps it so). */
 // paragraphs?: undefined lets `el.paragraphs ?? []` read any element.

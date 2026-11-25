@@ -89,6 +89,7 @@ function slideOf(op: Op): number {
     case "addSlide":
       return op.index ?? getState().deck.slides.length;
     case "setTheme":
+    case "holdSizes":
       return getState().slide;
   }
 }
@@ -161,6 +162,7 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
   // Any undo/redo/edit by the user replaces this reference; per-op commits with history:false keep it.
   let history = getState().history;
   let pushed = false;
+  let left = getState().deck; // the deck as the batch's last commit left it, before any glide after that
   try {
     const created: string[] = [];
     for (const [i, op] of (ops as Op[]).entries()) {
@@ -196,6 +198,7 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
         history = getState().history;
         pushed = true;
       }
+      left = getState().deck;
       created.push(...r.created);
       done++;
       const landed = landedOn(op);
@@ -205,7 +208,7 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
       if (id) await point(id, ms);
     }
     outcome = "done";
-    return { ok: true, deck: getState().deck, created };
+    return { ok: true, deck: left, created };
   } finally {
     // Once a commit pushed it, `history` is the batch's own undo step; a later user commit makes it differ.
     finished(done, outcome, pushed ? history : null);

@@ -1,4 +1,4 @@
-import { newId, type Cell, type Paragraph, type TableEl, type TableRules } from "./model";
+import { newId, SLIDE_W, type Cell, type Paragraph, type TableEl, type TableRules } from "./model";
 import { CELL_PAD, CELL_RUN_SIZE } from "./textLayout";
 
 const sum = (ns: number[]) => ns.reduce((a,b) => a+b,0);
@@ -121,19 +121,28 @@ export function rowType(t: TableEl, row: number): { size: number; weight?: numbe
   return { size };
 }
 
-/** Whether a ruled table has a filled cell in an outer column (a row set apart with updateCell, a framed first or last
- * column with a fill): one pass over its anchors (r5 review: a lookup per cell made every cellStyle call cubic, a 30×10
- * table's full pass 2.9 s). */
-const outerFill = (t: TableEl) => anchors(t).some(({ col, cell }) => (col === 0 || col + (cell.colSpan ?? 1) === t.columns.length) && !!cellFill(t, cell, col));
+/** How far a ruled table is drawn past its box at its left and right edges: the padding where a cell of that outer column
+ * has a fill (a row set apart with updateCell, a framed first or last column with a fill), else none. The outer columns'
+ * text stays on the table's edges, where the slide's title and the other text start (r6 B11, C11: a fill moved every row's
+ * text 12px off that line), the fill keeps its air past it, and the table's rules end where the fill does (r5 B8, C8: a
+ * fill ran 12px past them). The app's grid and the PPTX's frame are wider by it, still one plain table. One pass over the
+ * anchors (a lookup per cell made every call cubic, r5 review). Never past the slide's edges (W5 review: a table at x 0 was
+ * exported at a negative offset). */
+export function tableOutset(t: TableEl): { l: number; r: number } {
+  if (!t.rules || line(t.rules.sides)) return { l: 0, r: 0 };
+  const p = t.padding ?? CELL_PAD, filled = anchors(t).filter(({ col, cell }) => !!cellFill(t, cell, col));
+  const l = Math.max(0, Math.min(p, t.x)), r = Math.max(0, Math.min(p, SLIDE_W - t.x - t.w));
+  return { l: filled.some(({ col }) => col === 0) ? l : 0, r: filled.some(({ col, cell }) => col + (cell.colSpan ?? 1) === t.columns.length) ? r : 0 };
+}
+/** The table's columns as drawn: the outer ones wider by the outset. */
+export const drawnColumns = (t: TableEl, o = tableOutset(t)) => t.columns.map((w, c) => w + (c === 0 ? o.l : 0) + (c === t.columns.length - 1 ? o.r : 0));
 /** How the cell anchored at (row, col) is laid out: padding (px; a ruled table's outer columns take none at the sides
- * unless it has side rules or a filled outer cell, so their text lines up with the table's edges), the default
- * alignment, size, weight and colour of its text, and whether figures are tabular. A plain grid table gets exactly what
- * it always had. A filled row (r5 B8, C8: its fill ran 12px past the rules) keeps its fill inside the table's edges,
- * where the rules end, and the text of every row moves in by the padding: one left edge for all rows, the fill with air
- * past its text, and in the PPTX a plain table (no shapes beside it to come apart when it is edited). */
+ * unless it has side rules, so their text lines up with the table's edges; what is drawn past the edges, tableOutset, is
+ * added to it), the default alignment, size, weight and colour of its text, and whether figures are tabular. A plain grid
+ * table gets exactly what it always had. */
 export function cellStyle(t: TableEl, row: number, col: number) {
   const a = anchorAt(t, row, col)!, last = a.col + (a.cell.colSpan ?? 1) - 1;
-  const x = t.padding ?? CELL_PAD, inset = !t.rules || !!line(t.rules.sides) || outerFill(t);
+  const x = t.padding ?? CELL_PAD, inset = !t.rules || !!line(t.rules.sides);
   return {
     pad: { t: CELL_PAD, b: CELL_PAD, l: a.col === 0 && !inset ? 0 : x, r: last === t.columns.length - 1 && !inset ? 0 : x },
     align: t.columnAlign?.[a.col], ...rowType(t, a.row), tabular: !!t.rules,

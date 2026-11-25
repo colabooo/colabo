@@ -1,14 +1,19 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { strToU8, zipSync } from "fflate";
 import { newDeck } from "../core/model";
-import { DEFAULT_THEME, matchPreset } from "../core/themes";
-import { commit, getState, select, setAi, setDeck, beginInteraction, endInteraction, setEditing, setPresenting, setSlide, undo } from "../editor/store";
+import { applyOps } from "../core/ops";
+import { decodeDeck } from "../core/file";
+import { DEFAULT_THEME, matchPreset, startingDeck } from "../core/themes";
+import { commit, getState, select, setAi, setDeck, beginInteraction, endInteraction, restoreDeck, setEditing, setPresenting, setSlide, undo } from "../editor/store";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { exportPptx } from "../export/pptx/package";
+import { putAsset } from "../core/assets";
 import { exportPdf, exportPng } from "../export/raster";
 import { flushRecovery } from "../editor/recovery-lifecycle";
 import { agentName, enqueue, handleTool, RECYCLE_MB, recycleIfLarge, startBridge } from "./bridge";
 import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
 import { measureText } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { pointer } from "./pointer";
@@ -55,11 +60,15 @@ describe("handleTool", () => {
 
   it("outline ends with where the deck is saved and whether it changed since (round r1 A22)", async () => {
     const last = async () => ((await handleTool("outline", {})) as { text: string }).text.split("\n").at(-1);
-    expect(await last()).toBe("File: not saved yet (deck_save with a path)");
+    expect(await last()).toBe(`File: not saved yet (deck_save with a path); document ${getState().documentId}`);
     setDeck(newDeck(), "/docs/mine.colabo");
-    expect(await last()).toBe("File: /docs/mine.colabo; saved");
+    expect(await last()).toBe(`File: /docs/mine.colabo; saved; document ${getState().documentId}`);
     addText();
-    expect(await last()).toBe("File: /docs/mine.colabo; unsaved changes");
+    expect(await last()).toBe(`File: /docs/mine.colabo; unsaved changes; document ${getState().documentId}`);
+    // A deck with no file says it too (round r7 A6, B1).
+    setDeck(newDeck(), null);
+    addText();
+    expect(await last()).toBe(`File: not saved yet (deck_save with a path); unsaved changes; document ${getState().documentId}`);
   });
 
   it("apply names new slides with their index; a step run's copies too (round r1 A20)", async () => {
@@ -78,8 +87,8 @@ describe("handleTool", () => {
     select([t.id, b.id]);
     setEditing(b.id);
     const r = await handleTool("outline", {});
-    expect(r.ok && r.text!.split("\n")[0]).toBe(`Viewing: slide 2 [${deck.slides[1].id}]; selected: "title" [${t.id}], "body" [${b.id}]; editing: "body" [${b.id}]`);
-    expect(r.ok && r.text!.split("\n")[1]).toBe(`Slide 1 [${deck.slides[0].id}] bg=bg`);
+    expect(r.ok && r.text!.split("\n")[0]).toBe(`Viewing: slide 2 [${deck.slides[1].id}] index 1; selected: "title" [${t.id}], "body" [${b.id}]; editing: "body" [${b.id}]`);
+    expect(r.ok && r.text!.split("\n")[1]).toBe(`Slide 1 [${deck.slides[0].id}] index 0 bg=bg`);
   });
 
   it("slide_get by index, id, unknown", async () => {
@@ -113,7 +122,7 @@ describe("handleTool", () => {
     // "①" is an item marker, not a word; "(two more)" is two. A claim is a statement too, with its own budget (r5 review:
     // the result never showed it while lint fired on it).
     const most = (await import("../kb")).num("words.statement.max", "latin");
-    expect(r.ok && r.text).toContain(`- slide 1: ${max} of ${max} (claim ${max}); statement "claim" ${max} of ${most}`);
+    expect(r.ok && r.text).toContain(`- slide 1 (index 0): ${max} of ${max} (claim ${max}); statement "claim" ${max} of ${most}`);
   });
   // r5 review: the result counted a recap grid against the budget lint exempts it from.
   it("apply's word count follows lint: a recap grid has no budget", async () => {
@@ -123,7 +132,7 @@ describe("handleTool", () => {
     const r = await handleTool("apply", { label: "t", ops: [{ op: "insertComponent", slide: 0, component: "recap-grid", text: names }] });
     const n = 12 * 4;
     expect(n).toBeGreaterThan(max);
-    expect(r.ok && r.text).toContain(`- slide 1: ${n} words (a recap grid names everything: no word budget)`);
+    expect(r.ok && r.text).toContain(`- slide 1 (index 0): ${n} words (a recap grid names everything: no word budget)`);
     expect(lintDeck(getState().deck).filter((w) => w.rule === "text-density")).toEqual([]);
   });
 
@@ -139,8 +148,8 @@ describe("handleTool", () => {
       const [, b] = threeSlides();
       const r = await handleTool("apply", { ops: [{ op: "update", target: "b", props: { x: 10 } }], label: "x" });
       const text = (r.ok && r.text) || "";
-      expect(text).toContain("\n\nDeck: 3 slides; unchanged slides omitted — call outline to see all\n");
-      expect(slideLines(text)).toEqual([`Slide 2 [${b}] bg=bg`]);
+      expect(text).toContain(`\n\nDeck: 3 slides; unchanged slides omitted — call outline to see all; document not saved yet [${getState().documentId}]\n`);
+      expect(slideLines(text)).toEqual([`Slide 2 [${b}] index 1 bg=bg`]);
     });
 
     it("created and moved slides are listed; deleted ones are named in the summary", async () => {
@@ -151,13 +160,13 @@ describe("handleTool", () => {
       const text = (r.ok && r.text) || "";
       const added = getState().deck.slides.at(-1)!.id;
       expect(getState().deck.slides.map((s) => s.id)).toEqual([d, a, c, added]);
-      expect(text).toContain(`Deck: 4 slides; unchanged slides omitted — call outline to see all; deleted: ${b}\n`);
-      expect(slideLines(text)).toEqual([`Slide 1 [${d}] bg=bg`, `Slide 4 [${added}] bg=bg`]);
+      expect(text).toContain(`Deck: 4 slides; unchanged slides omitted — call outline to see all; document not saved yet [${getState().documentId}]; deleted: ${b}\n`);
+      expect(slideLines(text)).toEqual([`Slide 1 [${d}] index 0 bg=bg`, `Slide 4 [${added}] index 3 bg=bg`]);
     });
 
     it("no omission note when every slide changed", async () => {
       const r = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: { type: "text", name: "t" } }], label: "x" });
-      expect(r.ok && r.text).toContain("\n\nDeck: 1 slide\nSlide 1 [");
+      expect(r.ok && r.text).toContain(`\n\nDeck: 1 slide; document not saved yet [${getState().documentId}]\nSlide 1 [`);
     });
   });
 
@@ -228,6 +237,7 @@ describe("handleTool", () => {
       slide_get: { slide: 0 },
       apply: { ops: [], label: "x" },
       export: { format: "pptx", path: "/tmp/a.pptx" },
+      undo: { label: "x" },
     };
     for (const { name, inputSchema } of TOOLS) {
       // apply's label is advertised as required but only shown next to the cursor, so the bridge accepts it missing.
@@ -243,7 +253,16 @@ describe("handleTool", () => {
     const r = await handleTool("deck_new", {});
     expect(getState().deck).not.toBe(before);
     expect(matchPreset(getState().deck.theme)).toBe(DEFAULT_THEME);
-    expect(r.ok && r.text).toMatch(/^New deck created\.\nSlide 1 \[/);
+    expect(r.ok && r.text).toMatch(/^New deck created: document not saved yet \[d_\w+\]\.\nSlide 1 \[/);
+  });
+
+  it("deck_open says what it mended in the file, and the deck has unsaved changes", async () => {
+    const made = applyOps(newDeck(), [{ op: "add", slide: 0, element: { type: "text", name: "t", x: 80, y: 100, w: 400, h: 60, paragraphs: [{ runs: [{ text: "글" }] }] } }]);
+    const raw = structuredClone(made.ok && made.deck) as any;
+    raw.slides[0].elements[0].h = -48;
+    vi.mocked(readDeckFile).mockResolvedValue(decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(raw)) })).deck);
+    const r = await handleTool("deck_open", { path: "/tmp/a.colabo" });
+    expect(r.ok && r.text).toMatch(/File: \/tmp\/a\.colabo; unsaved changes; .*\nThe file held numbers no element has, mended as it opened \(not saved yet; look at these\):\n- slide 1 "t": its box was 80,100,400,-48/);
   });
 
   it("deck_open reads the path and sets filePath", async () => {
@@ -264,7 +283,7 @@ describe("handleTool", () => {
     expect(writeDeckFile).toHaveBeenCalledWith("/tmp/b.colabo", deck);
     expect(getState().filePath).toBe("/tmp/b.colabo");
     expect(getState().dirty).toBe(false);
-    expect(r).toEqual({ ok: true, text: "Saved to /tmp/b.colabo" });
+    expect(r).toEqual({ ok: true, text: `Saved to /tmp/b.colabo [${getState().documentId}]` });
     expect(await handleTool("deck_save", { path: 3 })).toEqual({ ok: false, error: "deck_save: path must be a string" });
   });
 
@@ -276,11 +295,11 @@ describe("handleTool", () => {
     expect(writeDeckFile).toHaveBeenCalledWith("/tmp/copy.colabo", deck);
     expect(getState()).toMatchObject({ filePath: "/docs/mine.colabo", dirty: true });
     expect(flushRecovery).not.toHaveBeenCalled();
-    expect(r).toEqual({ ok: true, text: "Saved a copy to /tmp/copy.colabo; the open document is still /docs/mine.colabo (unsaved changes kept)" });
+    expect(r).toEqual({ ok: true, text: `Saved a COPY only: what was written to /tmp/copy.colabo is a copy of the open document, /docs/mine.colabo [${getState().documentId}] (1 slide). /docs/mine.colabo is still the open one (unsaved changes kept): apply, render and deck_save with no path go on working on it, not on /tmp/copy.colabo` });
     // Saving to its own path still saves the document.
-    expect(await handleTool("deck_save", { path: "/docs/mine.colabo" })).toEqual({ ok: true, text: "Saved to /docs/mine.colabo" });
+    expect(await handleTool("deck_save", { path: "/docs/mine.colabo" })).toEqual({ ok: true, text: `Saved to /docs/mine.colabo [${getState().documentId}]` });
     expect(getState()).toMatchObject({ filePath: "/docs/mine.colabo", dirty: false });
-    expect(await handleTool("deck_save", { path: "/tmp/copy2.colabo" })).toEqual({ ok: true, text: "Saved a copy to /tmp/copy2.colabo; the open document is still /docs/mine.colabo" });
+    expect(await handleTool("deck_save", { path: "/tmp/copy2.colabo" })).toMatchObject({ ok: true, text: expect.stringMatching(/^Saved a COPY only: .*\/docs\/mine\.colabo is still the open one: /) });
     expect(getState()).toMatchObject({ filePath: "/docs/mine.colabo", dirty: false });
   });
 
@@ -292,13 +311,342 @@ describe("handleTool", () => {
     });
     expect(writeDeckFile).not.toHaveBeenCalled();
     expect((await handleTool("deck_save", { path: "/tmp/C.COLABO" })).ok).toBe(true);
-    expect(await handleTool("deck_save", { path: null })).toEqual({ ok: true, text: "Saved to /tmp/C.COLABO" });
+    expect(await handleTool("deck_save", { path: null })).toEqual({ ok: true, text: `Saved to /tmp/C.COLABO [${getState().documentId}]` });
     vi.mocked(readDeckFile).mockResolvedValue(newDeck());
     expect(await handleTool("deck_open", { path: "/tmp/a.json" })).toEqual({
       ok: false,
       error: "deck_open: path must end with .colabo",
     });
     expect(readDeckFile).not.toHaveBeenCalled();
+  });
+
+  describe("which document a call works on (round r7 A6, B1, B2, C1)", () => {
+    const title = { op: "add", slide: 0, element: { type: "text", name: "t" } };
+
+    it("apply, render, deck_save, export and undo take the document they expect, by path or id, and do nothing on another", async () => {
+      setDeck(newDeck(), "C:\\docs\\Mine.colabo");
+      const id = getState().documentId, before = getState().deck;
+      for (const deck of ["C:\\docs\\Other.colabo", "d_000000"])
+        for (const [tool, args] of [["apply", { ops: [title], label: "x" }], ["render", { slide: 0 }], ["deck_save", { path: "/tmp/b.colabo" }], ["export", { format: "pptx", path: "/tmp/b.pptx" }], ["undo", { label: "x" }]] as const) {
+          const r = await handleTool(tool, { ...args, deck });
+          expect(!r.ok && r.error, tool).toBe(`wrong_deck: the open document is C:\\docs\\Mine.colabo [${id}], not ${deck}; nothing was done. The user or another agent opened it: run outline, and open yours (deck_open) only once outline says this one is saved, or ask the user`);
+        }
+      expect(getState().deck).toBe(before);
+      expect(writeDeckFile).not.toHaveBeenCalled();
+      expect(writeBytes).not.toHaveBeenCalled();
+      expect(captureSlide).not.toHaveBeenCalled();
+      for (const [i, deck] of [id, "C:\\docs\\Mine.colabo", "c:/docs/mine.colabo"].entries()) expect((await handleTool("apply", { ops: [{ ...title, element: { type: "text", name: `t${i}` } }], label: "x", deck })).ok, deck).toBe(true);
+      expect((await handleTool("apply", { ops: [title], label: "x", deck: 3 })).ok).toBe(false);
+    });
+
+    it("the id stays with the document through its first save, and another document has another", async () => {
+      const id = getState().documentId;
+      expect((await handleTool("apply", { ops: [title], label: "x", deck: id })).ok).toBe(true);
+      await handleTool("deck_save", { path: "/tmp/b.colabo", deck: id });
+      expect(getState().documentId).toBe(id);
+      const r = await handleTool("deck_new", {});
+      expect(getState().documentId).not.toBe(id);
+      expect(r.ok && r.text).toContain(getState().documentId);
+      const late = await handleTool("apply", { ops: [title], label: "x", deck: id });
+      expect(!late.ok && late.error).toMatch(/^wrong_deck: the open document is not saved yet \[d_/);
+    });
+
+    it("deck_new and deck_open take a never-saved deck with only its theme set", async () => {
+      for (const tool of ["deck_new", "deck_open"]) {
+        setDeck(startingDeck(), null);
+        expect((await handleTool("apply", { ops: [{ op: "setTheme", preset: "forest", recipe: "pitch", minutes: 20 }], label: "x" })).ok).toBe(true);
+        expect(getState().dirty).toBe(true);
+        vi.mocked(readDeckFile).mockResolvedValue(newDeck());
+        expect((await handleTool(tool, { path: "/tmp/a.colabo" })).ok).toBe(true);
+        expect(getState().dirty).toBe(false);
+      }
+      // A slide, a background, a note, or a file of its own is something to keep.
+      for (const op of [{ op: "addSlide" }, { op: "updateSlide", slide: 0, props: { background: "surface" } }, { op: "updateSlide", slide: 0, props: { notes: "x" } }]) {
+        setDeck(startingDeck(), null);
+        expect(commit([op]).ok).toBe(true);
+        expect((await handleTool("deck_new", {})).ok, op.op).toBe(false);
+      }
+      setDeck(startingDeck(), "/docs/mine.colabo");
+      commit([{ op: "setTheme", preset: "forest" }]);
+      const r = await handleTool("deck_new", {});
+      expect(!r.ok && r.error).toMatch(/^unsaved_changes: the open document \(mine\.colabo \[d_\w+\]\) .*deck_save \(no path: it has one\)/);
+    });
+
+    it("undo takes back the last apply, by its label, and nothing else", async () => {
+      const undoes = async (label: unknown) => handleTool("undo", { label });
+      expect(await undoes("x")).toMatchObject({ ok: false, error: expect.stringContaining("not an apply") });
+      const start = getState().deck;
+      await handleTool("apply", { ops: [title], label: "one" });
+      const one = getState().deck;
+      await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "update", target: "t", props: { x: 10 } }], label: "two" });
+      expect(await undoes("one")).toMatchObject({ ok: false, error: expect.stringContaining('the last apply is "two", not "one"') });
+      const r = await undoes("two");
+      expect(r.ok && r.text).toMatch(/^Undid "two" \(the user can redo it\) in document not saved yet \[d_\w+\]: slide s_\w+ it had added removed; slides it changed are as they were:\nSlide 1 \[/);
+      expect(getState().deck).toBe(one);
+      expect((await undoes("one")).ok).toBe(true);
+      expect(getState().deck).toBe(start);
+      // After a user's edit there is nothing of the agent's to take back.
+      await handleTool("apply", { ops: [title], label: "three" });
+      addText("mine");
+      const mine = getState().deck;
+      expect((await undoes("three")).ok).toBe(false);
+      expect(getState().deck).toBe(mine);
+      undo();
+      setAi({ paused: true });
+      expect(await undoes("three")).toMatchObject({ ok: false, error: expect.stringMatching(/^paused_by_user/) });
+      setAi({ paused: false });
+      expect((await undoes("three")).ok).toBe(true);
+    });
+  });
+
+  describe("a never-saved document is replaced only when nothing in it, its undo or its redo is work (W6 review M1)", () => {
+    const refused = async () => {
+      for (const tool of ["deck_new", "deck_open"]) {
+        vi.mocked(readDeckFile).mockResolvedValue(newDeck());
+        const before = getState(), r = await handleTool(tool, { path: "/tmp/a.colabo" });
+        expect(!r.ok && r.error, tool).toMatch(/^unsaved_changes: the open document \(not saved yet \[d_\w+\]\) (has (unsaved changes|work in its undo history)|is empty but has work in its undo history, which deck_save does not keep .*ask the user)/);
+        expect(getState()).toBe(before);
+      }
+    };
+    beforeEach(() => setDeck(startingDeck(), null));
+
+    it("work the user deleted is one Ctrl+Z away", async () => {
+      addText("a");
+      commit([{ op: "delete", target: "a" }]);
+      await refused();
+      // So is work under a theme set after it.
+      commit([{ op: "setTheme", preset: "forest" }]);
+      await refused();
+    });
+
+    it("work undone is one redo away, though the document reads as clean", async () => {
+      addText("a");
+      undo();
+      expect(getState().dirty).toBe(false);
+      await refused();
+    });
+
+    it("a deleted slide, a note typed and removed", async () => {
+      commit([{ op: "addSlide" }]);
+      commit([{ op: "deleteSlide", slide: 1 }]);
+      await refused();
+      setDeck(startingDeck(), null);
+      commit([{ op: "updateSlide", slide: 0, props: { notes: "x" } }]);
+      commit([{ op: "updateSlide", slide: 0, props: { notes: "" } }]);
+      await refused();
+    });
+
+    it("a recovered draft, and a theme set by hand that no preset gives back", async () => {
+      restoreDeck({ ...startingDeck() }, null);
+      await refused();
+      setDeck(startingDeck(), null);
+      commit([{ op: "setTheme", theme: { colors: { accent1: "#c0392b" } } }]);
+      await refused();
+      setDeck(startingDeck(), null);
+      commit([{ op: "setTheme", preset: "forest" }]);
+      expect((await handleTool("deck_new", {})).ok).toBe(true);
+    });
+
+    it("work pushed off the end of the history counts still", async () => {
+      addText("a");
+      commit([{ op: "delete", target: "a" }]);
+      for (let i = 0; i < 120; i++) commit([{ op: "setTheme", preset: i % 2 ? "forest" : "ink" }]);
+      await refused();
+    });
+
+    it("a file of the empty deck keeps none of it: the work is still refused after deck_save (W6 re-review n5)", async () => {
+      addText("a");
+      commit([{ op: "delete", target: "a" }]);
+      expect((await handleTool("deck_save", { path: "/tmp/empty.colabo" })).ok).toBe(true);
+      expect(getState()).toMatchObject({ dirty: false, filePath: "/tmp/empty.colabo" });
+      for (const tool of ["deck_new", "deck_open"]) {
+        const r = await handleTool(tool, { path: "/tmp/a.colabo" });
+        expect(!r.ok && r.error, tool).toMatch(/^unsaved_changes: the open document \(empty\.colabo \[d_\w+\]\) is empty but has work in its undo history, which deck_save does not keep \(a file holds the slides as they are, not the undo history\): ask the user/);
+      }
+      // Undone by the user, saved with its content: a document like any other.
+      undo();
+      expect((await handleTool("deck_save", {})).ok).toBe(true);
+      expect((await handleTool("deck_new", {})).ok).toBe(true);
+    });
+
+    it("themes an apply set, undone or not, are nothing to keep", async () => {
+      await handleTool("apply", { ops: [{ op: "setTheme", preset: "ink", theme: { colors: { accent1: "#c0392b" } }, recipe: "pitch" }], label: "x" });
+      await handleTool("apply", { ops: [{ op: "setTheme", minutes: 20 }], label: "y" });
+      undo();
+      expect((await handleTool("deck_new", {})).ok).toBe(true);
+    });
+  });
+
+  describe("undo knows its caller and says what it did (W6 review m11)", () => {
+    const [a, b] = [{ key: "session-a", name: "Claude" }, { key: "session-b", name: "Claude" }], label = "Add a slide";
+
+    it("another session's apply is not undone under the same label, its own is", async () => {
+      await handleTool("apply", { ops: [{ op: "addSlide" }], label }, a);
+      const after = getState().deck, r = await handleTool("undo", { label }, b);
+      expect(!r.ok && r.error).toBe(`undo: the last apply, "${label}", was made in another session (a reconnect counts as another); nothing was undone`);
+      expect((await handleTool("undo", { label })).ok).toBe(false);
+      expect(getState().deck).toBe(after);
+      expect((await handleTool("undo", { label }, a)).ok).toBe(true);
+    });
+
+    it("a label given as a number is the label (W6 re-review n10)", async () => {
+      await handleTool("apply", { ops: [{ op: "addSlide" }], label: 5 }, a);
+      const none = await handleTool("undo", {}, a);
+      expect(!none.ok && none.error).toContain('the last apply is "5"');
+      expect((await handleTool("undo", { label: 5 }, a)).ok).toBe(true);
+    });
+
+    it("an apply with no label cannot be undone", async () => {
+      await handleTool("apply", { ops: [{ op: "addSlide" }] }, a);
+      for (const args of [{}, { label: "" }]) expect((await handleTool("undo", args, a)).ok).toBe(false);
+      expect(getState().deck.slides).toHaveLength(2);
+    });
+
+    it("the session comes with the request, the client's name where an older mcp sends none", async () => {
+      vi.stubGlobal("__TAURI_INTERNALS__", {});
+      vi.mocked(invoke).mockImplementation(async (cmd) => (cmd === "ai_start" ? true : undefined));
+      await startBridge();
+      const send = vi.mocked(listen).mock.calls.at(-1)![1] as (e: { payload: object }) => Promise<void>;
+      const call = async (tool: string, args: object, who: object) => {
+        await send({ payload: { rid: "r", tool, args, ...who } });
+        await vi.waitFor(() => expect(vi.mocked(invoke).mock.calls.at(-1)?.[0]).toBe("ai_respond"));
+        const result = (vi.mocked(invoke).mock.calls.at(-1)![1] as { result: { ok: boolean } }).result;
+        vi.mocked(invoke).mockClear();
+        return result.ok;
+      };
+      const one = { client: "claude-code", session: "1" }, two = { client: "claude-code", session: "2" };
+      expect(await call("apply", { ops: [{ op: "addSlide" }], label }, one)).toBe(true);
+      expect(await call("undo", { label }, two)).toBe(false);
+      expect(await call("undo", { label }, one)).toBe(true);
+      expect(await call("apply", { ops: [{ op: "addSlide" }], label }, { client: "codex" })).toBe(true);
+      expect(await call("undo", { label }, { client: "claude-code" })).toBe(false);
+      expect(await call("undo", { label }, { client: "codex" })).toBe(true);
+      vi.mocked(invoke).mockImplementation(async () => {});
+      vi.unstubAllGlobals();
+    });
+
+    it("says the slides gone and back, their order, and the theme", async () => {
+      const text = async (ops: unknown[]) => { await handleTool("apply", { ops, label }, a); const r = await handleTool("undo", { label }, a); return (r as { text: string }).text.split("\n")[0].replace(/^.*\[d_\w+\]/, ""); };
+      expect(await text([{ op: "addSlide" }, { op: "addSlide" }])).toMatch(/^: slides s_\w+, s_\w+ it had added removed$/);
+      expect(await text([{ op: "setTheme", preset: "ink", recipe: "pitch", minutes: 20 }])).toBe(": the theme as it was (no preset); the recipe as it was (none); the minutes as it was (none)");
+      await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "addSlide" }], label: "start" }, a);
+      const [, two, three] = getState().deck.slides.map((s) => s.id);
+      expect(await text([{ op: "deleteSlide", slide: 1 }])).toBe(`: slide ${two} it had deleted put back; slides it changed are as they were:`);
+      expect(await text([{ op: "moveSlide", slide: 2, index: 0 }])).toBe(`: slide ${three} moved back`);
+    });
+  });
+
+  describe("a file is compared as the OS does (W6 review m12)", () => {
+    const P = "/Users/kim/발표.colabo", NFD = P.normalize("NFD");
+    afterEach(() => void vi.mocked(invoke).mockImplementation(async () => {}));
+
+    it("the guard takes another Unicode form, and what the file system says is the open file", async () => {
+      setDeck(startingDeck(), P);
+      expect((await handleTool("render", { slide: 0, deck: NFD })).ok).toBe(true);
+      expect(vi.mocked(invoke)).not.toHaveBeenCalled();
+      expect((await handleTool("render", { slide: 0, deck: "/users/KIM/발표.colabo" })).ok).toBe(false);
+      vi.mocked(invoke).mockImplementation(async (cmd, args) => cmd === "same_file" && (args as { a: string }).a === "/users/KIM/발표.colabo");
+      expect((await handleTool("render", { slide: 0, deck: "/users/KIM/발표.colabo" })).ok).toBe(true);
+      expect((await handleTool("render", { slide: 0, deck: "/Users/kim/other.colabo" })).ok).toBe(false);
+      // A network path is never looked up: that would reach out to its host.
+      vi.mocked(invoke).mockClear();
+      for (const deck of ["//host/share/a.colabo", "\\\\host\\share\\a.colabo"]) expect((await handleTool("render", { slide: 0, deck })).ok).toBe(false);
+      expect(vi.mocked(invoke)).not.toHaveBeenCalled();
+    });
+
+    it("on Windows two Unicode forms of a name are two files: one is no other spelling of the open one (W6 re-review n8)", async () => {
+      const open = "C:/docs/발표.colabo", other = open.normalize("NFD");
+      setDeck(startingDeck(), open);
+      addText("t");
+      vi.mocked(pathExists).mockResolvedValue(false);
+      const r = await handleTool("deck_save", { path: other });
+      expect(r.ok && r.text).toContain(`Saved a COPY only: what was written to ${other}`);
+      expect(vi.mocked(writeDeckFile).mock.calls.at(-1)![0]).toBe(other);
+      expect(getState()).toMatchObject({ filePath: open, dirty: true });
+      expect((await handleTool("render", { slide: 0, deck: other })).ok).toBe(false);
+      // So is a letter only a lower-casing makes another.
+      expect((await handleTool("render", { slide: 0, deck: "C:/docs/발표.colabo".replace("docs", "DOCS") })).ok).toBe(true);
+      setDeck(startingDeck(), "C:/docs/ẞ.colabo");
+      expect((await handleTool("render", { slide: 0, deck: "C:/docs/ß.colabo" })).ok).toBe(false);
+    });
+
+    it("another document opened while the file system answered is not the one expected", async () => {
+      setDeck(startingDeck(), P);
+      vi.mocked(invoke).mockImplementation(async () => { setDeck(startingDeck(), "/Users/kim/other.colabo"); return true; });
+      expect((await handleTool("apply", { ops: [{ op: "addSlide" }], label: "x", deck: "/users/KIM/발표.colabo" })).ok).toBe(false);
+      expect(getState().deck.slides).toHaveLength(1);
+    });
+
+    it("deck_save under another spelling of the open file saves that file, not a copy", async () => {
+      for (const [open, spelt] of [[P, NFD], ["C:\\docs\\Mine.colabo", "c:/docs/mine.colabo"]]) {
+        setDeck(startingDeck(), open);
+        addText("t");
+        vi.mocked(pathExists).mockResolvedValue(true);
+        expect(await handleTool("deck_save", { path: spelt })).toEqual({ ok: true, text: `Saved to ${open} [${getState().documentId}]` });
+        expect(vi.mocked(writeDeckFile).mock.calls.at(-1)![0]).toBe(open);
+        expect(getState().dirty).toBe(false);
+      }
+    });
+  });
+
+  it("images none removes a placed photo, a relative path is still refused (W6b item 4)", async () => {
+    setDeck(startingDeck(), null);
+    const id = await putAsset(Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)));
+    const photo = (images: object, more: object = {}) => handleTool("apply", { label: "p", ops: [{ op: "insertComponent", slide: 0, component: "statement-center", text: { claim: "천천히 걸으면\n더 많이 보인다" }, images, ...more }] });
+    expect((await photo({ image: id })).ok).toBe(true);
+    const has = () => walkAll(getState().deck.slides[0].elements).some((e) => e.type === "image");
+    expect(has()).toBe(true);
+    expect(await photo({ image: "photo.jpg" }, { replace: "statement-center" })).toMatchObject({ ok: false, error: expect.stringContaining("image path must be absolute") });
+    expect((await photo({ image: "none" }, { replace: "statement-center" })).ok).toBe(true);
+    expect(has()).toBe(false);
+  });
+
+  describe("a user's edit around a batch stays theirs", () => {
+    it("undo refuses when the user edited, with or without an undo step, in the batch's last glide", async () => {
+      vi.useFakeTimers();
+      try {
+        for (const opts of [undefined, { history: false }]) {
+          setDeck(newDeck(), null);
+          setAi({ speed: "fast" });
+          const p = handleTool("apply", { label: "glide", ops: [{ op: "add", slide: 0, element: { type: "text", name: "t" } }] });
+          while (!getState().deck.slides[0].elements.length) await vi.advanceTimersByTimeAsync(10);
+          commit([{ op: "add", slide: 0, element: { type: "text", name: "mine" } }], opts); // the op is in, its glide still runs
+          await vi.advanceTimersByTimeAsync(5000);
+          expect((await p).ok).toBe(true);
+          const before = getState().deck, r = await handleTool("undo", { label: "glide" });
+          expect(!r.ok && r.error).toContain("the last change is not an apply");
+          expect(getState().deck).toBe(before);
+        }
+      } finally { vi.useRealTimers(); }
+    });
+
+    it("an animated batch nothing followed is undone", async () => {
+      vi.useFakeTimers();
+      try {
+        setAi({ speed: "fast" });
+        const p = handleTool("apply", { label: "glide", ops: [{ op: "add", slide: 0, element: { type: "text", name: "t" } }] });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect((await p).ok).toBe(true);
+        expect((await handleTool("undo", { label: "glide" })).ok).toBe(true);
+        expect(getState().deck.slides[0].elements).toEqual([]);
+      } finally { vi.useRealTimers(); }
+    });
+
+    it("a replace, and each re-run holdSizes stands for, is stale when the user changed the group since the agent read it", async () => {
+      const claim = (slide: number, claim: string, more = {}) => ({ op: "insertComponent", slide, component: "statement-center", text: { claim, ...more } });
+      const build = { label: "b", ops: [{ op: "setTheme", preset: "forest", recipe: "pitch" }, claim(0, "접수는 짧게"), { op: "addSlide" }, claim(1, "진료는 길게", { size: "64" })] };
+      for (const op of [{ op: "holdSizes" }, { op: "insertComponent", slide: 0, component: "statement-center", replace: "statement-center" }]) {
+        setDeck(newDeck(), null);
+        expect((await handleTool("apply", build)).ok).toBe(true);
+        const g = getState().deck.slides[0].elements[0] as import("../core/model").GroupEl;
+        commit([{ op: "update", target: g.children[0].id, props: { x: g.children[0].x + 30 } }]); // the user nudges the claim
+        const before = getState().deck, r = await handleTool("apply", { label: "h", ops: [op] });
+        expect(!r.ok && r.error, op.op).toMatch(/^op\[0\]: stale: 'statement-center' changed since you last read it/);
+        expect(getState().deck).toBe(before);
+        await handleTool("outline", {});
+        expect((await handleTool("apply", { label: "h", ops: [op] })).ok, op.op).toBe(true);
+      }
+    });
   });
 
   describe("mutating tools respect the user", () => {
@@ -342,7 +690,7 @@ describe("handleTool", () => {
       for (const r of await tryReplace())
         expect(r).toEqual({
           ok: false,
-          error: "unsaved_changes: the current deck has unsaved changes; call deck_save first or ask the user",
+          error: `unsaved_changes: the open document (not saved yet [${getState().documentId}]) has unsaved changes; if it is yours keep them with deck_save (with a path to a new file: it has none yet), which keeps the slides as they are, not the undo history; else ask the user`,
         });
       expect(getState().deck).toBe(before);
       expect(readDeckFile).not.toHaveBeenCalled();
@@ -391,7 +739,7 @@ describe("handleTool", () => {
       const applied = enqueue("apply", { ops, label: "Adding three" });
       await vi.advanceTimersByTimeAsync(300); // into the playback
       const view = await enqueue("outline", {});
-      expect(view?.ok && view.text).toMatch(/^Viewing: slide 1 \[.*\]\nRunning: apply "Adding three" \(\d of 3 ops\), started 0 s ago\nSlide 1/);
+      expect(view?.ok && view.text).toMatch(/^Viewing: slide 1 \[.*\] index 0\nRunning: apply "Adding three" \(\d of 3 ops\), started 0 s ago\nSlide 1/);
       expect((await enqueue("slide_get", { slide: 0 }))?.ok).toBe(true);
       expect((await enqueue("lint", {}))?.ok).toBe(true);
       expect(await enqueue("screenshot", {})).toMatchObject({ ok: true, image: "shot" });
@@ -445,7 +793,7 @@ describe("handleTool", () => {
       it("captures the transition into the slide, from the slide before it, at the given progress", async () => {
         const deck = morphed();
         const r = await handleTool("render", { slide: 1, transition: 0.25 });
-        expect(r).toEqual({ ok: true, text: `Slide 2 of 2 [${deck.slides[1].id}], morph 700 ms from slide 1 at 0.25, 1280×720`, image: "MID" });
+        expect(r).toEqual({ ok: true, text: `Slide 2 of 2 [${deck.slides[1].id}] index 1, document not saved yet [${getState().documentId}], morph 700 ms from slide 1 at 0.25, 1280×720`, image: "MID" });
         expect(captureTransition).toHaveBeenCalledWith(deck.slides[0], deck.slides[1], deck.theme, 0.25);
         expect(captureSlide).not.toHaveBeenCalled();
       });
@@ -457,7 +805,7 @@ describe("handleTool", () => {
         expect(await handleTool("render", { slide: 1, transition: 0.5, step: 0 })).toEqual({ ok: false, error: "render: pass step or transition, not both" });
         expect(await handleTool("render", { slide: 0, transition: 0.5 })).toEqual({ ok: false, error: "render: slide 1 is the first slide; nothing transitions into it" });
         commit([{ op: "setTransition", slide: 1, transition: { effect: "none" } }]);
-        expect(await handleTool("render", { slide: 1, transition: 0.5 })).toEqual({ ok: false, error: "render: slide 2 has no transition (effect none)" });
+        expect(await handleTool("render", { slide: 1, transition: 0.5 })).toEqual({ ok: false, error: `render: slide 2 [${getState().deck.slides[1].id}] index 1 has no transition (effect none)` });
         expect(captureTransition).not.toHaveBeenCalled();
       });
     });
@@ -468,7 +816,7 @@ describe("handleTool", () => {
       vi.mocked(captureSlide).mockResolvedValue("PNG");
       const { deck } = getState();
       const r = await handleTool("render", {});
-      expect(r).toEqual({ ok: true, text: `Slide 2 of 2 [${deck.slides[1].id}], 1280×720`, image: "PNG" });
+      expect(r).toEqual({ ok: true, text: `Slide 2 of 2 [${deck.slides[1].id}] index 1, document not saved yet [${getState().documentId}], 1280×720`, image: "PNG" });
       expect(captureSlide).toHaveBeenCalledWith(deck.slides[1], deck.theme, { hidden: undefined });
     });
 
@@ -477,7 +825,7 @@ describe("handleTool", () => {
       setAi({ paused: true });
       vi.mocked(captureSlide).mockResolvedValue("PNG");
       const { deck } = getState();
-      expect(await handleTool("render", { slide: 0 })).toMatchObject({ ok: true, text: `Slide 1 of 2 [${deck.slides[0].id}], 1280×720` });
+      expect(await handleTool("render", { slide: 0 })).toMatchObject({ ok: true, text: `Slide 1 of 2 [${deck.slides[0].id}] index 0, document not saved yet [${getState().documentId}], 1280×720` });
       expect(await handleTool("render", { slide: deck.slides[1].id })).toMatchObject({ ok: true, text: expect.stringContaining("Slide 2 of 2") });
     });
 
@@ -506,7 +854,7 @@ describe("handleTool", () => {
       it("captures the click state with the hidden set", async () => {
         const { s, a, b } = animated();
         const r = await handleTool("render", { slide: 0, step: 0 });
-        expect(r).toEqual({ ok: true, text: `Slide 1 of 1 [${s.id}], step 0 of 2 (clicks), 1280×720`, image: "PNG" });
+        expect(r).toEqual({ ok: true, text: `Slide 1 of 1 [${s.id}] index 0, document not saved yet [${getState().documentId}], step 0 of 2 (clicks), 1280×720`, image: "PNG" });
         expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, { hidden: new Set([a, b]) });
         await handleTool("render", { slide: 0, step: 1 });
         expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, { hidden: new Set([b]) });
@@ -515,7 +863,7 @@ describe("handleTool", () => {
       it("clamps to the last click", async () => {
         const { s } = animated();
         const r = await handleTool("render", { slide: 0, step: 9 });
-        expect(r).toMatchObject({ ok: true, text: `Slide 1 of 1 [${s.id}], step 2 of 2 (clicks), 1280×720` });
+        expect(r).toMatchObject({ ok: true, text: `Slide 1 of 1 [${s.id}] index 0, document not saved yet [${getState().documentId}], step 2 of 2 (clicks), 1280×720` });
         expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, { hidden: new Set() });
       });
 
@@ -530,7 +878,7 @@ describe("handleTool", () => {
       it("without step, shows everything and counts the clicks", async () => {
         const { s } = animated();
         const r = await handleTool("render", { slide: 0 });
-        expect(r).toMatchObject({ ok: true, text: `Slide 1 of 1 [${s.id}], 1280×720, 2 click steps` });
+        expect(r).toMatchObject({ ok: true, text: `Slide 1 of 1 [${s.id}] index 0, document not saved yet [${getState().documentId}], 1280×720, 2 click steps` });
         expect(captureSlide).toHaveBeenLastCalledWith(s, getState().deck.theme, { hidden: undefined });
       });
     });
@@ -552,8 +900,8 @@ describe("handleTool", () => {
       expect(r.ok).toBe(true);
       const lines = (r.ok && r.text!.split("\n")) || [];
       const s = getState().deck.slides[0];
-      expect(lines).toContain(`- [off-canvas] slide 1 [${s.id}] "Title" [${s.elements[0].id}]: "Title" extends off the slide (left 50px); move or resize it to fit 0..1280×0..720`);
-      expect(lines).toContain(`- [text-density] slide 1 [${s.id}]: 45 words (Title 45); aim for ≤ 30 per slide, move detail to notes`);
+      expect(lines).toContain(`- [off-canvas] slide 1 [${s.id}] index 0 "Title" [${s.elements[0].id}]: "Title" extends off the slide (left 50px); move or resize it to fit 0..1280×0..720`);
+      expect(lines).toContain(`- [text-density] slide 1 [${s.id}] index 0: 45 words (Title 45); aim for ≤ 30 per slide, move detail to notes`);
     });
 
     it("No issues.", async () => {
@@ -592,7 +940,7 @@ describe("handleTool", () => {
       vi.mocked(measureText).mockImplementation(async (s) => ({ overflow: s.id === deck.slides[1].id ? [body.id] : [], orphans: [] }));
       setAi({ paused: true });
       const r = await handleTool("lint", { slide: deck.slides[1].id });
-      expect(r).toEqual({ ok: true, text: `- [text-overflow] slide 2 [${deck.slides[1].id}] "Body" [${body.id}]: "Body" text overflows its box; shorten it, lower the font size or enlarge the box` });
+      expect(r).toEqual({ ok: true, text: `- [text-overflow] slide 2 [${deck.slides[1].id}] index 1 "Body" [${body.id}]: "Body" text overflows its box; shorten it, lower the font size or enlarge the box` });
       expect(measureText).toHaveBeenCalledTimes(1);
       expect(measureText).toHaveBeenCalledWith(deck.slides[1], deck.theme);
       expect(await handleTool("lint", { slide: 9 })).toEqual({ ok: false, error: "slide not found: 9" });
@@ -606,14 +954,14 @@ describe("handleTool", () => {
       expect(measureText).toHaveBeenCalledTimes(1);
       const bad = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: text("Off", -20) }], label: "y" });
       const s = getState().deck.slides[0];
-      expect(bad.ok && bad.text).toContain(`\n\nLint:\n- [off-canvas] slide 1 [${s.id}] "Off" [${s.elements[1].id}]: "Off" extends off the slide (left 20px)`);
+      expect(bad.ok && bad.text).toContain(`\n\nLint:\n- [off-canvas] slide 1 [${s.id}] index 0 "Off" [${s.elements[1].id}]: "Off" extends off the slide (left 20px)`);
       expect(bad.ok && bad.text!.split("Lint:")[1]).not.toContain("Stray");
     });
 
     it("apply after a theme change lints every slide, deck-level rules included", async () => {
       commit([{ op: "addSlide" }]);
       const r = await handleTool("apply", { ops: [{ op: "setTheme", theme: { colors: { accent1: "#7c3aed" } } }], label: "x" });
-      expect(r.ok && r.text!.split("Lint:")[1]).toContain(`- [ai-palette] slide 1 [${getState().deck.slides[0].id}]: theme accent1 #7c3aed`);
+      expect(r.ok && r.text!.split("Lint:")[1]).toContain(`- [ai-palette] slide 1 [${getState().deck.slides[0].id}] index 0: theme accent1 #7c3aed`);
       expect(measureText).toHaveBeenCalledTimes(2);
     });
 
@@ -621,7 +969,7 @@ describe("handleTool", () => {
       vi.mocked(measureText).mockImplementation(async (s) => ({ overflow: s.elements.map((e) => e.id), orphans: [] }));
       const r = await handleTool("apply", { ops: [{ op: "add", slide: 0, element: text("Long", 40) }], label: "x" });
       const s = getState().deck.slides[0];
-      expect(r.ok && r.text).toContain(`\n\nLint:\n- [text-overflow] slide 1 [${s.id}] "Long" [${s.elements[0].id}]: "Long" text overflows its box`);
+      expect(r.ok && r.text).toContain(`\n\nLint:\n- [text-overflow] slide 1 [${s.id}] index 0 "Long" [${s.elements[0].id}]: "Long" text overflows its box`);
     });
 
     it("a measure failure keeps the other rules and says overflow was not checked", async () => {
@@ -1109,7 +1457,7 @@ describe("stale reads", () => {
     await read();
     const id = getState().deck.slides[0].id;
     user({ op: "updateSlide", slide: 0, props: { notes: "mine" } }, { op: "setTransition", slide: 0, transition: { effect: "fade" } });
-    const err = { ok: false, error: `op[0]: ${stale(`slide 1 [${id}]`)}` };
+    const err = { ok: false, error: `op[0]: ${stale(`slide 1 [${id}] index 0`)}` };
     expect(await apply({ op: "updateSlide", slide: 0, props: { notes: "ai" } })).toEqual(err);
     expect(await apply({ op: "setTransition", slide: id, transition: { effect: "push" } })).toEqual(err);
     expect(await apply({ op: "updateSlide", slide: 0, props: { background: "#000000" } })).toMatchObject(ok); // not changed by the user

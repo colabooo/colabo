@@ -97,7 +97,7 @@ function withPendingEdit(s: State): Deck {
   const cell = parseCellKey(edit.id);
   const props = { paragraphs: edit.paragraphs };
   const op = edit.id === s.editing ? { op: "update", target: s.editing, props, exact: true }
-    : cell?.id === s.editing ? { op: "updateCell", target: cell.id, row: cell.row, col: cell.col, props }
+    : cell?.id === s.editing ? { op: "updateCell", target: cell.id, row: cell.row, col: cell.col, props, exact: true }
     : null;
   const r = op && applyOps(s.deck, [op]);
   return r && r.ok ? r.deck : s.deck;

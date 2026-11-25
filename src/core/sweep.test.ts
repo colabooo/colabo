@@ -303,11 +303,12 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
   // value labels (chart.valueLabels; "all" is labels true) and its text at the scale's chart size (talk keeps 16px; show
   // 24 and read 18, the data role's largest in type-scale.json: a read chart's text as large as a table's 18px body).
   // r3 B13: shown and talk charts set their text at the reading floor (type.body.min: show 28, talk 22), and a chart of
-  // five categories or fewer (CHART has two) labels every value and draws no grid (minimal becomes none).
+  // five categories or fewer (CHART has two) labels every value and draws no grid (minimal becomes none). r7 B13: so do
+  // bars that carry every value in any deck.
   const DATA_SIZE = { show: 28, talk: 22, read: 18 };
   for (const e of all) if (e.type === "chart") {
     const l = kbModeOf("chart.valueLabels", recipe), few = scale !== "read" && e.categories.length <= 5 && e.series.length === 1;
-    const axis0 = kbModeOf("chart.axis", recipe), want = { axis: few && axis0 === "minimal" ? "none" : axis0, labels: few || l === "all" ? true : l, size: DATA_SIZE[scale] };
+    const axis0 = kbModeOf("chart.axis", recipe), every = few || (l === "all" && e.kind === "bar" && e.series.length === 1), want = { axis: every && axis0 === "minimal" ? "none" : axis0, labels: few || l === "all" ? true : l, size: c.id === "chart-focus" && e.categories.length <= 3 ? { show: 36, talk: 28, read: 20 }[scale] : DATA_SIZE[scale] }; // r7 C10: two or three bars are the slide
     const got = { axis: e.axis ?? "full", labels: e.labels, size: e.fontSize ?? 16 };
     if (JSON.stringify(got) !== JSON.stringify(want)) out.push(`chart ${e.name} ${JSON.stringify(got)}, the recipe's ${JSON.stringify(want)}`);
   }
@@ -373,7 +374,6 @@ const EXPECTED: [RegExp, string][] = [
   [/^bento \((keynote|launch)\/\w+\/all\): lint weak-hierarchy/, "a bento under a slide title has four levels (slide title, hero title, tile titles, bodies): in a shown deck they cannot each step 2.5× apart; keynote and launch name bento for the recap, where it is the slide (put no title over it) or recap-grid serves"],
   [/^timeline-years \((keynote|launch|pitch|editorial|lesson)\/short\/core\): fills (252|246)px of the 448px room/, "two-character dates and events at their roles' largest still fill under 0.6: talk dates 112 (display, Hangul) → 140 + 20 + 32 + events 32 (lead) × 1.55 + 4 = 54 → 246px; show 104 → 130 + 52 + 44 × 1.5 + 4 = 70 → 252px. Larger would leave the scale"],
   [/^cover-image \(\w+\/long\/all\): credit overflows/, "a half-width cover's text column (x 80–696) shares its foot line with the presenter line: a credit there holds about 24 syllables; the long fill's 37 wrap (the photo half and the head band's label leave no other place)"],
-  [/^pricing \((pitch|lesson)\/(typical|long)\/all\): lint weak-hierarchy: the figure "price-\d" is 56px, no larger than the title/, "three tiers' prices with a unit (\"39,000원\") fill a 293px column at 56px, the size the deck's own title takes in a talk deck (r4: titles share one size): lint calls them competing — two tiers, or a shorter price (\"3.9만 원\"), clear it"],
   [/^product-stage \((keynote|launch)\/long\/(all|core)\): kicker (overflows|overlaps label)/, "a kicker holds 12 syllables (limits: kicker); the long fill's 17 wrap at the show lead role's smallest (36px)"],
 ];
 const RECIPES = KB_RECIPES.map((r) => ({ id: r.id, theme: r.themes[0] }));
@@ -702,10 +702,10 @@ describe("r1: accent discipline in defaults (9)", () => {
     expect(panel("pitch")).toBe("accent1");
     expect(panel("report")).toBe("text");
   });
-  it("kpi-verdict's chart axis is the recipe's", () => {
-    for (const recipe of ["report", "ir"]) {
+  it("kpi-verdict's chart axis is the recipe's, with no grid where every bar carries its value", () => {
+    for (const [recipe, axis] of [["report", "none"], ["ir", "none"]] as const) {
       const chart = insertOne(recipe, { component: "kpi-verdict", text: { "metric-label": "매출", verdict: "+12.7%", chart: CHART } }).find((e) => e.type === "chart") as { axis?: string };
-      expect(chart.axis, recipe).toBe(kbModeOf("chart.axis", recipe));
+      expect(chart.axis, recipe).toBe(axis);
     }
   });
 });

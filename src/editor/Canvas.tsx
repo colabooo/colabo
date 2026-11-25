@@ -745,7 +745,7 @@ export function Canvas() {
     const at=findElement(getState().deck,id);
     const el=typeof at === "string" ? null : getAt(getState().deck.slides[at.slideIndex],at.path);
     const a=el?.type === "table" && anchorAt(el,row,col);
-    const ok = !!a && a.row===row && a.col===col && (JSON.stringify(a.cell.paragraphs)===JSON.stringify(paragraphs) || commit([{op:"updateCell",target:id,row,col,props:{paragraphs}}]).ok);
+    const ok = !!a && a.row===row && a.col===col && (JSON.stringify(a.cell.paragraphs)===JSON.stringify(paragraphs) || commit([{op:"updateCell",target:id,row,col,props:{paragraphs},exact:true}]).ok);
     const cur=getState().tableCell;
     if(getState().editing===id && cur?.row===row && cur.col===col) setEditing(null);
     return ok;

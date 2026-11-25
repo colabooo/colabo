@@ -7,7 +7,7 @@ import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
-const expectedNames = ["deck_new", "deck_open", "deck_save", "outline", "slide_get", "apply", "lint", "render", "export", "pointer", "screenshot"];
+const expectedNames = ["deck_new", "deck_open", "deck_save", "outline", "slide_get", "apply", "undo", "lint", "render", "export", "pointer", "screenshot"];
 
 function checkProtocol(command, args, deadline = 5000, launch = false) {
   return new Promise((resolve, reject) => {
@@ -87,7 +87,7 @@ function checkProtocol(command, args, deadline = 5000, launch = false) {
       if (settled) return;
       assert.ok(Array.isArray(list?.tools) && list.tools.every(tool => typeof tool?.name === "string"
         && tool.inputSchema?.type === "object"), "malformed tools/list result");
-      assert.deepEqual(list.tools.map(tool => tool.name).sort(), [...expectedNames].sort(), "tool names must match the final eleven-tool surface");
+      assert.deepEqual(list.tools.map(tool => tool.name).sort(), [...expectedNames].sort(), "tool names must match the final twelve-tool surface");
       const pointer = list.tools.find(tool => tool.name === "pointer").inputSchema;
       assert.deepEqual(pointer.oneOf?.map(variant => variant.properties?.action?.enum?.[0]), ["move", "click", "drag", "type"], "pointer action schemas");
       assert.ok(pointer.oneOf.every(variant => variant.type === "object" && variant.additionalProperties === false
@@ -214,7 +214,7 @@ try {
       `Usage: node ${fileURLToPath(import.meta.url)} [--launch] <absolute-executable> | --self-test`);
     await checkProtocol(bin, ["mcp"], 5000, launch);
     if (launch) console.log("PASS app tools/call, stdin EOF, server exit and stdout/stderr closure");
-    console.log("PASS initialize, eleven tool names, pointer/screenshot schemas, JSON-RPC-only stdout, and clean exit");
+    console.log("PASS initialize, twelve tool names, pointer/screenshot schemas, JSON-RPC-only stdout, and clean exit");
   }
 } catch (error) {
   console.error(`FAIL ${error.message}`);

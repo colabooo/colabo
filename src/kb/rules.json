@@ -537,7 +537,7 @@
       "status": "existing",
       "source": "study §3.1 K2, §3.9 K11 (no axes), §5.5 item 3 (IR: baseline + labels, consulting: hairline grid)",
       "confidence": "measured",
-      "note": "none = baseline and value labels only; minimal = hairline horizontal grid, no y-axis line; full = today's look.1)."
+      "note": "none = baseline and value labels only; minimal = hairline horizontal grid, no y-axis line, and no grid where every bar carries its value; full = today's look.1)."
     },
     "chart.valueLabels": {
       "value": {

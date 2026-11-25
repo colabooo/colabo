@@ -1,9 +1,10 @@
 // skills/colabo-design/kb/numbers.md: the knowledge base's numbers as the agent reads them (an installed skill holds
 // Markdown, not JSON). kb.test.ts fails when the committed page is stale; `npm run gen:kb` rewrites it.
-import { KB_RECIPES, RULES, TYPE_SCALE } from "./index";
+import { KB_RECIPES, RULES, TYPE_SCALE, face as roleFace, num, pair, scaleOf } from "./index";
 import { SCALE_IDS } from "./schema";
 import { RECIPE_IDS } from "../core/model";
-import { THEME_IDS } from "../core/themes";
+import { THEME_IDS, presetTheme, type ThemeId } from "../core/themes";
+import { runAdvances, textAdvance } from "../fonts/registry";
 
 // Only what the app ships: recipes and themes of a later phase are left out until they exist.
 /** What a word is, for every budget in words: one definition, used by lint (text-density) and the skills. */
@@ -13,6 +14,22 @@ const RECIPES = SHIPPED.map((r) => r.id);
 const show = (v: unknown): string => (Array.isArray(v) ? `${v[0]}–${v[1]}` : typeof v === "boolean" ? (v ? "yes" : "no") : String(v));
 const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
 const head = (cells: string[]) => [row(cells), row(cells.map(() => "---"))];
+
+/** How many slides a minute the recipe's pace gives (r6 A3: the count was seen only once a theme was set); read decks are
+ * sized by findings. */
+const perMinute = (s: number) => String(Math.round((60 / s) * 10) / 10);
+const lengthLine = (id: string) => {
+  if (scaleOf(id) === "read") return [];
+  const [lo, hi] = pair("pace.secondsPerSlide", id);
+  return [`- Length: aim ${perMinute(num("pace.aim", id))} slide${num("pace.aim", id) === 60 ? "" : "s"} a minute of talk (${perMinute(hi)} for an audience that needs a slower pace, ${perMinute(lo)} at most), a step run once; \`outline\` says the count for your \`minutes\` once they are set.`];
+};
+/** What one line of a content title holds at the recipe's largest title size, in its widest theme face (r6 C6: no budget
+ * for a 56px title, found by trial). */
+const titleLine = (id: string, themes: string[]) => {
+  const size = roleFace("title", scaleOf(id), true).size[1], least = roleFace("title", scaleOf(id), true).size[0];
+  const fit = (sample: string) => Math.min(...themes.map((t) => { const theme = presetTheme(t as ThemeId); return Math.floor((1120 * 0.94) / (textAdvance(sample, runAdvances({ text: "", font: "heading", size }, theme)) * size / [...sample].length)); }));
+  return `- Titles: one line at ${size}px holds about ${fit("도서관 이용이 한 해에 크게 늘었습니다")} Hangul characters, spaces included (${fit("Library visits grew in every branch this year")} Latin); a longer one takes two lines (break it yourself) or steps down, to ${least}px at least.`;
+};
 
 export function renderNumbers(): string {
   const entries = Object.entries(RULES);
@@ -73,6 +90,8 @@ export function renderNumbers(): string {
       "",
       // Layouts that ship in a later phase (id*) are left out until they exist.
       ...r.beats.map((b) => `- \`${b.id}\`${b.repeat ? " (repeats per section)" : ""} ${b.min}–${b.max}: ${b.layouts.filter((l) => !l.endsWith("*")).map((l) => `\`${l}\``).join(", ") || "(none yet)"}${b.note ? ` — ${b.note}` : ""}`),
+      ...lengthLine(r.id),
+      titleLine(r.id, r.themes.filter((t) => (THEME_IDS as string[]).includes(t))),
       `- Motion: transition ${r.motion.transition.effect}${r.motion.transition.duration ? ` ${r.motion.transition.duration} ms` : ""}${r.motion.transition.sectionEffect ? `, into sections ${r.motion.transition.sectionEffect}` : ""}; builds ${r.motion.builds}${r.motion.note ? ` (${r.motion.note})` : ""}.`,
       `- Furniture: page numbers ${show(r.furniture.pageNumber)}, section label ${show(r.furniture.sectionLabel)}, deck mark ${show(r.furniture.deckMark)}, source ${r.furniture.source}.`,
       `- Backgrounds: ${r.background.states} (${r.background.note}).`,

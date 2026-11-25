@@ -140,6 +140,8 @@ conference talks and tech keynotes: an idea or a body of work presented on stage
 - `section-close` 0–1: `statement-center`, `hero-stat`
 - `recap` 0–1: `recap-grid`, `bento`
 - `close` 1–1: `closing-line` — the one line to remember + where to go next
+- Length: aim 2.5 slides a minute of talk (2 for an audience that needs a slower pace, 4 at most), a step run once; `outline` says the count for your `minutes` once they are set.
+- Titles: one line at 52px holds about 27 Hangul characters, spaces included (38 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
 - Motion: transition none, into sections fade; builds speaking-order (entering focal element fades ~400ms; supporting line 150–250ms later; lists and diagrams by focus (dim) steps).
 - Furniture: page numbers no, section label no, deck mark yes, source when-data.
 - Backgrounds: 2 (dark and light by section, or the section openers on the inverted panel (section-panel: the text colour full-bleed, its words in the background colour); surface sits too close to bg to mark a section on a light theme).
@@ -156,6 +158,8 @@ product or feature launches: what it is, what it does, how good it is, when you 
 - `availability` 1–2: `availability`, `pricing`
 - `recap` 0–1: `recap-grid`, `bento`
 - `close` 1–1: `closing-line`
+- Length: aim 2.5 slides a minute of talk (2 for an audience that needs a slower pace, 4 at most), a step run once; `outline` says the count for your `minutes` once they are set.
+- Titles: one line at 52px holds about 27 Hangul characters, spaces included (36 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
 - Motion: transition none, into sections fade; builds speaking-order (product reveal may take a 600–800ms morph from a cropped detail to the whole).
 - Furniture: page numbers no, section label no, deck mark yes, source when-data.
 - Backgrounds: 2 (light for software, dark for hardware/premium sections).
@@ -165,7 +169,7 @@ product or feature launches: what it is, what it does, how good it is, when you 
 investor and sales decks presented live (and sent afterwards). Scale talk; themes cobalt, forest, marigold, tomato; mix statement 0.3 / evidence 0.5 / breather 0.2.
 
 - `open` 1–1: `cover`, `cover-image`
-- `section-open` (repeats per section) 0–1: `section`, `section-panel` — past about 12 slides, before each group of beats (problem–solution, traction–market, model–team–plan)
+- `section-open` (repeats per section) 0–1: `section-panel` — past about 12 slides, before each group of beats (problem–solution, traction–market, model–team–plan); the accent panel, not section, whose next lines are small on the page's own ground
 - `problem` 1–2: `statement`, `statement-center`, `hero-stat`
 - `solution` 1–2: `split-image`, `screenshot`, `product-stage`
 - `why-now` 0–1: `statement`, `chart-focus`, `timeline-years`
@@ -173,9 +177,11 @@ investor and sales decks presented live (and sent afterwards). Scale talk; theme
 - `market` 1–1: `metric-grid-2`, `chart-focus`, `hero-stat`
 - `competition` 1–1: `matrix-2x2`, `feature-matrix`
 - `model` 1–1: `pricing`, `spec-list`, `process`
-- `team` 1–1: `team`
+- `team` 1–1: `team`, `team-list`, `metric-grid` — photos, names without photos, or facts only: the metric-grid with its variant lead when the deck has one already
 - `plan` 0–1: `timeline-years`, `metric-grid`
 - `close` 1–1: `closing` — the ask (amount, use) and the next step with dates
+- Length: aim 1 slide a minute of talk (0.7 for an audience that needs a slower pace, 2 at most), a step run once; `outline` says the count for your `minutes` once they are set.
+- Titles: one line at 56px holds about 26 Hangul characters, spaces included (34 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
 - Motion: transition fade 300 ms, into sections fade; builds sparing (no element animation in the version that is sent).
 - Furniture: page numbers yes, section label yes, deck mark no, source required.
 - Backgrounds: 3 (bg, accent panel for sections, surface for the ask).
@@ -188,6 +194,8 @@ talks, humanities, annual reports, culture. Scale talk; themes paper, ink, moss,
 - `section-open` (repeats per section) 1–1: `section`, `feature-name`
 - `section-body` 3–8: `split-image`, `quote-portrait`, `quote-on-image`, `label-list`, `image-full`, `statement`, `image-grid`, `chart-focus` — alternate a text slide and an image slide
 - `close` 1–1: `closing-line`, `closing`
+- Length: aim 1 slide a minute of talk (0.7 for an audience that needs a slower pace, 1.5 at most), a step run once; `outline` says the count for your `minutes` once they are set.
+- Titles: one line at 56px holds about 23 Hangul characters, spaces included (35 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
 - Motion: transition fade 400 ms, into sections fade; builds sparing.
 - Furniture: page numbers no, section label yes, deck mark no, source when-data.
 - Backgrounds: 2 (bg and surface; photos do the rest).
@@ -202,6 +210,8 @@ teaching and workshops. Scale talk; themes moss, marigold, cobalt, daylight; mix
 - `section-body` 3–7: `process`, `label-list`, `image-grid`, `comparison`, `before-after`, `focus-list`, `screenshot`, `chart-focus`, `statement`
 - `recap` 1–1: `label-list`, `recap-grid` — every 5–7 slides
 - `close` 1–1: `closing` — assignment and next session
+- Length: aim 0.7 slides a minute of talk (0.5 for an audience that needs a slower pace, 1 at most), a step run once; `outline` says the count for your `minutes` once they are set.
+- Titles: one line at 56px holds about 23 Hangul characters, spaces included (34 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
 - Motion: transition fade 300 ms, into sections fade; builds speaking-order.
 - Furniture: page numbers yes, section label yes, deck mark no, source when-data.
 - Backgrounds: 2 (bg and one section state).
@@ -216,6 +226,7 @@ Korean business reports, public sector, management meetings (보고서형). Scal
 - `section-open` (repeats per section) 1–1: `section-panel`, `agenda-progress`
 - `section-body` 3–6: `report-page`, `table-clean`, `chart-focus`, `kpi-verdict`, `exhibit`, `metric-grid`, `spec-list`, `comparison`
 - `close` 1–1: `closing` — decisions requested: owner, item, date
+- Titles: one line at 40px holds about 36 Hangul characters, spaces included (50 Latin); a longer one takes two lines (break it yourself) or steps down, to 32px at least.
 - Motion: transition none; builds none.
 - Furniture: page numbers yes, section label yes, deck mark no, source required.
 - Backgrounds: 2 (bg for pages, inverted panel for sections).
@@ -231,6 +242,7 @@ earnings releases, investor updates, investor days (read decks with figures). Sc
 - `section-body` 2–8: `kpi-verdict`, `exhibit`, `table-clean`, `chart-focus`, `report-page` — one segment or metric per slide; current period in accent1, prior in accent2
 - `outlook` 0–1: `report-page`, `spec-list`, `timeline-years`
 - `close` 1–1: `closing` — IR contact; 감사합니다 allowed (closing.thanksOnly)
+- Titles: one line at 40px holds about 36 Hangul characters, spaces included (50 Latin); a longer one takes two lines (break it yourself) or steps down, to 32px at least.
 - Motion: transition none; builds none.
 - Furniture: page numbers yes, section label yes, deck mark no, source required.
 - Backgrounds: 1 (one background; segments differ by tab colour, not page colour).
@@ -244,6 +256,7 @@ internal reviews: weekly / monthly business reviews, project status, post-mortem
 - `body` 2–10: `kpi-verdict`, `chart-focus`, `table-clean`, `comparison`, `before-after`, `timeline-years`, `focus-list`, `report-page`
 - `risks` 0–1: `label-list`, `table-clean`
 - `close` 1–1: `closing` — decisions and owners
+- Titles: one line at 40px holds about 36 Hangul characters, spaces included (51 Latin); a longer one takes two lines (break it yourself) or steps down, to 32px at least.
 - Motion: transition none; builds none.
 - Furniture: page numbers yes, section label yes, deck mark no, source required.
 - Backgrounds: 1 (one background).

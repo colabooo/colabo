@@ -49,7 +49,7 @@ export function viewLine(deck: Deck, view: { slide: number; selection: string[];
   const selected = names(view.selection);
   const editing = view.editing ? names([view.editing]) : "";
   return [
-    `Viewing: slide ${view.slide + 1}${s ? ` [${s.id}]` : ""}`,
+    `Viewing: slide ${view.slide + 1}${s ? ` [${s.id}] index ${view.slide}` : ""}`,
     ...(selected ? [`selected: ${selected}`] : []),
     ...(editing ? [`editing: ${editing}`] : []),
   ].join("; ");
@@ -99,11 +99,19 @@ export function mixLine(deck: Deck): string {
   // explainer, a last word) is named as both: no rule tells them apart (r7 review: "추가 설명: 산식" was called a closing
   // word). Only the slide's own content is read, not its furniture (r7 review: a deck name "Backup …" made a Q&A slide
   // the appendix).
-  const APPENDIX = /부록|참고 ?자료|appendix|backup/i, THANKS = /감사(합니다|드립니다|드려요|해요)|감사\s*[.!]?\s*$|고맙|질문(?!지)|궁금|물어\s*(보|봐)|문의\s*(사항|처|주세요|:)|Q\s*&\s*A|\bthank(s|\s+you)\b|\bquestions?\b(?!\s*\d)/i;
+  // A closing word is read line by line, as what the line says, not a word it holds (r8 review's edge cases: "2026년 내부
+  // 감사" ends on the word for an audit, "Q&A 412건 분석" and "고객이 궁금해한 점" name data, "Thanks to three partners" starts a
+  // finding): a thanks addressed to the room, an invitation to ask, or the words alone.
+  const APPENDIX = /부록|참고 ?자료|appendix|backup/i;
+  const THANKS = [/감사(합니다|드립니다|드려요|해요|했습니다)/, /^(끝까지|들어|경청|참석|함께|시간).*감사\s*[.!]?$/, /^\W*감사(의 (말|말씀|인사))?\s*[.!]?$/, /고맙(습니다|네요|다|워요)/,
+    /질문\s*(있으|있나|받|주세|주십|환영|시간|하세|해\s*주)/, /^\W*질문(과 답변|\s*(및|·|과)\s*(답변|토론))?\s*[.!?]?$/, /궁금(한|하신)\s*(점|것|게|내용)[^,]*(있|물|여쭤|말씀|질문|주세|문의)/, /궁금하(세요|신가요|시면|면)/, /(물어|여쭤)\s*(보|봐)(세요|주세요|십시오|시면|\s*주)/, /^\W*문의\s*(사항|처)?\s*[.!]?$/, /문의\s*(사항|처)?\s*(주세요|주십|바랍니다|환영|:)/,
+    /^\W*Q\s*&\s*A\W*$/i, /Q\s*&\s*A\s*(시간|세션|session|time)/i, /\bthank\s+you\b/i, /^\W*(many )?thanks\W*$/i, /^\W*thanks\b(?! to\b)[^.]*\b(listening|coming|joining|time|attention)\b/i, /^\W*(any |your |more )?questions?\W*$/i, /\b(take|welcome|have|any) (your |any )?questions\b/i];
+  const lines = (s: Slide) => walk(s.elements.filter((e) => !FURNITURE.has(layoutOf(e) ?? ""))).flatMap((n) => n.el.paragraphs ?? []).flatMap((p) => p.runs.map((x) => x.text).join("").split("\n")).map((t) => t.trim()).filter(Boolean);
+  const thanks = (s: Slide) => lines(s).some((t) => THANKS.some((r) => r.test(t)));
   const words = (s: Slide) => walk(s.elements.filter((e) => !FURNITURE.has(layoutOf(e) ?? ""))).flatMap((n) => n.el.paragraphs ?? []).map((p) => p.runs.map((x) => x.text).join("")).join(" ");
   const quiet = (s: Slide) => !APPENDIX.test(words(s)) && !walk(s.elements).some((n) => n.el.type === "table" || n.el.type === "chart") && idsOf(s).length > 0 && idsOf(s).every((id) => MIX_CLASS[id] === "statement" || CLOSE.test(id));
   const tail = after.findIndex((s) => !quiet(s)), lead = tail < 0 ? after : after.slice(0, tail), appendix = tail < 0 ? [] : after.slice(tail);
-  const closing = lead.filter((s) => THANKS.test(words(s))), unclear = lead.filter((s) => !THANKS.test(words(s)));
+  const closing = lead.filter(thanks), unclear = lead.filter((s) => !thanks(s));
   const nums = (ss: Slide[]) => ss.map((s) => deck.slides.indexOf(s) + 1).join(", ");
   const afterLine = `${closing.length ? `; after the close, a closing word (presented, outside the mix): slide${closing.length > 1 ? "s" : ""} ${nums(closing)}` : ""}${unclear.length ? `; after the close, a statement that is a closing word or the appendix's opener (outside the mix either way; a thanks or a Q&A line reads as the closing word, an "부록"/"Appendix" title as the appendix): slide${unclear.length > 1 ? "s" : ""} ${nums(unclear)}` : ""}${appendix.length ? `; after the close, an appendix (not presented, outside the mix): slide${appendix.length > 1 ? "s" : ""} ${nums(appendix)}` : ""}`;
   // An earlier closing slide is not evidence: it is a close said twice, outside the mix and named.
@@ -133,7 +141,7 @@ export function mixLine(deck: Deck): string {
 export function outline(deck: Deck, only: (s: Slide) => boolean = () => true): string {
   return deck.slides
     .flatMap((s, i) => !only(s) ? [] : [
-      `Slide ${i + 1} [${s.id}] bg=${paint(s.background)}${s.stepOf ? ` step of [${s.stepOf}]` : ""}`,
+      `Slide ${i + 1} [${s.id}] index ${i} bg=${paint(s.background)}${s.stepOf ? ` step of [${s.stepOf}]` : ""}`,
       ...(s.transition.effect === "none"
         ? []
         : [`  transition: ${s.transition.effect} ${s.transition.duration}ms${s.transition.from ? ` from ${s.transition.from}` : ""}`]),

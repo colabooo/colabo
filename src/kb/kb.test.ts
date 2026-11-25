@@ -257,6 +257,36 @@ describe("design knowledge base", () => {
     for (const r of ["report", "review", "ir"]) expect(read(`skills/colabo-deck/kb/recipes/${r}.md`), r).toMatch(/Figures and their reasons on one page/);
     expect(read("src/ai/tools.ts")).toMatch(/"role" on a text sets it in the deck's own style/);
   });
+  // r6 (round 6's testers): what they looked for and did not find, or found said two ways.
+  it("the slides a minute are known before a theme is set, and a title's characters a line (A3, C6)", () => {
+    const numbers = read("skills/colabo-design/kb/numbers.md");
+    expect(numbers.match(/^- Length: aim [\d.]+ slides? a minute of talk/gm)).toHaveLength(5);
+    expect(numbers.match(/^- Titles: one line at \d+px holds about \d+ Hangul characters/gm)).toHaveLength(8);
+    expect(read("skills/colabo-deck/SKILL.md")).toMatch(/the recipe's Length line in `kb\/numbers\.md`/);
+  });
+  it("where an estimate's arithmetic goes in a deck presented and then sent, one way (C14)", () => {
+    const pitch = read("skills/colabo-deck/kb/recipes/pitch.md");
+    expect(pitch).toMatch(/the arithmetic in short in the source line/);
+    expect(pitch).not.toMatch(/with the arithmetic in the notes \(`before-after`/);
+    expect(read("skills/colabo-deck/SKILL.md")).toMatch(/an estimate's arithmetic goes in short in its source line, in full in the notes/);
+  });
+  it("a pitch opens its sections on the panel, said in the recipe file and its beats (C4)", () => {
+    expect(read("skills/colabo-deck/kb/recipes/pitch.md")).toMatch(/`section-panel`, the full-bleed accent panel \(the recipe's section background\)/);
+    expect(KB_RECIPES.find((r) => r.id === "pitch")!.beats.find((b) => b.id === "section-open")!.layouts).toEqual(["section-panel"]);
+  });
+  it("slide numbers and indexes, a re-fit by an empty replace, the cover's two lines, bullets that repeat figures (A7, A13, B4, B14)", () => {
+    const deck = read("skills/colabo-deck/SKILL.md"), layouts = read("skills/colabo-design/kb/layouts.md"), report = read("skills/colabo-deck/kb/recipes/report.md"), tools = read("src/ai/tools.ts");
+    expect(deck).toMatch(/Results count slides from 1 and show the 0-based index beside it/);
+    expect(deck).toMatch(/`insertComponent` with `replace` and no `text` re-fits the group as it is/);
+    expect(layouts).toMatch(/A `replace` with no `text` re-fits the group as it is/);
+    expect(tools).toMatch(/with no text at all it re-fits the group as it is/);
+    expect(report).toMatch(/its `label` names the kind of document or the meeting, not the organisation again/);
+    expect(report).toMatch(/Bullets say what the figures do not/);
+  });
+  it("a filled table row, as it is drawn (B11, C11)", () => {
+    for (const f of ["skills/colabo-design/SKILL.md", "skills/colabo-design/kb/layouts.md"]) expect(read(f), f).not.toMatch(/every row's text moves in/);
+    expect(read("skills/colabo-design/SKILL.md")).toMatch(/the text of every row stays on the table's edges/);
+  });
   // The blind-deck test briefs (plan/progress/blind-deck-briefs) must not leak into what testers read, or the test
   // stops being blind: round 4's tester C found its own customer's sentences in pitch.md.
   it("shipped skills and tool text carry no example from the blind-deck test briefs", () => {
@@ -265,7 +295,7 @@ describe("design knowledge base", () => {
       // The built-ins' descriptions ship too: outline components: true lists them (r4 C2 read one of C's lines there).
       "src/ai/tools.ts", "src/kb/numbers.ts", "src/core/components.ts",
     ];
-    const BRIEF = /빛공해|밤하늘|은하수|모루|베이커리|매장 순증|출점|루트온|한결|김포|이천|배차|정시율|객단가|A사|B사|경영회의|물류팀|미국 기준|야외 조명|철새|바다거북|유류비/g;
+    const BRIEF = /빛공해|밤하늘|은하수|모루|베이커리|매장 순증|출점|루트온|한결|김포|이천|배차|정시율|객단가|A사|B사|경영회의|물류팀|미국 기준|야외 조명|철새|바다거북|유류비|12명, 31곳|39,000원|6\.6%|[−-]1\.4%|87% and 94%|\+[78]%p|"20분"|a89f93/gi;
     for (const f of files) expect(read(f).match(BRIEF), f).toBeNull();
   });
 });

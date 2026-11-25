@@ -81,6 +81,7 @@ fn main() {
             files::read_file,
             files::write_file,
             files::path_exists,
+            files::same_file,
             files::save_font_files,
             files::ffmpeg_available,
             files::ffmpeg_mp4,

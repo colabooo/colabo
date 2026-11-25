@@ -86,6 +86,34 @@ pub fn path_exists(path: String) -> Result<bool, String> {
     Ok(checked_path(&path, &EXISTS_EXTENSIONS)?.exists())
 }
 
+/// The two deck paths are one directory entry: what a write to either replaces (write_atomic renames over the entry, so a
+/// link to the file is another one). Off the main thread: a mapped network drive can take its time.
+#[tauri::command(async)]
+pub fn same_file(a: String, b: String) -> bool {
+    let (Ok(a), Ok(b)) = (checked_path(&a, &["colabo"]), checked_path(&b, &["colabo"])) else { return false };
+    let dir = |p: &Path| p.parent().and_then(|d| fs::canonicalize(d).ok());
+    if dir(a).is_none() || dir(a) != dir(b) {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let id = |p: &Path| fs::symlink_metadata(p).ok().filter(|m| m.nlink() == 1).map(|m| (m.dev(), m.ino()));
+        id(a).is_some() && id(a) == id(b)
+    }
+    #[cfg(not(unix))]
+    {
+        // The name on the disk, as the disk reads the one given: its case rules, and two Unicode forms of one name are two files.
+        // A link is its own entry, and one that is not there yet has no name on the disk: by the name given.
+        let on_disk = |p: &Path| fs::symlink_metadata(p).ok().filter(|m| !m.is_symlink()).and_then(|_| fs::canonicalize(p).ok());
+        match (on_disk(a), on_disk(b)) {
+            (Some(x), Some(y)) => x == y,
+            (None, None) => a.file_name().zip(b.file_name()).is_some_and(|(x, y)| x.eq_ignore_ascii_case(y)),
+            _ => false,
+        }
+    }
+}
+
 #[tauri::command]
 pub fn write_file(request: Request<'_>) -> Result<(), String> {
     let path: String = serde_json::from_str(
@@ -295,6 +323,49 @@ fn encode_with_ffmpeg(target: &Path, data: &[u8], frames: &[(usize, u64)]) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_file_is_the_os_s_reading_of_the_path() {
+        let dir = std::env::temp_dir().join(format!("colabo-same-{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir_all(dir.join("sub")).unwrap();
+        let path = |name: &str| dir.join(name).display().to_string();
+        let same = |a: &str, b: &str| same_file(path(a), path(b));
+        fs::write(dir.join("Deck.colabo"), b"x").unwrap();
+        fs::write(dir.join("other.colabo"), b"x").unwrap();
+        assert!(same("Deck.colabo", "Deck.colabo"));
+        assert!(same("Deck.colabo", "sub/../Deck.colabo"));
+        assert!(!same("Deck.colabo", "other.colabo"));
+        assert!(!same("Deck.colabo", "sub/Deck.colabo"));
+        assert!(!same("Deck.colabo", "missing/Deck.colabo"));
+        assert!(!same_file(path("Deck.colabo"), "Deck.colabo".into()));
+        // Another case is the same file where the disk says so (Windows, most Macs).
+        assert_eq!(same("Deck.colabo", "DECK.colabo"), dir.join("DECK.colabo").exists());
+        #[cfg(windows)]
+        {
+            // One name in two Unicode forms is two files, and so are letters a lower-casing makes one; a save to one is no save
+            // of the other, there or not.
+            for (x, y) in [("\u{ac00}.colabo", "\u{1100}\u{1161}.colabo"), ("\u{e9}.colabo", "e\u{301}.colabo"), ("\u{1e9e}.colabo", "\u{df}.colabo")] {
+                fs::write(dir.join(x), b"one").unwrap();
+                assert!(!same(x, y), "{x} {y} (missing)");
+                fs::write(dir.join(y), b"two").unwrap();
+                assert!(!same(x, y), "{x} {y}");
+                assert!(same(y, y) && fs::read(dir.join(x)).unwrap() == b"one");
+            }
+            assert!(same("\u{ac00}.colabo", "sub/../\u{ac00}.COLABO"));
+            fs::write(dir.join("\u{c9}t\u{e9}.colabo"), b"x").unwrap();
+            assert!(same("\u{c9}t\u{e9}.colabo", "\u{e9}T\u{c9}.colabo"), "case beyond ASCII is the disk's");
+            // A second hard link is another entry.
+            fs::hard_link(dir.join("Deck.colabo"), dir.join("hard.colabo")).unwrap();
+            assert!(!same("Deck.colabo", "hard.colabo"));
+        }
+        #[cfg(unix)]
+        {
+            // A write replaces a link itself, not the file it points at.
+            std::os::unix::fs::symlink(dir.join("Deck.colabo"), dir.join("link.colabo")).unwrap();
+            assert!(!same("Deck.colabo", "link.colabo"));
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn font_files_go_beside_the_pptx_and_nothing_else_passes() {

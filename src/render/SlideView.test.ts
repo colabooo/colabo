@@ -25,6 +25,9 @@ describe("SlideView shape text", () => {
     expect(render(box({}))).toMatch(/data-anim-for="e1" style="[^"]*padding:4.8px 9.6px;box-sizing:border-box/);
     expect(render({ id: "t", name: "t", type: "text", x: 0, y: 0, w: 10, h: 10, paragraphs: [] })).not.toContain("padding");
     expect(render(box({ geometry: "line" }))).not.toContain("padding"); // centred on the line, which may be flat
+    // A shape smaller than the insets keeps its own size (round r7 A7, A12: a 5×5 ellipse was drawn 19×10).
+    expect(render(box({ geometry: "ellipse", w: 5, h: 5 }))).toContain("padding:2.5px 2.5px;box-sizing:border-box");
+    expect(render(box({ w: 10, h: 120 }))).toContain("padding:4.8px 5px;box-sizing:border-box");
   });
 });
 

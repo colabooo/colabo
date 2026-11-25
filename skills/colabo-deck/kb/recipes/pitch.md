@@ -19,7 +19,7 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `pitch`.
 10. `plan`
 11. `close` (the ask)
 
-Past about 12 slides, a `section-open` (`section`, `section-panel`) before each group of beats: problem–solution, traction–market, model–team–plan (colabo-design: a section every 4–8 slides).
+Past about 12 slides, a section opener before each group of beats — `section-panel`, the full-bleed accent panel (the recipe's section background); `section` sits on the page's own ground with its next lines small, and is not this recipe's: problem–solution, traction–market, model–team–plan (colabo-design: a section every 4–8 slides).
 
 The order follows the Sequoia outline.
 
@@ -27,10 +27,10 @@ The order follows the Sequoia outline.
 Sell to their problem, not to a market. Beats, with the recipe's layouts:
 1. `open` — what you propose, for whom, the date.
    - **Presented, then sent** (the usual proposal): the ask goes first as well as last — right after the cover one `statement-center` with the decision asked and its key figure ("영업팀 40명, 4주 무료 시범 사용 / 시작을 승인해 주십시오"), so the reader of the PDF has the answer on page 2; the close repeats it with owners and dates. A proposal only presented may keep the ask for the close.
-2. **Their situation** (`problem`) — their own figures: staff, volume, the hours or costs today (`metric-grid`, `hero-stat`, `statement`).
+2. **Their situation** (`problem`) — their own figures: staff, volume, the hours or costs today (`metric-grid`, `hero-stat`, `statement`); a problem's figure in the text colour (`hero-stat` with `"accent":"0"`), the accent kept for the answer.
 3. **What we do** (`solution`) — how it works for them, step by step (`process`, `statement-center`, `split-image`).
 4. **Proof from similar customers** (`traction`) — results at customers like them, with how many and over what time (`metric-grid`, `hero-stat`, `chart-focus`).
-5. **The effect for them** — those results applied to their figures, labelled as an estimate with the arithmetic in the notes (`before-after`, `hero-stat`, `table-clean`).
+5. **The effect for them** — those results applied to their figures, labelled as an estimate, the arithmetic in short in the source line where the PDF's reader sees it ("자료: 자사 예상(월 480만 원 × 12)") and in full in the notes, which stay in the PPTX and do not reach the PDF; more than a line of it goes on an appendix slide after the close (`before-after`, `hero-stat`, `table-clean`).
 6. **Why us** (`competition`) — against the alternatives they would consider, named by kind unless the user names them (`feature-matrix`, `table-clean`). A `feature-matrix` needs a fact for every cell: when the user told you only some (one rival costs more, another lacks a feature they need), do not mark a ● or – you were not given; use `table-clean` with a column of what is known about each ("알려진 한계와 강점") or `comparison`, and say in the hand-over what you would need to fill a matrix.
 7. **Rollout** (`plan`) — the weeks from approval to running (`timeline-years`).
 8. **Price** (`model`) — what it costs them and what it saves, in one table (`pricing`, `spec-list`, `table-clean`).
@@ -73,6 +73,6 @@ This table is the investor sequence's. A proposal to one customer takes the layo
 
 ## Do / Don't
 - **Do** source every number (the recipe's Furniture line in `numbers.md`: source = required).
-- **Do** keep page numbers. Investors refer to "slide 7". Every page between the cover and the close carries the page furniture — `statement`, `statement-center` and `hero-stat` slides included (the deck is read as a PDF too, in page order); only the cover, section openers (`section`, `section-panel`) and the close carry none.
+- **Do** keep page numbers. Investors refer to "slide 7". Every page between the cover and the close carries the page furniture — `statement`, `statement-center` and `hero-stat` slides included (the deck is read as a PDF too, in page order); only the cover, section openers (`section-panel`) and the close carry none.
 - **Don't** use three icon cards for the solution. Show the product.
-- **Don't** fill the team with initial tiles in the final deck. With the people's photos, `team`; with names but no photos, a names-and-credentials list (`spec-list`: name as key, credentials as value, or a names layout where the components list one); with only facts about the team (12명, 31곳), a number slide (`metric-grid`). Never invent names.
+- **Don't** fill the team with initial tiles in the final deck. With the people's photos, `team`; with names but no photos, a names-and-credentials list (`spec-list`: name as key, credentials as value, or a names layout where the components list one); with only facts about the team (9명, 지사 4곳), a number slide that does not look like the figures before it: `metric-grid` with `"variant":"lead"` (one fact large, the others beside it), or the one fact that matters as a `hero-stat`. Never invent names.

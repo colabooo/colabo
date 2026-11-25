@@ -1,5 +1,5 @@
 import { updated } from "./tree";
-import { familyAdvances, textAdvance, type Advances } from "../fonts/registry";
+import { familyAdvances, figuresAdvance, textAdvance, type Advances } from "../fonts/registry";
 import { ChartElSchema, highlightMode, resolveColor, type ChartEl, type ChartKind, type Color, type Theme } from "./model";
 
 type Scale = { min: number; max: number; step: number };
@@ -70,8 +70,40 @@ export function labelFormatCode(c: Pick<ChartEl, "series" | "format">): string |
 export const CHART_FONT = 16;
 /** A chart's text size (px). */
 export const chartFont = (c: Pick<ChartEl, "fontSize">) => c.fontSize ?? CHART_FONT;
-/** Fraction of each category band the bars fill (side by side); the rest is the gap. */
-export const BAR_FILL = 0.6;
+/** Fraction of each category band the bars fill (side by side); the rest is the gap. Bars whose value labels would touch
+ * each other, or run into a taller bar beside them, fill more of it (barFill), up to BAR_FILL_MAX. */
+export const BAR_FILL = 0.6, BAR_FILL_MAX = 0.9;
+/** The upright bars as drawn at `fill`: box, its end and, where one shows, its value label's text and width (px): `tw` the
+ * estimate a little over, `lw` by the font's own figures, 2% over (W6 re-review n3: labels 10px apart were said to touch). */
+const bars = (c: ChartEl, L: CartesianLayout, fill: number, theme?: Theme) => {
+  const F = chartFont(c), k = c.series.length, w = (L.band * fill) / k, a = theme && familyAdvances(theme.fonts.body);
+  return c.categories.flatMap((_, i) => c.series.map((s, j) => {
+    const v = L.pos(s.values[i]), t = valueLabelShown(c, j, i) ? labelValue(c, s.values[i]) : undefined, x = L.mid(i) - (L.band * fill) / 2 + w * j;
+    const top = Math.min(L.origin, v), bottom = Math.max(L.origin, v), under = s.values[i] < 0;
+    return { x, w, top, bottom, end: under ? bottom : top, mid: (under ? bottom : top) + (under ? 1 : -1) * 0.75 * F, t: t ?? "", tw: t === undefined ? 0 : endLabelW(t, F, a), lw: t === undefined ? 0 : theme ? figuresAdvance(t, theme.fonts.body) * F * 1.02 : endLabelW(t, F), i };
+  }));
+};
+/** The first value label on upright bars that touches another (under 2px apart at about one height), or runs into a bar
+ * beside its own ("bar": that bar is taller, W6 review M4), by an estimate a little over; with the other's text and the
+ * category; or undefined. */
+export function touchingLabels(c: ChartEl, theme?: Theme, L = cartesianLayout(c, theme), fill = barFill(c, L, theme)): { label: string; other: string; category: string; by: "label" | "bar" } | undefined {
+  if (c.kind !== "bar" || c.horizontal || !c.labels) return undefined;
+  const F = chartFont(c), all = bars(c, L, fill, theme).sort((p, q) => p.x - q.x), shown = all.filter((p) => p.t), mid = (p: (typeof all)[number]) => p.x + p.w / 2;
+  const at = shown.findIndex((p, n) => { const q = shown[n + 1]; return !!q && mid(q) - mid(p) < (p.lw + q.lw) / 2 + 2 && Math.abs(q.end - p.end) < F; });
+  if (at >= 0) return { label: shown[at].t, other: shown[at + 1].t, category: c.categories[shown[at].i], by: "label" };
+  // A label stands 0.75 of its type off its bar's end (render/Chart), its figures about 0.8 of it high.
+  for (const p of shown) {
+    const q = all.find((b) => b !== p && Math.abs(mid(b) - mid(p)) < (b.w + p.tw) / 2 - 1e-6 && b.top < p.mid + 0.4 * F && b.bottom > p.mid - 0.4 * F);
+    if (q) return { label: p.t, other: q.t, category: c.categories[p.i], by: "bar" };
+  }
+  return undefined;
+}
+/** The part of each band a chart's bars fill, the same in the app and the PPTX (round r7 B7: "32.8%34.2%" over a pair). */
+export function barFill(c: ChartEl, L: CartesianLayout, theme?: Theme): number {
+  if (c.kind !== "bar" || c.horizontal || c.series.length < 2 || !c.labels) return BAR_FILL;
+  for (let fill = BAR_FILL; fill < BAR_FILL_MAX; fill += 0.06) if (!touchingLabels(c, theme, L, fill)) return fix(fill);
+  return BAR_FILL_MAX;
+}
 /** Doughnut hole radius as a fraction of the outer radius. */
 export const DONUT_HOLE = 0.5;
 
@@ -118,7 +150,25 @@ const seriesColor = (theme: Theme, color: Color | undefined): Color | undefined 
 export function chartColors(c: ChartEl, theme: Theme): Color[] {
   const auto = AUTO.filter((t) => Object.hasOwn(theme.colors, t));
   const n = c.kind === "pie" ? c.categories.length : c.series.length;
+  // A pie's lit slices (highlight, or the first of two: a share and the rest) take the accents; the rest recede, as the bars
+  // a highlight leaves do (round r7 A10, A15: the remainder in the theme's second accent, near-black on a light theme, was
+  // heavier than the share the slide was about).
+  if (c.kind === "pie" && (c.highlight?.length || n === 2)) {
+    let a = 0, o = 0;
+    const off = recededSteps(theme, c.categories.filter((_, i) => !litSlice(c, i)).length);
+    return c.categories.map((_, i) => { if (!litSlice(c, i)) return off[o++]; const k = a++; return auto[k] ?? fallback(theme, k - auto.length); });
+  }
   return Array.from({ length: n }, (_, i) => seriesColor(theme, c.kind === "pie" ? undefined : c.series[i].color) ?? auto[i] ?? fallback(theme, i - auto.length));
+}
+/** Whether a pie's slice `i` is one it is about: the highlighted, or the first of two. */
+export const litSlice = (c: Pick<ChartEl, "highlight" | "categories">, i: number) => (c.highlight?.length ? c.highlight.includes(c.categories[i]) : c.categories.length !== 2 || i === 0);
+/** The colour of a value label on a slice: the theme's text or background, whichever reads better on it. */
+export function sliceLabelColor(theme: Theme, slice: Color): "text" | "bg" {
+  const s = rgb(resolveColor(theme, slice)), [t, b] = ["text", "bg"].map((k) => rgb(resolveColor(theme, k)));
+  if (!s || !t || !b) return "text";
+  const lin = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4), lum = (c: number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const ratio = (p: number[], q: number[]) => (Math.max(lum(p), lum(q)) + 0.05) / (Math.min(lum(p), lum(q)) + 0.05);
+  return ratio(b, s) > ratio(t, s) ? "bg" : "text";
 }
 
 /** With a category highlight, whether category `i` keeps its series colour (else it recedes). */

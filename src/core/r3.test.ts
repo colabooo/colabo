@@ -151,13 +151,13 @@ describe("r3 B11: row layouts take their own title and fill the stage below it",
   it("keynote process with a title: title 52px at y 64, numerals at most 1.6× the names, the row reaching the balance line", () => {
     // Title: show Hangul title role 44–52, one line → 52 × 1.3 = 67.6 → 68 + 4 = 72 tall. Names 48 on one line in 352px;
     // their numerals round(48 × 1.5 / 8) × 8 = 72. r5 W4 (A26): numerals grown to the display role's largest (120)
-    // outweighed the three actions, so they stay counters (at most 1.6× the names); the row hangs under the title and
-    // drops only as far as the balance line (y 504) needs.
+    // outweighed the three actions, so they stay counters (at most 1.6× the names); r6 (A21–24): the row filled too little
+    // of the stage, so the steps go down it, the last past the balance line (y 504).
     const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "process", text: { title: "우리 동네에서", "step-1": "바깥 등 살피기", "step-2": "안 쓰는 불 끄기", "step-3": "눈부신 등 알리기" } }]);
     const t = named(d, "title")!;
     expect([t.y, t.h, run(t).size]).toEqual([64, 72, 52]);
     expect(run(named(d, "num-1")).size).toBeLessThanOrEqual(1.6 * run(named(d, "step-1")).size!);
-    const step = named(d, "step-1")!;
+    const step = named(d, "step-3")!;
     expect(step.y + step.h).toBeGreaterThanOrEqual(504);
     expect(named(d, "num-1")!.y).toBeGreaterThanOrEqual(64 + 72 + 32);
   });
@@ -224,14 +224,14 @@ describe("r3 B14: statement-center's accent, and where statements centre", () =>
 
 describe("r3 B13: charts on a stage or a TV", () => {
   const chart = (d: Deck) => els(d).find((e) => e.type === "chart") as import("./model").ChartEl;
-  it("C16 (pitch): two bars read at 22px (talk reading floor), both labelled, no unlabelled grid", () => {
+  it("C16 (pitch): two bars read at 28px (r7 C10: a step over the talk reading floor), both labelled, no unlabelled grid", () => {
     const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "chart-focus", text: { chart: "구분\t정시 배송률\n지금\t87\n도입 후 (예상)\t94", takeaway: "고객 3곳 평균 개선 폭 +7%p를 적용한 예상치", source: "자료: 한결리빙 물류팀 제공" } }]);
     const c = chart(d);
-    expect([c.fontSize, c.labels, c.axis]).toEqual([22, true, "none"]);
+    expect([c.fontSize, c.labels, c.axis]).toEqual([28, true, "none"]);
   });
-  it("A11 (keynote): three bars all labelled at 28px (show reading floor); an added chart of six keeps the recipe's focus labels", () => {
+  it("A11 (keynote): three bars all labelled at 36px (r7 C10: a step over the show reading floor); an added chart of six keeps the recipe's focus labels", () => {
     const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "chart-focus", text: { chart: "시점\t밝기\n지금\t1\n8년 뒤\t2\n16년 뒤\t4", takeaway: "8년이면 두 배" } }]);
-    expect([chart(d).fontSize, chart(d).labels, chart(d).axis]).toEqual([28, true, "none"]);
+    expect([chart(d).fontSize, chart(d).labels, chart(d).axis]).toEqual([36, true, "none"]);
     const six = ok(deckFor("night", "keynote"), [{ op: "add", slide: 0, element: { type: "chart", kind: "bar", categories: ["a", "b", "c", "d", "e", "f"], series: [{ name: "x", values: [1, 2, 3, 4, 5, 6] }] } }]);
     expect([chart(six).labels, chart(six).fontSize]).toEqual(["focus", 28]);
   });

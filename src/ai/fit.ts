@@ -1,6 +1,6 @@
-import type { Deck, Element, Slide, Theme } from "../core/model";
+import { slotOf, type Deck, type Element, type Slide, type Theme } from "../core/model";
 import { LINE_HEIGHT, RUN_SIZE } from "../core/textLayout";
-import { applyOps } from "../core/ops";
+import { applyOps, holdSteps } from "../core/ops";
 import { family, getComponent, isUserComponentId, SQUEEZE_MAX, type Squeeze } from "../core/components";
 import { paragraphsToText } from "../core/text";
 import { walk } from "../core/tree";
@@ -38,20 +38,22 @@ async function trial(deck: Deck, op: any, sq: Squeeze, measure: Measure): Promis
     && paragraphsToText(el.type === "table" ? el.cells.flat().flatMap((c) => c.paragraphs) : el.paragraphs ?? []).trim());
   const m = await measure(slide, r.deck.theme, parts.map((el) => el.id));
   if (!m) return null;
+  // A table's rows grow to their text when the op is committed: no words of it are too long (round r7 B6).
+  for (const el of parts) if (el.type === "table") m.overflow.delete(el.id);
   const overSlots = parts.filter((el) => m.overflow.has(el.id)).map((el) => el.name);
   // A slot that overflows on one line is the box's fault, not the text's: the height one line of its type needs.
   const short = new Map(parts.flatMap((el) => { const need = m.overflow.has(el.id) && m.lines.get(el.id) === 1 ? lineTaller(el) : undefined; return need ? [[el.name, need] as const] : []; }));
   const rows = new Map<string, Set<number>>();
   for (const el of parts) {
-    const f = family(el.name), n = m.lines.get(el.id);
-    if (ROW.test(f) && f !== el.name && n !== undefined) rows.set(f, (rows.get(f) ?? new Set()).add(n));
+    const f = family(slotOf(el)), n = m.lines.get(el.id);
+    if (ROW.test(f) && f !== slotOf(el) && n !== undefined) rows.set(f, (rows.get(f) ?? new Set()).add(n));
   }
   // A row that wraps unevenly, or display text ending in one Korean word alone, is worth a step if it mends it.
-  const orphaned = parts.filter((el) => m.orphans?.has(el.id)).map((el) => family(el.name));
+  const orphaned = parts.filter((el) => m.orphans?.has(el.id)).map((el) => family(slotOf(el)));
   // A box laid out for more lines than its text takes in real layout (r3 C13: the estimate's 6% margin and a too-wide
   // Hangul advance gave a one-line section title a two-line box): its family is worth a looser estimate.
-  const loose = [...new Set(parts.filter((el) => { const n = m.lines.get(el.id), b = boxLines(el); return el.type === "text" && n !== undefined && b > n && b <= 4 && !m.overflow.has(el.id); }).map((el) => family(el.name)))];
-  return { op: o, over: [...new Set(overSlots.map(family))], overSlots, short, loose, uneven: [...new Set([...[...rows].filter(([, ns]) => ns.size > 1).map(([f]) => f), ...orphaned])] };
+  const loose = [...new Set(parts.filter((el) => { const n = m.lines.get(el.id), b = boxLines(el); return el.type === "text" && n !== undefined && b > n && b <= 4 && !m.overflow.has(el.id); }).map((el) => family(slotOf(el))))];
+  return { op: o, over: [...new Set(parts.filter((el) => m.overflow.has(el.id)).map((el) => family(slotOf(el))))], overSlots, short, loose, uneven: [...new Set([...[...rows].filter(([, ns]) => ns.size > 1).map(([f]) => f), ...orphaned])] };
 }
 
 /** The height one line of `el`'s type needs when its box is shorter than that (by more than the measure's 1px slack):
@@ -108,11 +110,29 @@ export async function fitInsert(deck: Deck, op: any, measure: Measure = measureF
 /** A prepared batch with each built-in insert's text fitted by measuring it (fitInsert), on a private op copy, each op
  * re-prepared against the deck the ops before it leave. Notes are "op[i] …" lines for the apply result. */
 export async function prepareFitOps(deck: Deck, batch: Step[], measure: Measure = measureFit): Promise<{ steps: Step[]; notes: string[] }> {
-  if (!batch.some((s) => fittable(s.op))) return { steps: batch, notes: [] };
+  const holds = (op: any): op is { components?: string[] } => op?.op === "holdSizes";
+  if (!batch.some((s) => fittable(s.op) || holds(s.op))) return { steps: batch, notes: [] };
   const steps: Step[] = [], notes: string[] = [];
   let draft = deck;
   for (const [index, step] of batch.entries()) {
     let op = step.op;
+    // holdSizes is the re-runs it stands for, each fitted as one the agent sends; its own line goes with the first.
+    if (holds(op)) {
+      const passes = holdSteps(draft, op.components), before = steps.length;
+      let pass = passes.next(), r: Awaited<ReturnType<typeof prepareFitOps>> | undefined, after = draft;
+      while (!pass.done) {
+        r = await prepareFitOps(draft, prepareBatch(draft, pass.value).steps, measure);
+        after = prepareBatch(draft, r.steps.map((s) => s.op)).deck;
+        pass = passes.next(after);
+      }
+      if (r) {
+        steps.push(...r.steps);
+        if (steps[before]) steps[before] = { ...steps[before], notes: [pass.value.note, ...(steps[before].notes ?? [])] };
+        notes.push(...r.notes);
+        draft = after;
+        continue;
+      }
+    }
     if (fittable(op)) {
       const r = await fitInsert(draft, op, measure);
       op = r.op;

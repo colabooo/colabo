@@ -4,9 +4,10 @@ import { prepareFitOps } from "./fit";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { type Deck, type Slide } from "../core/model";
-import { matchPreset, startingDeck } from "../core/themes";
+import { matchPreset, startingDeck, themeName } from "../core/themes";
 import { mixLine, outline, styleLine, viewLine } from "../core/outline";
 import { walk } from "../core/tree";
+import { mendedIn } from "../core/file";
 import { applyOps } from "../core/ops";
 import { listComponents } from "../core/components";
 import { loadLibrary, saveComponent, unreadable } from "../editor/library";
@@ -19,7 +20,7 @@ import { exportPdf, exportPng } from "../export/raster";
 import { saveMp4 } from "../export/video";
 import { flushRecovery } from "../editor/recovery-lifecycle";
 import { encodeCarried } from "../editor/carry";
-import { getState, markSaved, setAgent, setAi, setDeck } from "../editor/store";
+import { getState, markSaved, savedDeck, setAgent, setAi, setDeck, undo, type State } from "../editor/store";
 import { measureText } from "../lint/measure";
 import { lintDeck, textDensity } from "../lint/rules";
 import { prefersReducedMotion } from "../motion/play";
@@ -29,27 +30,54 @@ import { captureSlide, captureTransition, toBytes } from "../render/capture";
 import { withTimeout } from "../render/offscreen";
 import { captureViewport } from "./capture";
 import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
+import { sameFile } from "./samefile";
 import { otherWriters, remember, rememberApplied, staleError } from "./seen";
 import type { ToolName } from "./tools";
 
 type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
-/** The calling agent: its MCP client name ("" when it gave none) and display name. */
+/** The calling agent: its MCP session (its client's name from an older `colabo mcp`; "" unknown) and display name. */
 export type Agent = { key: string; name: string };
 
 const ok = (text: string): ToolResult => ({ ok: true, text });
 /** What a clean lint does not promise (one line). */
 const NO_ISSUES = "No issues. Lint reads the deck's data, not the picture: render every slide and look for what it cannot see (a missing or cropped image, crowding, an awkward break, a weak slide).";
 /** Where the deck is saved and whether it has changes since. */
-const fileLine = (s: { filePath: string | null; dirty: boolean }) => `File: ${s.filePath ?? "not saved yet (deck_save with a path)"}${s.filePath ? (s.dirty ? "; unsaved changes" : "; saved") : ""}`;
+const fileLine = (s: State) => `File: ${s.filePath ?? "not saved yet (deck_save with a path)"}${s.dirty ? "; unsaved changes" : s.filePath ? "; saved" : ""}; document ${s.documentId}`;
+/** The open document as results name it: its file's name and its id. */
+const docName = (s = getState()) => `${s.filePath?.split(/[\\/]/).pop() ?? "not saved yet"} [${s.documentId}]`;
+/** A call's `deck` (the document its client expects open: its path or id) against the open one; null when they agree. */
+async function wrongDeck(expected: unknown): Promise<ToolResult | null> {
+  if (typeof expected !== "string" || !expected) return err("invalid_request: deck must be a string: the path or id of the document you expect open (outline's File line)");
+  const { filePath, documentId } = getState();
+  if (expected === documentId || (filePath !== null && (await sameFile(expected, filePath)) && getState().documentId === documentId)) return null;
+  return err(`wrong_deck: the open document is ${filePath ?? "not saved yet"} [${documentId}], not ${expected}; nothing was done. The user or another agent opened it: run outline, and open yours (deck_open) only once outline says this one is saved, or ask the user`);
+}
+/** The decks an apply left, with its label and its caller: while one is the open deck, undo takes that apply back. */
+const applied = new WeakMap<Deck, { label: string; by: string }>();
+/** A never-saved document with nothing in it to keep: it was opened fresh here (not a recovered draft), and each deck Ctrl+Z
+ * or Ctrl+Shift+Z can reach is that one or differs from it in nothing but the theme (a preset's, or one an apply set),
+ * recipe and minutes. A first deck fallen off the end of the history counts as work: what followed it may have too. */
+const nothingToKeep = ({ deck, history }: State) => {
+  const saved = savedDeck(), all = [deck, ...history.past, ...history.future];
+  return !!saved && all.includes(saved) && all.every((d) => d === saved || (isEmpty(d) && (applied.has(d) || !!matchPreset(d.theme))));
+};
+const bare = ({ slides }: Deck) => JSON.stringify(slides.map(({ id: _, ...s }) => s));
+const isEmpty = (d: Deck) => d.slides.length === 1 && bare(d) === bare(startingDeck());
+/** An empty deck with work only Ctrl+Z or Ctrl+Shift+Z brings back. A file of it keeps none of that, so saving it lets no
+ * deck_new drop the work (W6 re-review n5); a saved deck with content loses its undo history with the document, as ever. */
+const workOnlyInUndo = ({ deck, history }: State) => isEmpty(deck) && [...history.past, ...history.future].some((d) => !isEmpty(d));
 const err = (error: string): ToolResult => ({ ok: false, error });
 
 // deck_new / deck_open throw the current deck away; refuse unless that is safe.
 function replaceBlocked(): ToolResult | null {
-  const { ai, editing, interaction, dirty, presenting, imagesBusy } = getState();
+  const { ai, editing, interaction, dirty, presenting, imagesBusy, filePath } = getState();
   if (presenting) return err(PRESENTING);
   if (ai.paused) return err(PAUSED);
   if (editing || interaction || imagesBusy) return err("user_editing: the user is editing right now; retry shortly");
-  if (dirty) return err("unsaved_changes: the current deck has unsaved changes; call deck_save first or ask the user");
+  if (workOnlyInUndo(getState()))
+    return err(`unsaved_changes: the open document (${docName()}) is empty but has work in its undo history, which deck_save does not keep (a file holds the slides as they are, not the undo history): ask the user, who can bring it back with undo or redo, or let it go by opening another document themselves`);
+  if (filePath ? dirty : !nothingToKeep(getState()))
+    return err(`unsaved_changes: the open document (${docName()}) has ${dirty ? "unsaved changes" : "work in its undo history"}; if it is yours keep them with deck_save (${filePath ? "no path: it has one" : "with a path to a new file: it has none yet"}), which keeps the slides as they are, not the undo history; else ask the user`);
   return null;
 }
 
@@ -67,7 +95,7 @@ async function lintLines(deck: Deck, slides: Slide[]): Promise<string[]> {
   const lines = lintDeck(deck, { slides: slides.map((s) => s.id), overflow: (id) => measured.get(id)?.overflow ?? [], orphans: (id) => measured.get(id)?.orphans ?? [] }).map((w) => {
     const i = deck.slides.findIndex((s) => s.id === w.slide);
     const el = w.element && walk(deck.slides[i].elements).find((n) => n.el.id === w.element)?.el;
-    return `- [${w.rule}] slide ${i + 1} [${w.slide}]${el ? ` "${el.name}" [${el.id}]` : ""}: ${w.message}`;
+    return `- [${w.rule}] slide ${i + 1} [${w.slide}] index ${i}${el ? ` "${el.name}" [${el.id}]` : ""}: ${w.message}`;
   });
   if (unmeasured !== undefined) lines.push(`- [text-overflow] not checked: ${unmeasured}`);
   return lines;
@@ -86,6 +114,18 @@ function movedSlides(before: string[], after: string[]): string[] {
   const stay = new Set<string>();
   for (let i = len.indexOf(Math.max(0, ...len)); i >= 0; i = back[i]) stay.add(kept[i]);
   return kept.filter((id) => !stay.has(id));
+}
+
+/** What an undo from `was` to `now` did: the slides to show, and what they do not (slides gone or back, the order, the theme). */
+function undone(was: Deck, now: Deck): { back: Slide[]; said: string[] } {
+  const before = new Map(was.slides.map((x) => [x.id, JSON.stringify(x)])), ids = now.slides.map((x) => x.id);
+  const gone = [...before.keys()].filter((id) => !ids.includes(id)), put = ids.filter((id) => !before.has(id));
+  const s = (n: unknown[], verb: string) => (n.length ? [`slide${n.length > 1 ? "s" : ""} ${n.join(", ")} ${verb}`] : []);
+  return {
+    back: now.slides.filter((x) => before.get(x.id) !== JSON.stringify(x)),
+    said: [...s(gone, "it had added removed"), ...s(put, "it had deleted put back"), ...s(movedSlides([...before.keys()], ids), "moved back"),
+      ...(["theme", "recipe", "minutes"] as const).filter((k) => JSON.stringify(was[k]) !== JSON.stringify(now[k])).map((k) => `the ${k} as it was${k === "theme" ? ` (${themeName(now.theme) ?? "no preset"})` : ` (${now[k] ?? "none"})`}`)],
+  };
 }
 
 // Replies only after the cursor playback finishes, so a following render matches the screen.
@@ -115,10 +155,16 @@ async function apply(ops: unknown[], label: string, agent?: Agent): Promise<Tool
   try { ({ steps, notes: fitNotes } = await prepareFitOps(prev, steps)); }
   catch (e) { return err(e instanceof Error ? e.message : String(e)); }
   if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck while the text was measured; read the outline and retry");
+  // holdSizes is now the re-runs it stands for, with targets of their own.
+  const held = staleError(steps);
+  if (held) return err(`op[${held.index}]: ${held.message}`);
   ops = steps.map((s) => s.op);
   const theme = JSON.stringify(prev.theme);
   const before = new Map(prev.slides.map((s) => [s.id, JSON.stringify(s)]));
   const r = await play(ops, label, steps);
+  // Undoable only as the batch left it: an edit the user made in its last moments (a later history, or another deck) is theirs.
+  const { deck: left, history, ai } = getState();
+  if (r.ok && r.deck !== prev && r.deck === left && ai.lastJob?.history === history) applied.set(left, { label, by: agent?.key ?? "" });
   // saveComponent ops that ran write their files now (the deck is as it was before them, so replaying gives the same copies).
   const ran = r.ok ? ops.length : r.ran ?? 0;
   const saves = components && ran ? await writeComponents(prev, ops.slice(0, ran)) : "";
@@ -139,7 +185,7 @@ async function apply(ops: unknown[], label: string, agent?: Agent): Promise<Tool
   remember(deck.slides.filter((s) => shown.has(s.id)), agent?.key);
   const deleted = ids.filter((id) => !deck.slides.some((s) => s.id === id));
   const n = deck.slides.length;
-  const summary = `Deck: ${n} slide${n === 1 ? "" : "s"}${shown.size < n ? "; unchanged slides omitted — call outline to see all" : ""}${deleted.length ? `; deleted: ${deleted.join(", ")}` : ""}`;
+  const summary = `Deck: ${n} slide${n === 1 ? "" : "s"}${shown.size < n ? "; unchanged slides omitted — call outline to see all" : ""}; document ${docName()}${deleted.length ? `; deleted: ${deleted.join(", ")}` : ""}`;
   const noted = steps.flatMap((st, i) => (st.notes ?? []).map((n) => `op[${i}] ${n}`));
   const fitted = (fitNotes.length ? `\n\nText fit:\n${fitNotes.map((n) => `- ${n}`).join("\n")}` : "") + (noted.length ? `\n\nNotes:\n${noted.map((n) => `- ${n}`).join("\n")}` : "");
   // Each changed slide's words as lint text-density judges them (one rule: a recap grid has no budget, a statement its
@@ -147,7 +193,7 @@ async function apply(ops: unknown[], label: string, agent?: Agent): Promise<Tool
   const budgets = changed.filter((s) => !s.stepOf).map((s) => ({ i: deck.slides.indexOf(s), ...textDensity(deck, s) })).filter((b) => b.words > 0);
   const wordLine = (b: (typeof budgets)[number]) => [b.exempt ? `${b.words} words (${b.exempt})` : `${b.words} of ${b.max}${b.words >= 0.8 * b.max ? ` (${b.by})` : ""}`,
     ...b.statements.filter((x) => x.words >= 0.8 * x.max).map((x) => `statement "${x.el.name}" ${x.words} of ${x.max}`)].join("; ");
-  const counted = budgets.length ? `\n\nWords (text-density, ${deck.recipe ? `a ${deck.recipe} slide carries at most ${budgets[0].max}, aim ${budgets[0].target}` : `aim ≤ ${budgets[0].target}`}; a claim, line or name at most its statement budget):\n${budgets.map((b) => `- slide ${b.i + 1}: ${wordLine(b)}`).join("\n")}` : "";
+  const counted = budgets.length ? `\n\nWords (text-density, ${deck.recipe ? `a ${deck.recipe} slide carries at most ${budgets[0].max}, aim ${budgets[0].target}` : `aim ≤ ${budgets[0].target}`}; a claim, line or name at most its statement budget):\n${budgets.map((b) => `- slide ${b.i + 1} (index ${b.i}): ${wordLine(b)}`).join("\n")}` : "";
   const heads = others.length ? `\n\nOther agents:\n${others.map((n) => `- ${n}`).join("\n")}` : "";
   let text = `Applied ${ops.length} ops (${label}). Created: ${created}${saves}${library}${heads}${fitted}${counted}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
   try {
@@ -245,13 +291,15 @@ async function exportTool({ format, path, steps, slide: ref, overwrite, fonts, h
 export async function handleTool(tool: string, args: any, agent?: Agent): Promise<ToolResult> {
   args ??= {};
   const name = tool as ToolName; // tsc rejects a case missing from the catalog (tools.ts) and a catalog name without a case
+  const wrong = args.deck === undefined ? null : await wrongDeck(args.deck);
+  if (wrong) return wrong;
   switch (name) {
     case "deck_new": {
       const blocked = replaceBlocked();
       if (blocked) return blocked;
       setDeck(startingDeck(), null);
       remember(getState().deck.slides);
-      return ok("New deck created.\n" + outline(getState().deck));
+      return ok(`New deck created: document ${docName()}.\n${outline(getState().deck)}`);
     }
     case "deck_open": {
       if (typeof args.path !== "string") return err("deck_open: pass path");
@@ -267,27 +315,30 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
       if (getState().documentGeneration !== before.documentGeneration || getState().deck !== before.deck) return err("interrupted: the document changed while opening; retry");
       setDeck(deck, args.path);
       remember(getState().deck.slides);
-      return ok(outline(getState().deck));
+      const mended = mendedIn(deck);
+      return ok([outline(getState().deck), fileLine(getState()), ...(mended.length ? [`The file held numbers no element has, mended as it opened (not saved yet; look at these):\n${mended.map((m) => `- ${m}`).join("\n")}`] : [])].join("\n"));
     }
     case "deck_save": {
       if (args.path != null && typeof args.path !== "string") return err("deck_save: path must be a string");
-      const path: string | null = args.path ?? getState().filePath;
+      let path: string | null = args.path ?? getState().filePath;
       if (!path) return err("no file path: pass path");
       if (!isDeckPath(path)) return err("deck_save: path must end with .colabo");
       const bad = pathError("deck_save", path);
       if (bad) return bad;
       const { deck, documentGeneration, filePath } = getState();
+      // The open file by another spelling is the open file.
+      if (filePath && path !== filePath && (await sameFile(path, filePath))) path = filePath;
       if (path !== filePath && args.overwrite !== true && await pathExists(path)) return err(`deck_save: ${path} exists; pass overwrite: true to replace it`);
       if (getState().documentGeneration !== documentGeneration) return err("interrupted: the document changed while saving; retry");
       await writeDeckFile(path, deck);
       // The user's Ctrl+S must keep writing their file, so a save elsewhere is only a copy.
       if (filePath && path !== filePath)
-        return ok(`Saved a copy to ${path}; the open document is still ${filePath}${getState().dirty ? " (unsaved changes kept)" : ""}`);
+        return ok(`Saved a COPY only: what was written to ${path} is a copy of the open document, ${filePath} [${getState().documentId}] (${deck.slides.length} slide${deck.slides.length === 1 ? "" : "s"}). ${filePath} is still the open one${getState().dirty ? " (unsaved changes kept)" : ""}: apply, render and deck_save with no path go on working on it, not on ${path}`);
       if (getState().documentGeneration === documentGeneration) {
         markSaved(path, deck);
         await flushRecovery();
       }
-      return ok(`Saved to ${path}`);
+      return ok(`Saved to ${path} [${getState().documentId}]`);
     }
     case "outline": {
       if (args.components !== undefined && typeof args.components !== "boolean") return err("invalid_request: outline: components must be a boolean");
@@ -298,7 +349,7 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
       }
       const s = getState();
       remember(s.deck.slides, agent?.key);
-      const style = styleLine(s.deck, matchPreset(s.deck.theme)), mix = mixLine(s.deck);
+      const style = styleLine(s.deck, themeName(s.deck.theme)), mix = mixLine(s.deck);
       return ok([viewLine(s.deck, s), ...callStatus(), ...(style ? [style] : []), ...(mix ? [mix] : []), outline(s.deck), fileLine(s)].join("\n"));
     }
     case "slide_get": {
@@ -308,6 +359,22 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
     }
     case "apply":
       return Array.isArray(args.ops) ? apply(args.ops, String(args.label ?? ""), agent) : err("apply: ops must be an array");
+    case "undo": {
+      const { ai, editing, interaction, presenting, imagesBusy, deck } = getState(), last = applied.get(deck);
+      if (presenting) return err(PRESENTING);
+      if (ai.paused) return err(PAUSED);
+      if (editing || interaction || imagesBusy) return err("user_editing: the user is editing right now; retry shortly");
+      // Only an apply nothing followed, by the session that made it, named by its label: never the user's edit, nor another session's.
+      if (!last) return err("undo: the last change is not an apply (the user edited or undid since, or nothing was applied); nothing was undone");
+      const { label, by } = last;
+      if (by !== (agent?.key ?? "")) return err(`undo: the last apply, "${label}", was made in another session (a reconnect counts as another); nothing was undone`);
+      if (!label) return err("undo: the last apply had no label to name it by; nothing was undone (give each apply a label)");
+      if (args.label == null || label !== String(args.label)) return err(`undo: the last apply is "${label}", not "${args.label}"; nothing was undone (pass the label of the apply to undo)`);
+      undo();
+      const now = getState().deck, { back, said } = undone(deck, now);
+      remember(back, agent?.key);
+      return ok(`Undid "${label}" (the user can redo it) in document ${docName()}${said.length ? `: ${said.join("; ")}` : ""}${back.length ? `; slides it changed are as they were:\n${outline(now, (x) => back.includes(x))}` : ""}`);
+    }
     case "lint": {
       const { deck } = getState();
       const slides = args.slide == null ? deck.slides : [findSlide(args.slide)];
@@ -331,14 +398,14 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
         if (!(typeof at === "number" && at >= 0 && at <= 1)) return err("render: transition must be a number from 0 to 1");
         if (step != null) return err("render: pass step or transition, not both");
         if (i === 0) return err("render: slide 1 is the first slide; nothing transitions into it");
-        if (s.transition.effect === "none") return err(`render: slide ${i + 1} has no transition (effect none)`);
+        if (s.transition.effect === "none") return err(`render: slide ${i + 1} [${s.id}] index ${i} has no transition (effect none)`);
       }
       const clicks = stepCount(s);
       const k = step == null ? null : Math.min(step, clicks);
       try {
         return await savePng("render", args, async () => {
           const image = at != null ? await captureTransition(deck.slides[i - 1], s, deck.theme, at) : await captureSlide(s, deck.theme, { hidden: k == null ? undefined : hiddenAt(s, k) });
-          const head = `Slide ${i + 1} of ${deck.slides.length} [${s.id}]`;
+          const head = `Slide ${i + 1} of ${deck.slides.length} [${s.id}] index ${i}, document ${docName()}`;
           const { effect, duration } = s.transition;
           // The presenter swaps every transition for a short fade under reduced motion; so does this frame.
           const text =
@@ -453,10 +520,10 @@ export async function startBridge() {
   if (!("__TAURI_INTERNALS__" in window)) return;
   let check: Promise<boolean> | null = null;
   recycling = false;
-  await listen<{ rid: string; tool: string; args: unknown; client?: string }>("ai-request", async ({ payload: { rid, tool, args, client } }) => {
+  await listen<{ rid: string; tool: string; args: unknown; client?: string; session?: string }>("ai-request", async ({ payload: { rid, tool, args, client, session } }) => {
     const name = agentName(client);
     if (name && name !== getState().ai.agent.name) setAi({ agent: { name } });
-    const agent = { key: client?.trim() ?? "", name: name ?? getState().ai.agent.name ?? "AI" };
+    const agent = { key: session ?? client?.trim() ?? "", name: name ?? getState().ai.agent.name ?? "AI" };
     // Calls arriving together share one check; when the page reloads, the app sends them to the new page.
     if (recycling || (await (check ??= recycleIfLarge().catch(() => false).finally(() => (check = null))))) return;
     enqueue(tool, args, () => invoke<boolean>("ai_start", { rid }), agent)

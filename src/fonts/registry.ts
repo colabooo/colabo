@@ -25,6 +25,9 @@ type FontFamily = {
   /** Mean advance (em) of each character class, the widest of the faces (scripts/font-advances.py); `hangul` for
    * families with Hangul. Drives the text-width estimate (textAdvance). */
   advances: Omit<Advances, "hangul"> & { hangul?: number };
+  /** Regular's own advances (em) of 0–9, "," "." and "%", from the font file (a family whose figures all take the class's
+   * advance, a tabular one, has none): a chart's value labels, where the class's width a digit was a seventh over ("1,234,567"). */
+  figures?: number[];
   /** Ascent, descent and line gap (em) as PowerPoint 2016 sets the family's lines, for the PPTX first-line shift
    * (export/pptx/text.ts); measured against the app per family (probe decks, 40–200px at 0.9–1.5). The font's OS/2 typo
    * values except Geist, which PowerPoint places as it does Pretendard. A family without them is not shifted. */
@@ -38,6 +41,7 @@ export const FONTS: FontFamily[] = [
     // The web uses the variable PretendardVariable.woff2 (app.css, from the npm package); the static OTFs are the hand-off.
     id: "pretendard", vmetrics: [0.9521, 0.2412, 0], family: "Pretendard", hangul: 11172, rfn: "Pretendard", source: "https://github.com/orioncactus/pretendard (npm pretendard 1.3.9)",
     advances: { hangul: 0.864, upper: 0.683, digit: 0.652, space: 0.251, narrow: 0.322, lower: 0.608, pct: 0.992, other: 0.657 },
+    figures: [0.596, 0.438, 0.587, 0.617, 0.624, 0.597, 0.613, 0.552, 0.606, 0.613, 0.258, 0.254, 0.862],
     faces: [
       { weight: 100, pptx: "Pretendard Thin" },
       { weight: 200, pptx: "Pretendard ExtraLight" },
@@ -53,6 +57,7 @@ export const FONTS: FontFamily[] = [
   {
     id: "inter", vmetrics: [0.9688, 0.2412, 0], family: "Inter", hangul: 0, source: "https://github.com/rsms/inter/releases/tag/v4.1 (extras/ttf)",
     advances: { upper: 0.701, digit: 0.65, space: 0.281, narrow: 0.343, lower: 0.622, pct: 1.016, other: 0.686 },
+    figures: [0.631, 0.407, 0.61, 0.618, 0.646, 0.593, 0.62, 0.566, 0.619, 0.62, 0.288, 0.288, 0.982],
     faces: [
       { weight: 300, pptx: "Inter Light", file: "Inter-Light.ttf" },
       { weight: 400, pptx: "Inter", file: "Inter-Regular.ttf" },
@@ -64,6 +69,7 @@ export const FONTS: FontFamily[] = [
   {
     id: "geist", vmetrics: [0.9521, 0.2412, 0], family: "Geist", hangul: 0, source: "https://github.com/vercel/geist-font/releases/tag/v1.9.2 (Geist/ttf)",
     advances: { upper: 0.692, digit: 0.656, space: 0.25, narrow: 0.307, lower: 0.63, pct: 0.825, other: 0.596 },
+    figures: [0.663, 0.384, 0.619, 0.613, 0.615, 0.626, 0.593, 0.524, 0.604, 0.593, 0.201, 0.201, 0.802],
     faces: [
       { weight: 400, pptx: "Geist", file: "Geist-Regular.ttf" },
       { weight: 500, pptx: "Geist Medium", file: "Geist-Medium.ttf" },
@@ -93,6 +99,7 @@ export const FONTS: FontFamily[] = [
     // NAVER's own web fonts. Its static TTFs are 8 MB a weight, so MaruBuri is not in the hand-off (hangeul.naver.com).
     id: "maruburi", family: "MaruBuri", hangul: 11172, rfn: "MaruBuri", source: "https://hangeul.pstatic.net/hangeul_static/webfont/MaruBuri/",
     advances: { hangul: 0.97, upper: 0.671, digit: 0.596, space: 0.28, narrow: 0.308, lower: 0.593, pct: 0.942, other: 0.617 },
+    figures: [0.642, 0.347, 0.572, 0.561, 0.622, 0.565, 0.564, 0.491, 0.586, 0.564, 0.24, 0.24, 0.931],
     faces: [
       { weight: 400, pptx: "MaruBuri Regular", web: "MaruBuri-Regular.woff2" },
       { weight: 700, pptx: "MaruBuri Bold", web: "MaruBuri-Bold.woff2" },
@@ -239,6 +246,9 @@ const advance = (ch: string, a: Advances) =>
     : /[.,:;'’!|ijlft()·\-]/.test(ch) ? a.narrow : /[a-z]/.test(ch) ? a.lower : ch === "%" ? a.pct : a.other;
 /** Estimated advance of `s` in em (no kerning or tracking, both of which only narrow it). */
 export const textAdvance = (s: string, a: Advances) => [...s].reduce((w, ch) => w + advance(ch, a), 0);
+/** Estimated advance of `s` in em in `font` at Regular, its figures as the font file has them. */
+export const figuresAdvance = (s: string, font: string, a = familyAdvances(font), own = bundled(font)?.figures) =>
+  [...s].reduce((w, ch) => w + (own?.["0123456789,.%".indexOf(ch)] ?? advance(ch, a)), 0);
 /** A bundled family's advances with Hangul from `ea` (a family without Hangul draws it in Pretendard; one with partial
  * Hangul draws its own syllables itself and the rest in Pretendard, the wider of the two counting for those: r3 C13, the
  * wider for every syllable laid a one-line section title out as two); generic for other fonts. */

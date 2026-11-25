@@ -97,9 +97,12 @@ fn classify(kind: ureq::ErrorKind, reason: String) -> Fail {
     }
 }
 
-/// An older app ignores the extra `client` field.
+/// This process is one MCP session: what it applied, only it may undo.
+static SESSION: LazyLock<String> = LazyLock::new(|| uuid::Uuid::new_v4().simple().to_string());
+
+/// An older app ignores the extra `client` and `session` fields.
 fn call_body(tool: &str, args: &Value, client: Option<&str>) -> Value {
-    let mut body = json!({ "tool": tool, "args": args });
+    let mut body = json!({ "tool": tool, "args": args, "session": *SESSION });
     if let Some(c) = client {
         body["client"] = json!(c);
     }
@@ -295,13 +298,13 @@ mod tests {
     }
 
     #[test]
-    fn tools_list_has_eleven_tools() {
+    fn tools_list_has_twelve_tools() {
         let r = dispatch(&json!({"jsonrpc":"2.0","id":"a","method":"tools/list"}), &mut None, no_call).unwrap();
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 11);
+        assert_eq!(tools.len(), 12);
         let mut names: Vec<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         names.sort_unstable();
-        assert_eq!(names, vec!["apply", "deck_new", "deck_open", "deck_save", "export", "lint", "outline", "pointer", "render", "screenshot", "slide_get"]);
+        assert_eq!(names, vec!["apply", "deck_new", "deck_open", "deck_save", "export", "lint", "outline", "pointer", "render", "screenshot", "slide_get", "undo"]);
         assert!(tools.iter().any(|t| t["name"] == "lint"));
         let find = |n: &str| tools.iter().find(|t| t["name"] == n).unwrap();
         let ops = find("apply")["inputSchema"]["properties"]["ops"]["description"].as_str().unwrap();
@@ -469,8 +472,9 @@ mod tests {
 
     #[test]
     fn call_body_has_client_only_when_known() {
-        assert_eq!(call_body("outline", &json!({}), Some("codex")), json!({"tool":"outline","args":{},"client":"codex"}));
-        assert_eq!(call_body("outline", &json!({}), None), json!({"tool":"outline","args":{}}));
+        assert_eq!(call_body("outline", &json!({}), Some("codex")), json!({"tool":"outline","args":{},"client":"codex","session":*SESSION}));
+        assert_eq!(call_body("outline", &json!({}), None), json!({"tool":"outline","args":{},"session":*SESSION}));
+        assert_eq!(SESSION.len(), 32);
     }
 
     #[test]

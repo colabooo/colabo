@@ -188,6 +188,47 @@ describe("r13 C1: no accepted call leaves a deck that does not open again", () =
   });
 });
 
+describe("r13 n1: the note on a focus is what is lit", () => {
+  const chart = { "chart-focus": { takeaway: "늘었다" }, exhibit: { title: "대출이 늘었다" }, "kpi-verdict": { verdict: "대출이 늘었다" } };
+  const DATA = "해\t건\n2024\t12\n2025\t19";
+  it.each(Object.entries(chart))("%s: a number that lights a bar, by its name or its place, is no miss, and is recorded", (c, text) => {
+    for (const [focus, lit] of [["2025", "2025"], ["2024", "2024"], ["1", "2024"], ["2", "2025"]]) {
+      const r = ok(deckFor("ink", "report"), [ins(0, c, { ...text, chart: DATA, focus })]), g = group(r.deck, c);
+      expect(part<ChartEl>(g, "chart").highlight, focus).toEqual([lit]);
+      expect(notes(r), focus).not.toMatch(/names no/);
+      expect(g.component!.options.focus).toBe(focus);
+      const again = ok(r.deck, [ins(0, c, {}, { replace: c })]);
+      expect(part<ChartEl>(group(again.deck, c), "chart").highlight, focus).toEqual([lit]);
+      expect(notes(again), focus).not.toContain("dropped");
+    }
+    for (const focus of ["9", "2031", "없음"]) {
+      const r = ok(deckFor("ink", "report"), [ins(0, c, { ...text, chart: DATA, focus })]);
+      expect(part<ChartEl>(group(r.deck, c), "chart").highlight ?? []).toEqual([]);
+      expect(notes(r)).toContain(`"focus":"${focus}" names nothing here, so nothing is lit by it (a row's number, 1–2, or a category's name: 2024, 2025)`);
+    }
+  });
+  it("a pair's focus-1 and focus-2, a series by its name", () => {
+    const r = ok(deckFor("ink", "report"), [ins(0, "chart-pair", { ...PAIR, "focus-1": "2", "focus-2": "8" })]);
+    expect(notes(r)).not.toContain('"focus-1"');
+    expect(notes(r)).toContain(`"focus-2":"8" names nothing here`);
+    const s = ok(deckFor("ink", "report"), [ins(0, "exhibit", { title: "늘었다", chart: "관\t작년\t올해\n강변\t1\t2", focus: "작년" })]);
+    expect(notes(s)).not.toMatch(/names no/);
+    expect(notes(ok(deckFor("ink", "report"), [ins(0, "exhibit", { title: "늘었다", chart: "관\t작년\t올해\n강변\t1\t2", focus: "재작년" })]))).toContain("a category's or a series' name: 강변, 작년, 올해");
+  });
+  it("an item there is not: no claim that none is lit, for the layout lights its own", () => {
+    const G = { "metric-1": "82%", "label-1": "이행률", "metric-2": "24분", "label-2": "대기", "metric-3": "3배", "label-3": "회전" };
+    for (const focus of ["9", "이행률"]) {
+      const r = ok(deckFor("ink", "report"), [ins(0, "metric-grid", { ...G, focus })]);
+      expect(notes(r)).toContain(`"focus":"${focus}" names no item here (it takes an item's number: 1–3); what is lit, if anything, is the layout's choice`);
+      expect(notes(r)).not.toContain("nothing is lit");
+    }
+    for (const focus of ["1", "3", "0", "none"]) expect(notes(ok(deckFor("ink", "report"), [ins(0, "metric-grid", { ...G, focus })])), focus).not.toMatch(/names no/);
+    const cmp = (recommend: string) => notes(ok(deckFor("ink", "report"), [ins(0, "comparison", { "left-title": "지금", "left-1": "손으로", "right-title": "바꾼 뒤", "right-1": "자동", recommend })]));
+    expect(cmp("2")).not.toMatch(/names no/);
+    expect(cmp("3")).toContain('"recommend":"3" names no item here (it takes an item\'s number: 1, 2)');
+  });
+});
+
 describe("r13 n2: a block over locked bullets", () => {
   const locked = () => ok(page(), [{ op: "update", target: "report-page", props: { locked: true } }]).deck;
   it("keeps out of the head message's band, and the bullets are as they were", () => {
@@ -208,3 +249,51 @@ describe("r13 n2: a block over locked bullets", () => {
   });
 });
 
+describe("r13 n7: the lit row of a table is the one that looks lit", () => {
+  const T = { title: "관별 수", table: "관\t수\n강변\t1\n중앙\t2\n북부\t3" };
+  const lit = (d: Deck) => { const t = part<TableEl>(group(d, "table-clean"), "table"); return t.cells.map((r, i) => [i, r[0].fill, r[0].paragraphs[0].runs[0].text] as const).filter((x) => x[1] === "surface").map((x) => x[2]); };
+  const at = (focus: string) => ok(deckFor("ink", "report"), [ins(0, "table-clean", { ...T, focus })]).deck;
+  it("its name edited by hand, the next focus lights one row, and an empty replace keeps it lit", () => {
+    const d = ok(at("중앙"), [{ op: "updateCell", target: "table", row: 2, col: 0, props: { paragraphs: [{ runs: [{ text: "중앙관" }] }] } }]).deck;
+    expect(lit(ok(d, [ins(0, "table-clean", { focus: "북부" }, { replace: "table-clean" })]).deck)).toEqual(["북부"]);
+    const again = ok(d, [ins(0, "table-clean", {}, { replace: "table-clean" })]);
+    expect(lit(again.deck)).toEqual(["중앙관"]);
+    expect(notes(again)).not.toContain("dropped");
+  });
+  it("a row put over it by hand, the same", () => {
+    const d = at("2"), t = part<TableEl>(group(d, "table-clean"), "table"), plain = structuredClone(t.cells[1]).map((c, k) => ({ ...c, paragraphs: [{ ...c.paragraphs[0], runs: [{ ...c.paragraphs[0].runs[0], text: k ? "9" : "남부" }] }] }));
+    const more = ok(d, [{ op: "update", target: t.id, props: { rows: [...t.rows, 40], cells: [t.cells[0], plain, ...t.cells.slice(1)] } }]).deck;
+    expect(lit(more)).toEqual(["중앙"]);
+    expect(lit(ok(more, [ins(0, "table-clean", { focus: "북부" }, { replace: "table-clean" })]).deck)).toEqual(["북부"]);
+    expect(lit(ok(more, [ins(0, "table-clean", {}, { replace: "table-clean" })]).deck)).toEqual(["중앙"]);
+  });
+});
+
+describe("r13 n9: words' colours on a photo and off it", () => {
+  const PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+  async function photo(tone: string, n: number) { const id = await putAsset(new Uint8Array([...PX, ...Array(n).fill(0)])); Object.assign(getAsset(id)!, { width: 2560, height: 1440, grid: Array.from({ length: 64 }, () => tone), spread: undefined }); return id; }
+  const claim = (d: Deck) => part(group(d, "statement-center"), "claim"), colours = (d: Deck) => claim(d).paragraphs.map((p) => p.runs.map((r) => r.color ?? null));
+  const two = [{ runs: [{ text: "천천히 ", color: "muted" }, { text: "걸으면", color: "accent2" }] }, { runs: [{ text: "더 많이 보인다" }] }];
+  const put = async () => ok(deckFor("ink", "keynote"), [{ ...ins(0, "statement-center", {}), text: { claim: two }, images: { image: await photo("#101010ff", 7) } }]).deck;
+  const again = (d: Deck, more: object = {}) => ok(d, [{ ...ins(0, "statement-center", {}, { replace: "statement-center" }), ...more }]).deck;
+
+  it("a two-tone claim has its own colours back with the photo gone", async () => {
+    const d = await put();
+    expect(colours(d)[0]).not.toEqual(["muted", "accent2"]);
+    const off = again(d, { images: { image: "none" } });
+    expect(colours(off)[0]).toEqual(["muted", "accent2"]);
+    // And after re-runs, a move and another photo of its tone in between.
+    const later = again(again(ok(d, [{ op: "update", target: "statement-center", props: { opacity: 1 } }]).deck), { images: { image: await photo("#141414ff", 8) } });
+    expect(colours(again(later, { images: { image: "none" } }))[0]).toEqual(["muted", "accent2"]);
+  });
+  it("a run set to the ground's colour by hand stays while its photo does, and is none on no photo", async () => {
+    const d0 = await put(), ps = structuredClone(claim(d0).paragraphs);
+    const hand = ps[1].runs[0];
+    expect(hand.color).not.toBe("bg"); // the payoff, in its accent
+    hand.color = "bg";
+    const d = ok(d0, [{ op: "update", target: claim(d0).id, props: { paragraphs: ps }, exact: true }]).deck;
+    expect(colours(again(d))[1]).toEqual(["bg"]);
+    expect(colours(again(again(d)))[1]).toEqual(["bg"]);
+    expect(colours(again(d, { images: { image: "none" } }))[1]).not.toEqual(["bg"]);
+  });
+});

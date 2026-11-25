@@ -345,7 +345,7 @@ describe("r12 m3, m4: a table's focus", () => {
     expect(notes(r)).toContain("dropped: focus 본관 (the new rows have none of that name or number)");
     expect(notes(r)).not.toContain("options kept");
     expect(group(r.deck, "table-clean").component!.options.focus).toBeUndefined();
-    expect(notes(ok(deckFor("ink", "pitch"), [ins(0, "process", { "step-1": "접수", "step-2": "진료", "step-3": "수납", focus: "7" })]))).toContain('"focus":"7" names nothing here');
+    expect(notes(ok(deckFor("ink", "pitch"), [ins(0, "process", { "step-1": "접수", "step-2": "진료", "step-3": "수납", focus: "7" })]))).toMatch(/"focus":"7" names no item here \(it takes an item's number: 1–3\)/);
   });
 });
 

@@ -40,7 +40,7 @@ import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { headerUnit } from "./units";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, barsEnd, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, chartLook, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowOf, litTable, rowStyle, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
+import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, barsEnd, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, chartLook, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, type WordColours, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowNow, litRowOf, litTable, rowStyle, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
 import { face, mode as kbMode, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, translate, updated, walk, type Path } from "./tree";
@@ -1030,6 +1030,13 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // data's (carried below, as drawn). A slot an earlier call left off ("none") is recorded too and stays off (r5 B8:
       // exhibit's label, a slot the layout always draws, came back as its sample "그림 1").
       const kept: Record<string, string> = old?.el.component?.id === c.id ? Object.fromEntries(Object.entries(old.el.component.options).filter(([k]) => slots.includes(k) && !(k in text))) : {};
+      // The row lit stays the row lit, where its name was edited or a row put over it by hand.
+      const litTab = kept.focus !== undefined && !("table" in text) && old?.el.component?.look?.lit ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
+      const litAt = litTab && litRowNow(litTab, kept.focus);
+      if (litAt !== undefined && litAt !== litRowOf(litTab!, kept.focus)) {
+        const name = litTab!.cells[litAt][0].paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ").trim();
+        kept.focus = litRowOf(litTab!, name) === litAt ? name : String(litAt + 1 - (litTab!.header ? 1 : 0));
+      }
       // A unit line the app drew from the series' header (chart-focus; its record says which) and the user took off stays off.
       const autoUnit = old?.el.component?.id === c.id && slots.includes("unit") && !("unit" in text) && !("unit" in kept) ? old.el.component.look?.unit : undefined;
       if (autoUnit !== undefined && !walk(old!.el.children).some((n) => slotOf(n.el) === "unit" && (n.el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim())))) kept.unit = "none";
@@ -1044,9 +1051,22 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // sets on muted words is the template's too.
       const oldScrim = old && scrimOf(old.el)?.stops[0].color, photoNow = op.images && "image" in op.images ? !NONE.test(op.images.image) : !!oldScrim;
       const turned: Record<string, string> = (() => { try { return Object.fromEntries(Object.entries(JSON.parse(old?.el.component?.look?.words ?? "{}") as Record<string, string>).filter(([a, v]) => /^accent/.test(a) && v !== "bg").map(([a, v]) => [v, a])); } catch { return {}; } })();
-      const unswap = (r: Paragraph["runs"][number]): Paragraph["runs"][number] => {
+      // As the words were before the photo set them (the record's `was`), where the paragraph is as long as it was: a run in
+      // the colour it was set to has its own back; one in another was set by hand, and stays (the background's colour only
+      // while its photo does, W6 re-review n9). An older record has none: by the colours alone.
+      const words = (() => { try { return JSON.parse(old?.el.component?.look?.words ?? "{}") as Record<string, string>; } catch { return {}; } })();
+      const before = (() => { try { return JSON.parse(words.was ?? "{}") as WordColours; } catch { return {}; } })(), samePhoto = photoNow && !(op.images && "image" in op.images);
+      const unswap = (r: Paragraph["runs"][number], slot: string, p: Paragraph, pi: number, at: number): Paragraph["runs"][number] => {
         if (!oldScrim || typeof r.color !== "string") return r;
         const { color, ...x } = r;
+        const row = before[slot]?.[pi], total = p.runs.reduce((n, q) => n + q.text.length, 0);
+        if (row && row.reduce((n, [len]) => n + len, 0) === total) {
+          let end = 0;
+          const own = row.find(([len]) => (end += len) > at)?.[1] ?? null;
+          const shown = own === "muted" ? "text" : own ?? "text";
+          if (color === (oldScrim === "text" ? words[shown] ?? shown : shown)) return own === null || (!photoNow && own === "text") ? x : { ...x, color: own };
+          if (oldScrim === "text" && color === "bg" && samePhoto) return r;
+        }
         if (oldScrim === "text" && turned[color]) return { ...x, color: turned[color] };
         return (oldScrim === "text" && color === "bg") || (!photoNow && color === "text") ? x : r;
       };
@@ -1087,7 +1107,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           const v = (n: number) => `${el.format?.decimals !== undefined ? n.toFixed(el.format.decimals) : n}${el.format?.suffix ?? ""}`;
           carried[slot] = [["", ...el.series.map((x) => x.name)], ...el.categories.map((c, i) => [c, ...el.series.map((x) => v(x.values[i] ?? 0))])].map((r) => r.join("\t")).join("\n");
         } else if ((el.type === "text" || el.type === "shape") && !el.paragraphs?.some((p) => p.runs.some((r) => r.field))) {
-          const ps = (el.paragraphs ?? []).map((p) => ({ ...(p.align && { align: p.align }), runs: p.runs.map(unswap).map(({ size: _s, font: _f, tracking: _t, ...r }) => (relit ? (({ color: _c, ...x }) => x)(r) : r)) })) as Paragraph[];
+          const ps = (el.paragraphs ?? []).map((p, pi) => ({ ...(p.align && { align: p.align }), runs: p.runs.map((r, ri) => unswap(r, slot, p, pi, p.runs.slice(0, ri).reduce((n, q) => n + q.text.length, 0))).map(({ size: _s, font: _f, tracking: _t, ...r }) => (relit ? (({ color: _c, ...x }) => x)(r) : r)) })) as Paragraph[];
           if (ps.some((p) => p.runs.some((r) => r.text.trim()))) carried[slot] = ps;
         }
       }
@@ -1192,7 +1212,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const was = old && "table" in carried ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
         // The row an earlier focus lit is set as it was before (the record's), what was set on it by hand since kept; the one
         // lit now is lit last.
-        const unlit = was && old?.el.component?.id === c.id ? litRowOf(was, old.el.component.options.focus) : undefined;
+        const unlit = was && old?.el.component?.id === c.id ? (old.el.component.look?.lit ? litRowNow : litRowOf)(was, old.el.component.options.focus) : undefined;
         const plain = unlit === undefined ? undefined : unlitRow(was!.cells[unlit], (() => { try { return JSON.parse(old!.el.component!.look?.lit ?? "null"); } catch { return null; } })());
         if (was) fillIn("table", (el) => el.type === "table" && el.rows.length === was.rows.length && el.columns.length === was.columns.length ? { ...el, cells: el.cells.map((row, r) => row.map((cell, k) => {
           const from = r === unlit ? plain![k] : was.cells[r][k], size = cell.paragraphs[0]?.runs[0]?.size;
@@ -1314,11 +1334,19 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // The item an index option lights is its layout's main slot of that number (a grid's metric-3, a process's step-3):
       // with that slot left off, the option names nothing (r5 review: "metric-3":"none" kept "focus 3").
       const lights = c.required?.find((r) => /-1$/.test(r))?.replace(/-1$/, "");
-      const applies = (k: string, v: string) => k === "variant" ? !variants || hasVariant(variantOf(v)) : k === "size" ? !BUILTIN_IDS.has(c.id) || hasSize(v) : /^table-/.test(k) ? !!tab && (k === "table-emphasis" ? tab.emphasisColumn?.index === Number(v) - 1 : list(v) === tab.columns.length) : k === "focus" && tab ? !v.trim() || /^(0|none)$/i.test(v.trim()) || litRowOf(tab, v) !== undefined
+      // A chart's focus is what its highlight came out as (a category, a series, a row's number: chartData).
+      const chartOf = (k: string) => /^focus(-\d)?$/.test(k) ? drawn.find((e): e is ChartEl => e.type === "chart" && slotOf(e) === k.replace("focus", "chart")) : undefined;
+      const applies = (k: string, v: string) => chartOf(k) ? !v.trim() || /^(0|none)$/i.test(v.trim()) || !!chartOf(k)!.highlight?.length : k === "variant" ? !variants || hasVariant(variantOf(v)) : k === "size" ? !BUILTIN_IDS.has(c.id) || hasSize(v) : /^table-/.test(k) ? !!tab && (k === "table-emphasis" ? tab.emphasisColumn?.index === Number(v) - 1 : list(v) === tab.columns.length) : k === "focus" && tab ? !v.trim() || /^(0|none)$/i.test(v.trim()) || litRowOf(tab, v) !== undefined
         : /^(focus|current|recommend|recommended)$/.test(k) && /^[1-9]\d*$/.test(v.trim()) && c.id !== "comparison" ? drawn.some((e) => slotOf(e) === `${lights}-${v.trim()}` || (!lights && new RegExp(`^[a-z]+(-[a-z]+)?-${v.trim()}$`).test(slotOf(e)))) : true;
       // One this call gives that names nothing is said (W6 review m4: "focus":"9" on a table of three rows lit none, silently).
-      for (const [k, v] of Object.entries(asked)) if (/^(focus|current|recommend|recommended)$/.test(k) && !applies(k, v))
-        litNotes.push(`insertComponent "${c.id}": "${k}":"${v}" names nothing here, so nothing is lit by it (${tab ? `a row's number, 1–${tab.rows.length - (tab.header ? 1 : 0)}, or its first cell's words` : `there is no item ${v.trim()}`})`);
+      // What is lit instead is the layout's (the last item, its default, none), so it is not told.
+      for (const [k, v] of Object.entries(asked)) {
+        if (!/^(focus(-\d)?|current|recommend|recommended)$/.test(k) || !v.trim() || /^(0|none)$/i.test(v.trim())) continue;
+        const chart = chartOf(k), say = (t: string) => litNotes.push(`insertComponent "${c.id}": "${k}":"${v}" ${t}`);
+        if (chart || tab) { if (!applies(k, v)) say(`names nothing here, so nothing is lit by it (a row's number, 1–${chart ? chart.categories.length : tab!.rows.length - (tab!.header ? 1 : 0)}, or ${chart ? `a category's${chart.series.length > 1 ? " or a series'" : ""} name: ${[...chart.categories, ...(chart.series.length > 1 ? chart.series.map((x) => x.name) : [])].slice(0, 8).join(", ")}` : "its first cell's words"})`); continue; }
+        const nums = c.id === "comparison" ? [1, 2] : [...new Set(drawn.flatMap((e) => { const m = /^([a-z]+(?:-[a-z]+)*)-(\d+)$/.exec(slotOf(e)); return m && (!lights || m[1] === lights) ? [Number(m[2])] : []; }))].sort((a, b) => a - b);
+        if (nums.length && !nums.includes(Number(v.trim()))) say(`names no item here (it takes an item's number: ${nums.length > 2 && nums.at(-1)! - nums[0] === nums.length - 1 ? `${nums[0]}–${nums.at(-1)}` : nums.join(", ")}); what is lit, if anything, is the layout's choice`);
+      }
       const dropped = Object.entries(kept).filter(([k, v]) => !applies(k, v));
       for (const [k] of dropped) delete kept[k];
       // The group records what it is and the options its calls gave (kept ones and this call's; a report page's re-lay

@@ -2179,6 +2179,10 @@ const withScrim = (els: Element[], scrim: NonNullable<ReturnType<typeof scrimFor
     : e.type === "shape" && e.geometry === "line" && e.stroke && typeof e.stroke.color === "string" ? { ...e, stroke: { ...e.stroke, color: swap(e.stroke.color) } }
     : e);
 };
+/** Each text's colours, by paragraph, as [characters, colour (null: none)] in a row: what its words were before a photo
+ * set them (muted as text, then the scrim's swap; the record's `was`), so the colours come back with the photo gone, and one set by hand since is told apart. */
+export type WordColours = Record<string, [number, string | null][][]>;
+export const wordColours = (els: Element[]): WordColours => Object.fromEntries(els.filter((e): e is TextEl => e.type === "text").map((e) => [slotOf(e), e.paragraphs.map((p) => p.runs.map((r): [number, string | null] => [r.text.length, typeof r.color === "string" ? r.color : null]))]));
 /** The gradient of a photo layout's scrim, or undefined. */
 export const scrimOf = (g: Element): Gradient | undefined => { const f = g.type === "group" ? g.children.find((e): e is ShapeEl => e.type === "shape" && slotOf(e) === "scrim")?.fill : undefined; return typeof f === "object" ? f : undefined; };
 const sameGradient = (a: Gradient, b: Gradient) => { const key = (g: Gradient) => JSON.stringify([g.kind, g.angle ?? 0, g.stops.map((s) => [s.color, s.pos, s.alpha ?? 1])]); return key(a) === key(b); };
@@ -2195,7 +2199,11 @@ export function rescrim(g: Element, theme: Theme, was: ImageEl): { children: Ele
   const own = g.component?.scrim ?? set(was)?.fill;
   if (typeof own !== "object" || !sameGradient(own, f)) return undefined;
   const next = set(img);
-  return next ? { children: withScrim(g.children, next), colours: next.colours } : undefined;
+  if (!next) return undefined;
+  // Muted words the photo set as text are muted still for the day it goes.
+  const past = (() => { try { return JSON.parse(JSON.parse(g.component?.look?.words ?? "{}").was ?? "{}") as WordColours; } catch { return {}; } })(), now = wordColours(g.children);
+  for (const [slot, ps] of Object.entries(now)) ps.forEach((p, i) => p.forEach((r, k) => { const o = past[slot]?.[i]?.[k]; if (r[1] === "text" && o?.[0] === r[0] && o[1] === "muted") r[1] = "muted"; }));
+  return { children: withScrim(g.children, next), colours: next.colours && { ...next.colours, was: JSON.stringify(now) } };
 }
 // ---- words over a busy photo (r3 B17, r4 A4/A12): texture is a cell's edges, as they show through the scrim ----
 const lumOf = (hex: string) => 0.2126 * parseInt(hex.slice(1, 3), 16) + 0.7152 * parseInt(hex.slice(3, 5), 16) + 0.0722 * parseInt(hex.slice(5, 7), 16);
@@ -2409,6 +2417,7 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   if (c.ties) out = out.filter((e) => !c.ties![e.name] || c.ties![e.name].some((t) => names.has(t)));
   if (c.foot && given.source?.trim() && !names.has("source")) out.push(footLine("source", 80, 960, given.source, scale, given.source));
   const photo = c.imageSlots?.includes("image") && images.image !== undefined && !out.some((e) => e.type === "image" && e.name === "image");
+  const own = wordColours(out);
   if (photo)
     // On a photo muted text loses its contrast: every text there takes the text colour. A crop the call keeps (a
     // replace's, an anchor) is the photo's: the calm-crop search below leaves it.
@@ -2472,7 +2481,7 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
     if (lost) notes?.push(`insertComponent "${c.id}": the accent line takes the words' own colour: on this photo no shade of the theme's accent reads as strongly as the words beside it and still looks like it`);
     const shaded = Object.entries(scrim?.colours ?? {}).filter(([a, v]) => /^accent/.test(a) && v.startsWith("#"));
     if (shaded.length) notes?.push(`insertComponent "${c.id}": on this photo the accent line is ${shaded.map(([a, v]) => `${v}, the theme's ${a} in a shade that reads there`).join(" and ")}`);
-    Object.assign(swapped, scrim?.colours);
+    Object.assign(swapped, scrim?.colours, { was: JSON.stringify(own) });
     if (scrim) out = withScrim(out, scrim);
   }
   return out;
@@ -2524,6 +2533,14 @@ type Cell = TableEl["cells"][number][number];
 export function litTable(t: TableEl, focus: string | undefined): TableEl {
   const at = litRowOf(t, focus);
   return at === undefined ? t : { ...t, cells: t.cells.map((row, r) => (r !== at ? row : row.map((c, k): Cell => ({ ...c, fill: c.fill ?? "surface", paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, weight: Math.max(litWeight(k), x.weight ?? 0), ...(!k && x.color === undefined && { color: "accent1" }) })) })) })))) };
+}
+/** The row lit now: the one `focus` names where it looks lit, else the only row that does (its name was edited or a row put
+ * over it by hand, W6 re-review n7), else the one named. */
+export function litRowNow(t: TableEl, focus: string | undefined): number | undefined {
+  const named = litRowOf(t, focus), looks = (row: Cell[]) => row.every((c, k) => c.paragraphs.every((p) => p.runs.every((x) => (x.weight ?? 0) >= litWeight(k) && (k > 0 || x.color === "accent1"))) && (k > 0 || c.paragraphs.some((p) => p.runs.some((x) => x.text.trim()))));
+  if (named !== undefined && looks(t.cells[named])) return named;
+  const lit = t.cells.flatMap((row, r) => (r >= (t.header ? 1 : 0) && looks(row) ? [r] : []));
+  return lit.length === 1 ? lit[0] : named;
 }
 /** What a row holds by itself, for the record of the group that lights it: each cell's fill, and its runs' weights and colours. */
 export const rowStyle = (row: Cell[]) => row.map((c) => [c.fill ?? null, ...c.paragraphs.flatMap((p) => p.runs.map((x) => [x.weight ?? null, x.color ?? null]))]);

@@ -46,7 +46,8 @@ export function findSlide(ref: unknown) {
 // `free`: an MP4 is minutes of drawing the deck as it is now, so the calls behind it go on meanwhile.
 export async function exportTool({ format, path, steps, slide: ref, overwrite, fonts, hold }: any, free?: () => void): Promise<ToolResult> {
   if (!contract.exportFormats.includes(format)) return err("export: format must be pptx, pdf, png or mp4");
-  if (hold !== undefined && (format !== "mp4" || typeof hold !== "number" || !(hold >= 0.5 && hold <= 30))) return err("export: hold (0.5 to 30 seconds) goes only with format mp4");
+  if (hold !== undefined && format !== "mp4") return err("export: hold (0.5 to 30 seconds) goes only with format mp4");
+  if (hold !== undefined && !(typeof hold === "number" && hold >= 0.5 && hold <= 30)) return err(`export: hold must be a number of seconds from 0.5 to 30, not ${JSON.stringify(hold)}`);
   if (fonts !== undefined && (format !== "pptx" || typeof fonts !== "boolean")) return err("export: fonts (true or false) goes only with format pptx");
   const bad = targetError("export", path, format);
   if (bad) return bad;

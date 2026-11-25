@@ -1629,7 +1629,8 @@ describe("export mp4", () => {
   it("takes hold only with mp4, in range, and an .mp4 path", async () => {
     const bad = (args: unknown) => handleTool("export", args);
     expect(await bad({ format: "pdf", path: "/tmp/a.pdf", hold: 2 })).toEqual({ ok: false, error: "export: hold (0.5 to 30 seconds) goes only with format mp4" });
-    expect(await bad({ format: "mp4", path: "/tmp/a.mp4", hold: 0.1 })).toEqual({ ok: false, error: "export: hold (0.5 to 30 seconds) goes only with format mp4" });
+    for (const hold of [0.4, 31, "3", null, -1])
+      expect(await bad({ format: "mp4", path: "/tmp/a.mp4", hold })).toEqual({ ok: false, error: `export: hold must be a number of seconds from 0.5 to 30, not ${JSON.stringify(hold)}` });
     expect(await bad({ format: "mp4", path: "/tmp/a.mov" })).toEqual({ ok: false, error: "export: path must end with .mp4" });
     vi.mocked(pathExists).mockResolvedValue(true);
     expect(await bad({ format: "mp4", path: "/tmp/a.mp4" })).toEqual({ ok: false, error: "export: /tmp/a.mp4 exists; pass overwrite: true to replace it" });

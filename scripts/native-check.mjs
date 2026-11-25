@@ -127,7 +127,7 @@ async function main() {
     const help = run(binary, ["install", "--help"], { cwd: work });
     assert.match(help, /Usage: colabo install/);
     run(process.execPath, [join(scripts, "mcp-protocol.mjs"), binary], { cwd: work });
-    record("PASS installed/native CLI and eleven-tool protocol from outside source checkout");
+    record("PASS installed/native CLI and twelve-tool protocol from outside source checkout");
     run(process.execPath, [join(scripts, "mcp-protocol.mjs"), "--launch", binary], { cwd: work, onOutput: recordChecks });
     record("PASS cold-start MCP tools/call, stdin EOF and stdout/stderr closure");
     assert.ok(existsSync(join(sessionDirectory, "session.json")), "MCP did not launch the app");

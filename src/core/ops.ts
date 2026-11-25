@@ -37,9 +37,10 @@ import {
 import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
+import { headerUnit } from "./units";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, chartLook, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowOf, litTable, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
-import { face, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
+import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, barsEnd, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, chartLook, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowOf, litTable, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
+import { face, mode as kbMode, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, translate, updated, walk, type Path } from "./tree";
 
@@ -555,26 +556,33 @@ function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined 
   });
   return `insertComponent "${layoutIdOf(g)}": ${parts.join("; ")}`;
 }
-/** What a chart's hand edits may have changed (update): its axis, labels, text size and scale, and its series' colours. */
-const CHART_KEPT = ["axis", "labels", "fontSize", "format", "legend", "min", "max"] as const;
+/** What a chart's hand edits may have changed (update): its axis, labels, text size and scale, direction, label room and
+ * opacity, and its series' colours. */
+const CHART_KEPT = ["axis", "labels", "fontSize", "format", "legend", "min", "max", "horizontal", "labelWidth", "opacity"] as const;
+/** Those a chart keeps under new rows: the rest is the data's. */
+const CHART_LOOK: readonly string[] = ["axis", "fontSize", "horizontal", "opacity"];
 /** What an unset one draws as (a "full" axis is stored unset). */
-const UNSET: Partial<Record<(typeof CHART_KEPT)[number], unknown>> = { axis: "full", labels: false, fontSize: 16 };
-const chartKept = (e: ChartEl): Record<string, unknown> => ({ ...Object.fromEntries(CHART_KEPT.map((k) => [k, e[k] ?? UNSET[k]])), colors: e.series.map((s) => s.color ?? null) });
+const UNSET: Partial<Record<(typeof CHART_KEPT)[number], unknown>> = { axis: "full", labels: false, fontSize: 16, horizontal: false, opacity: 1 };
+/** The record of a chart as drawn (look): those, its colours, and its kind and width, which are the layout's to set. */
+const chartKept = (e: ChartEl): Record<string, unknown> => ({ ...Object.fromEntries(CHART_KEPT.map((k) => [k, e[k] ?? UNSET[k]])), colors: e.series.map((s) => s.color ?? null), kind: e.kind, w: round2(e.w) });
 /** `next`, a replaced group's chart drawn anew, with what was set by hand on the chart it replaces (round r7 A6): what that
- * one has otherwise than the app drew it (`look`), or on a page's own re-lay all of it. New rows take the axis and the text
- * size only (the rest is the data's), a new focus no colours. */
-function keepChart(next: ChartEl, was: ChartEl, look: string | undefined, relay: boolean, rows: boolean, focus: boolean): { el: ChartEl; kept: string[] } {
+ * one has otherwise than the app drew it (`look`), or with no record (an older deck) on a page's own re-lay all that is
+ * neither what the app draws now nor what it drew then (a recipe's "minimal" axis, W6 review m1). New rows take its look
+ * only (CHART_LOOK), a new focus no colours. `reset`: what was set by hand and is not kept. */
+function keepChart(next: ChartEl, was: ChartEl, look: string | undefined, relay: boolean, rows: boolean, focus: boolean, recipe: string | undefined): { el: ChartEl; kept: string[]; reset: string[] } {
   let drawn: Record<string, unknown> | undefined;
   try { drawn = look === undefined ? undefined : JSON.parse(look); } catch { drawn = undefined; }
-  if (!drawn && !relay) return { el: next, kept: [] };
-  const now = chartKept(was), differs = (k: string) => JSON.stringify(now[k]) !== JSON.stringify(drawn ? drawn[k] : chartKept(next)[k]);
-  const keys = (rows ? (["axis", "fontSize"] as const) : CHART_KEPT).filter(differs);
+  if (!drawn && !relay) return { el: next, kept: [], reset: [] };
+  const now = chartKept(was), then = drawn ?? chartKept(next), since = ["horizontal", "labelWidth", "opacity", "kind", "w"], differs = (k: string) => (!drawn || "kind" in drawn || !since.includes(k)) && (k !== "w" || "w" in then) && JSON.stringify(now[k]) !== JSON.stringify(then[k]);
+  const edited = CHART_KEPT.filter((k) => differs(k) && !(!drawn && k === "axis" && recipe && now.axis === kbMode("chart.axis", recipe)));
+  const keys = edited.filter((k) => (!rows || CHART_LOOK.includes(k)) && !(k === "horizontal" && next.kind !== "bar"));
   const el = { ...next } as ChartEl;
   // An unset one is its drawn value: left unset it would take the recipe's again (build).
   for (const k of keys) { const v = was[k] ?? UNSET[k]; if (v === undefined) delete el[k]; else Object.assign(el, { [k]: v }); }
-  const colours = !rows && !focus && was.series.length === next.series.length && differs("colors");
+  const coloured = differs("colors"), colours = coloured && !rows && !focus && was.series.length === next.series.length;
   if (colours) el.series = next.series.map((s, i) => { const { color: _c, ...rest } = s, c = was.series[i].color; return c ? { ...rest, color: c } : rest; });
-  return { el, kept: [...keys, ...(colours ? ["colours"] : [])] };
+  const reset = [...edited.filter((k) => !keys.includes(k)), ...(coloured && !colours && !focus ? ["colours"] : []), ...(drawn && differs("kind") ? ["kind"] : []), ...(drawn && differs("w") && Math.abs(was.w - Number(drawn.w)) > 1 ? ["width"] : [])];
+  return { el, kept: [...keys, ...(colours ? ["colours"] : [])], reset };
 }
 /** A replaced group's parts keep their ids by slot and type, so what names them (a client's last read, the selection) still does. */
 function keepIds(g: GroupEl, old: GroupEl): GroupEl {
@@ -912,7 +920,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const slots = slotsOf(c, ts);
       const readAs = old?.el.component?.id === c.id ? inferSlots(old.el, c, [...slots, ...imageSlotsOf(c, ts)], namesOn(slide)) : undefined;
       const NONE = /^\s*none\s*$/i;
-      const look: Record<string, string> = {};
+      const look: Record<string, string> = {}, drawnCharts = new Map<string, Record<string, unknown>>();
       // The call's text read once, an older slot name (an alias) as the slots it stands for, before anything reads it (r6
       // review: "source":"none" was recorded as "source" while the hero's footnote stayed drawn, and "source" words after
       // "footnote":"none" were eaten by the recorded none). "none" leaves every slot it stands for off; words spread their
@@ -952,6 +960,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // data's (carried below, as drawn). A slot an earlier call left off ("none") is recorded too and stays off (r5 B8:
       // exhibit's label, a slot the layout always draws, came back as its sample "그림 1").
       const kept: Record<string, string> = old?.el.component?.id === c.id ? Object.fromEntries(Object.entries(old.el.component.options).filter(([k]) => slots.includes(k) && !(k in text))) : {};
+      // A unit line the app drew from the series' header (chart-focus; its record says which) and the user took off stays off.
+      const autoUnit = old?.el.component?.id === c.id && slots.includes("unit") && !("unit" in text) && !("unit" in kept) ? old.el.component.look?.unit : undefined;
+      if (autoUnit !== undefined && !walk(old!.el.children).some((n) => slotOf(n.el) === "unit" && (n.el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim())))) kept.unit = "none";
       const offSlot = (slot: string, v: unknown) => typeof v === "string" && NONE.test(v) && !VALUE.test(slot);
       const left = new Set(Object.entries({ ...kept, ...text }).filter(([slot, v]) => offSlot(slot, v) && slot !== "page-number").map(([slot]) => slot));
       // An option that re-lights or re-paints the layout (focus, current, a gradient, a now marker…) sets the colours
@@ -999,6 +1010,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           if (ps.some((p) => p.runs.some((r) => r.text.trim()))) carried[slot] = ps;
         }
       }
+      // The app's own unit line goes with its header: new rows with another unit draw theirs, rows with none draw none.
+      const flat = (v: string | Paragraph[] | undefined) => typeof v === "string" ? v : v?.map((p) => p.runs.map((r) => r.text).join("")).join("\n");
+      if (autoUnit !== undefined && flat(carried.unit) === autoUnit && headerUnit(flat(text.chart ?? carried.chart)) !== autoUnit) delete carried.unit;
       // A before-after side whose head changes between a figure and a sentence leaves its old note off (r7 review: two
       // sentences drew the old figures' notes under them): under a figure the note says what it counts, under a sentence it
       // is a line on it, so a note written for the other form is not carried. A note given in the call is drawn.
@@ -1045,6 +1059,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const fills = Object.entries(textIn) as [string, string | Paragraph[]][];
       // A built-in that adapts draws itself for what is filled in: items left out go, short text sets larger.
       const given = Object.fromEntries(fills.map(([slot, v]) => [slot, typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")]));
+      if (left.has("unit")) given.unit = ""; // no line, and no room kept for one
       let children = structuredClone(design.build ? design.build(given, deck.theme, op.fit, ts, deck.recipe, room) : design.elements);
       // A body layout given a title draws the recipe's content title over itself (r3 C3), its block laid out under it.
       const titled = takesTitle(c, ts) && !!given.title?.trim();
@@ -1105,11 +1120,12 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const rowsGiven = Object.keys(text).some((k) => /^chart(-\d)?$/.test(k)), focusGiven = Object.keys(text).some((k) => /^focus(-\d)?$/.test(k)), rec = old?.el.component;
         for (const { el: chart } of walk(children)) {
           if (chart.type !== "chart") continue;
-          look[chart.name] = JSON.stringify(chartKept(chart));
+          drawnCharts.set(chart.name, chartKept(chart));
           const wasChart = rec?.id === c.id ? walk(old!.el.children).map((n) => n.el).find((e): e is ChartEl => e.type === "chart" && slotOf(e) === chart.name) : undefined;
           if (!wasChart) continue;
-          const k = keepChart(chart, wasChart, rec!.look?.[chart.name], nested, rowsGiven, focusGiven);
+          const k = keepChart(chart, wasChart, rec!.look?.[chart.name], nested, rowsGiven, focusGiven, deck.recipe);
           fillIn(chart.name, (el) => (el === chart ? k.el : null));
+          if (k.reset.length) litNotes.push(`insertComponent "${c.id}": the ${k.reset.join(", ")} set on "${chart.name}" by hand ${k.reset.length > 1 ? "are" : "is"} laid out again, not kept ("update" sets ${k.reset.length > 1 ? "them" : "it"} anew)`);
           if (k.kept.length && !nested) litNotes.push(`insertComponent "${c.id}": "${chart.name}" keeps the ${k.kept.join(", ")} set on it by hand ("update" changes ${k.kept.length > 1 ? "them" : "it"})`);
         }
         // A layout that places its block itself (not centred under its heads) moves it down clear of its own title.
@@ -1121,6 +1137,11 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           if (parts.length && top < end && dy > 0) children = children.map((e) => (parts.includes(e) ? { ...e, y: e.y + dy } : e));
         }
         if (c.kind === "furniture") children = clearOfImages(children, slide.elements);
+      }
+      const unitLine = children.find((e) => e.name === "unit")?.paragraphs?.map((p) => p.runs.map((r) => r.text).join("")).join("\n");
+      if (c.id === "chart-focus" && unitLine && unitLine === headerUnit(given.chart)) {
+        look.unit = unitLine;
+        if (!nested && !("unit" in text) && unitLine !== autoUnit) litNotes.push(`insertComponent "${c.id}": the unit line ("${unitLine}") is the series header's; "unit" sets other words, "unit":"none" leaves it off`);
       }
       const dropOff = (els: Element[]): Element[] => els.flatMap((e): Element[] => (off.has(e.name) ? [] : e.type === "group" ? [{ ...e, children: dropOff(e.children) }] : [e]));
       if (off.size) children = dropOff(children);
@@ -1219,6 +1240,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const moved = { ...(shift.dx && geo.x === undefined && { x: at.x }), ...(shift.dy && geo.y === undefined && !box && { y: at.y }) };
       const boxRec = Object.fromEntries(Object.entries(nested ? was ?? {} : { ...drawnBox, ...moved }).filter(([, v]) => v !== undefined).map(([key, v]) => [key, Math.round(v! * 100) / 100])) as NonNullable<GroupEl["component"]>["box"];
       // With it, where the body is drawn, so a later move of the group (by any path) moves the box with it.
+      for (const { el: e } of walk((el as GroupEl).children)) if (e.type === "chart" && drawnCharts.has(slotOf(e))) look[slotOf(e)] = JSON.stringify({ ...drawnCharts.get(slotOf(e)), w: round2(e.w) });
       (el as GroupEl).component = { id: c.id, options: { ...kept, ...lit, ...(twice && { label: ((v) => (typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")))(text.label ?? carried.label) }), ...(nested ? {} : Object.fromEntries(Object.entries(asked).filter(([k, v]) => applies(k, v)))) }, ...(Math.abs(k - 1) > 0.01 && { scale: Math.round(k * 1000) / 1000 }), ...(boxRec && Object.keys(boxRec).length && { box: boxRec }), at: atOf(el as GroupEl), ...(c.imageSlots?.includes("image") && scrimOf(el) && { scrim: scrimOf(el) }), ...(Object.keys(look).length && { look }) };
       // A replaced group keeps its id (animations and references stay) and its name.
       if (old) { el.id = old.el.id; if (op.name === undefined) el.name = old.el.name; }
@@ -1371,7 +1393,14 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const plain = k === 1 && Math.abs(sx - 1) < 1e-6 && Math.abs(sy - 1) < 1e-6, at0 = atOf(next as GroupEl);
         const ox = plain && b?.x === undefined ? next.x - el.x + (live.moved?.dx ?? 0) : 0, oy = plain && b?.y === undefined ? next.y - el.y + (live.moved?.dy ?? 0) : 0;
         const at = { ...at0, x: round2(at0.x - ox), y: round2(at0.y - oy), ...(at0.parts && { parts: at0.parts.map(([t, x, y, w]): [string, number, number, number] => [t, round2(x - ox), round2(y - oy), w]) }) };
-        next = { ...next, component: { id: rec.id, options: rec.options, ...(rec.scrim && { scrim: rec.scrim }), ...(Math.abs(s1 - 1) > 0.01 && { scale: Math.round(s1 * 1000) / 1000 }), ...(Object.keys(box).length && { box }), at } };
+        next = { ...next, component: { id: rec.id, options: rec.options, ...(rec.scrim && { scrim: rec.scrim }), ...(Math.abs(s1 - 1) > 0.01 && { scale: Math.round(s1 * 1000) / 1000 }), ...(Object.keys(box).length && { box }), at, ...(rec.look && { look: sx === 1 ? rec.look : Object.fromEntries(Object.entries(rec.look).map(([slot, v]) => [slot, v.replace(/,"w":[\d.]+(?=})/, "")])) }) } };
+      }
+      // A scale the app ended at its longest bar (chart-focus) ends at the longest of the new ones (W6 review m5).
+      const owner = slide.elements[path[0]];
+      if (next.type === "chart" && el.type === "chart" && owner.type === "group" && owner.component?.look?.[slotOf(el)] && "series" in props && !("max" in props) && el.max !== undefined && el.min === undefined && el.max === Math.max(...el.series.flatMap((s) => s.values)) && owner.component.look[slotOf(el)].includes(`"max":${el.max},`)) {
+        const { max: _m, ...free } = next, max = barsEnd(next, deck.recipe);
+        next = max === undefined ? free as ChartEl : { ...next, max };
+        owner.component = { ...owner.component, look: { ...owner.component.look, [slotOf(el)]: owner.component.look[slotOf(el)].replace(`"max":${el.max},`, max === undefined ? "" : `"max":${max},`) } };
       }
       elements[ei] = next;
       checkElementColors(deck, elements[ei], Object.keys(props));

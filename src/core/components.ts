@@ -6,6 +6,7 @@ import { cellColours, getAsset, imageExt, type Asset } from "./assets";
 import { imageSourceRect } from "./image";
 import { contrastRatio } from "../lint/color";
 import { CHART_PAD, chartTextW, niceScale } from "./chart";
+import { headerUnit } from "./units";
 import { MB, readAssets, unzipCapped } from "./file";
 import { ElementSchema, HexColor, mapPaint, resolveColor, slotOf, type Element, type Gradient, type ImageEl, type Paragraph, type Run, type ShapeEl, type TableEl, type TextEl, type Theme } from "./model";
 import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, linePx, listIndent, RUN_SIZE } from "./textLayout";
@@ -751,9 +752,13 @@ const heroStat = (f: Fill, theme: Theme | undefined, sq: Squeeze | undefined, sc
 /** A chart with no value axis and few bars ends its scale at its longest bar: an axis's round end over it is only headroom
  * (round r7 C10: two bars stood under an empty third of the chart). */
 const FEW_BARS = 5;
-const tightScale = <T extends { categories: string[]; series: { values: number[] }[] }>(d: T, f: Fill, recipe?: string): T & { max?: number } => {
+export function barsEnd(d: { categories: string[]; series: { values: number[] }[] }, recipe?: string): number | undefined {
   const vs = d.series.flatMap((s) => s.values), hi = Math.max(...vs);
-  return recipe && f.chart?.trim() && d.categories.length <= FEW_BARS && Math.min(...vs) >= 0 && hi > 0 && chartLook({ categories: d.categories, series: d.series, kind: "bar" }, recipe).axis === "none" ? { ...d, max: hi } : d;
+  return recipe && d.categories.length <= FEW_BARS && Math.min(...vs) >= 0 && hi > 0 && chartLook({ categories: d.categories, series: d.series, kind: "bar" }, recipe).axis === "none" ? hi : undefined;
+}
+const tightScale = <T extends { categories: string[]; series: { values: number[] }[] }>(d: T, f: Fill, recipe?: string): T & { max?: number } => {
+  const max = f.chart?.trim() ? barsEnd(d, recipe) : undefined;
+  return max === undefined ? d : { ...d, max };
 };
 const chartFocusShow: Build = (f, theme, sq, _scale, recipe) => {
   const t = roleSize("title", "show", [valueOf(f, "takeaway", "What the chart shows")], 1120, 2, theme, wideOf(sq, "takeaway"));
@@ -1423,9 +1428,8 @@ const chartFocus: Build = (f, theme, sq, scale = "talk", recipe) => {
   const ns = roleStyle("body", scale, hangulIn(note)), nl = [...roleLadder("body", scale, hangulIn(note)), ...(recipe ? [] : [18, 16])];
   const nz = nl.find((z) => Math.ceil(most([note || "x"], z, 320, faceOf(theme, ns, wideOf(sq, "note"))) * z * koLh([note], ns.lh ?? 1.4)) + 4 + th + 24 <= 464) ?? nl.at(-1)!;
   const nh = note ? Math.ceil(most([note], nz, 320, faceOf(theme, ns)) * nz * koLh([note], ns.lh ?? 1.4)) + 4 : 0;
-  // The unit over the chart: the slot's words, else the one the series' header gives in brackets ("처리(건/일)").
-  const unitOf = /\(([^()]+)\)\s*$/.exec((f.chart ?? "").split("\n")[0]?.split("\t").slice(1).find((h) => h.trim()) ?? "")?.[1]?.trim();
-  const unit = f.unit?.trim() && !/^none$/i.test(f.unit.trim()) ? f.unit.trim() : f.unit === undefined && unitOf ? `${hangulIn(f.chart) ? "단위" : "Unit"}: ${unitOf}` : "", uh = unit ? 32 : 0;
+  // The unit over the chart: the slot's words, else the one the series' headers give in brackets (headerUnit).
+  const unit = f.unit?.trim() ?? headerUnit(f.chart) ?? "", uh = unit ? 32 : 0;
   const chartH = 400, top = filled(f) ? centred(chartH, 176) : 176, textTop = top + Math.max(0, Math.round((chartH - th - (nh ? 24 + nh : 0)) / 2));
   return [
     ...(unit ? [text("unit", 80, top, 760, 24, unit, roleStyle("caption", scale, hangulIn(unit), { color: "muted" }))] : []),

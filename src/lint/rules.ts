@@ -1,5 +1,6 @@
 import { HexColor, gradientOf, resolveColor, slotOf, type Paint, SLIDE_H, SLIDE_W, type ChartEl, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
 import { axisOf, chartColors, litSlice, pxPerUnit, touchingLabels, valueScale } from "../core/chart";
+import { UNIT } from "../core/units";
 import { paragraphsToText } from "../core/text";
 import { anchors, cellBox, cellFill, cellKey, cellParagraphs } from "../core/table";
 import { leaves, walk } from "../core/tree";
@@ -364,7 +365,6 @@ const peers = (texts: Element[]) => {
 };
 const listed = (texts: Element[]) => peers(texts).size > 0;
 /** Words that name a unit (rules.json chart.unitLine). */
-const UNIT = /단위|[%％$€£¥₩]|(^|\s)in (billions|millions|thousands|\$|%)|억|만|원|천|조|명|건|개|곳|배|시간|분|초|billion|million|thousand|percent|hours?|minutes?|days?|users|\bpp\b|%p/i;
 
 // Layouts that centre a block on the slide on purpose (vertical-balance does not apply).
 const CENTRED = new Set(["hero-stat", "statement-center", "feature-name", "closing-line", "availability", "focus-list", "recap-grid", "agenda-progress"]);

@@ -1,6 +1,8 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from "fflate";
 import { imageExt, inspectImage, referencedAssets, type Asset } from "./assets";
-import { DeckSchema, type Deck } from "./model";
+import { DeckSchema, SLIDE_H, type Deck, type Element } from "./model";
+import { LINE_HEIGHT, RUN_SIZE } from "./textLayout";
+import { normalize } from "./tree";
 
 export function encodeDeck(deck: Deck, lookup: (id: string) => Asset | undefined): Uint8Array {
   const files: Zippable = { "deck.json": strToU8(JSON.stringify(deck)) };
@@ -49,6 +51,39 @@ function unrotateFrames(raw: any): unknown {
   return raw;
 }
 
+/** A deck with numbers no element has, as older builds wrote some (W6 re-review C1: the bullets of a full report page at a
+ * height of -8, or of none, NaN), made one that opens: such a text is one line high, on the slide; a number that is none is
+ * left out where the schema needs none; a group's box is its children's. In place; only a deck that does not parse. */
+function repairNumbers(raw: any): unknown {
+  const sound = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  const drop = (o: any, keep: string[] = []): void => {
+    if (!o || typeof o !== "object") return;
+    for (const [k, v] of Object.entries(o)) if (v === null && Array.isArray(o)) o[k as any] = 0; else if (v === null && !keep.includes(k)) delete o[k]; else if (k !== "children") drop(v);
+  };
+  const fix = (e: any): boolean => {
+    if (!e || typeof e !== "object") return false;
+    const inner = Array.isArray(e.children) ? e.children.map(fix).some(Boolean) : false;
+    drop(e, ["x", "y", "w", "h"]);
+    const was = JSON.stringify([e.x, e.y, e.w, e.h, e.columns, e.rows]);
+    const line = Math.max(0, ...(Array.isArray(e.paragraphs) ? e.paragraphs : []).flatMap((p: any) => (p?.runs ?? []).map((r: any) => (r?.size ?? RUN_SIZE) * (p?.lineHeight ?? LINE_HEIGHT))));
+    if (!sound(e.x)) e.x = 0;
+    if (!sound(e.w) || e.w < 0) e.w = 400;
+    if (!sound(e.h) || e.h < 0) {
+      e.h = line ? Math.ceil(line) + 4 : 0;
+      if (sound(e.y)) e.y = Math.min(e.y, Math.max(0, SLIDE_H - e.h));
+    }
+    if (!sound(e.y)) e.y = 0;
+    if (e.type === "table") for (const [tracks, size] of [["columns", "w"], ["rows", "h"]]) if (Array.isArray(e[tracks]) && (e[tracks].some((v: unknown) => !sound(v) || (v as number) <= 0) || e[size] !== JSON.parse(was)[size === "w" ? 2 : 3])) {
+      e[tracks] = e[tracks].map((v: unknown) => (sound(v) && (v as number) > 0 ? v : 40));
+      e[size] = e[tracks].reduce((a: number, b: number) => a + b, 0);
+    }
+    if (inner && e.type === "group") { const [g] = normalize([e as Element]); if (g) Object.assign(e, { x: g.x, y: g.y, w: g.w, h: g.h }); }
+    return inner || was !== JSON.stringify([e.x, e.y, e.w, e.h, e.columns, e.rows]);
+  };
+  if (Array.isArray(raw?.slides)) raw.slides.forEach((s: any) => Array.isArray(s?.elements) && s.elements.forEach(fix));
+  return raw;
+}
+
 /** Parse and check a .colabo archive. Its images come back unregistered: the caller publishes them with
  * putAssets, which validates the whole batch (hashes included) before registering any. */
 export function decodeDeck(bytes: Uint8Array): { deck: Deck; assets: { id: string; bytes: Uint8Array }[] } {
@@ -61,7 +96,9 @@ export function decodeDeck(bytes: Uint8Array): { deck: Deck; assets: { id: strin
   }
   const json = files["deck.json"];
   if (!json) throw new Error("not a .colabo file: deck.json missing");
-  const raw = JSON.parse(strFromU8(json)), r = DeckSchema.safeParse(unrotateFrames(raw));
+  const raw = JSON.parse(strFromU8(json));
+  let r = DeckSchema.safeParse(unrotateFrames(raw));
+  if (!r.success) r = DeckSchema.safeParse(repairNumbers(raw));
   if (!r.success) {
     const issue = r.error.issues[0];
     // Fields have been added under version 1 since it began, so a key this build does not know is most likely a later

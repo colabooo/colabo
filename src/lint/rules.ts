@@ -99,7 +99,8 @@ function chartOverlaps(el: Element, below: Element[], seen: (a: string, b: strin
     if (t.type !== "text" || !hasText(t) || t.rotation) return [];
     // Its ink inside its box: words past their box are text-overflow's.
     const i = inkOf(t, theme), k = { x: i.x, w: i.w, y: Math.max(i.y, t.y), h: Math.max(0, Math.min(i.y + i.h, t.y + t.h) - Math.max(i.y, t.y)) }, w = Math.min(k.x + k.w, c.x + c.w) - Math.max(k.x, c.x), h = Math.min(k.y + k.h, c.y + c.h) - Math.max(k.y, c.y);
-    const inside = k.x >= c.x - 1 && k.x + k.w <= c.x + c.w + 1 && k.y >= c.y - 1 && k.y + k.h <= c.y + c.h + 1;
+    // A page's bullets are no label on a chart, wherever they lie in it (W6 re-review n2).
+    const inside = !(c.type === "chart" && (slotOf(t) === "body" || t.paragraphs.some((p) => p.list))) && k.x >= c.x - 1 && k.x + k.w <= c.x + c.w + 1 && k.y >= c.y - 1 && k.y + k.h <= c.y + c.h + 1;
     return w >= CHART_TOUCH && h >= CHART_TOUCH && !inside ? [[t.id, `the ${c.type} ${q(c)} (to y ${Math.round(c.y + c.h)}) and the text ${q(t)} (from y ${Math.round(k.y)}) overlap by ${Math.round(w)}×${Math.round(h)}px; make the ${c.type} end 16px or more above it (on a report page insertComponent with "replace" and "h", no "y", shares the area again), or move the text`]] : [];
   });
 }

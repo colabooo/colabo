@@ -19,6 +19,7 @@ import {
   ParagraphSchema,
   RunSchema,
   TransitionSchema,
+  DeckSchema,
   newId,
   newSlide,
   slotOf,
@@ -753,6 +754,8 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   const body = page?.children.find((e): e is TextEl => e.type === "text" && e.name === "body" && e.paragraphs.some((p) => p.runs.some((r) => r.text.trim())));
   if (!page || !body) return false;
   const top = pageBodyTop(page), area = 632 - top;
+  // A page whose head was moved or stretched down to the foot has no body area to share.
+  if (area < 100) return false;
   // A block in the body area, or the one just inserted wherever its own layout put it.
   const blocks = slide.elements.filter((e) => e !== page && (e.id === fresh || e.y >= top - 24) && e.y < 632 && (e.type === "chart" || (e.type === "group" && FILLABLE.has(componentIdOf(e.name) ?? "") && componentIdOf(e.name) !== "closing")));
   if (blocks.length !== 1) return false;
@@ -760,6 +763,8 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   // every part of its chart-pair anew, its hand-set axis gone).
   if (fresh !== undefined && fresh !== page.id && fresh !== blocks[0].id) return false;
   const block = blocks[0], was = Math.max(...body.paragraphs.flatMap((p) => p.runs.map((r) => r.size ?? 20)));
+  // Bullets scaled down to no size (a page given w 1) have no lines to lay out.
+  if (!(was > 0)) return false;
   const linesAt = (z: number) => Math.max(1, Math.round(inkOf({ ...body, paragraphs: body.paragraphs.map((p) => ({ ...p, lineHeight: 1, runs: p.runs.map((r) => ({ ...r, size: z })) })) }, d.deck.theme).h / z));
   // Their own line height, not what an earlier share opened it to (round r7 B10: the most an h may take was figured at 1.6
   // and the bullets drawn at the 1.8 of before, over their box).
@@ -778,13 +783,7 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   const aim = ups.find((z) => mostAt(z) >= (want !== undefined ? Math.max(0.3 * area, want) : 0.4 * area)) ?? was;
   const need = needAt(aim), most = mostAt(aim);
   const h = still ? Math.round(Math.min(want ?? Infinity, body.y - 24 - top)) : Math.round(want !== undefined ? Math.max(0.3 * area, Math.min(want, most)) : Math.min(0.62 * area, Math.max(0.4 * area, area - 24 - need)));
-  if (still && (fixed || h < 0.3 * area)) {
-    d.notes.push(`report page: ${fixed ? `"${block.name}" and the bullets of "${page.name}" are` : `the bullets of "${page.name}" are`} locked by the user and stay where they are${fixed ? "" : `, so "${block.name}" does not share the body area with them`}; lint says where they meet`);
-    return false;
-  }
-  if (fixed) d.notes.push(`report page: "${block.name}" is locked by the user (or a part of it is) and stays as it is; the bullets go under it`);
-  else if (block.type === "chart") Object.assign(block, { y: top, h });
-  else {
+  const relay = (h: number) => {
     const before = d.notes.length;
     // Re-laid as it is lit: the numbered item drawn in the accent (a number, a step) stays the lit one.
     const id = componentIdOf(block.name)!, lit = walk([block]).map((n) => n.el).find((e) => /^(metric|step|num|year|value|price)-\d+$/.test(slotOf(e)) && (e.type === "text" || e.type === "shape") && (e.paragraphs ?? []).some((p) => p.runs.some((r) => r.color === "accent1")));
@@ -793,7 +792,17 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
     apply(d, { op: "insertComponent", slide: si, component: id, replace: block.id, y: top, h, text: focus } as Op, [], saved, true);
     // Its own notes on the box and the replace are the share's (below); anything else it says is kept.
     d.notes.push(...d.notes.splice(before).filter((n) => !/^insertComponent "[^"]+"(?: replaced |: (?:the block |the box |left off ))/.test(n)));
+  };
+  if (still && (fixed || h < 0.3 * area)) {
+    // Just put on the page, it goes to the body area, not to its own layout's place, over the head message (W6 re-review n2).
+    const over = !fixed && fresh === block.id && block.type === "group";
+    if (over) relay(area);
+    d.notes.push(`report page: ${fixed ? `"${block.name}" and the bullets of "${page.name}" are` : `the bullets of "${page.name}" are`} locked by the user and stay where they are${fixed ? "" : `, so "${block.name}" does not share the body area with them`}; where the two are drawn over each other lint text-overlap says so: put the block on another slide, or ask the user to unlock the bullets`);
+    return over;
   }
+  if (fixed) d.notes.push(`report page: "${block.name}" is locked by the user (or a part of it is) and stays as it is; the bullets go under it`);
+  else if (block.type === "chart") Object.assign(block, { y: top, h });
+  else relay(h);
   const s2 = d.deck.slides[si];
   // A block shorter than its share was centred in it: it goes to the top, the bullets follow it.
   const g0 = s2.elements.find((e) => e.id === block.id) ?? block, lift = g0.type === "group" && !fixed ? top - Math.min(...walk(g0.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e)).map((e) => e.y)) : 0;
@@ -810,7 +819,21 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
     return true;
   }
   // By the block as drawn: one that stays over its h leaves the bullets less.
-  const size = ups.find((z) => z <= aim && needAt(z) <= 632 - y0) ?? was, lines = linesAt(size), room0 = Math.max(size * 2, 632 - y0);
+  const size = ups.find((z) => z <= aim && needAt(z) <= 632 - y0) ?? was, lines = linesAt(size), line = Math.ceil(size * lh0);
+  // Not one line of them fits under the block (W6 re-review C1: a box of a negative height, in a file nothing opened): over
+  // a block the user fixed lower down they take the room above it; else they stay where they are, and that is said.
+  if (632 - y0 < line) {
+    const above = fixed ? Math.floor(Math.min(...parts.map((e) => e.y)) - 24 - top) : 0, up = above >= needAt(was);
+    const at = up ? { y: top, h: above } : body.h >= line && body.y >= top - 24 && body.y + body.h <= 632 ? { y: body.y, h: body.h } : { y: top, h: area };
+    const pg = s2.elements.find((e) => e.id === page.id) as GroupEl;
+    pg.children = pg.children.filter((e) => !(e.name === "rule" && g.type === "group" && !e.locked && !up)).map((e) => (e.id === body.id ? { ...e, ...at } : e));
+    s2.elements = s2.elements.map((e) => (e.id === pg.id ? normalize([{ ...pg }])[0] : e));
+    d.notes = d.notes.map((n) => n.replace(/(stays as it is); the bullets go under it$/, "$1"));
+    d.notes.push(`report page: "${block.name}" ends at y ${Math.round(end)} and leaves the bullets no room under it: ${up ? `they go above it (y ${Math.round(at.y)}–${Math.round(at.y + at.h)})`
+      : `they stay at y ${Math.round(at.y)}–${Math.round(at.y + at.h)} and the two are drawn over each other (lint text-overlap). The page cannot hold both: move the block or the bullets to another slide, or ${fixed ? "ask the user to unlock it" : "put less in the block (fewer rows or lines)"}`}`);
+    return true;
+  }
+  const room0 = Math.max(size * 2, 632 - y0);
   const lh = Math.min(BULLET_LH_MAX, Math.max(lh0, Math.floor(((room0 - 4) / (lines * size)) * 100) / 100));
   // Bullets that stay short of the area at their widest spacing (r5 B5: they ended 76px over its end and lint asked for
   // the bullets already there) sit lower: half what is left goes between the figures and them, half under them.
@@ -825,7 +848,7 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   const asked = fixed ? (needAt(size) > 632 - y0 ? `; they need ${needAt(size)}px and it leaves ${632 - y0}px: fewer bullets, or ask the user to unlock it` : "") : want === undefined ? (over && needAt(size) > 632 - y0 ? `; the block needs ${got}px, more than the ${h}px the bullets leave: fewer bullets, or a block with less in it` : "")
     : `${want > h + 1 ? `; h ${Math.round(want)} leaves the bullets no room at line height 1.6, so it may take ${h}px at most` : ""}${got > want + 1 ? over ? `; h ${Math.round(want)} is not reached: at its smallest the block is ${got}px` : `; h ${Math.round(want)} is under the least the block takes on a shared page (30% of the area): it is ${got}px`
       : over ? `; the block needs ${got}px` : got < 0.9 * Math.min(want, h) ? `; ${want > h + 1 ? `the ${h}px` : `h ${Math.round(want)}`} is not filled: with its type as large as the deck's scale and its widest item allow the block is ${got}px` : ""}`;
-  d.notes.push(`report page: the bullets and "${block.name}" share the body area (y ${top}–632): ${block.name} y ${Math.round(top)}–${Math.round(end)}, the bullets from y ${y} at line height ${lh}${asked || (walk([g]).some((n) => n.el.type === "chart") && want === undefined && block.type === "group" ? `; "h" on "${block.name}" (with replace, no y) gives it more or less of the area, the bullets the rest` : "")}`);
+  d.notes.push(`report page: the bullets and "${block.name}" share the body area (y ${top}–632): ${block.name} y ${Math.round(Math.min(...parts.map((e) => e.y)))}–${Math.round(end)}, the bullets from y ${y} at line height ${lh}${asked || (walk([g]).some((n) => n.el.type === "chart") && want === undefined && block.type === "group" ? `; "h" on "${block.name}" (with replace, no y) gives it more or less of the area, the bullets the rest` : "")}`);
   return true;
 }
 
@@ -1373,6 +1396,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       if (op.over === "previous") {
         const si = deck.slides.indexOf(slide);
         if (si === 0) fail("insertComponent: over previous needs a slide before this one");
+        if (!deck.slides[si - 1].elements.length) fail("insertComponent: over previous: the slide before this one has nothing on it");
         // The previous slide's elements, dimmed into one locked-free group at the back, fresh ids, names kept unique.
         const taken = namesOn(slide), copies = structuredClone(deck.slides[si - 1].elements);
         for (const { el: c } of walk(copies)) { c.id = newId("e"); if (taken.has(c.name)) c.name = uniqueName({ elements: [...taken].map((name) => ({ name })) }, c.name); taken.add(c.name); delete c.locked; }
@@ -1724,7 +1748,43 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
   }
 }
 
+const ShellSchema = DeckSchema.omit({ slides: true });
+/** What of `now` a saved file could not hold (its schema refuses it: a box of a negative height, a number that came out as
+ * none), where `was` was sound: the slides an op changed, and the deck's own settings. One that came in unsound is not held
+ * against the op, so it can still be mended. */
+function unsound(was: Deck, now: Deck): string | undefined {
+  const before = new Set(was.slides);
+  for (const [i, s] of now.slides.entries()) {
+    if (before.has(s)) continue;
+    const r = SlideSchema.safeParse(s);
+    if (r.success) continue;
+    const old = was.slides.find((x) => x.id === s.id);
+    if (old && !SlideSchema.safeParse(old).success) continue;
+    const { path, message } = r.error.issues[0];
+    let at: unknown = s, name: string | undefined;
+    for (const k of path) { at = (at as Record<PropertyKey, unknown> | undefined)?.[k]; const n = (at as { name?: unknown } | undefined)?.name; if (typeof n === "string") name = n; }
+    const what = typeof at === "object" ? "" : `${String(path.filter((k) => typeof k === "string").at(-1))} ${at}: `;
+    return `this would leave ${name === undefined ? "" : `'${name}' on `}${slideName(now, i)} with a value a saved deck cannot hold (${what}${message}), so it was not done; try another place or size, or less content`;
+  }
+  if (was.theme === now.theme && was.recipe === now.recipe && was.minutes === now.minutes) return undefined;
+  const shell = ({ slides: _, ...d }: Deck) => ShellSchema.safeParse(d), r = shell(now);
+  if (r.success || !shell(was).success) return undefined;
+  return `this would leave the deck with a ${r.error.issues[0].path.join(".")} a saved deck cannot hold (${r.error.issues[0].message}), so it was not done`;
+}
+
+/** Every change of the document is an applyOps (an agent's apply, the editor's commit, the draft of a text being edited), so
+ * a deck it accepts is one the file format takes: save, the crash draft, undo and redo hold only such decks. */
 export function applyOps(deck: Deck, ops: unknown[]): ApplyResult {
+  const r = runOps(deck, ops), bad = r.ok ? unsound(deck, r.deck) : undefined;
+  if (bad === undefined) return r;
+  // Rare: the first op that leaves it so.
+  for (let i = 0; i < ops.length - 1; i++) {
+    const one = runOps(deck, ops.slice(0, i + 1)), b = one.ok ? unsound(deck, one.deck) : undefined;
+    if (b !== undefined) return { ok: false, index: i, message: b };
+  }
+  return { ok: false, index: ops.length - 1, message: bad };
+}
+function runOps(deck: Deck, ops: unknown[]): ApplyResult {
   if (!Array.isArray(ops)) return { ok: false, index: -1, message: "ops must be an array" };
   // Copy-on-write: unchanged slides keep their identity (history snapshots share them, thumbnails skip them).
   const draft: Draft = { deck: { ...deck, slides: [...deck.slides] }, owned: new Set(), notes: [] };

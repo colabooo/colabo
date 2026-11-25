@@ -78,6 +78,19 @@ export function matchPreset(theme: Theme): ThemeId | undefined {
   return THEMES.find((p) => Object.entries(p.colors).every(([k, v]) => theme.colors[k]?.toLowerCase() === v) && sameFonts(theme.fonts, p.fonts))?.id;
 }
 
+/** The theme as outline names it: its preset, with the tokens it has otherwise ("ink with accent1 #8a3b12, receded #a89f93"),
+ * or by the preset whose paper, ink and fonts it keeps (round r7 B3: one accent overridden and the theme had no name, and no
+ * tool gave the colours); undefined when it is none of them. */
+export function themeName(theme: Theme): string | undefined {
+  const same = (p: (typeof THEMES)[number], k: string) => theme.colors[k]?.toLowerCase() === (p.colors as Record<string, string>)[k];
+  const id = matchPreset(theme) ?? THEMES.filter((p) => sameFonts(theme.fonts, p.fonts) && same(p, "bg") && same(p, "text"))
+    .map((p) => [p.id, Object.keys(p.colors).filter((k) => same(p, k)).length] as const).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const p = THEMES.find((x) => x.id === id);
+  if (!p) return undefined;
+  const own = Object.entries(theme.colors).filter(([k]) => !same(p, k));
+  return own.length ? `${id} with ${own.map(([k, v]) => `${k} ${v}`).join(", ")}` : id;
+}
+
 /** The deck the app opens with and deck_new makes. newDeck() keeps the plain palette that tests, golden exports and
  * PPTX token fallbacks are written against. */
 export const startingDeck = (): Deck => ({ ...newDeck(), theme: presetTheme(DEFAULT_THEME) });

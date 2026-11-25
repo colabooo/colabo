@@ -10,7 +10,7 @@ import { getAsset } from "./assets";
 import { lintDeck } from "../lint/rules";
 import { cellParagraphs, cellStyle } from "./table";
 import { barFill, cartesianLayout, chartColors, receded, sliceLabelColor, touchingLabels } from "./chart";
-import { presetTheme, THEME_IDS } from "./themes";
+import { presetTheme, THEME_IDS, themeName } from "./themes";
 import { chartXml } from "../export/pptx/chart";
 import { linePx } from "./textLayout";
 import { fitInsert } from "../ai/fit";
@@ -295,4 +295,30 @@ describe("r11 item 4: what lint and the layouts missed", () => {
       const plain = group(ok(deckFor("daylight", recipe), [ins(0, "focus-list", items)]).deck, "focus-list");
       expect(part(plain, "item-1").paragraphs[0].align).toBe("center");
     });
+});
+
+describe("r11 item 5: the theme's name and a bullet's line break", () => {
+  it("a theme with an accent or another token of its own keeps its preset's name, with what is its own (B3, B4)", () => {
+    for (const id of THEME_IDS) {
+      const t = presetTheme(id);
+      expect(themeName(t)).toBe(id);
+      expect(themeName({ ...t, colors: { ...t.colors, accent1: "#8A3B12" } }), id).toBe(`${id} with accent1 #8A3B12`);
+    }
+    const ink = presetTheme("ink");
+    expect(themeName({ ...ink, colors: { ...ink.colors, accent1: "#8a3b12", receded: "#a89f93" } })).toBe("ink with accent1 #8a3b12, receded #a89f93");
+    expect(themeName(newDeck().theme)).toBeUndefined();
+    expect(themeName({ ...ink, fonts: { heading: "Arial", body: "Arial" } })).toBeUndefined();
+  });
+
+  it("ko-orphan's advice in a bullet is a break inside it, which keeps one bullet (B12)", () => {
+    const note = "방문이 준 관은 공사로 닫았던 북부관 한 곳\n내년 봄 다시 열면 방문이 오를 것";
+    const d = ok(deckFor("ink", "report"), [ins(0, "kpi-verdict", { "metric-label": "대출 권수", verdict: "대출은 늘었다", chart: "해\t대출\n2024\t40\n2025\t42", note })]).deck, el = part(group(d, "kpi-verdict"), "note");
+    const said = (x: Deck, id: string) => lintDeck(x, { orphans: () => [id] }).filter((f) => f.rule === "ko-orphan").map((f) => f.message).join();
+    expect(said(d, el.id)).toContain('"\\u2028" between phrases');
+    const broken = ok(d, [ins(0, "kpi-verdict", { note: note.replace("닫았던 ", "닫았던\u2028") }, { replace: "kpi-verdict" })]).deck;
+    expect(part(group(broken, "kpi-verdict"), "note").paragraphs).toHaveLength(2);
+    // A title's is still a "\n".
+    const t = ok(deckFor("ink", "report"), [ins(0, "metric-grid", { title: "한 해의 도서관이 걸어온 길", "metric-1": "42만 권", "label-1": "대출" })]).deck;
+    expect(said(t, part(group(t, "metric-grid"), "title").id)).toContain('"\\n" between phrases');
+  });
 });

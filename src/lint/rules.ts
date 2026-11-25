@@ -1088,7 +1088,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       if (emoji) push("emoji-bullet", `${q(el)} starts ${emoji} paragraph(s) with an emoji; drop it or use a plain bullet`, el.id);
       if (overflowed.has(el.id)) push("text-overflow", `${q(el)} text overflows its box; shorten it, lower the font size or enlarge the box`, el.id);
       // A figure in a number slot ("약 6배", "1,500만 원") is one unit, set on one line by its slot: not an orphan (r3 C5).
-      if (orphaned.has(el.id) && !(NUMBER_SLOT.test(el.name) && KEY_NUMBER.test(paragraphsToText(paras(el)).trim().replace(QUALIFIER_LEAD, "")))) push("ko-orphan", `${q(el)} ends with one word alone on its last line (a short 어절 or figure under a longer line); break the line yourself ("\\n" between phrases), shorten it or change the width`, el.id);
+      if (orphaned.has(el.id) && !(NUMBER_SLOT.test(el.name) && KEY_NUMBER.test(paragraphsToText(paras(el)).trim().replace(QUALIFIER_LEAD, "")))) push("ko-orphan", `${q(el)} ends with one word alone on its last line (a short 어절 or figure under a longer line); break the line yourself (${paras(el).some((p) => p.list) ? `"\\u2028" between phrases: a line break inside the bullet, where "\\n" starts another bullet` : `"\\n" between phrases`}), shorten it or change the width`, el.id);
       push("display-leading", displayLeading(el, deck.recipe), el.id);
       if (el.type === "image" && el.assetId) {
         const a = getAsset(el.assetId);

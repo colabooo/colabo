@@ -1,5 +1,5 @@
 // What a placed group keeps of the insert that made it (its record), and what a replace reads back from the group.
-import { slotOf, type ChartEl, type ComponentRecord, type Element, type GroupEl } from "./model";
+import { parsed, slotOf, type ChartEl, type ComponentRecord, type Element, type GroupEl } from "./model";
 import { BUILTIN_IDS, inBand, family, type Component } from "./components";
 import { mode as kbMode } from "../kb";
 import { normalize, walk } from "./tree";
@@ -75,8 +75,7 @@ export const chartKept = (e: ChartEl): Record<string, unknown> => ({ ...Object.f
  * neither what the app draws now nor what it drew then (a recipe's "minimal" axis, W6 review m1). New rows take its look
  * only (CHART_LOOK), a new focus no colours. `reset`: what was set by hand and is not kept. */
 export function keepChart(next: ChartEl, was: ChartEl, look: string | undefined, relay: boolean, rows: boolean, focus: boolean, recipe: string | undefined): { el: ChartEl; kept: string[]; reset: string[] } {
-  let drawn: Record<string, unknown> | undefined;
-  try { drawn = look === undefined ? undefined : JSON.parse(look); } catch { drawn = undefined; }
+  const drawn = parsed<Record<string, unknown> | undefined>(look, undefined);
   if (!drawn && !relay) return { el: next, kept: [], reset: [] };
   const now = chartKept(was), then = drawn ?? chartKept(next), since = ["horizontal", "labelWidth", "opacity", "kind", "w"], differs = (k: string) => (!drawn || "kind" in drawn || !since.includes(k)) && (k !== "w" || "w" in then) && JSON.stringify(now[k]) !== JSON.stringify(then[k]);
   const edited = CHART_KEPT.filter((k) => differs(k) && !(!drawn && k === "axis" && recipe && now.axis === kbMode("chart.axis", recipe)));

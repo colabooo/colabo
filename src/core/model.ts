@@ -267,6 +267,10 @@ const ComponentRecordSchema = z.strictObject({
   look: z.record(z.string(), z.string()).optional(),
 });
 export type ComponentRecord = z.infer<typeof ComponentRecordSchema>;
+/** What a record keeps as JSON (`look`'s values); `or` when there is none or it cannot be read. */
+export function parsed<T>(json: string | undefined, or: T): T {
+  try { return JSON.parse(json ?? "") as T; } catch { return or; }
+}
 /** A saved record as a hint, not data the deck needs (r5 review: a numeric "size" made the whole deck refuse to open):
  * a value of another type is read as its text when it is a number or a flag, else dropped; a record with no id goes. */
 export function recordOf(raw: unknown): ComponentRecord | undefined {

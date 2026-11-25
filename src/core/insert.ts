@@ -1,5 +1,5 @@
 // insertComponent: a layout filled, set and placed on a slide, or run again in place of a group (replace).
-import { newId, slotOf, type Deck, type Element, type ImageEl, type TextEl, type TableEl, type ChartEl, type GroupEl, type Paragraph, type Slide } from "./model";
+import { newId, parsed, slotOf, type Deck, type Element, type ImageEl, type TextEl, type TableEl, type ChartEl, type GroupEl, type Paragraph, type Slide } from "./model";
 import { fillTable } from "./table";
 import { getAsset } from "./assets";
 import { headerUnit } from "./units";
@@ -220,8 +220,8 @@ function unswapper(old: GroupEl | undefined, images: InsertOp["images"]) {
   // As the words were before the photo set them (the record's `was`), where the paragraph is as long as it was: a run in
   // the colour it was set to has its own back; one in another was set by hand, and stays (the background's colour only
   // while its photo does, W6 re-review n9). An older record has none: by the colours alone.
-  const words = (() => { try { return JSON.parse(old?.component?.look?.words ?? "{}") as Record<string, string>; } catch { return {}; } })();
-  const before = (() => { try { return JSON.parse(words.was ?? "{}") as WordColours; } catch { return {}; } })(), samePhoto = photoNow && !(images && "image" in images);
+  const words = parsed<Record<string, string> | null>(old?.component?.look?.words, {});
+  const before = parsed<WordColours>(words?.was, {}), samePhoto = photoNow && !(images && "image" in images);
   return (r: Paragraph["runs"][number], slot: string, p: Paragraph, pi: number, at: number): Paragraph["runs"][number] => {
     if (!oldScrim || typeof r.color !== "string") return r;
     const { color, ...x } = r;
@@ -230,7 +230,7 @@ function unswapper(old: GroupEl | undefined, images: InsertOp["images"]) {
       let end = 0;
       const own = row.find(([len]) => (end += len) > at)?.[1] ?? null;
       const shown = own === "muted" ? "text" : own ?? "text";
-      if (color === (oldScrim === "text" ? words[shown] ?? shown : shown)) return own === null || (!photoNow && own === "text") ? x : { ...x, color: own };
+      if (color === (oldScrim === "text" ? words?.[shown] ?? shown : shown)) return own === null || (!photoNow && own === "text") ? x : { ...x, color: own };
       if (oldScrim === "text" && color === "bg" && samePhoto) return r;
     }
     if (oldScrim === "text" && turned[color]) return { ...x, color: turned[color] };
@@ -535,7 +535,7 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
     // The row an earlier focus lit is set as it was before (the record's), what was set on it by hand since kept; the one
     // lit now is lit last.
     const unlit = was && sameRec ? litRowNow(was, sameRec.options.focus, sameRec.look) : undefined;
-    const plain = unlit === undefined ? undefined : unlitRow(was!.cells[unlit], (() => { try { return JSON.parse(sameRec!.look?.lit ?? "null"); } catch { return null; } })());
+    const plain = unlit === undefined ? undefined : unlitRow(was!.cells[unlit], parsed(sameRec!.look?.lit, null));
     if (was) fillIn("table", (el) => el.type === "table" && el.rows.length === was.rows.length && el.columns.length === was.columns.length ? { ...el, cells: el.cells.map((row, r) => row.map((cell, k) => {
       const from = r === unlit ? plain![k] : was.cells[r][k], size = cell.paragraphs[0]?.runs[0]?.size;
       return { ...cell, ...(from.fill && { fill: from.fill }), paragraphs: from.paragraphs.map((p) => ({ ...p, runs: p.runs.map(({ size: _s, ...run }) => ({ ...run, ...(size !== undefined && { size }) })) })) };

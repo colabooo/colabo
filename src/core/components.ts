@@ -9,7 +9,7 @@ import { CHART_PAD, chartTextW, niceScale } from "./chart";
 import { headerUnit } from "./units";
 import { shade } from "./tint";
 import { MB, readAssets, unzipCapped } from "./file";
-import { ElementSchema, HexColor, mapPaint, resolveColor, slotOf, type Element, type Gradient, type ImageEl, type Paragraph, type Run, type ShapeEl, type TableEl, type TextEl, type Theme } from "./model";
+import { ElementSchema, HexColor, mapPaint, parsed, resolveColor, slotOf, type Element, type Gradient, type ImageEl, type Paragraph, type Run, type ShapeEl, type TableEl, type TextEl, type Theme } from "./model";
 import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, linePx, listIndent, RUN_SIZE } from "./textLayout";
 import { GENERIC_ADVANCES, runAdvances, runType, textAdvance, type Advances } from "../fonts/registry";
 import { keepGrid } from "./table";
@@ -2200,7 +2200,7 @@ export function rescrim(g: Element, theme: Theme, was: ImageEl): { children: Ele
   const next = set(img);
   if (!next) return undefined;
   // Muted words the photo set as text are muted still for the day it goes.
-  const past = (() => { try { return JSON.parse(JSON.parse(g.component?.look?.words ?? "{}").was ?? "{}") as WordColours; } catch { return {}; } })(), now = wordColours(g.children);
+  const past = parsed<WordColours>(parsed<Record<string, string> | null>(g.component?.look?.words, null)?.was, {}), now = wordColours(g.children);
   for (const [slot, ps] of Object.entries(now)) ps.forEach((p, i) => p.forEach((r, k) => { const o = past[slot]?.[i]?.[k]; if (r[1] === "text" && o?.[0] === r[0] && o[1] === "muted") r[1] = "muted"; }));
   return { children: withScrim(g.children, next), colours: next.colours && { ...next.colours, was: JSON.stringify(now) } };
 }
@@ -2543,7 +2543,8 @@ export function litRowNow(t: TableEl, focus: string | undefined, look: Record<st
   const only = (which: (row: Cell[]) => boolean) => { const at = body.filter((r) => which(t.cells[r])); return at.length === 1 ? at[0] : undefined; };
   const named = litRowOf(t, focus);
   let row: [number, string] | undefined;
-  try { const v = JSON.parse(look.row ?? "null"); if (Array.isArray(v) && typeof v[0] === "number" && typeof v[1] === "string") row = [v[0], v[1]]; } catch { /* a record that is none */ }
+  const v = parsed<unknown>(look.row, null);
+  if (Array.isArray(v) && typeof v[0] === "number" && typeof v[1] === "string") row = [v[0], v[1]];
   if (row) {
     const same = body.filter((r) => rowWords(t.cells[r]) === row![1]);
     if (same.length) return same.includes(row[0]) ? row[0] : same[0];

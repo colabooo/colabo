@@ -79,6 +79,8 @@ describe("built-in components", () => {
         mapColorsOf(el, own);
         // A row's bar and its value are one thing (colabo-design: "a row's value and its bar"): the bar counts with it.
         if (/^fill-\d+$/.test(el.name) && walk(c.elements).some(({ el: v }) => v.name === el.name.replace("fill", "value"))) continue;
+        // So are a lit step's rule and its numeral.
+        if (/^track-\d+$/.test(el.name) && walk(c.elements).some(({ el: v }) => v.name === el.name.replace("track", "num"))) continue;
         colors.push(...new Set(own)); // one element is one use, however many runs
         // A screen's stage panel may round to radius.max.stage.
         if (el.type === "shape") expect(el.radius ?? 0).toBeLessThanOrEqual(el.name === "stage" ? 24 : 8);
@@ -273,7 +275,7 @@ describe("component files", () => {
   it("are listed for the agent with slots, sizes and unreadable files", () => {
     putUserComponent(card());
     const text = listComponents([{ id: "my-broken", error: "not a component file: x" }]);
-    expect(text).toMatch(/built-in hero-stat "Hero number" at 80,\d+ 1120×\d+; text slots: number, caption, footnote, size; limits [^—]*— one number at stage size/);
+    expect(text).toMatch(/built-in hero-stat "Hero number" at 80,\d+ 1120×\d+; text slots: number, caption, footnote, size, accent; limits [^—]*— one number at stage size/);
     expect(text).toContain('mine my-card "Card" at 10,20 100×40; text slots: t');
     expect(text).toContain("unreadable: my-broken.component (not a component file: x); left in place");
   });

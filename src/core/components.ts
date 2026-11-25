@@ -315,7 +315,7 @@ const stacks = (f: Fill, room: number | undefined, h: number): boolean => {
   return room !== undefined && filled(f) && v !== "columns" && (v === "rows" || (room >= STACK_ROOM && (h < STACK_UNDER * room || h > room)));
 };
 /** The values the `variant` option takes, by layout ("none": the layout's own choice). */
-export const VARIANTS: Record<string, string[]> = { ...Object.fromEntries(["process", "timeline-years", "metric-grid", "metric-grid-2", "metric-grid-4"].map((id) => [id, ["columns", "rows"]])), "split-image": ["inset", "bleed"] };
+export const VARIANTS: Record<string, string[]> = { ...Object.fromEntries(["process", "timeline-years", "metric-grid", "metric-grid-2", "metric-grid-4"].map((id) => [id, id.startsWith("metric") ? ["columns", "rows", "lead"] : ["columns", "rows"]])), "split-image": ["inset", "bleed"] };
 /** How a placed row layout's items lie: side by side, or over its area (one a row, two by two, or over and under an axis);
  * undefined with fewer than two. */
 export function arrangementOf(g: Element): "columns" | "rows" | undefined {
@@ -434,6 +434,26 @@ function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: S
     const plans = steps(ls, size, labs, nums).map(({ a, b }) => ({ a: b, b: a, h: 16 + Math.ceil(b * 1.12) + 12 + labelBox(a, w, 3).h }));
     return room ? fitPlan(plans, room) : grow(plans);
   };
+  // One figure large on the left, the others down the right half on hairlines (round r7 C2: a deck's third page of figures
+  // looked like the two before it): the lit one leads, the first with none lit.
+  if (filled(f) && n > 1 && f.variant?.trim().toLowerCase() === "lead") {
+    const H = Math.max(240, room ?? 448), li = on ? on - 1 : 0, rest = range(n).filter((i) => i !== li), P = Math.floor(H / rest.length), top = centred(H, 176);
+    const heroTop = Math.min(heroMax, face("hero", scale, hangulIn(...metrics)).size[1]), big = range(Math.ceil((heroTop - 56) / 8) + 1).map((k) => heroTop - 8 * k).find((z) => numberWidth(metric(li), z, num) <= 512 * 0.94 && 24 + Math.ceil(z * 1.12) + 16 + 2 * leadSize * 1.5 <= H) ?? 56;
+    const under = Math.floor(big / RATIO[scale]), ls = sizeFor(labels, bodyLadder, 480, 2, lab(bodyLadder[0])), lb = labelBox(ls, 480, 2);
+    const small = [...roleLadder("display", scale, false), 64, 56, 48, 44, 40, 36, 32].find((z) => z <= Math.min(under, big * 0.75) && rest.every((i) => numberWidth(metric(i), z, num) <= 480 * 0.94) && 16 + Math.ceil(z * 1.12) + 8 + lb.h + 8 <= P) ?? 32;
+    const ll = scale === "read" ? ls : roleLadder("lead", scale, hangul).find((z) => most([label(li)], z, 512, lab(z)) <= 3) ?? ls, lh = Math.ceil(Math.min(3, most([label(li)], ll, 512, lab(ll))) * ll * koLh(labels, body.lh ?? 1.4)) + 4, bh = Math.ceil(big * 1.12);
+    return [
+      line(`rule-${li + 1}`, 80, top, 512, 0, "text", 2),
+      unitText(text(`metric-${li + 1}`, 80, top + 24, 512, bh, EXAMPLES[li], number(big, li + 1 === on ? { color: "accent1" } : {}))),
+      text(`label-${li + 1}`, 80, top + 24 + bh + 16, 512, lh, "What this number measures", { ...body, size: ll, color: "muted" }),
+      ...rest.flatMap((i, k) => [
+        line(`rule-${i + 1}`, 688, top + k * P, 512, 0, k ? "muted" : "text", k ? 1 : 2),
+        unitText(text(`metric-${i + 1}`, 688, top + k * P + 16, 512, Math.ceil(small * 1.12), EXAMPLES[i], number(small))),
+        text(`label-${i + 1}`, 688, top + k * P + 16 + Math.ceil(small * 1.12) + 8, 512, lb.h, "What this number measures", { ...body, size: ls, color: "muted" }),
+      ]),
+      footSource(scale, f.source),
+    ];
+  }
   if (n === 4) {
     const row = columns(4, 32);
     if (filled(f) && labels.every((t) => t.split("\n").length <= 2 && fits(t.split("\n")[0], bodyLadder.at(-1)!, row.w, 1, lab(bodyLadder.at(-1)!)))) {
@@ -511,8 +531,9 @@ function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "t
         return range(n).flatMap((i) => {
           const y = top + i * P, ty = y + rowInset(P, h), mid = { verticalAlign: "middle" as const };
           return [
-            line(`track-${i + 1}`, 80, y, 1120, 0, i + 1 === on ? "accent1" : i ? "muted" : "text", i + 1 === on ? 4 : i ? 1 : 2),
-            text(`num-${i + 1}`, 80, ty, x - 80 - 8, h, `0${i + 1}`, number(num, { tracking: -10, lh: 1.2, ...(i + 1 === on ? {} : { color: "muted" }) }), mid),
+            // The lit step by its numeral (round r7 C16: a coloured rule over its row read as the end of the one before).
+            line(`track-${i + 1}`, 80, y, 1120, 0, i ? "muted" : "text", i ? 1 : 2),
+            text(`num-${i + 1}`, 80, ty, x - 80 - 8, h, `0${i + 1}`, number(num, { tracking: -10, lh: 1.2, color: i + 1 === on ? "accent1" : "muted" }), mid),
             text(`step-${i + 1}`, x, ty, nameW, h, STEPS[i], { ...st, size: z, lh: nlh }, mid),
             ...(bodies && descs[i]?.trim() ? [text(`step-${i + 1}-body`, bx, ty, bw, h, "What this step involves", { ...bs, size: b }, mid)] : []),
           ];
@@ -559,7 +580,7 @@ function processLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "t
     L = { num, numY: top, numH, track: top + numH + 16, title: nz, titleY: top + numH + 40, titleH, body: bodySize, bodyY: top + numH + 52 + titleH, bodyH, bottom: false, st, bs: { ...bs, size: bodySize } };
   }
   return [...head, ...xs.flatMap((x, i) => [
-    text(`num-${i + 1}`, x, L.numY, w, L.numH, `0${i + 1}`, number(L.num, { tracking: -10, ...(i + 1 === on ? {} : { color: "muted" }) })),
+    text(`num-${i + 1}`, x, L.numY, w, L.numH, `0${i + 1}`, number(L.num, { tracking: -10, color: i + 1 === on ? "accent1" : "muted" })),
     line(`track-${i + 1}`, x, L.track, w, 0, i + 1 === on ? "accent1" : "text", i + 1 === on ? 4 : 2),
     text(`step-${i + 1}`, x, L.titleY, w, L.titleH, STEPS[i], { ...L.st, size: L.title }, L.bottom ? { verticalAlign: "bottom" } : {}),
     ...(bodies ? [text(`step-${i + 1}-body`, x, L.bodyY, w, L.bodyH, "What this step involves", { ...L.bs, size: L.body })] : []),
@@ -723,14 +744,21 @@ const heroStat = (f: Fill, theme: Theme | undefined, sq: Squeeze | undefined, sc
 ];
 
 /** A shown deck's chart: the takeaway as the title, the chart full width with no axis and its value on the highlight. */
-const chartFocusShow: Build = (f, theme, sq) => {
+/** A chart with no value axis and few bars ends its scale at its longest bar: an axis's round end over it is only headroom
+ * (round r7 C10: two bars stood under an empty third of the chart). */
+const FEW_BARS = 5;
+const tightScale = <T extends { categories: string[]; series: { values: number[] }[] }>(d: T, f: Fill, recipe?: string): T & { max?: number } => {
+  const vs = d.series.flatMap((s) => s.values), hi = Math.max(...vs);
+  return recipe && f.chart?.trim() && d.categories.length <= FEW_BARS && Math.min(...vs) >= 0 && hi > 0 && chartLook({ categories: d.categories, series: d.series, kind: "bar" }, recipe).axis === "none" ? { ...d, max: hi } : d;
+};
+const chartFocusShow: Build = (f, theme, sq, _scale, recipe) => {
   const t = roleSize("title", "show", [valueOf(f, "takeaway", "What the chart shows")], 1120, 2, theme, wideOf(sq, "takeaway"));
   const th = Math.ceil(Math.min(2, most([valueOf(f, "takeaway", "What the chart shows")], t.size, 1120, t.fc)) * t.size * (t.st.lh ?? 1.1)) + 4;
   const top = 64 + th + 32;
   return [
     text("takeaway", 80, 64, 1120, th, "What the chart shows", { ...t.st, size: t.size }),
     ...(f.unit?.trim() ? [text("unit", 80, top, 1120, 28, "Unit", roleStyle("caption", "show", hangulIn(f.unit), { color: "muted" }))] : []),
-    { ...at("chart", 80, top + (f.unit?.trim() ? 36 : 0), 1120, 632 - top - (f.unit?.trim() ? 36 : 0)), type: "chart", kind: "bar", labels: "focus", axis: "none", ...chartData(f, { categories: ["A", "B", "C", "D"], series: [{ name: "Placeholder", values: [1, 2, 3, 4], color: "accent1" }], highlight: ["D"] }) } as Element,
+    { ...at("chart", 80, top + (f.unit?.trim() ? 36 : 0), 1120, 632 - top - (f.unit?.trim() ? 36 : 0)), type: "chart", kind: "bar", labels: "focus", axis: "none", ...tightScale(chartData(f, { categories: ["A", "B", "C", "D"], series: [{ name: "Placeholder", values: [1, 2, 3, 4], color: "accent1" }], highlight: ["D"] }), f, recipe) } as Element,
     ...(f.source?.trim() || !filled(f) ? [footSource("show", f.source)] : []),
   ];
 };
@@ -843,11 +871,12 @@ const focusList: Build = (f, theme, sq, scale = "talk") => {
   // the measuring pass squeeze the items far down.
   const roomFor = Math.min(Math.ceil(inkW / 0.94) + 8, 1120 - (figure ? figW + 48 : 0));
   if (figure && figX + figW + 48 + roomFor > 1200) figX = Math.max(80, 1200 - roomFor - 48 - figW);
-  const wide = 80 + inkW >= (kbNum("layout.reach.min") / 100) * 1280, mid = !figure && !head.length && inkW < 480;
-  // Under its own title the list starts where the title does: one axis (round r7 A8: a left title over a centred list).
-  const x = figure ? Math.min(figX + figW + 48, 1200 - roomFor) : filled(f) ? (wide || head.length ? 80 : Math.max(80, Math.min(snap(640 - inkW / 2), 1200 - roomFor))) : 160, w = 1200 - x;
+  const wide = 80 + inkW >= (kbNum("layout.reach.min") / 100) * 1280, mid = !figure && (head.length ? !wide : inkW < 480);
+  // With its own title the two share an axis (round r7 A8: a left title over a centred list): the list starts under it where
+  // it reaches across the slide, else both are centred.
+  const x = figure ? Math.min(figX + figW + 48, 1200 - roomFor) : filled(f) ? (wide ? 80 : Math.max(80, Math.min(snap(640 - inkW / 2), 1200 - roomFor))) : 160, w = 1200 - x;
   return [
-    ...head,
+    ...head.map((t) => (mid ? { ...t, paragraphs: t.paragraphs.map((p) => ({ ...p, align: "center" as const })) } : t)),
     ...(figure ? [text("figure", figX, top + Math.max(0, Math.round((block - fs * 1.2) / 2)), Math.min(280, figW), Math.ceil(fs * 1.2), "70%", { ...hs, color: "muted", size: fs, lh: 1 })] : []),
     // Short items (the longest under 480px) centred on the slide: a few words left-aligned in the middle look stranded.
     ...items.map((_, i) => text(`item-${i + 1}`, ...((mid ? [80, top + i * pitch, 1120] : [x, top + i * pitch, w]) as [number, number, number]), rowH, FOCUS_ITEMS[i % 5], { ...st, size, ...(mid && { align: "center" as const }) }, !at || i + 1 === at ? {} : { opacity: DIM })),
@@ -1236,11 +1265,11 @@ function comparisonLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId =
   const P = rowPitch(n, room && filled(f) ? room - th - 28 : undefined, rowH + 16, rowH - 16, size), rowH2 = P - 16;
   const top = centred(th + 12 + 16 + n * P, 184), ruleY = top + th + 12;
   return [
-    ...(rec || !filled(f) ? [rect(`${rec === 1 ? "left" : "right"}-panel`, rec === 1 ? 56 : 616, top - 24, 568, th + 12 + 16 + n * P + 16, "surface", { radius: 4 })] : []),
+    ...(rec || !filled(f) ? [rect(`${rec === 1 ? "left" : "right"}-panel`, rec === 1 ? 56 : 664, top - 24, 560, th + 12 + 16 + n * P + 16, "surface", { radius: 4 })] : []),
     ...["left", "right"].flatMap((side, i) => {
       const x = i ? 688 : 80;
       return [
-        text(`${side}-title`, x, top, w, th, titles[i], { ...hs, size: ts }),
+        text(`${side}-title`, x, top, w, th, titles[i], { ...hs, size: ts, ...(filled(f) && rec === i + 1 && { color: "accent1" }) }),
         line(`${side}-rule`, x, ruleY, w, 0, "text", 2),
         ...range(n).flatMap((r) => [
           text(`${side}-${r + 1}`, x, ruleY + 16 + r * P, w, rowH2, ["First difference", "Second difference", "Third difference"][r], { ...bs, size, ...(filled(f) ? {} : { lh: 1.2 }) }, { verticalAlign: "middle" }),
@@ -1255,7 +1284,7 @@ function comparisonLayout(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId =
  * the values stay under the page's head message (r2 B17: 28px bold values as heavy as it): the lead role's smallest at
  * weight 500. Given a `room` (insertComponent h), the rows open up to fill it (rowPitch). */
 function specList(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", recipe?: string, room?: number): Element[] {
-  const n = count(f, /^(?:key|value)-(\d+)/, 3, 4);
+  const n = count(f, /^(?:key|value)-(\d+)/, 3, 4), on = f.focus?.trim() ? lit(f, "focus", n) : 0;
   const keys = range(n).map((i) => f[`key-${i + 1}`] ?? "Label"), vals = range(n).map((i) => f[`value-${i + 1}`] ?? "Value");
   const kb = roleStyle("body", scale, hangulIn(...keys), { weight: 600, color: "muted" }), kfc = faceOf(theme, kb);
   const keyW = filled(f) ? Math.min(336, Math.max(160, Math.ceil(Math.max(...keys.map((k) => numberWidth(k, kb.size!, kfc))) * 1.1) + 24)) : 336;
@@ -1271,8 +1300,8 @@ function specList(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk",
   return [
     line("top-rule", 80, top, 1120, 0, "text", 2),
     ...range(n).flatMap((i) => [
-      text(`key-${i + 1}`, 80, top + i * rowH, keyW, rowH, "Label", filled(f) ? kb : body(24, { color: "muted", lh: 1.2 }), { verticalAlign: "middle" }),
-      text(`value-${i + 1}`, 80 + keyW + 32, top + i * rowH, vw, rowH, "Value", vs, { verticalAlign: "middle" }),
+      text(`key-${i + 1}`, 80, top + i * rowH, keyW, rowH, "Label", filled(f) ? (i + 1 === on ? { ...kb, weight: 700, color: "accent1" } : kb) : body(24, { color: "muted", lh: 1.2 }), { verticalAlign: "middle" }),
+      text(`value-${i + 1}`, 80 + keyW + 32, top + i * rowH, vw, rowH, "Value", filled(f) && i + 1 === on ? { ...vs, weight: 700 } : vs, { verticalAlign: "middle" }),
       line(`rule-${i + 1}`, 80, top + (i + 1) * rowH, 1120, 0),
     ]),
   ];
@@ -1390,9 +1419,13 @@ const chartFocus: Build = (f, theme, sq, scale = "talk", recipe) => {
   const ns = roleStyle("body", scale, hangulIn(note)), nl = [...roleLadder("body", scale, hangulIn(note)), ...(recipe ? [] : [18, 16])];
   const nz = nl.find((z) => Math.ceil(most([note || "x"], z, 320, faceOf(theme, ns, wideOf(sq, "note"))) * z * koLh([note], ns.lh ?? 1.4)) + 4 + th + 24 <= 464) ?? nl.at(-1)!;
   const nh = note ? Math.ceil(most([note], nz, 320, faceOf(theme, ns)) * nz * koLh([note], ns.lh ?? 1.4)) + 4 : 0;
+  // The unit over the chart: the slot's words, else the one the series' header gives in brackets ("처리(건/일)").
+  const unitOf = /\(([^()]+)\)\s*$/.exec((f.chart ?? "").split("\n")[0]?.split("\t").slice(1).find((h) => h.trim()) ?? "")?.[1]?.trim();
+  const unit = f.unit?.trim() && !/^none$/i.test(f.unit.trim()) ? f.unit.trim() : f.unit === undefined && unitOf ? `${hangulIn(f.chart) ? "단위" : "Unit"}: ${unitOf}` : "", uh = unit ? 32 : 0;
   const chartH = 400, top = filled(f) ? centred(chartH, 176) : 176, textTop = top + Math.max(0, Math.round((chartH - th - (nh ? 24 + nh : 0)) / 2));
   return [
-    { ...at("chart", 80, top, 760, chartH), type: "chart", kind: "bar", labels: true, ...chartData(f, { categories: ["A", "B", "C", "D"], series: [{ name: "Placeholder", values: [1, 2, 3, 4], color: "accent1" }], highlight: ["D"] }) } as Element,
+    ...(unit ? [text("unit", 80, top, 760, 24, unit, roleStyle("caption", scale, hangulIn(unit), { color: "muted" }))] : []),
+    { ...at("chart", 80, top + uh, 760, chartH - uh), type: "chart", kind: "bar", labels: true, ...tightScale(chartData(f, { categories: ["A", "B", "C", "D"], series: [{ name: "Placeholder", values: [1, 2, 3, 4], color: "accent1" }], highlight: ["D"] }), f, recipe) } as Element,
     text("takeaway", 880, textTop, 320, th, "What the chart shows, as a sentence", { ...ts, size: tz }),
     ...(note ? [text("note", 880, textTop + th + 24, 320, nh, "One line on why it matters", { ...ns, size: nz })] : []),
     ...(f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []),
@@ -1617,7 +1650,7 @@ const QUOTE_PREVIEW = [
 ];
 /** A text's width in em by the plain estimate lint uses to call it wrapping (a Hangul syllable 0.95, anything else 0.55). */
 const plainEm = (t: string) => [...t].reduce((w, ch) => w + (HANGUL.test(ch) ? 0.95 : 0.55), 0);
-const TABLE_OPTS = ["table-emphasis", "table-columns", "table-align"];
+const TABLE_OPTS = ["table-emphasis", "table-columns", "table-align", "focus"];
 const METRIC_OPTS: DefOpts = { slots: ["focus", "title", "size", "variant"], twoTone: /^label-\d+$/, required: ["metric-1"], centre: "body", heads: ["title"] };
 export const BUILTIN_COMPONENTS: Component[] = [
   // ---- whole-slide layouts: the deck's skeleton (open, turn, prove, close) ----
@@ -1674,16 +1707,16 @@ export const BUILTIN_COMPONENTS: Component[] = [
     image("image", 160, 224, 960, 496, { radius: 12, stroke: { color: "muted", width: 1 } }),
   ], { kind: "slide", required: ["title"], roles: { title: "title", caption: "body" } }),
   // ---- body layouts, under a slide title ----
-  adaptive("metric-grid", "Numbers", "two or three key numbers over hairlines, each with what it measures; source (numbers as large as the widest allows)", (f, theme, sq, scale, _r, room) => metricGrid(f, undefined, theme, sq, scale, room), METRIC_OPTS),
+  adaptive("metric-grid", "Numbers", "two or three key numbers over hairlines, each with what it measures; source (numbers as large as the widest allows); variant lead: the lit one large on the left, the others beside it", (f, theme, sq, scale, _r, room) => metricGrid(f, undefined, theme, sq, scale, room), METRIC_OPTS),
   adaptive("metric-grid-2", "Two numbers", "two key numbers", (f, theme, sq, scale, _r, room) => metricGrid(f, 2, theme, sq, scale, room), METRIC_OPTS),
   adaptive("metric-grid-4", "Four numbers", "four key numbers: one row when every label is one short line and the row fills its room, else 2 × 2", (f, theme, sq, scale, _r, room) => metricGrid(f, 4, theme, sq, scale, room), METRIC_OPTS),
   // A ruled table for figures: header over a 2px rule, hairlines between rows, figure columns right; filled from
   // tab-separated text, it takes the rows and columns given. At y 244, under a report-page's head message too.
-  adaptive("table-clean", "Table", "a ruled table for figures: fill \"table\" with tab-separated rows (first row the header; a last row starting 합계/Total is set as a total); columns as wide as their text needs, or table-columns (relative widths \"2,3,3,4\"); table-emphasis frames a column (1 = first: the current period); table-align \"left,right,right\"; h opens the rows to fill that height (up to 88px a row; a short table then steps its body type up so its rows reach the box); source in the foot band; on a report page use its own table slot instead", (f, _t, _s, scale = "talk") => [
+  adaptive("table-clean", "Table", "a ruled table for figures: fill \"table\" with tab-separated rows (first row the header; a last row starting 합계/Total is set as a total); columns as wide as their text needs, or table-columns (relative widths \"2,3,3,4\"); focus lights a row (its number, 1 = the first under the header, or its first cell); table-emphasis frames a column (1 = first: the current period); table-align \"left,right,right\"; h opens the rows to fill that height (up to 88px a row; a short table then steps its body type up so its rows reach the box); source in the foot band; on a report page use its own table slot instead", (f, _t, _s, scale = "talk") => [
     ruledTable(), ...(f.source?.trim() || !filled(f) ? [footSource(scale, f.source)] : []),
   ], { required: ["table"], slots: TABLE_OPTS }),
-  adaptive("chart-focus", "Chart with takeaway", "bar chart with one highlighted category beside its takeaway: fill \"chart\" with tab-separated rows (header: label, series names; then category and values) and focus (the category lit, its name or number, default the last; with several series the series lit, its name, default the last: the current period); note and source optional", chartFocus,
-    { required: ["takeaway", "chart"], slots: ["chart", "focus"],
+  adaptive("chart-focus", "Chart with takeaway", "bar chart with one highlighted category beside its takeaway: fill \"chart\" with tab-separated rows (header: label, series names; then category and values) and focus (the category lit, its name or number, default the last; with several series the series lit, its name, default the last: the current period); unit (over the chart: left out, the one the series header gives in brackets, none for no line), note and source optional", chartFocus,
+    { required: ["takeaway", "chart"], slots: ["chart", "focus", "unit"], keep: /^unit$/,
       variants: { show: { build: chartFocusShow, slots: ["unit", "chart", "focus"], roles: { takeaway: "title", unit: "caption", source: "caption" } } } }),
   adaptive("chart-pair", "Two charts", "two small charts side by side on one measure (shares, counts): chart-1 and chart-2 take tab-separated rows as chart does, chart-1-title and chart-2-title name each, focus-1 / focus-2 the bar lit in each; one value scale and aligned plots, so equal values draw at equal lengths; unit and source optional", chartPair,
     { required: ["chart-1", "chart-2"], slots: ["chart-1", "chart-2", "focus-1", "focus-2", "unit", "title"], foot: true }),
@@ -1848,7 +1881,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
       ...(bh ? [text("body", 128, top + 32 + hh + 16, w, bh, b, { ...bs, size: bz })] : []),
     ];
   }, { required: ["heading"] }),
-  adaptive("spec-list", "Key–value list", "three or four label–value rows", specList, { required: ["key-1", "value-1"], centre: "body", foot: true }),
+  adaptive("spec-list", "Key–value list", "three or four label–value rows; focus: the row lit in the accent (1 = first; none by default)", specList, { required: ["key-1", "value-1"], centre: "body", foot: true, slots: ["focus"] }),
   adaptive("before-after", "Before and after", "two states, the after side on a panel: before and after each a number with its unit, then a line on it (e.g. \"3일\\n손으로 맞추던 재고 대사\"), or one short sentence; the after number in the accent", beforeAfter,
     { required: ["before", "after"], centre: "body", slots: ["before-note", "after-note", "size"], aliases: { before: ["before", "before-note"], after: ["after", "after-note"] }, foot: true }),
   adaptive("agenda", "Agenda", "contents list of three to five numbered sections; focus: the section lit (1 = first, 0 = none)", (f, theme, sq, scale = "talk") => {
@@ -1864,8 +1897,8 @@ export const BUILTIN_COMPONENTS: Component[] = [
     ]);
   }, { slots: ["focus"], keep: /^number-\d+$/, required: ["item-1"], centre: "body" }),
   // ---- spec v3: shown and read deck layouts (set in the deck's type scale) ----
-  adaptive("hero-stat", "Hero number", "one number at stage size, centred, what it measures in one line, its source small at the foot", (f, theme, sq, scale = "talk") => heroStat(f, theme, sq, scale, "footnote"),
-    { kind: "slide", limits: { number: [8, 8], caption: [28, 48, 1], footnote: [60, 100] }, aliases: { source: ["footnote"] }, roles: HERO_ROLES("footnote"), slots: ["size"] }),
+  adaptive("hero-stat", "Hero number", "one number at stage size, centred, what it measures in one line, its source small at the foot; accent: \"0\" sets the number in the text colour (a problem, a cost)", (f, theme, sq, scale = "talk") => heroStat(f, theme, sq, scale, "footnote"),
+    { kind: "slide", limits: { number: [8, 8], caption: [28, 48, 1], footnote: [60, 100] }, aliases: { source: ["footnote"] }, roles: HERO_ROLES("footnote"), slots: ["size", "accent"] }),
   adaptive("statement-center", "Centred statement", "a short claim centred: its second line (the payoff) is set in accent1 (one line stays in the text colour); one supporting line", statementCenter,
     { kind: "slide", limits: { claim: [24, 40, 2], support: [40, 80, 1] }, roles: { claim: "statement", support: "lead" }, imageSlots: ["image"], required: ["claim"], foot: true, slots: ["accent", "size"] }),
   adaptive("feature-name", "Feature name", "a section or feature named alone at display size: a small kicker over 1–4 words, centred; gradient: a theme gradient's name (hero) paints the name", featureName,
@@ -1927,14 +1960,16 @@ export const layoutIdOf = (g: Element) => g.type !== "group" ? undefined
  * four-figure page read weaker than the page they summarise, while 96 over 64 read as two kinds of row, not a slip). */
 /** A claim is one role in both statement layouts (r6 C13: 88px in one beside 72px in the other, on screen the same
  * thing), apart from a long one set left over more lines (`long`), a page of its own kind. */
-export const roleFamily = (id: string, items?: number, long = false) => (id === "metric-grid-4" && items !== undefined && items <= 3 ? "metric-grid"
+/** Whether a layout's figures are drawn with one leading (metric-grid's variant "lead"): its sizes are a role of their own. */
+export const isLead = (id: string | undefined, variant: string | undefined) => !!id?.startsWith("metric-grid") && variant?.trim().toLowerCase() === "lead";
+export const roleFamily = (id: string, items?: number, long = false, leads = false) => (leads ? "metric-grid-lead" : id === "metric-grid-4" && items !== undefined && items <= 3 ? "metric-grid"
   : /^statement(-center)?$/.test(id) ? (long ? "statement-left" : "statement") : id.replace(/^metric-grid(-2)?$/, "metric-grid"));
 /** Whether an insert's claim is set left over several lines rather than centred (statement only). */
 export const longClaim = (id: string, claim: string | undefined) => id === "statement" && !!claim?.trim() && !centres(claim);
 /** The family a placed layout's numbers are in, by the count it draws (r6 review: a metric-grid-4 given three numbers
  * draws the three-across row metric-grid does, at its x places, and is that row's role). */
 export const familyOf = (g: Element, id: string) => roleFamily(id, g.type === "group" && /^metric/.test(id) ? walk(g.children).filter(({ el }) => /^metric-\d+$/.test(slotOf(el)) && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim()))).length : undefined,
-  g.type === "group" && id === "statement" && walk(g.children).some(({ el }) => slotOf(el) === "claim" && (el.paragraphs ?? []).some((p) => p.align !== "center")));
+  g.type === "group" && id === "statement" && walk(g.children).some(({ el }) => slotOf(el) === "claim" && (el.paragraphs ?? []).some((p) => p.align !== "center")), g.type === "group" && isLead(id, g.component?.options.variant));
 /** The sizes one placed layout sets its display slots at, by role (`metric-grid "metric-#"`: 80): each slot's largest
  * run. The one definition of "the role's size on that slide" that lint role-size compares and a later insert is held
  * at. A group placed at another width than its design (insertComponent w) has none: its sizes are its box's, and a
@@ -1964,7 +1999,7 @@ export function roleSizes(g: Element): Map<string, number> {
  * a layout's own title steps down to fit its words and has no size option; a main slot whose layout takes `size`
  * (numbers, a claim) by that; another (a quote, a message) only by its length. */
 export function sizeRemedy(key: string, size: number, at: number, here = false): string {
-  const id = key.slice(0, key.indexOf(" ")).replace(/-left$/, ""), slot = key.slice(key.indexOf(" ") + 1), c = getComponent(id);
+  const id = key.slice(0, key.indexOf(" ")).replace(/-(left|lead)$/, ""), slot = key.slice(key.indexOf(" ") + 1), c = getComponent(id);
   if (slot === '"title"') return size < at
     ? `the title steps down to fit its words (it has no size option): shorten it until it fits at ${at}px`
     : `the titles set smaller are longer and stepped down to fit (a title has no size option): shorten them, or step this one down with "fit":{"title":1} (insertComponent with replace)`;
@@ -2363,6 +2398,8 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   // A chart takes the recipe's axis and value labels and its scale's data size, as one the agent adds does (rules.json
   // chart.axis / valueLabels, type-scale.json data; r2 B6: kpi-verdict labelled only its ends in a report deck).
   if (recipe) out = out.map((e) => (e.type === "chart" ? chartDefaults(e, recipe, scale) : e));
+  // Two or three bars are the slide: their labels read as its figures, a step over the chart text of a fuller one.
+  if (recipe && c.id === "chart-focus") out = out.map((e) => (e.type === "chart" && e.categories.length <= 3 && e.series.length === 1 ? { ...e, fontSize: { show: 36, talk: 28, read: 20 }[scale] } : e));
   // A section panel in the recipe's section colour (recipes.json background: a pitch deck opens sections on an accent
   // panel; the others invert to the text colour).
   if (c.id === "section-panel" && recipe === "pitch") out = out.map((e) => (e.name === "panel" && e.type === "shape" ? { ...e, fill: "accent1" } : e));
@@ -2371,8 +2408,9 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   out = out.map((e) => (bulleted(c.id, e.name) && e.type === "text" && e.paragraphs.length > 1
     ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, list: "bullet" as const, runs: p.runs.map((r, i) => (i ? r : { ...r, text: r.text.replace(/^\s*[·•\-–*]\s*/, "") })) })) } : e));
   out = out.map((e) => (e.type === "table" && e.name === "table" ? tableOptions(e, given) : e));
-  out = evenFamilies(out).map(holdLine);
-  if (c.slots?.includes("accent")) out = accentLine(out, given, c.id === "closing-line" ? "line" : "claim");
+  // A leading figure is larger than the others, its label too, on purpose.
+  out = evenFamilies(out, isLead(c.id, given.variant) ? /^(metric|label)-\d+$/ : undefined).map(holdLine);
+  if (c.slots?.includes("accent")) out = accentLine(out, given, c.id === "closing-line" ? "line" : c.id === "hero-stat" ? "number" : "claim");
   // A body layout starts under the slide's title as it is set (a two-line title ends lower than the usual y 176).
   const titleEnd = c.centre === "body" ? Math.max(0, ...slide.filter((e): e is TextEl => e.type === "text" && e.y >= 40 && e.y < 176).map((e) => { const k = inkOf(e, theme); return Math.ceil(k.y + k.h) + 32; })) : 0;
   // Given a box (insertComponent h), the block was laid out for its height: it goes there, centred when it is shorter.
@@ -2445,6 +2483,19 @@ function withCredit(els: Element[], scale: ScaleId, value: string, theme?: Theme
 /** A table slot's options given at insert (r2 B15): `table-emphasis` frames a column (1 = first), `table-columns`
  * sets relative column widths ("2,3,3,4", scaled to the table's width), `table-align` each column's alignment
  * ("left,right,right" or "l,r,r"). A list that does not match the table's columns is left out. */
+/** The row (index) a table's `focus` names: a body row's number (1 = the first under the header), or its first cell's words. */
+export function litRowOf(t: TableEl, focus: string | undefined): number | undefined {
+  const k = focus?.trim(), h = t.header ? 1 : 0, words = (c: TableEl["cells"][number][number]) => c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ").trim();
+  if (!k || /^(0|none)$/i.test(k)) return undefined;
+  const byName = t.cells.findIndex((row, r) => r >= h && words(row[0]) === k), r = byName >= 0 ? byName : /^\d+$/.test(k) ? Number(k) - 1 + h : -1;
+  return r >= h && r < t.rows.length ? r : undefined;
+}
+/** The row a page is about set apart (round r7 B14: six report pages of tables, steps and lists with no focal colour looked
+ * alike): on the surface colour, its words bold, its label in the accent. */
+export function litTable(t: TableEl, focus: string | undefined): TableEl {
+  const at = litRowOf(t, focus);
+  return at === undefined ? t : { ...t, cells: t.cells.map((row, r) => (r !== at ? row : row.map((c, k) => ({ ...c, fill: "surface", paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, weight: k ? 600 : 700, ...(k ? {} : { color: "accent1" }) })) })) })))) };
+}
 function tableOptions(t: TableEl, given: Fill): TableEl {
   const list = (slot: string) => (given[slot] ?? "").split(/[,\s]+/).filter(Boolean);
   const n = t.columns.length, out: TableEl = { ...t };
@@ -2521,8 +2572,8 @@ function holdLine(e: Element): Element {
 }
 /** Every member of a numbered family ("value-2", "step-3-body") set at the smallest size any member took, so a row
  * reads as one: the fitter steps slots one by one, and a sibling it stepped less would stand out (r1 A10, B8, B12). */
-export function evenFamilies(els: Element[]): Element[] {
-  const flat = walk(els).map((n) => n.el).filter((e): e is TextEl => e.type === "text" && /\d/.test(e.name) && e.paragraphs.some((p) => p.runs.some((r) => r.text.trim())));
+export function evenFamilies(els: Element[], apart?: RegExp): Element[] {
+  const flat = walk(els).map((n) => n.el).filter((e): e is TextEl => e.type === "text" && /\d/.test(e.name) && !apart?.test(e.name) && e.paragraphs.some((p) => p.runs.some((r) => r.text.trim())));
   const top = (e: TextEl) => Math.max(...e.paragraphs.flatMap((p) => p.runs.map((r) => r.size ?? RUN_SIZE)));
   const least = new Map<string, number>();
   for (const e of flat) least.set(family(e.name), Math.min(least.get(family(e.name)) ?? Infinity, top(e)));

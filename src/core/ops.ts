@@ -38,7 +38,7 @@ import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, chartLook, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
+import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, chartLook, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowOf, litTable, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
 import { face, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, translate, updated, walk, type Path } from "./tree";
@@ -519,13 +519,13 @@ function numberSlides(d: Draft) {
 
 /** The size a role already has in the deck (its smallest, lint role-size's), for an insert or replace that names none
  * (r4 C5, A6: holding one role at one size took "size" on every later insert): the cap and the slide it comes from. */
-function deckSizeOf(deck: Deck, slide: Slide, id: string, items?: number, long = false): { size: number; slide: number } | undefined {
+function deckSizeOf(deck: Deck, slide: Slide, id: string, items?: number, long = false, leads = false): { size: number; slide: number } | undefined {
   let best: { size: number; slide: number } | undefined;
   deck.slides.forEach((s, i) => {
     if (s === slide || s.stepOf) return;
     for (const e of s.elements) {
       const eid = layoutIdOf(e);
-      if (!eid || familyOf(e, eid) !== roleFamily(id, items, long)) continue;
+      if (!eid || familyOf(e, eid) !== roleFamily(id, items, long, leads)) continue;
       const z = mainRoleSize(e);
       if (z && (!best || z < best.size)) best = { size: z, slide: i + 1 };
     }
@@ -975,7 +975,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // renamed copy, some deleted, read as no slot).
       const sameWords = old?.el.component?.id === c.id, lost = sameWords && walk(old!.el.children).some(({ el }) => !left.has(slotOf(el)) && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim() && !r.field)));
       if (lost && !hasWords) fail(`insertComponent: component '${c.id}' needs ${c.required?.length ? `${c.required.map((s) => `'${s}'`).join(", ")} filled` : "words"}: none of the parts left in "${old!.el.name}" is one of its slots (${walk(old!.el.children).map((n) => n.el).filter((e) => e.paragraphs).map((e) => `"${slotOf(e)}"`).slice(0, 8).join(", ")}); give its words in text`);
-      const held = slots.includes("size") && !("size" in asked) && !("size" in kept) && geo.w === undefined && hasWords ? deckSizeOf(deck, slide, c.id, Object.entries({ ...carried, ...text }).filter(([k, v]) => /^metric-[0-9]+$/.test(k) && !left.has(k) && (typeof v !== "string" || (v.trim() && !NONE.test(v)))).length, longClaim(c.id, same(text.claim ?? carried.claim))) : undefined;
+      const held = slots.includes("size") && !("size" in asked) && !("size" in kept) && geo.w === undefined && hasWords ? deckSizeOf(deck, slide, c.id, Object.entries({ ...carried, ...text }).filter(([k, v]) => /^metric-[0-9]+$/.test(k) && !left.has(k) && (typeof v !== "string" || (v.trim() && !NONE.test(v)))).length, longClaim(c.id, same(text.claim ?? carried.claim)), isLead(c.id, variantOf(text.variant ?? kept.variant))) : undefined;
       // A cover whose label says what its meta row says draws it once (r6 B4: the organisation in both corners).
       // The label's words stay in the record while they are left off, so they are drawn again once the two differ (W5 review: a
       // new meta row lost the organisation for good).
@@ -1035,10 +1035,14 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         children = typeof done === "string" ? fail(`${done}${gone.length ? ` ("${old!.el.name}" has no ${gone.map((r) => `"${r}"`).join(", ")} left, deleted by hand or renamed past reading; give its words in text to set it again beside the ones there)` : ""}`) : done;
         // A carried table keeps its cells' fills and run styles (a row set apart with updateCell, bold words).
         const was = old && "table" in carried ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
+        // The row an earlier focus lit is set plain again; the one lit now is lit last.
+        const unlit = was && old?.el.component?.id === c.id ? litRowOf(was, old.el.component.options.focus) : undefined;
         if (was) fillIn("table", (el) => el.type === "table" && el.rows.length === was.rows.length && el.columns.length === was.columns.length ? { ...el, cells: el.cells.map((row, r) => row.map((cell, k) => {
+          if (r === unlit) return cell;
           const from = was.cells[r][k], size = cell.paragraphs[0]?.runs[0]?.size;
           return { ...cell, ...(from.fill && { fill: from.fill }), paragraphs: from.paragraphs.map((p) => ({ ...p, runs: p.runs.map(({ size: _s, ...run }) => ({ ...run, ...(size !== undefined && { size }) })) })) };
         })) } : null);
+        if (slots.includes("table") && given.focus) fillIn("table", (el) => (el.type === "table" ? litTable(el, given.focus) : null));
         // A chart keeps what was set on it by hand (and the record what the app drew, to tell the two apart next time).
         const rowsGiven = Object.keys(text).some((k) => /^chart(-\d)?$/.test(k)), focusGiven = Object.keys(text).some((k) => /^focus(-\d)?$/.test(k)), rec = old?.el.component;
         for (const { el: chart } of walk(children)) {
@@ -1143,7 +1147,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // The item an index option lights is its layout's main slot of that number (a grid's metric-3, a process's step-3):
       // with that slot left off, the option names nothing (r5 review: "metric-3":"none" kept "focus 3").
       const lights = c.required?.find((r) => /-1$/.test(r))?.replace(/-1$/, "");
-      const applies = (k: string, v: string) => k === "variant" ? !variants || hasVariant(variantOf(v)) : k === "size" ? !BUILTIN_IDS.has(c.id) || hasSize(v) : /^table-/.test(k) ? !!tab && (k === "table-emphasis" ? tab.emphasisColumn?.index === Number(v) - 1 : list(v) === tab.columns.length)
+      const applies = (k: string, v: string) => k === "variant" ? !variants || hasVariant(variantOf(v)) : k === "size" ? !BUILTIN_IDS.has(c.id) || hasSize(v) : /^table-/.test(k) ? !!tab && (k === "table-emphasis" ? tab.emphasisColumn?.index === Number(v) - 1 : list(v) === tab.columns.length) : k === "focus" && tab ? !/^[1-9]/.test(v.trim()) || litRowOf(tab, v) !== undefined
         : /^(focus|current|recommend|recommended)$/.test(k) && /^[1-9]\d*$/.test(v.trim()) && c.id !== "comparison" ? drawn.some((e) => slotOf(e) === `${lights}-${v.trim()}` || (!lights && new RegExp(`^[a-z]+(-[a-z]+)?-${v.trim()}$`).test(slotOf(e)))) : true;
       const dropped = Object.entries(kept).filter(([k, v]) => !applies(k, v));
       for (const [k] of dropped) delete kept[k];

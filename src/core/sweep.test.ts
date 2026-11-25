@@ -308,7 +308,7 @@ function check(c: Component, recipe: string, len: Len, mode: Mode, theme: string
   const DATA_SIZE = { show: 28, talk: 22, read: 18 };
   for (const e of all) if (e.type === "chart") {
     const l = kbModeOf("chart.valueLabels", recipe), few = scale !== "read" && e.categories.length <= 5 && e.series.length === 1;
-    const axis0 = kbModeOf("chart.axis", recipe), every = few || (l === "all" && e.kind === "bar" && e.series.length === 1), want = { axis: every && axis0 === "minimal" ? "none" : axis0, labels: few || l === "all" ? true : l, size: DATA_SIZE[scale] };
+    const axis0 = kbModeOf("chart.axis", recipe), every = few || (l === "all" && e.kind === "bar" && e.series.length === 1), want = { axis: every && axis0 === "minimal" ? "none" : axis0, labels: few || l === "all" ? true : l, size: c.id === "chart-focus" && e.categories.length <= 3 ? { show: 36, talk: 28, read: 20 }[scale] : DATA_SIZE[scale] }; // r7 C10: two or three bars are the slide
     const got = { axis: e.axis ?? "full", labels: e.labels, size: e.fontSize ?? 16 };
     if (JSON.stringify(got) !== JSON.stringify(want)) out.push(`chart ${e.name} ${JSON.stringify(got)}, the recipe's ${JSON.stringify(want)}`);
   }

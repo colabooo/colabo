@@ -10,7 +10,7 @@ import { hiddenAt, stepCount } from "../motion/timeline";
 import { contrastRatio, hue, luminance } from "./color";
 import { cellColours, getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
-import { BUILTIN_COMPONENTS, LAYOUT_IDS, QUALIFIER_LEAD, arrangementOf, layoutIdOf, roleSizes as layoutRoleSizes, sizeRemedy, busyShare, calmAdvice, chartLook, designOf, family, inBand, inkOf } from "../core/components";
+import { BUILTIN_COMPONENTS, LAYOUT_IDS, QUALIFIER_LEAD, arrangementOf, layoutIdOf, roleSizes as layoutRoleSizes, sizeRemedy, isLead, busyShare, calmAdvice, chartLook, designOf, family, inBand, inkOf } from "../core/components";
 import { KB_RECIPES, RULES, covers, flag, koBand, num, pair, readingFloor, readingOfRole, rule as kbRule, scaleOf, type Reading, type ScaleId } from "../kb";
 
 export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch",
@@ -1169,7 +1169,9 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     if (scaleOf(deck.recipe) === "read") for (const [element, message] of heavyRows(els, theme)) push("weak-hierarchy", message, element);
     for (const [element, message] of placeholders(els)) push("placeholder-text", message, element);
     for (const [element, message] of readingSize(deck.recipe, els, layoutAt)) push("small-text", message, element);
-    for (const [element, message] of siblingSizes(els, (id) => (top.get(id) === id ? "" : top.get(id) ?? ""))) push("sibling-size", message, element);
+    // A leading figure is larger than the others on purpose (metric-grid variant "lead").
+    const leads = new Set(slide.elements.filter((g) => g.type === "group" && isLead(g.component?.id, g.component?.options.variant)).map((g) => g.id));
+    for (const [element, message] of siblingSizes(els.filter((e) => !leads.has(top.get(e.id)!)), (id) => (top.get(id) === id ? "" : top.get(id) ?? ""))) push("sibling-size", message, element);
     for (const t of els) if (t.type === "table") push("sibling-size", unevenCells(t), t.id);
     push("accent-uses", accentUses(theme, els, (id) => (top.get(id) === id ? "" : top.get(id) ?? "")));
   }

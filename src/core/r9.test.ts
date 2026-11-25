@@ -350,7 +350,9 @@ describe("r9 1: a row of short items fills the body area it is given", () => {
   it("the steps keep their names and parts, so a step run and a replace work as before; focus lights one", () => {
     const d = ok(deckFor("daylight", "keynote"), [ins(0, "process", { title: "네 가지", ...STEPS, focus: "2" })]).deck;
     expect(els(d).map((e) => e.name)).toEqual(expect.arrayContaining(["num-1", "track-1", "step-1", "num-4", "track-4", "step-4"]));
-    expect((els(d).find((e) => e.name === "track-2") as ShapeEl).stroke!.color).toBe("accent1");
+    // The lit step by its numeral (r7 C16); down the area no rule between two rows is coloured.
+    expect([1, 2, 3, 4].map((i) => (els(d).find((e) => e.name === `num-${i}`) as TextEl).paragraphs[0].runs[0].color)).toEqual(["muted", "accent1", "muted", "muted"]);
+    expect((els(d).find((e) => e.name === "track-2") as ShapeEl).stroke!.color).not.toBe("accent1");
     const run = ok(d, [{ op: "stepRun", slide: 0, steps: [1, 2].map((i) => ({ focus: [`num-${i}`, `track-${i}`, `step-${i}`] })) }]);
     expect(run.deck.slides).toHaveLength(2);
   });

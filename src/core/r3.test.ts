@@ -224,14 +224,14 @@ describe("r3 B14: statement-center's accent, and where statements centre", () =>
 
 describe("r3 B13: charts on a stage or a TV", () => {
   const chart = (d: Deck) => els(d).find((e) => e.type === "chart") as import("./model").ChartEl;
-  it("C16 (pitch): two bars read at 22px (talk reading floor), both labelled, no unlabelled grid", () => {
+  it("C16 (pitch): two bars read at 28px (r7 C10: a step over the talk reading floor), both labelled, no unlabelled grid", () => {
     const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "chart-focus", text: { chart: "구분\t정시 배송률\n지금\t87\n도입 후 (예상)\t94", takeaway: "고객 3곳 평균 개선 폭 +7%p를 적용한 예상치", source: "자료: 한결리빙 물류팀 제공" } }]);
     const c = chart(d);
-    expect([c.fontSize, c.labels, c.axis]).toEqual([22, true, "none"]);
+    expect([c.fontSize, c.labels, c.axis]).toEqual([28, true, "none"]);
   });
-  it("A11 (keynote): three bars all labelled at 28px (show reading floor); an added chart of six keeps the recipe's focus labels", () => {
+  it("A11 (keynote): three bars all labelled at 36px (r7 C10: a step over the show reading floor); an added chart of six keeps the recipe's focus labels", () => {
     const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "chart-focus", text: { chart: "시점\t밝기\n지금\t1\n8년 뒤\t2\n16년 뒤\t4", takeaway: "8년이면 두 배" } }]);
-    expect([chart(d).fontSize, chart(d).labels, chart(d).axis]).toEqual([28, true, "none"]);
+    expect([chart(d).fontSize, chart(d).labels, chart(d).axis]).toEqual([36, true, "none"]);
     const six = ok(deckFor("night", "keynote"), [{ op: "add", slide: 0, element: { type: "chart", kind: "bar", categories: ["a", "b", "c", "d", "e", "f"], series: [{ name: "x", values: [1, 2, 3, 4, 5, 6] }] } }]);
     expect([chart(six).labels, chart(six).fontSize]).toEqual(["focus", 28]);
   });

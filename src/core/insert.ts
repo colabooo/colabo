@@ -310,6 +310,8 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
     old = { at: hit.path[0], el: g as GroupEl, body: { x: body.x, y: body.y, w: body.w }, top: block.length ? Math.min(...block.map((e) => e.y)) : body.y };
     slide.elements.splice(hit.path[0], 1);
   }
+  // The replaced group's record, when it was inserted as this component.
+  const sameRec = old?.el.component?.id === c.id ? old.el.component : undefined;
   // The deck's recipe picks the type scale, and with it the component's show or read design where it has one.
   const ts = scaleOf(deck.recipe), design = designOf(c, ts);
   // The box a row layout fills (r2): the h given, or on a report page whose body was left out the body area (from
@@ -319,7 +321,7 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   // The box its earlier calls gave (r5 B11, C10: a replace with no h laid a table given the body area out at its own
   // height again), recorded with its options, into the same component only: what this call leaves out of x, y, w, h.
   // The record's box where the group is now (moved with it since; r7 review).
-  const live = old?.el.component?.id === c.id ? liveBox(old.el.component, old.el) : {}, was = live.box;
+  const live = sameRec ? liveBox(sameRec, old!.el) : {}, was = live.box;
   const geo = { x: op.x ?? was?.x, y: op.y ?? was?.y, w: op.w ?? was?.w, h: op.h ?? (FILLABLE.has(c.id) ? was?.h : undefined) };
   // y and h are the block's box, under the layout's own title (r4 C6, A11: they moved the title off the title line and
   // ran the block past the slide): the title stays at y 60/64 and a box that starts above its end starts under it,
@@ -380,7 +382,7 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   // ponytail: the room is the box over the design's 1120px width when w scales it too; a narrower design would need its own width.
   const room = box ? box.h / (geo.w ? geo.w / 1120 : 1) : undefined;
   const slots = slotsOf(c, ts);
-  const readAs = old?.el.component?.id === c.id ? inferSlots(old.el, c, [...slots, ...imageSlotsOf(c, ts)], namesOn(slide)) : undefined;
+  const readAs = sameRec ? inferSlots(old!.el, c, [...slots, ...imageSlotsOf(c, ts)], namesOn(slide)) : undefined;
   const swapped: Record<string, string> = {}, look: Record<string, string> = {}, drawnCharts = new Map<string, Record<string, unknown>>();
   const { text, aliasNotes } = readText(c, slots, op.text);
   const variantOf = (v: unknown) => asLine(v).trim().toLowerCase();
@@ -398,7 +400,7 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   // none (a grid's numbers size or a process's lit step mean something else there). A chart's lit category is its
   // data's (carried below, as drawn). A slot an earlier call left off ("none") is recorded too and stays off (r5 B8:
   // exhibit's label, a slot the layout always draws, came back as its sample "그림 1").
-  const kept: Record<string, string> = old?.el.component?.id === c.id ? Object.fromEntries(Object.entries(old.el.component.options).filter(([k]) => slots.includes(k) && !(k in text))) : {};
+  const kept: Record<string, string> = sameRec ? Object.fromEntries(Object.entries(sameRec.options).filter(([k]) => slots.includes(k) && !(k in text))) : {};
   // The row lit stays the row lit, where its name was edited or a row put over it by hand.
   const litTab = kept.focus !== undefined && !("table" in text) && old ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
   const litAt = litTab && litRowNow(litTab, kept.focus, old!.el.component!.look);
@@ -407,7 +409,7 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
     kept.focus = litRowOf(litTab!, name) === litAt ? name : String(litAt + 1 - (litTab!.header ? 1 : 0));
   }
   // A unit line the app drew from the series' header (chart-focus; its record says which) and the user took off stays off.
-  const autoUnit = old?.el.component?.id === c.id && slots.includes("unit") && !("unit" in text) && !("unit" in kept) ? old.el.component.look?.unit : undefined;
+  const autoUnit = sameRec && slots.includes("unit") && !("unit" in text) && !("unit" in kept) ? sameRec.look?.unit : undefined;
   if (autoUnit !== undefined && !walk(old!.el.children).some((n) => slotOf(n.el) === "unit" && (n.el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim())))) kept.unit = "none";
   const offSlot = (slot: string, v: unknown) => typeof v === "string" && NONE_TEXT.test(v) && !VALUE.test(slot);
   const left = new Set(Object.entries({ ...kept, ...text }).filter(([slot, v]) => offSlot(slot, v) && slot !== "page-number").map(([slot]) => slot));
@@ -466,7 +468,7 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   const hasWords = Object.entries({ ...carried, ...text }).some(([k, v]) => !VALUE.test(k) && (typeof v !== "string" || (v.trim() && !NONE_TEXT.test(v))));
   // A re-run that carries none of the group's words would draw the layout's samples over them (W5 review: the parts of a
   // renamed copy, some deleted, read as no slot).
-  const lost = old?.el.component?.id === c.id && walk(old!.el.children).some(({ el }) => !left.has(slotOf(el)) && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim() && !r.field)));
+  const lost = sameRec && walk(old!.el.children).some(({ el }) => !left.has(slotOf(el)) && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim() && !r.field)));
   if (lost && !hasWords) fail(`insertComponent: component '${c.id}' needs ${c.required?.length ? `${c.required.map((s) => `'${s}'`).join(", ")} filled` : "words"}: none of the parts left in "${old!.el.name}" is one of its slots (${walk(old!.el.children).map((n) => n.el).filter((e) => e.paragraphs).map((e) => `"${slotOf(e)}"`).slice(0, 8).join(", ")}); give its words in text`);
   const held = slots.includes("size") && !("size" in asked) && !("size" in kept) && geo.w === undefined && hasWords ? deckSizeOf(deck, slide, c.id, Object.entries({ ...carried, ...text }).filter(([k, v]) => /^metric-[0-9]+$/.test(k) && !left.has(k) && (typeof v !== "string" || (v.trim() && !NONE_TEXT.test(v)))).length, longClaim(c.id, same(text.claim ?? carried.claim)), isLead(c.id, variantOf(text.variant ?? kept.variant))) : undefined;
   // A cover whose label says what its meta row says draws it once (r6 B4: the organisation in both corners).
@@ -526,14 +528,14 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
     const done = finishInsert(titled ? { ...c, heads: [...(c.heads ?? []), "title"] } : c, children, given, imagesIn, ts, deck.theme, deck.recipe, slide.elements, box, d.notes, { ...crops, ...(photo && { image: photo }) }, swapped);
     if (Object.keys(swapped).length) look.words = JSON.stringify(swapped);
     // A slot the layout needs whose part was deleted by hand: the words left are other items', so nothing is moved along.
-    const gone = old?.el.component?.id === c.id ? (c.required ?? []).filter((r) => !given[r]?.trim() && !left.has(r)) : [];
+    const gone = sameRec ? (c.required ?? []).filter((r) => !given[r]?.trim() && !left.has(r)) : [];
     children = typeof done === "string" ? fail(`${done}${gone.length ? ` ("${old!.el.name}" has no ${gone.map((r) => `"${r}"`).join(", ")} left, deleted by hand or renamed past reading; give its words in text to set it again beside the ones there)` : ""}`) : done;
     // A carried table keeps its cells' fills and run styles (a row set apart with updateCell, bold words).
     const was = old && "table" in carried ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
     // The row an earlier focus lit is set as it was before (the record's), what was set on it by hand since kept; the one
     // lit now is lit last.
-    const unlit = was && old?.el.component?.id === c.id ? litRowNow(was, old.el.component.options.focus, old.el.component.look) : undefined;
-    const plain = unlit === undefined ? undefined : unlitRow(was!.cells[unlit], (() => { try { return JSON.parse(old!.el.component!.look?.lit ?? "null"); } catch { return null; } })());
+    const unlit = was && sameRec ? litRowNow(was, sameRec.options.focus, sameRec.look) : undefined;
+    const plain = unlit === undefined ? undefined : unlitRow(was!.cells[unlit], (() => { try { return JSON.parse(sameRec!.look?.lit ?? "null"); } catch { return null; } })());
     if (was) fillIn("table", (el) => el.type === "table" && el.rows.length === was.rows.length && el.columns.length === was.columns.length ? { ...el, cells: el.cells.map((row, r) => row.map((cell, k) => {
       const from = r === unlit ? plain![k] : was.cells[r][k], size = cell.paragraphs[0]?.runs[0]?.size;
       return { ...cell, ...(from.fill && { fill: from.fill }), paragraphs: from.paragraphs.map((p) => ({ ...p, runs: p.runs.map(({ size: _s, ...run }) => ({ ...run, ...(size !== undefined && { size }) })) })) };
@@ -546,13 +548,13 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
       return litTable(el, given.focus);
     });
     // A chart keeps what was set on it by hand (and the record what the app drew, to tell the two apart next time).
-    const rowsGiven = Object.keys(text).some((k) => /^chart(-\d)?$/.test(k)), focusGiven = Object.keys(text).some((k) => /^focus(-\d)?$/.test(k)), rec = old?.el.component;
+    const rowsGiven = Object.keys(text).some((k) => /^chart(-\d)?$/.test(k)), focusGiven = Object.keys(text).some((k) => /^focus(-\d)?$/.test(k));
     for (const { el: chart } of walk(children)) {
       if (chart.type !== "chart") continue;
       drawnCharts.set(chart.name, chartKept(chart));
-      const wasChart = rec?.id === c.id ? walk(old!.el.children).map((n) => n.el).find((e): e is ChartEl => e.type === "chart" && slotOf(e) === chart.name) : undefined;
+      const wasChart = sameRec ? walk(old!.el.children).map((n) => n.el).find((e): e is ChartEl => e.type === "chart" && slotOf(e) === chart.name) : undefined;
       if (!wasChart) continue;
-      const k = keepChart(chart, wasChart, rec!.look?.[chart.name], nested, rowsGiven, focusGiven, deck.recipe);
+      const k = keepChart(chart, wasChart, sameRec!.look?.[chart.name], nested, rowsGiven, focusGiven, deck.recipe);
       fillIn(chart.name, (el) => (el === chart ? k.el : null));
       if (k.reset.length) litNotes.push(`insertComponent "${c.id}": the ${k.reset.join(", ")} set on "${chart.name}" by hand ${k.reset.length > 1 ? "are" : "is"} laid out again, not kept ("update" sets ${k.reset.length > 1 ? "them" : "it"} anew)`);
       if (k.kept.length && !nested) litNotes.push(`insertComponent "${c.id}": "${chart.name}" keeps the ${k.kept.join(", ")} set on it by hand ("update" changes ${k.kept.length > 1 ? "them" : "it"})`);
@@ -595,7 +597,7 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   // A built-in's group is named by its id, one of yours by the name you gave it.
   const name = op.name ?? uniqueName({ elements: [...names].map((name) => ({ name })) }, c.id.startsWith("my-") ? c.name : c.id);
   const fresh = normalize([build(deck, { type: "group", name, children }, names, true, true)])[0] as GroupEl;
-  const built = old && old.el.component?.id === c.id ? keepIds(fresh, old.el) : fresh;
+  const built = sameRec ? keepIds(fresh, old!.el) : fresh;
   // x, y and w place the body; furniture in the head and foot bands (a source, the slide number) stays in its band (r3).
   const bands = new Map(built.children.filter(inBand).map((e) => [e.id, e]));
   const bodyBox = bands.size && bands.size < built.children.length ? normalize([{ ...built, children: built.children.filter((e) => !bands.has(e.id)) }])[0] : built;

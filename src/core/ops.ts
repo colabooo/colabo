@@ -967,7 +967,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const slots = slotsOf(c, ts);
       const readAs = old?.el.component?.id === c.id ? inferSlots(old.el, c, [...slots, ...imageSlotsOf(c, ts)], namesOn(slide)) : undefined;
       const NONE = /^\s*none\s*$/i;
-      const look: Record<string, string> = {}, drawnCharts = new Map<string, Record<string, unknown>>();
+      const swapped: Record<string, string> = {}, look: Record<string, string> = {}, drawnCharts = new Map<string, Record<string, unknown>>();
       // The call's text read once, an older slot name (an alias) as the slots it stands for, before anything reads it (r6
       // review: "source":"none" was recorded as "source" while the hero's footnote stayed drawn, and "source" words after
       // "footnote":"none" were eaten by the recorded none). "none" leaves every slot it stands for off; words spread their
@@ -1015,7 +1015,18 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // An option that re-lights or re-paints the layout (focus, current, a gradient, a now marker…) sets the colours
       // itself: carried words drop theirs (r5 A10: "gradient":"none" kept the name's gradient through its carried runs).
       const relit = Object.keys(text).some((k) => /^(focus|current|recommend|recommended|accent|gradient|now|now-at)$/.test(k));
-      // Words of the replaced group in slots this call leaves out, in their colours and weights (sizes are set again).
+      // Words of the replaced group in slots this call leaves out, in their colours and weights (sizes are set again). The
+      // colours its photo's scrim swapped are the theme's again (W6 review: the photo removed, they were the background's on
+      // the background): the record's accents, and the template's for the rest. With the photo gone, the text colour a photo
+      // sets on muted words is the template's too.
+      const oldScrim = old && scrimOf(old.el)?.stops[0].color, photoNow = op.images && "image" in op.images ? !NONE.test(op.images.image) : !!oldScrim;
+      const turned: Record<string, string> = (() => { try { return Object.fromEntries(Object.entries(JSON.parse(old?.el.component?.look?.words ?? "{}") as Record<string, string>).filter(([a, v]) => /^accent/.test(a) && v !== "bg").map(([a, v]) => [v, a])); } catch { return {}; } })();
+      const unswap = (r: Paragraph["runs"][number]): Paragraph["runs"][number] => {
+        if (!oldScrim || typeof r.color !== "string") return r;
+        const { color, ...x } = r;
+        if (oldScrim === "text" && turned[color]) return { ...x, color: turned[color] };
+        return (oldScrim === "text" && color === "bg") || (!photoNow && color === "text") ? x : r;
+      };
       const carried: Record<string, string | Paragraph[]> = {};
       // A chart's lit category, when the call names none: as drawn (the truth, however it was set); recorded when an earlier
       // call gave it, so it is still there when the data changes (r6 B7: a re-lay of the page carried it as drawn and dropped
@@ -1053,7 +1064,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           const v = (n: number) => `${el.format?.decimals !== undefined ? n.toFixed(el.format.decimals) : n}${el.format?.suffix ?? ""}`;
           carried[slot] = [["", ...el.series.map((x) => x.name)], ...el.categories.map((c, i) => [c, ...el.series.map((x) => v(x.values[i] ?? 0))])].map((r) => r.join("\t")).join("\n");
         } else if ((el.type === "text" || el.type === "shape") && !el.paragraphs?.some((p) => p.runs.some((r) => r.field))) {
-          const ps = (el.paragraphs ?? []).map((p) => ({ ...(p.align && { align: p.align }), runs: p.runs.map(({ size: _s, font: _f, tracking: _t, ...r }) => (relit ? (({ color: _c, ...x }) => x)(r) : r)) })) as Paragraph[];
+          const ps = (el.paragraphs ?? []).map((p) => ({ ...(p.align && { align: p.align }), runs: p.runs.map(unswap).map(({ size: _s, font: _f, tracking: _t, ...r }) => (relit ? (({ color: _c, ...x }) => x)(r) : r)) })) as Paragraph[];
           if (ps.some((p) => p.runs.some((r) => r.text.trim()))) carried[slot] = ps;
         }
       }
@@ -1149,7 +1160,8 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // A built-in with text is finished as a whole: unfilled slots go, a photo goes behind, rows even out, the block centres.
       if (BUILTIN_IDS.has(c.id)) {
         const photo = imagesIn.image && anchor ? anchored({ ...walk(children).map((n) => n.el).find((e): e is ImageEl => e.type === "image" && e.name === "image") ?? { id: "", name: "image", type: "image", x: 0, y: 0, w: 1280, h: 720, fit: "cover" } }, imagesIn.image) : undefined;
-        const done = finishInsert(titled ? { ...c, heads: [...(c.heads ?? []), "title"] } : c, children, given, imagesIn, ts, deck.theme, deck.recipe, slide.elements, box, d.notes, { ...crops, ...(photo && { image: photo }) });
+        const done = finishInsert(titled ? { ...c, heads: [...(c.heads ?? []), "title"] } : c, children, given, imagesIn, ts, deck.theme, deck.recipe, slide.elements, box, d.notes, { ...crops, ...(photo && { image: photo }) }, swapped);
+        if (Object.keys(swapped).length) look.words = JSON.stringify(swapped);
         // A slot the layout needs whose part was deleted by hand: the words left are other items', so nothing is moved along.
         const gone = old?.el.component?.id === c.id ? (c.required ?? []).filter((r) => !given[r]?.trim() && !left.has(r)) : [];
         children = typeof done === "string" ? fail(`${done}${gone.length ? ` ("${old!.el.name}" has no ${gone.map((r) => `"${r}"`).join(", ")} left, deleted by hand or renamed past reading; give its words in text to set it again beside the ones there)` : ""}`) : done;
@@ -1463,13 +1475,13 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       checkElementColors(deck, elements[ei], Object.keys(props));
       // Another crop, fit or picture under a photo layout's words: its scrim is set again for it (rescrim).
       if (next.type === "image" && path.length === 2 && slotOf(next) === "image" && ["crop", "fit", "assetId"].some((p) => p in props)) {
-        const g = slide.elements[path[0]] as GroupEl, children = rescrim(g, deck.theme, el as ImageEl);
+        const g = slide.elements[path[0]] as GroupEl, { children, colours } = rescrim(g, deck.theme, el as ImageEl) ?? {};
         const kept = children?.find((e, i) => (g.locked || g.children[i].locked) && JSON.stringify(e) !== JSON.stringify(g.children[i]));
         if (kept) d.notes.push(`update "${el.name}": the scrim over it and the words' colours are left as they were, "${g.locked ? g.name : kept.name}" is locked by the user: render and check that the words still read`);
         else if (children) {
           const flipped = JSON.stringify(children.filter((e) => e.type === "text")) !== JSON.stringify(g.children.filter((e) => e.type === "text"));
           g.children = children;
-          if (g.component) g.component = { ...g.component, scrim: scrimOf(g) };
+          if (g.component) g.component = { ...g.component, scrim: scrimOf(g), ...(colours && { look: { ...g.component.look, words: JSON.stringify(colours) } }) };
           d.notes.push(`update "${el.name}": the scrim over it is set again for the photo as it is now${flipped ? " (and the words' colours with it)" : ""}; to lay the words out again too, re-run the layout ({"op":"insertComponent","component":"${g.component?.id ?? g.name}","replace":"${g.name}"} with no text)`);
         }
       }

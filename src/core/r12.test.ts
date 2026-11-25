@@ -401,3 +401,39 @@ describe("r12 m10: image-full says a size it does not reach", () => {
     expect(notes(ok(deckFor("daylight", "keynote"), [ins(0, "image-full", { caption: "아침 열람실", size: "44" })]))).not.toContain("not reached");
   });
 });
+
+describe("r12 items 3, 4: the words' colours come back with another photo, or none", () => {
+  const T = { claim: "천천히 걸으면\n더 많이 보인다", support: "강변길은 물때를 따라 바뀝니다" };
+  const put = async (preset: string, tone: string, n: number) => ok(deckFor(preset, "keynote"), [{ ...ins(0, "statement-center", T), images: { image: await photo(() => tone, n) } }]).deck;
+  const colours = (d: Deck, slot = "claim") => part(group(d, "statement-center"), slot).paragraphs.map((p) => p.runs[0].color ?? "text");
+  const again = (d: Deck, images: Record<string, string>) => ok(d, [{ ...ins(0, "statement-center", {}, { replace: "statement-center" }), images }]).deck;
+  const bare = (preset: string) => ok(deckFor(preset, "keynote"), [ins(0, "statement-center", T)]).deck;
+  const PRESETS: [string, string, string][] = [["daylight", "#14161aff", "#f2f2f2ff"], ["forest", "#14161aff", "#f2f2f2ff"], ["noir", "#f2f2f2ff", "#14161aff"], ["marigold", "#14161aff", "#f2f2f2ff"], ["ledger", "#14161aff", "#f2f2f2ff"]];
+
+  it.each(PRESETS)("%s: with the photo removed the words are as without one, in no colour of the ground", async (preset, tone) => {
+    const d = await put(preset, tone, 3);
+    expect(colours(d)[0]).toBe("bg");
+    const r = again(d, { image: "none" }), plain = bare(preset);
+    expect([colours(r), colours(r, "support")]).toEqual([colours(plain), colours(plain, "support")]);
+    expect(walk(group(r, "statement-center").children).map((n) => slotOf(n.el))).not.toContain("scrim");
+    expect(lint(r, "contrast")).toEqual([]);
+    // Also from a deck of an older build, with no record of what was swapped: no words in the ground's colour.
+    const old = structuredClone(d);
+    delete group(old, "statement-center").component!.look;
+    expect([...colours(again(old, { image: "none" })), ...colours(again(old, { image: "none" }), "support")]).not.toContain("bg");
+  });
+  it.each(PRESETS)("%s: a photo of the other tone takes them back, the first one again turns them again", async (preset, tone, other) => {
+    const d = await put(preset, tone, 4), before = colours(d), swapped = again(d, { image: await photo(() => other, 5) });
+    expect(colours(swapped)).toEqual(colours(await put(preset, other, 6)));
+    expect(colours(again(swapped, { image: await photo(() => tone, 4) }))).toEqual(before);
+    expect(colours(again(d, {}))).toEqual(before);
+  });
+  it("a photo swapped with update records the words it turned, and a colour set by hand stays", async () => {
+    const d0 = await put("daylight", "#f2f2f2ff", 7), dark = await photo(() => "#14161aff", 8);
+    const d = ok(d0, [{ op: "update", slide: 0, target: "image", props: { assetId: dark } }]).deck;
+    expect(colours(d)).toEqual(["bg", "#5ba1ff"]);
+    expect(colours(again(d, { image: "none" }))).toEqual(colours(bare("daylight")));
+    const hand = ok(d, [{ op: "update", target: part(group(d, "statement-center"), "support").id, props: { style: { color: "#ffd400" } } }]).deck;
+    expect(colours(again(hand, {}), "support")).toEqual(["#ffd400"]);
+  });
+});

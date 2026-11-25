@@ -5,6 +5,7 @@ import { DEFAULT_THEME, matchPreset, startingDeck } from "../core/themes";
 import { commit, getState, select, setAi, setDeck, beginInteraction, endInteraction, restoreDeck, setEditing, setPresenting, setSlide, undo } from "../editor/store";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { exportPptx } from "../export/pptx/package";
+import { putAsset } from "../core/assets";
 import { exportPdf, exportPng } from "../export/raster";
 import { flushRecovery } from "../editor/recovery-lifecycle";
 import { agentName, enqueue, handleTool, RECYCLE_MB, recycleIfLarge, startBridge } from "./bridge";
@@ -532,6 +533,18 @@ describe("handleTool", () => {
         expect(getState().dirty).toBe(false);
       }
     });
+  });
+
+  it("images none removes a placed photo, a relative path is still refused (W6b item 4)", async () => {
+    setDeck(startingDeck(), null);
+    const id = await putAsset(Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)));
+    const photo = (images: object, more: object = {}) => handleTool("apply", { label: "p", ops: [{ op: "insertComponent", slide: 0, component: "statement-center", text: { claim: "천천히 걸으면\n더 많이 보인다" }, images, ...more }] });
+    expect((await photo({ image: id })).ok).toBe(true);
+    const has = () => walkAll(getState().deck.slides[0].elements).some((e) => e.type === "image");
+    expect(has()).toBe(true);
+    expect(await photo({ image: "photo.jpg" }, { replace: "statement-center" })).toMatchObject({ ok: false, error: expect.stringContaining("image path must be absolute") });
+    expect((await photo({ image: "none" }, { replace: "statement-center" })).ok).toBe(true);
+    expect(has()).toBe(false);
   });
 
   describe("a user's edit around a batch stays theirs", () => {

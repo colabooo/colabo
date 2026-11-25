@@ -7,6 +7,7 @@ import { imageSourceRect } from "./image";
 import { contrastRatio } from "../lint/color";
 import { CHART_PAD, chartTextW, niceScale } from "./chart";
 import { headerUnit } from "./units";
+import { shade } from "./tint";
 import { MB, readAssets, unzipCapped } from "./file";
 import { ElementSchema, HexColor, mapPaint, resolveColor, slotOf, type Element, type Gradient, type ImageEl, type Paragraph, type Run, type ShapeEl, type TableEl, type TextEl, type Theme } from "./model";
 import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, linePx, listIndent, RUN_SIZE } from "./textLayout";
@@ -2103,12 +2104,14 @@ export function scrimStops(need: { y: number; a: number }[]): number[] {
  * across the photo). A spread needs at most SPREAD_MAX of scrim: past that the photo is too busy behind the words, and
  * lint says so rather than the photo being fogged out.
  * Two polarities are tried: the theme's own (its text colour on a scrim in its background colour) and the opposite
- * (words in the background colour, on a scrim in the text colour; each accent swapped for the accent that reads best
- * there, else the background colour). When the theme's own needs a scrim denser than FLIP_AT and the opposite clearly
+ * (words in the background colour, on a scrim in the text colour; each accent as it is where it reads there, else lighter
+ * or darker in its own hue, else the background colour). When the theme's own needs a scrim denser than FLIP_AT and the opposite clearly
  * less (by FLIP_GAIN), or about as much (within FLIP_TIE) on a photo whose overall tone favours the opposite, the words
  * are set the other way, as a designer flips white type onto a dark photo.
  * Null without a theme; `colours`: the colour tokens to swap on the words (and hairlines) for the opposite polarity. */
-const ACCENT_READ = 5;
+/** The least contrast with its scrim an accent keeps; one set lighter for a dark photo goes on to ACCENT_LIT: at 5:1 a green or a
+ * blue line was readable and still fainter than the white line over it. */
+const ACCENT_READ = 5, ACCENT_LIT = 7;
 const FLIP_AT = 0.25, FLIP_GAIN = 0.15, FLIP_TIE = 0.1, ACCENT_COST = 0.1, SCRIM_MAX = 0.95;
 export const SCRIM_BEND = 0.1, SPREAD_MAX = 0.75;
 /** `keep`: the polarity the words are set in stays ("text": light words swapped to the background colour on a scrim in
@@ -2150,12 +2153,16 @@ export function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: Image
   const colours: Record<string, string> = { text: "bg", muted: "bg" }, used = [...new Set(runs.flatMap(({ r }) => (typeof r.color === "string" && /^accent/.test(r.color) ? [r.color] : [])))];
   for (const a of used) colours[a] = "bg";
   const plain = peak(colours);
-  // An accent marks what it is on only while it stands out from the words beside it: a hue of its own, the one the deck's
-  // accent has, and no dimmer than ACCENT_READ on the scrim (round r7 A14: the payoff in the theme's third accent, a grey at
-  // 3:1, was fainter than the line it answers). Without one the words are all one colour.
-  const chroma = (h: string) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), hi = Math.max(...v), lo = Math.min(...v), d = hi - lo; return d < 48 ? null : ((hi === v[0] ? (v[1] - v[2]) / d + 6 : hi === v[1] ? (v[2] - v[0]) / d + 2 : (v[0] - v[1]) / d + 4) * 60) % 360; };
-  const marks = (a: string, c: string) => { const p = chroma(hexOf(a)), q = chroma(hexOf(c)); return p !== null && q !== null && Math.min(Math.abs(p - q), 360 - Math.abs(p - q)) <= 40 && contrastRatio(hexOf(c), dark) >= ACCENT_READ; };
-  for (const a of used) colours[a] = [a, "accent1", "accent2", "accent3"].find((c) => marks(a, c) && peak({ ...colours, [a]: c }) <= plain + ACCENT_COST) ?? "bg";
+  // An accent marks what it is on only while it stands out from the words beside it: a hue of its own, no dimmer than
+  // ACCENT_READ on the scrim (round r7 A14: the payoff in the theme's third accent, a grey at 3:1, was fainter than the line
+  // it answers). One that is dimmer is set lighter (on a dark scrim; darker on a light one) in its own hue until it is not;
+  // a grey, or one washed out before that, takes the words' colour.
+  const up = contrastRatio(bg, "#000000") > contrastRatio(dark, "#000000");
+  for (const a of used) {
+    const own = hexOf(a), holds = (hex: string, least: number) => contrastRatio(hex, dark) >= least && peak({ ...colours, [a]: hex }) <= plain + ACCENT_COST;
+    const hex = holds(own, ACCENT_READ) ? shade(own, up, () => true) : shade(own, up, (h) => holds(h, up ? ACCENT_LIT : ACCENT_READ));
+    colours[a] = hex === own ? a : hex ?? "bg";
+  }
   // Near a tie (both sides need about as much), the side the whole photo favours: light words on a dark photo.
   const whole = asset?.grid ? `#${[1, 3, 5].map((i) => Math.round(asset.grid!.reduce((t, c) => t + parseInt(c.slice(i, i + 2), 16), 0) / asset.grid!.length).toString(16).padStart(2, "0")).join("")}` : null;
   const favours = whole !== null && contrastRatio(bg, whole) > contrastRatio(dark, whole), other = peak(colours);
@@ -2177,8 +2184,9 @@ const sameGradient = (a: Gradient, b: Gradient) => { const key = (g: Gradient) =
 /** A photo layout's group with its scrim set again for its photo as it now is (r6 A12: a crop changed with update left the
  * scrim set for the old one, and a better crop read as a contrast failure), the words where they are. Only the app's own
  * scrim: the one its record holds (W5 review: one darkened by hand, three stops as the app's are, was set back); in a deck
- * from before that, the one the app would set for the photo as it was (`was`). Undefined otherwise. */
-export function rescrim(g: Element, theme: Theme, was: ImageEl): Element[] | undefined {
+ * from before that, the one the app would set for the photo as it was (`was`). Undefined otherwise. `colours`: the words'
+ * colours it swapped, when it turned them. */
+export function rescrim(g: Element, theme: Theme, was: ImageEl): { children: Element[]; colours?: Record<string, string> } | undefined {
   if (g.type !== "group") return undefined;
   const c = getComponent(g.component?.id ?? g.name.replace(/-\d+$/, "")), img = g.children.find((e): e is ImageEl => e.type === "image" && slotOf(e) === "image"), f = scrimOf(g);
   if (!c?.imageSlots?.includes("image") || !img?.assetId || !f) return undefined;
@@ -2186,7 +2194,7 @@ export function rescrim(g: Element, theme: Theme, was: ImageEl): Element[] | und
   const own = g.component?.scrim ?? set(was)?.fill;
   if (typeof own !== "object" || !sameGradient(own, f)) return undefined;
   const next = set(img);
-  return next ? withScrim(g.children, next) : undefined;
+  return next ? { children: withScrim(g.children, next), colours: next.colours } : undefined;
 }
 // ---- words over a busy photo (r3 B17, r4 A4/A12): texture is a cell's edges, as they show through the scrim ----
 const lumOf = (hex: string) => 0.2126 * parseInt(hex.slice(1, 3), 16) + 0.7152 * parseInt(hex.slice(3, 5), 16) + 0.0722 * parseInt(hex.slice(5, 7), 16);
@@ -2385,7 +2393,7 @@ export const bulleted = (id: string, slot: string) => (id === "report-page" || i
  * text slots not drawn, a photo given to a photo layout put behind its text, Hangul labels out of the mono face (its
  * Latin space reads as a double gap), each row family at one size (the smallest any member took), the block centred.
  * With no text at all (the editor's insert) it is the design's preview, unchanged. */
-export function finishInsert(c: Component, children: Element[], given: Fill, images: Record<string, string>, scale: ScaleId, theme?: Theme, recipe?: string, slide: Element[] = [], box?: { top?: number; h: number }, notes?: string[], crops: Record<string, ImageEl["crop"]> = {}): Element[] | string {
+export function finishInsert(c: Component, children: Element[], given: Fill, images: Record<string, string>, scale: ScaleId, theme?: Theme, recipe?: string, slide: Element[] = [], box?: { top?: number; h: number }, notes?: string[], crops: Record<string, ImageEl["crop"]> = {}, swapped: Record<string, string> = {}): Element[] | string {
   if (!filled(given)) return children;
   const missing = (c.required ?? []).filter((s) => !given[s]?.trim());
   if (missing.length) return `insertComponent: component '${c.id}' needs ${missing.map((s) => `'${s}'`).join(", ")} filled`;
@@ -2460,7 +2468,10 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
       notes?.push(`insertComponent "${c.id}": the words still sit on a busy part of the photo (edges as large as their strokes under ${Math.round(share * 100)}% of them${img.crop ? ", after moving the crop to its calmest offset" : ""}); ${calmAdvice(asset!, img)}`);
     }
     const lost = scrim?.colours && out.some((e) => e.type === "text" && e.paragraphs.some((p) => p.runs.some((r) => typeof r.color === "string" && /^accent/.test(r.color) && scrim.colours![r.color] === "bg")));
-    if (lost) notes?.push(`insertComponent "${c.id}": the accent line takes the words' own colour: on this photo no accent of the theme's hue reads as strongly as the words beside it`);
+    if (lost) notes?.push(`insertComponent "${c.id}": the accent line takes the words' own colour: on this photo no shade of the theme's accent reads as strongly as the words beside it and still looks like it`);
+    const shaded = Object.entries(scrim?.colours ?? {}).filter(([a, v]) => /^accent/.test(a) && v.startsWith("#"));
+    if (shaded.length) notes?.push(`insertComponent "${c.id}": on this photo the accent line is ${shaded.map(([a, v]) => `${v}, the theme's ${a} in a shade that reads there`).join(" and ")}`);
+    Object.assign(swapped, scrim?.colours);
     if (scrim) out = withScrim(out, scrim);
   }
   return out;

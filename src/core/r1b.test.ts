@@ -83,22 +83,22 @@ describe("a photo behind text: the scrim shades only as much as, and where, the 
   });
   it("night over a bright photo (#e8e8e8): the words flip to the dark side instead of fogging the photo (r2)", async () => {
     // Its own way, #f3f3f0 on #e8e8e8 is about 1.1:1 and needs the #050506 scrim at about 0.62 (over FLIP_AT 0.25).
-    // Flipped, #050506 on #e8e8e8 is about 16:1 bare: no scrim at all. The payoff's accent1 #5ec8f2 is 1.6:1 there and
-    // accent2 #e9e9e4 1:1, both past any scrim in #f3f3f0; accent3 #6a6c70 is a grey, no mark (round r7 A14): the payoff takes the words' colour.
+    // Flipped, #050506 on #e8e8e8 is about 16:1 bare: no scrim at all. The payoff's accent1 #5ec8f2 is 1.6:1 there, past any
+    // scrim in #f3f3f0: it is set darker in its own hue, to 5:1 (W6b item 3).
     const r = await scrimOn("keynote", "night", "#e8e8e8ff");
     expect(r.alphas).toEqual([0, 0, 0]);
     expect(r.scrim).toBe("text");
-    expect(r.colours).toEqual(["bg", "bg", "bg"]);
+    expect(r.colours).toEqual(["bg", "#006f90", "bg"]);
     expect(r.lint).toEqual([]);
   });
   it("daylight (text #121214): a bright photo needs nothing; on a dark one (#14161a) the words go light, bare", async () => {
     expect((await scrimOn("launch", "daylight", "#e8e8e8ff")).alphas).toEqual([0, 0, 0]);
     // #f4f4f1 on #14161a is about 16:1. The payoff's accent1 #0a62c2 (L 0.120) is 2.9:1 on #14161a (L 0.0078), under
-    // 3 × 1.05, and a scrim in #121214 only darkens what is behind it: it never passes. accent2 #2b2b2e is 1.4:1;
-    // accent3 #7c7d82 is a grey, fainter than the line it answers (round r7 A14): the payoff takes the words' colour.
+    // 3 × 1.05, and a scrim in #121214 only darkens what is behind it: it never passes as it is, and is set lighter in its
+    // own hue, to 7:1 (W6b item 3).
     const dark = await scrimOn("launch", "daylight", "#14161aff");
     expect(dark.alphas).toEqual([0, 0, 0]);
-    expect(dark.colours).toEqual(["bg", "bg", "bg"]);
+    expect(dark.colours).toEqual(["bg", "#5ba1ff", "bg"]);
     expect(dark.lint).toEqual([]);
   });
 });

@@ -769,7 +769,7 @@ const chartFocusShow: Build = (f, theme, sq, _scale, recipe) => {
   return [
     text("takeaway", 80, 64, 1120, th, "What the chart shows", { ...t.st, size: t.size }),
     ...(f.unit?.trim() ? [text("unit", 80, top, 1120, 28, "Unit", roleStyle("caption", "show", hangulIn(f.unit), { color: "muted" }))] : []),
-    { ...at("chart", 80, top + (f.unit?.trim() ? 36 : 0), 1120, 632 - top - (f.unit?.trim() ? 36 : 0)), type: "chart", kind: "bar", labels: "focus", axis: "none", ...tightScale(chartData(f, { categories: ["A", "B", "C", "D"], series: [{ name: "Placeholder", values: [1, 2, 3, 4], color: "accent1" }], highlight: ["D"] }), f, recipe) } as Element,
+    { ...at("chart", 80, top + (f.unit?.trim() ? 36 : 0), 1120, BODY_END - top - (f.unit?.trim() ? 36 : 0)), type: "chart", kind: "bar", labels: "focus", axis: "none", ...tightScale(chartData(f, { categories: ["A", "B", "C", "D"], series: [{ name: "Placeholder", values: [1, 2, 3, 4], color: "accent1" }], highlight: ["D"] }), f, recipe) } as Element,
     ...(f.source?.trim() || !filled(f) ? [footSource("show", f.source)] : []),
   ];
 };
@@ -1537,7 +1537,7 @@ const reportPage: Build = (f, theme, sq, scale = "read") => {
     ...head.els,
     ...(table ? [{ ...ruledTable(), y: ruleY + 24 }] : body ? [
       line("rule", 80, ruleY, 1120, 0, "text", 2),
-      text("body", 80, ruleY + 24, 1120, 632 - ruleY - 24, "First finding, in a line\nSecond finding, with its figure\nThird finding", { ...bs, lh: bodyLh(f.body, 632 - ruleY - 24, bs, theme) }),
+      text("body", 80, ruleY + 24, 1120, BODY_END - ruleY - 24, "First finding, in a line\nSecond finding, with its figure\nThird finding", { ...bs, lh: bodyLh(f.body, BODY_END - ruleY - 24, bs, theme) }),
     ] : []),
     footSource("read", f.source),
   ];

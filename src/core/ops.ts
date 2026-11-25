@@ -759,11 +759,11 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   const page = slide.elements.find((e): e is GroupEl => e.type === "group" && /^report-page(-\d+)?$/.test(e.name));
   const body = page?.children.find((e): e is TextEl => e.type === "text" && e.name === "body" && e.paragraphs.some((p) => p.runs.some((r) => r.text.trim())));
   if (!page || !body) return false;
-  const top = pageBodyTop(page), area = 632 - top;
+  const top = pageBodyTop(page), area = BODY_END - top;
   // A page whose head was moved or stretched down to the foot has no body area to share.
   if (area < 100) return false;
   // A block in the body area, or the one just inserted wherever its own layout put it.
-  const blocks = slide.elements.filter((e) => e !== page && (e.id === fresh || e.y >= top - 24) && e.y < 632 && (e.type === "chart" || (e.type === "group" && FILLABLE.has(componentIdOf(e.name) ?? "") && componentIdOf(e.name) !== "closing")));
+  const blocks = slide.elements.filter((e) => e !== page && (e.id === fresh || e.y >= top - 24) && e.y < BODY_END && (e.type === "chart" || (e.type === "group" && FILLABLE.has(componentIdOf(e.name) ?? "") && componentIdOf(e.name) !== "closing")));
   if (blocks.length !== 1) return false;
   // Something else put on the page is no reason to lay the two out again (round r7 A6, B18: a hero-stat put on the page made
   // every part of its chart-pair anew, its hand-set axis gone).
@@ -781,7 +781,7 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   // What the user locked stays as it is: the bullets go under a locked block, a block over locked bullets (W6 review P1).
   const fixed = lockIn(block), still = !!page.locked || !!body.locked;
   // The most a block may take over bullets of size z: they start on the 8px grid, 24px under it.
-  const mostAt = (z: number) => Math.floor((632 - needAt(z)) / 8) * 8 - 24 - top;
+  const mostAt = (z: number) => Math.floor((BODY_END - needAt(z)) / 8) * 8 - 24 - top;
   // Bullets an earlier, taller block pressed under the body role's size take it back with the room (round r7 B11: the page's
   // bullets were fitted to the old h, and the smaller h of the next op in the batch left them at 16px).
   const even = new Set(body.paragraphs.flatMap((p) => p.runs.map((r) => r.size))).size === 1;
@@ -825,12 +825,12 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
     return true;
   }
   // By the block as drawn: one that stays over its h leaves the bullets less.
-  const size = ups.find((z) => z <= aim && needAt(z) <= 632 - y0) ?? was, lines = linesAt(size), line = Math.ceil(size * lh0);
+  const size = ups.find((z) => z <= aim && needAt(z) <= BODY_END - y0) ?? was, lines = linesAt(size), line = Math.ceil(size * lh0);
   // Not one line of them fits under the block (W6 re-review C1: a box of a negative height, in a file nothing opened): over
   // a block the user fixed lower down they take the room above it; else they stay where they are, and that is said.
-  if (632 - y0 < line) {
+  if (BODY_END - y0 < line) {
     const above = fixed ? Math.floor(Math.min(...parts.map((e) => e.y)) - 24 - top) : 0, up = above >= needAt(was);
-    const at = up ? { y: top, h: above } : body.h >= line && body.y >= top - 24 && body.y + body.h <= 632 ? { y: body.y, h: body.h } : { y: top, h: area };
+    const at = up ? { y: top, h: above } : body.h >= line && body.y >= top - 24 && body.y + body.h <= BODY_END ? { y: body.y, h: body.h } : { y: top, h: area };
     const pg = s2.elements.find((e) => e.id === page.id) as GroupEl;
     pg.children = pg.children.filter((e) => !(e.name === "rule" && g.type === "group" && !e.locked && !up)).map((e) => (e.id === body.id ? { ...e, ...at } : e));
     s2.elements = s2.elements.map((e) => (e.id === pg.id ? normalize([{ ...pg }])[0] : e));
@@ -839,11 +839,11 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
       : `they stay at y ${Math.round(at.y)}–${Math.round(at.y + at.h)} and the two are drawn over each other (lint text-overlap). The page cannot hold both: move the block or the bullets to another slide, or ${fixed ? "ask the user to unlock it" : "put less in the block (fewer rows or lines)"}`}`);
     return true;
   }
-  const room0 = Math.max(size * 2, 632 - y0);
+  const room0 = Math.max(size * 2, BODY_END - y0);
   const lh = Math.min(BULLET_LH_MAX, Math.max(lh0, Math.floor(((room0 - 4) / (lines * size)) * 100) / 100));
   // Bullets that stay short of the area at their widest spacing (r5 B5: they ended 76px over its end and lint asked for
   // the bullets already there) sit lower: half what is left goes between the figures and them, half under them.
-  const spare = Math.max(0, room0 - Math.ceil(lines * size * lh) - 4), y = y0 + Math.floor(spare / 2 / 8) * 8, room = 632 - y;
+  const spare = Math.max(0, room0 - Math.ceil(lines * size * lh) - 4), y = y0 + Math.floor(spare / 2 / 8) * 8, room = BODY_END - y;
   const pg = s2.elements.find((e) => e.id === page.id) as GroupEl;
   // The page's rule under its head goes when a body layout brings its own top rule (r1 B8: two rules read as one doubled).
   pg.children = pg.children.filter((e) => !(e.name === "rule" && g.type === "group" && !e.locked)).map((e) => (e.id === body.id ? { ...e, y, h: room, paragraphs: (e as TextEl).paragraphs.map((p) => ({ ...p, lineHeight: lh, ...(size !== was && { runs: p.runs.map((r) => ({ ...r, size })) }) })) } as TextEl : e));
@@ -851,7 +851,7 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   // An h it was given that it is not drawn at is said (W5 review: an h of 150 drew 242px and said nothing), and so is a block
   // that needs more than its share.
   const got = Math.round(end - Math.min(...parts.map((e) => e.y))), over = got > h + 1;
-  const asked = fixed ? (needAt(size) > 632 - y0 ? `; they need ${needAt(size)}px and it leaves ${632 - y0}px: fewer bullets, or ask the user to unlock it` : "") : want === undefined ? (over && needAt(size) > 632 - y0 ? `; the block needs ${got}px, more than the ${h}px the bullets leave: fewer bullets, or a block with less in it` : "")
+  const asked = fixed ? (needAt(size) > BODY_END - y0 ? `; they need ${needAt(size)}px and it leaves ${BODY_END - y0}px: fewer bullets, or ask the user to unlock it` : "") : want === undefined ? (over && needAt(size) > BODY_END - y0 ? `; the block needs ${got}px, more than the ${h}px the bullets leave: fewer bullets, or a block with less in it` : "")
     : `${want > h + 1 ? `; h ${Math.round(want)} leaves the bullets no room at line height 1.6, so it may take ${h}px at most` : ""}${got > want + 1 ? over ? `; h ${Math.round(want)} is not reached: at its smallest the block is ${got}px` : `; h ${Math.round(want)} is under the least the block takes on a shared page (30% of the area): it is ${got}px`
       : over ? `; the block needs ${got}px` : got < 0.9 * Math.min(want, h) ? `; ${want > h + 1 ? `the ${h}px` : `h ${Math.round(want)}`} is not filled: with its type as large as the deck's scale and its widest item allow the block is ${got}px` : ""}`;
   d.notes.push(`report page: the bullets and "${block.name}" share the body area (y ${top}–632): ${block.name} y ${Math.round(Math.min(...parts.map((e) => e.y)))}–${Math.round(end)}, the bullets from y ${y} at line height ${lh}${asked || (walk([g]).some((n) => n.el.type === "chart") && want === undefined && block.type === "group" ? `; "h" on "${block.name}" (with replace, no y) gives it more or less of the area, the bullets the rest` : "")}`);
@@ -918,7 +918,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         if (hit.slideIndex !== deck.slides.indexOf(slide) || hit.path.length !== 1) fail(`insertComponent: replace '${op.replace}' must be a group at the top level of ${slideName(deck, deck.slides.indexOf(slide))}`);
         const g = slide.elements[hit.path[0]];
         if (g.type !== "group") return fail(`insertComponent: replace '${op.replace}' is a ${g.type}, not a component's group`);
-        const body = normalize([{ ...g, children: g.children.filter((e) => !inBand(e)) }])[0] ?? g;
+        const body = bodyOf(g);
         // The block's own top: under its title (a body layout's own title stays on the title line, y 60/64).
         const block = g.children.filter((e) => !inBand(e) && !(slotOf(e) === "title" && (TITLED.has(c.id) || takesTitle(c, scaleOf(deck.recipe)))));
         old = { at: hit.path[0], el: g as GroupEl, body: { x: body.x, y: body.y, w: body.w }, top: block.length ? Math.min(...block.map((e) => e.y)) : body.y };
@@ -972,7 +972,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         // its title drew from 169, and a replace laid the recorded h from there into the foot band), else for a new h the
         // block's own top (r4 C7: a replace giving h without y moved it down 112px).
         const top = geo.y ?? (old && geo.h !== undefined ? old.top : undefined) ?? (page ? pageBodyTop(page) : undefined) ?? headEnd;
-        const h = geo.h ?? 632 - (top ?? 0);
+        const h = geo.h ?? BODY_END - (top ?? 0);
         const head = top !== undefined && headEnd === undefined ? slideHeadOver(top) : undefined, clampEnd = headEnd ?? (head && endOf(head));
         if (top === undefined || clampEnd === undefined || top >= clampEnd) return { top, h };
         // Under the slide's title, a box with no room left under it keeps its place (said).
@@ -995,7 +995,6 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const room = box ? box.h / (geo.w ? geo.w / 1120 : 1) : undefined;
       const slots = slotsOf(c, ts);
       const readAs = old?.el.component?.id === c.id ? inferSlots(old.el, c, [...slots, ...imageSlotsOf(c, ts)], namesOn(slide)) : undefined;
-      const NONE = /^\s*none\s*$/i;
       const swapped: Record<string, string> = {}, look: Record<string, string> = {}, drawnCharts = new Map<string, Record<string, unknown>>();
       // The call's text read once, an older slot name (an alias) as the slots it stands for, before anything reads it (r6
       // review: "source":"none" was recorded as "source" while the hero's footnote stayed drawn, and "source" words after
@@ -1013,10 +1012,10 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const to = c.aliases?.[slot];
         if (!to) { if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`); text[slot] = value; continue; }
         const self = to[0] === slot, mine = (s: string) => (self && s === slot) || !named.has(s);
-        const overruled = to.filter((s) => !mine(s) && (typeof value !== "string" ? s === to[0] : NONE.test(value) || !self || to.indexOf(s) < value.split("\n").length));
-        if (overruled.length) aliasNotes.push(`insertComponent "${c.id}": ${overruled.map((s) => `"${s}"`).join(", ")} ${overruled.length > 1 ? "are" : "is"} given by ${overruled.length > 1 ? "their own names" : "its own name"}, which ${overruled.length > 1 ? "win" : "wins"} over ${self ? `the further lines of "${slot}"` : `"${slot}" (an older name for ${to.map((x) => `"${x}"`).join(", ")})`}: ${self ? `"${slot}"'s line${overruled.length > 1 ? "s" : ""} for ${overruled.map((s) => `"${s}"`).join(", ")} ${overruled.length > 1 ? "are" : "is"} not drawn` : `${NONE.test(typeof value === "string" ? value : "") ? `"${slot}":"none" ${overruled.length < to.length ? `leaves off only ${to.filter(mine).map((x) => `"${x}"`).join(", ")}` : "is not used"}` : `the words given as "${slot}" ${overruled.length < to.length ? `fill only ${to.filter(mine).map((x) => `"${x}"`).join(", ")}` : "are not used"}`}`}`);
+        const overruled = to.filter((s) => !mine(s) && (typeof value !== "string" ? s === to[0] : NONE_TEXT.test(value) || !self || to.indexOf(s) < value.split("\n").length));
+        if (overruled.length) aliasNotes.push(`insertComponent "${c.id}": ${overruled.map((s) => `"${s}"`).join(", ")} ${overruled.length > 1 ? "are" : "is"} given by ${overruled.length > 1 ? "their own names" : "its own name"}, which ${overruled.length > 1 ? "win" : "wins"} over ${self ? `the further lines of "${slot}"` : `"${slot}" (an older name for ${to.map((x) => `"${x}"`).join(", ")})`}: ${self ? `"${slot}"'s line${overruled.length > 1 ? "s" : ""} for ${overruled.map((s) => `"${s}"`).join(", ")} ${overruled.length > 1 ? "are" : "is"} not drawn` : `${NONE_TEXT.test(typeof value === "string" ? value : "") ? `"${slot}":"none" ${overruled.length < to.length ? `leaves off only ${to.filter(mine).map((x) => `"${x}"`).join(", ")}` : "is not used"}` : `the words given as "${slot}" ${overruled.length < to.length ? `fill only ${to.filter(mine).map((x) => `"${x}"`).join(", ")}` : "are not used"}`}`}`);
         if (typeof value !== "string") { if (mine(to[0])) text[to[0]] = value; continue; }
-        if (NONE.test(value)) { for (const s of to) if (mine(s)) text[s] = value; continue; }
+        if (NONE_TEXT.test(value)) { for (const s of to) if (mine(s)) text[s] = value; continue; }
         const lines = value.split("\n");
         to.forEach((s, i) => { if (mine(s) && (!self || i === 0 || i < lines.length)) text[s] = (i < to.length - 1 ? lines.slice(i, i + 1) : lines.slice(i)).join("\n"); });
       }
@@ -1052,7 +1051,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // A unit line the app drew from the series' header (chart-focus; its record says which) and the user took off stays off.
       const autoUnit = old?.el.component?.id === c.id && slots.includes("unit") && !("unit" in text) && !("unit" in kept) ? old.el.component.look?.unit : undefined;
       if (autoUnit !== undefined && !walk(old!.el.children).some((n) => slotOf(n.el) === "unit" && (n.el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim())))) kept.unit = "none";
-      const offSlot = (slot: string, v: unknown) => typeof v === "string" && NONE.test(v) && !VALUE.test(slot);
+      const offSlot = (slot: string, v: unknown) => typeof v === "string" && NONE_TEXT.test(v) && !VALUE.test(slot);
       const left = new Set(Object.entries({ ...kept, ...text }).filter(([slot, v]) => offSlot(slot, v) && slot !== "page-number").map(([slot]) => slot));
       // An option that re-lights or re-paints the layout (focus, current, a gradient, a now marker…) sets the colours
       // itself: carried words drop theirs (r5 A10: "gradient":"none" kept the name's gradient through its carried runs).
@@ -1061,7 +1060,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // colours its photo's scrim swapped are the theme's again (W6 review: the photo removed, they were the background's on
       // the background): the record's accents, and the template's for the rest. With the photo gone, the text colour a photo
       // sets on muted words is the template's too.
-      const oldScrim = old && scrimOf(old.el)?.stops[0].color, photoNow = op.images && "image" in op.images ? !NONE.test(op.images.image) : !!oldScrim;
+      const oldScrim = old && scrimOf(old.el)?.stops[0].color, photoNow = op.images && "image" in op.images ? !NONE_TEXT.test(op.images.image) : !!oldScrim;
       const turned: Record<string, string> = (() => { try { return Object.fromEntries(Object.entries(JSON.parse(old?.el.component?.look?.words ?? "{}") as Record<string, string>).filter(([a, v]) => /^accent/.test(a) && v !== "bg").map(([a, v]) => [v, a])); } catch { return {}; } })();
       // As the words were before the photo set them (the record's `was`), where the paragraph is as long as it was: a run in
       // the colour it was set to has its own back; one in another was set by hand, and stays (the background's colour only
@@ -1093,7 +1092,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         if (el.type !== "chart" || !slots.includes(slot) || !slots.includes(fslot) || fslot in text) continue;
         const names = el.series.map((x) => x.name), h = el.highlight?.[0];
         const drawn = h !== undefined && (el.categories.includes(h) || names.includes(h)) ? h : "none", rec = kept[fslot];
-        const hit = (f: string | undefined) => f === undefined ? undefined : NONE.test(f) || f.trim() === "0" ? "none" : /^\d+$/.test(f.trim()) ? el.categories[Number(f) - 1] : f.trim();
+        const hit = (f: string | undefined) => f === undefined ? undefined : NONE_TEXT.test(f) || f.trim() === "0" ? "none" : /^\d+$/.test(f.trim()) ? el.categories[Number(f) - 1] : f.trim();
         const asRecorded = hit(rec) === drawn, fallback = slot === "chart-2" ? "none" : names.length > 1 ? names.at(-1)! : el.categories.at(-1);
         delete kept[fslot];
         const rows = text[slot];
@@ -1146,7 +1145,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         imagesIn[slotOf(el)] = el.assetId;
         if (el.crop) crops[slotOf(el)] = el.crop;
       }
-      for (const [slot, v] of Object.entries(imagesIn)) if (NONE.test(v)) delete imagesIn[slot];
+      for (const [slot, v] of Object.entries(imagesIn)) if (NONE_TEXT.test(v)) delete imagesIn[slot];
       // "anchor" keeps one side of the main photo when the cover fit crops it (r3 A5).
       const anchor = typeof text.anchor === "string" ? text.anchor : undefined;
       const anchored = (el: ImageEl, assetId: string) => { const a = getAsset(assetId); return anchor && a ? anchorCrop(el, a, anchor) : undefined; };
@@ -1155,17 +1154,17 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const same = (v: unknown) => asLine(v).replace(/\s+/g, " ").trim();
       // With no size given or kept, the main display slot is held at the size the role already has in the deck (r4 C5);
       // a block placed at a width of its own (w) is its own size.
-      const hasWords = Object.entries({ ...carried, ...text }).some(([k, v]) => !VALUE.test(k) && (typeof v !== "string" || (v.trim() && !NONE.test(v))));
+      const hasWords = Object.entries({ ...carried, ...text }).some(([k, v]) => !VALUE.test(k) && (typeof v !== "string" || (v.trim() && !NONE_TEXT.test(v))));
       // A re-run that carries none of the group's words would draw the layout's samples over them (W5 review: the parts of a
       // renamed copy, some deleted, read as no slot).
       const lost = old?.el.component?.id === c.id && walk(old!.el.children).some(({ el }) => !left.has(slotOf(el)) && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim() && !r.field)));
       if (lost && !hasWords) fail(`insertComponent: component '${c.id}' needs ${c.required?.length ? `${c.required.map((s) => `'${s}'`).join(", ")} filled` : "words"}: none of the parts left in "${old!.el.name}" is one of its slots (${walk(old!.el.children).map((n) => n.el).filter((e) => e.paragraphs).map((e) => `"${slotOf(e)}"`).slice(0, 8).join(", ")}); give its words in text`);
-      const held = slots.includes("size") && !("size" in asked) && !("size" in kept) && geo.w === undefined && hasWords ? deckSizeOf(deck, slide, c.id, Object.entries({ ...carried, ...text }).filter(([k, v]) => /^metric-[0-9]+$/.test(k) && !left.has(k) && (typeof v !== "string" || (v.trim() && !NONE.test(v)))).length, longClaim(c.id, same(text.claim ?? carried.claim)), isLead(c.id, variantOf(text.variant ?? kept.variant))) : undefined;
+      const held = slots.includes("size") && !("size" in asked) && !("size" in kept) && geo.w === undefined && hasWords ? deckSizeOf(deck, slide, c.id, Object.entries({ ...carried, ...text }).filter(([k, v]) => /^metric-[0-9]+$/.test(k) && !left.has(k) && (typeof v !== "string" || (v.trim() && !NONE_TEXT.test(v)))).length, longClaim(c.id, same(text.claim ?? carried.claim)), isLead(c.id, variantOf(text.variant ?? kept.variant))) : undefined;
       // A cover whose label says what its meta row says draws it once (r6 B4: the organisation in both corners).
       // The label's words stay in the record while they are left off, so they are drawn again once the two differ (W5 review: a
       // new meta row lost the organisation for good).
       const isCover = (id: string | undefined) => /^cover(-image)?$/.test(id ?? ""), hidden = isCover(c.id) && isCover(old?.el.component?.id) ? old!.el.component!.options.label : undefined;
-      if (hidden && !NONE.test(hidden)) { delete kept.label; if (!("label" in text) && !("label" in carried)) carried.label = hidden; }
+      if (hidden && !NONE_TEXT.test(hidden)) { delete kept.label; if (!("label" in text) && !("label" in carried)) carried.label = hidden; }
       const twice = isCover(c.id) && slots.includes("meta-left") && !left.has("label") && !left.has("meta-left") && !!same(text.label ?? carried.label) && same(text.label ?? carried.label) === same(text["meta-left"] ?? carried["meta-left"]);
       if (twice) { aliasNotes.push(`insertComponent "${c.id}": "label" and "meta-left" are the same words ("${same(text.label ?? carried.label)}"), drawn once, in the meta row: the label names the event, the series or the kind of document, meta-left who presents it; "meta-left":"none" with a label draws it at the top instead`); left.add("label"); }
       const textIn = Object.fromEntries(Object.entries({ ...kept, ...(held && { size: String(held.size) }), ...carried, ...text }).filter(([slot]) => !left.has(slot)));
@@ -1186,7 +1185,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const fieldSlots = new Set(walk(children).flatMap(({ el }) => (el.type === "text" && el.paragraphs.some((p) => p.runs.some((r) => r.field)) ? [el.name] : [])));
       // Every slot left off ("none", this call's or recorded) is not drawn, whatever the layout draws by itself (a field, a
       // numeral, a figure label: finishInsert keeps those unfilled), so the result's "left off" is true.
-      const off = new Set([...left, ...fills.filter(([slot, v]) => fieldSlots.has(slot) && typeof v === "string" && /^\s*none\s*$/i.test(v)).map(([slot]) => slot)]);
+      const off = new Set([...left, ...fills.filter(([slot, v]) => fieldSlots.has(slot) && typeof v === "string" && NONE_TEXT.test(v)).map(([slot]) => slot)]);
       for (const [slot, value] of fills) {
         if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`);
         if (fieldSlots.has(slot)) continue;
@@ -1197,7 +1196,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504); in a box its height,
           // on a report page the body area's end (y 632, r2).
           : el.type === "table" && typeof value === "string" ? (room ? growTable(tightTable(fillTable(el, value, room, el.rules ? room : 0), room, ts), room, ts, deck.theme)
-            : c.id === "report-page" ? tightTable(fillTable(el, value, 632 - el.y, el.rules ? 632 - el.y : 0), 632 - el.y, ts) : tightTable(fillTable(el, value, 624 - el.y, el.rules ? reachOf(deck.recipe) - el.y : 0), 624 - el.y, ts)) : null));
+            : c.id === "report-page" ? tightTable(fillTable(el, value, BODY_END - el.y, el.rules ? BODY_END - el.y : 0), BODY_END - el.y, ts) : tightTable(fillTable(el, value, 624 - el.y, el.rules ? reachOf(deck.recipe) - el.y : 0), 624 - el.y, ts)) : null));
         // A slot with a type role takes the role's type for its text (given run sizes stay as given).
         const role = design.roles?.[slot], sized = typeof value !== "string" && value.some((p) => p.runs.some((r) => r.size !== undefined));
         if (role && given[slot]?.trim() && !sized) fillIn(slot, (el) => setRole(el, role, ts, !design.build));
@@ -1370,7 +1369,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const drawnBox = box && !("implicit" in box) ? { ...geo, ...(geo.y !== undefined && box.top !== undefined && { y: box.top }), ...(geo.h !== undefined && { h: box.h }) } : geo;
       // A place it was moved to (shift) is its box's from here on.
       const moved = { ...(shift.dx && geo.x === undefined && { x: at.x }), ...(shift.dy && geo.y === undefined && !box && { y: at.y }) };
-      const boxRec = Object.fromEntries(Object.entries(nested ? was ?? {} : { ...drawnBox, ...moved }).filter(([, v]) => v !== undefined).map(([key, v]) => [key, Math.round(v! * 100) / 100])) as NonNullable<GroupEl["component"]>["box"];
+      const boxRec = Object.fromEntries(Object.entries(nested ? was ?? {} : { ...drawnBox, ...moved }).filter(([, v]) => v !== undefined).map(([key, v]) => [key, round2(v!)])) as NonNullable<GroupEl["component"]>["box"];
       // With it, where the body is drawn, so a later move of the group (by any path) moves the box with it.
       for (const { el: e } of walk((el as GroupEl).children)) if (e.type === "chart" && drawnCharts.has(slotOf(e))) look[slotOf(e)] = JSON.stringify({ ...drawnCharts.get(slotOf(e)), w: round2(e.w) });
       (el as GroupEl).component = { id: c.id, options: { ...kept, ...lit, ...(twice && { label: asText(text.label ?? carried.label) }), ...(nested ? {} : Object.fromEntries(Object.entries(asked).filter(([k, v]) => applies(k, v)))) }, ...(Math.abs(k - 1) > 0.01 && { scale: Math.round(k * 1000) / 1000 }), ...(boxRec && Object.keys(boxRec).length && { box: boxRec }), at: atOf(el as GroupEl), ...(c.imageSlots?.includes("image") && scrimOf(el) && { scrim: scrimOf(el) }), ...(Object.keys(look).length && { look }) };
@@ -1521,7 +1520,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const box = Object.fromEntries(Object.entries({
           x: b?.x === undefined ? undefined : next.x + (b.x - el.x) * sx, y: b?.y === undefined ? undefined : next.y + (b.y - el.y) * sy,
           w: natural ? undefined : w1, h: b?.h === undefined ? undefined : b.h * sy,
-        }).filter(([, v]) => v !== undefined).map(([key, v]) => [key, Math.round((v as number) * 100) / 100]));
+        }).filter(([, v]) => v !== undefined).map(([key, v]) => [key, round2(v as number)]));
         // A plain move along an axis the box does not hold stays read from the drawn place (a layout that places itself goes
         // where its group went at the next replace): that axis of the place recorded is not moved with it.
         const plain = k === 1 && Math.abs(sx - 1) < 1e-6 && Math.abs(sy - 1) < 1e-6, at0 = atOf(next as GroupEl);

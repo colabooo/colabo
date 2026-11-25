@@ -3,11 +3,10 @@ import { CHART_PAD, chartTextW, niceScale } from "../chart";
 import { headerUnit } from "../units";
 import type { Element, ShapeEl, Theme } from "../model";
 import { listIndent } from "../textLayout";
-import { walk } from "../tree";
 import { face, num as kbNum, roleLadder, type ScaleId } from "../../kb";
 import { wideOf, HANGUL, roleStyle, centres, faceOf, textLines, fits, width, numberWidth, sizeFor, evenSize, most, koLh, hangulIn, isFigure, plainEm, figureParts, type Role, type Squeeze, type Style } from "./type";
 import { tightScale, chartData } from "./chartLook";
-import { at, text, rect, line, dot, image, arrow, display, title, number, lead, body, label, caption, centredBlock, def, adaptive, unitText, filled, count, range, capOf, ROW_AIR, rowPitch, snap, centred, ROOM, FILL, grow, fitPlan, BODY_END, above, stacks, rowInset, steps, columns, footLine, footSource, pageNumber, RATIO, DIM, smallRead, roleSize, valueOf, ownTitle, underTitle, roomUnder, indexOf, lit, slotsOf, reachOf, type Component, type Build, type Fill, type DefOpts } from "./parts";
+import { at, text, rect, line, dot, image, arrow, display, title, number, lead, body, label, caption, centredBlock, def, adaptive, unitText, filled, count, range, capOf, ROW_AIR, rowPitch, snap, centred, ROOM, FILL, grow, fitPlan, BODY_END, above, stacks, rowInset, steps, columns, footLine, footSource, pageNumber, RATIO, DIM, smallRead, roleSize, valueOf, ownTitle, underTitle, roomUnder, indexOf, lit, reachOf, type Component, type Build, type Fill, type DefOpts } from "./parts";
 
 // Two, three or four numbers. A row of two or three (four when every label is one short line), the numbers as large as
 // the widest one allows, the block centred under the title; four with longer labels as 2 × 2. A label's first line names
@@ -1507,42 +1506,3 @@ export const BUILTIN_COMPONENTS: Component[] = [
   { kind: "furniture" }),
 ];
 export const BUILTIN_IDS = new Set(BUILTIN_COMPONENTS.map((c) => c.id));
-
-// v1 ids that were redrawn under a new one: an insert by the old id gets the new design.
-export const RENAMED: Record<string, string> = { "section-title": "section-panel", "chart-takeaway": "chart-focus", steps: "process", timeline: "timeline-years", "big-number": "hero-stat" };
-/** Every id an insert accepts: the built-ins and the older ids they replaced. */
-export const LAYOUT_IDS = new Set([...BUILTIN_COMPONENTS.map((c) => c.id), ...Object.keys(RENAMED)]);
-
-// ---- the user's library, registered by src/editor/library.ts once read from disk ----
-const mine = new Map<string, Component>();
-export const userComponents = () => [...mine.values()].sort((a, b) => a.name.localeCompare(b.name));
-export const putUserComponent = (c: Component) => void mine.set(c.id, c);
-export const dropUserComponent = (id: string) => void mine.delete(id);
-export const getComponent = (id: string) => BUILTIN_COMPONENTS.find((c) => c.id === (RENAMED[id] ?? id)) ?? mine.get(id);
-export const componentIds = () => [...BUILTIN_COMPONENTS.map((c) => c.id), ...mine.keys()];
-// Ids of library files that could not be read: a new component must not take (and overwrite) them.
-const reserved = new Set<string>();
-export const reserveComponentId = (id: string) => void reserved.add(id);
-export const takenComponentIds = () => [...componentIds(), ...reserved];
-/** Image assets the library holds, kept when a deck is replaced. */
-export const componentAssets = () => [...mine.values()].flatMap((c) => walk(c.elements).flatMap(({ el }) => (el.type === "image" && el.assetId ? [el.assetId] : [])));
-
-/** The agent's listing (outline with components: true). */
-export function listComponents(unreadable: { id: string; error: string }[] = []): string {
-  const row = (kind: string, c: Component) => {
-    // A built-in's photo slot that is drawn only when filled (cover's image behind the title) is listed with the others.
-    const slots = slotsOf(c), images = [...walk(c.elements).flatMap(({ el }) => (el.type === "image" ? [`${el.name}${el.assetId ? "" : " (empty)"}`] : [])), ...(c.imageSlots ?? []).map((s) => `${s} (behind the text, under a scrim)`)];
-    const r = Math.round;
-    const scales = (["show", "read"] as const).filter((sc) => c.variants?.[sc]).map((sc) => `; in ${sc} decks: ${slotsOf(c, sc).join(", ")}`).join("");
-    const limits = c.limits ? `; limits (Hangul / Latin characters, lines) ${Object.entries(c.limits).map(([k, [a, b, n]]) => `${k} ${a}/${b}${n ? `×${n}` : ""}`).join(", ")}` : "";
-    const required = c.required?.length ? `; required: ${c.required.join(", ")}` : "";
-    return `${kind} ${c.id} "${c.name}" at ${r(c.x)},${r(c.y)} ${r(c.w)}×${r(c.h)}; text slots: ${slots.join(", ") || "none"}${required}${images.length ? `; image slots: ${images.join(", ")}` : ""}${scales}${limits}${c.use ? ` — ${c.use}` : ""}`;
-  };
-  const own = userComponents();
-  return [
-    `Components. Insert: {"op":"insertComponent","slide":0,"component":"<id>","x":80,"y":200,"w":600,"text":{"<slot>":"…"},"images":{"<image slot>":"/absolute/photo.jpg"}} (x, y default to the listed place; w scales it, keeping the aspect, type included). A built-in filled with text: a required slot left out fails the insert; every other text slot left out is not drawn; focus, current, recommend(ed), variant, gradient, bar-N, now-at and spec-N-at take a value (focus "0": none lit); chart and table take tab-separated rows; source sets a source line in the foot band. An image slot left out stays as it is (an empty one a placeholder), except a photo behind the text, drawn only when given. Slots and their use: the colabo-design skill's kb/layouts.md. Save: {"op":"saveComponent","target":"<group>","name":"…"}.`,
-    ...BUILTIN_COMPONENTS.map((c) => row("built-in", c)),
-    ...(own.length ? own.map((c) => row("mine", c)) : ["mine: none yet"]),
-    ...unreadable.map((u) => `unreadable: ${u.id}.component (${u.error}); left in place`),
-  ].join("\n");
-}

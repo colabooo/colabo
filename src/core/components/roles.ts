@@ -5,7 +5,8 @@ import { paragraphsToText } from "../text";
 import { walk } from "../tree";
 import { centres, isFigure } from "./type";
 import { slotsOf } from "./parts";
-import { BUILTIN_COMPONENTS, RENAMED, LAYOUT_IDS, getComponent } from "./layouts";
+import { BUILTIN_COMPONENTS } from "./layouts";
+import { RENAMED, LAYOUT_IDS, getComponent } from "./library";
 
 // ---- one role, one size: what lint role-size compares and what a later insert is held at ----
 /** A layout's display slots, set at one size across the deck: its claim, number, name, title…; a row of numbers is

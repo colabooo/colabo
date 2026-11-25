@@ -129,6 +129,11 @@ describe("r12 M2: the unit line is a real unit, its header's, and the user's to 
     expect(notes(r)).toContain(`the unit line ("${line}") is the series header's`);
     expect(lint(r.deck, "unit-missing")).toEqual([]);
   });
+  it("a bracket of any length is read at once", () => {
+    const t = performance.now();
+    for (const b of ["1" + "0".repeat(58), "1" + ",000".repeat(17), "a ".repeat(5000), "건/".repeat(5000)]) expect(unit(cf(`해\t값(% of 명 ${b})\n2024\t12\n2025\t19`).deck)).toBe("");
+    expect(performance.now() - t).toBeLessThan(2000);
+  });
   it("unit-missing speaks where a bracket is no unit, as it did; series of two units take no line", () => {
     for (const h of ["매출(연결)", "이용자(누적)", "Visitors (2025)", "응답(n=312)", "매출 (전년 대비)", "Revenue (estimated)", "2025(예상)", "대출(강변관)"])
       expect(lint(cf(`해\t${h}\n2024\t12\n2025\t19`, "report").deck, "unit-missing"), h).toHaveLength(1);

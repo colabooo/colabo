@@ -1,5 +1,5 @@
 import { HexColor, gradientOf, resolveColor, slotOf, type Paint, SLIDE_H, SLIDE_W, type ChartEl, type Deck, type Element, type Paragraph, type Slide, type Theme } from "../core/model";
-import { axisOf, chartColors, pxPerUnit, valueScale } from "../core/chart";
+import { axisOf, chartColors, litSlice, pxPerUnit, touchingLabels, valueScale } from "../core/chart";
 import { paragraphsToText } from "../core/text";
 import { anchors, cellBox, cellFill, cellKey, cellParagraphs } from "../core/table";
 import { leaves, walk } from "../core/tree";
@@ -350,7 +350,7 @@ function slideRules(deck: Deck, slide: Slide, els: Element[], push: (rule: RuleI
       push("unit-missing", `a chart with no unit on the slide; write it under the title or at the chart's top left (e.g. "단위: 억 원", "$ in billions", "% of respondents")`, charts[0].id);
   }
   for (const c of charts) if (c.kind !== "pie" && covers("chart.axis", recipe)) {
-    const want = chartLook(c, recipe).axis;
+    const want = chartLook(c, recipe, c.labels ?? false).axis;
     if (axisOf(c) !== want) push("chart-axis", `(info) ${q(c)} draws a ${axisOf(c)} axis; ${an(recipe)} deck's charts use "${want}" (update axis)`, c.id);
   }
 }
@@ -1034,6 +1034,8 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       if (el.type === "chart") {
         const series = num("chart.series.max"), slices = num("chart.pie.maxSlices");
         if (el.kind !== "pie" && el.series.length > series) push("chart-series", `${q(el)} has ${el.series.length} series; keep to ${series} or fewer, or split the chart`, el.id);
+        const touch = touchingLabels(el, theme);
+        if (touch) push("text-overlap", `${q(el)}: the value labels "${touch[0]}" and "${touch[1]}" (by "${touch[2]}") touch, with the bars as wide as they go; leave the unit to a unit line (no suffix), fewer decimals, "horizontal":true, or fewer categories`, el.id);
         if (el.kind === "pie" && el.categories.length > slices) push("pie-slices", `${q(el)} has ${el.categories.length} slices; group the small ones into "Other" (5 or fewer reads best)`, el.id);
         // ponytail: checks against the slide background only, not shapes behind the chart.
         const bg = paintHexes(theme, slide.background)?.[0];
@@ -1042,6 +1044,8 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         const lit = els.some((e) => e.type === "chart" && !!e.highlight?.length);
         chartColors(el, theme).forEach((c, j) => {
           if (lit && el.kind !== "pie" && el.series[j].color === "receded") return;
+          // So may a pie's rest, set back from the slice it is about.
+          if (el.kind === "pie" && !litSlice(el, j)) return;
           const hex = hexOf(theme, c);
           const ratio = bg && hex ? contrastRatio(hex, bg) : 3;
           if (ratio < 3) push("contrast", `${q(el)} ${el.kind === "pie" ? `slice "${el.categories[j]}"` : `series "${el.series[j].name}"`} colour ${resolveColor(theme, c)} on ${bg} is ${fmt(ratio)}:1; graphics need 3:1 (WCAG 1.4.11)`, el.id);

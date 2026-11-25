@@ -70,8 +70,31 @@ export function labelFormatCode(c: Pick<ChartEl, "series" | "format">): string |
 export const CHART_FONT = 16;
 /** A chart's text size (px). */
 export const chartFont = (c: Pick<ChartEl, "fontSize">) => c.fontSize ?? CHART_FONT;
-/** Fraction of each category band the bars fill (side by side); the rest is the gap. */
-export const BAR_FILL = 0.6;
+/** Fraction of each category band the bars fill (side by side); the rest is the gap. Bars whose value labels, side by side
+ * at one height, would touch fill more of it (barFill), up to BAR_FILL_MAX. */
+export const BAR_FILL = 0.6, BAR_FILL_MAX = 0.9;
+/** The upright bars' value labels as drawn at `fill`: their centre, top of bar and width (px) and text. */
+const barLabels = (c: ChartEl, L: CartesianLayout, fill: number, theme?: Theme) => {
+  const F = chartFont(c), k = c.series.length, w = (L.band * fill) / k, a = theme && familyAdvances(theme.fonts.body);
+  return c.categories.flatMap((_, i) => c.series.flatMap((s, j) => {
+    if (!valueLabelShown(c, j, i)) return [];
+    const t = labelValue(c, s.values[i]), v = L.pos(s.values[i]);
+    return [{ x: L.mid(i) - (L.band * fill) / 2 + w * (j + 0.5), y: s.values[i] < 0 ? Math.max(L.origin, v) : Math.min(L.origin, v), w: endLabelW(t, F, a), t, i }];
+  }));
+};
+/** The first two value labels on upright bars that touch (under 4px apart at about one height) and the category, or undefined. */
+export function touchingLabels(c: ChartEl, theme?: Theme, L = cartesianLayout(c, theme), fill = barFill(c, L, theme)): [string, string, string] | undefined {
+  if (c.kind !== "bar" || c.horizontal || !c.labels) return undefined;
+  const F = chartFont(c), all = barLabels(c, L, fill, theme).sort((p, q) => p.x - q.x);
+  const at = all.findIndex((p, n) => { const q = all[n + 1]; return !!q && q.x - p.x < (p.w + q.w) / 2 + 4 && Math.abs(q.y - p.y) < F; });
+  return at < 0 ? undefined : [all[at].t, all[at + 1].t, c.categories[all[at].i]];
+}
+/** The part of each band a chart's bars fill, the same in the app and the PPTX (round r7 B7: "32.8%34.2%" over a pair). */
+export function barFill(c: ChartEl, L: CartesianLayout, theme?: Theme): number {
+  if (c.kind !== "bar" || c.horizontal || c.series.length < 2 || !c.labels) return BAR_FILL;
+  for (let fill = BAR_FILL; fill < BAR_FILL_MAX; fill += 0.06) if (!touchingLabels(c, theme, L, fill)) return fix(fill);
+  return BAR_FILL_MAX;
+}
 /** Doughnut hole radius as a fraction of the outer radius. */
 export const DONUT_HOLE = 0.5;
 
@@ -118,7 +141,25 @@ const seriesColor = (theme: Theme, color: Color | undefined): Color | undefined 
 export function chartColors(c: ChartEl, theme: Theme): Color[] {
   const auto = AUTO.filter((t) => Object.hasOwn(theme.colors, t));
   const n = c.kind === "pie" ? c.categories.length : c.series.length;
+  // A pie's lit slices (highlight, or the first of two: a share and the rest) take the accents; the rest recede, as the bars
+  // a highlight leaves do (round r7 A10, A15: the remainder in the theme's second accent, near-black on a light theme, was
+  // heavier than the share the slide was about).
+  if (c.kind === "pie" && (c.highlight?.length || n === 2)) {
+    let a = 0, o = 0;
+    const off = recededSteps(theme, c.categories.filter((_, i) => !litSlice(c, i)).length);
+    return c.categories.map((_, i) => { if (!litSlice(c, i)) return off[o++]; const k = a++; return auto[k] ?? fallback(theme, k - auto.length); });
+  }
   return Array.from({ length: n }, (_, i) => seriesColor(theme, c.kind === "pie" ? undefined : c.series[i].color) ?? auto[i] ?? fallback(theme, i - auto.length));
+}
+/** Whether a pie's slice `i` is one it is about: the highlighted, or the first of two. */
+export const litSlice = (c: Pick<ChartEl, "highlight" | "categories">, i: number) => (c.highlight?.length ? c.highlight.includes(c.categories[i]) : c.categories.length !== 2 || i === 0);
+/** The colour of a value label on a slice: the theme's text or background, whichever reads better on it. */
+export function sliceLabelColor(theme: Theme, slice: Color): "text" | "bg" {
+  const s = rgb(resolveColor(theme, slice)), [t, b] = ["text", "bg"].map((k) => rgb(resolveColor(theme, k)));
+  if (!s || !t || !b) return "text";
+  const lin = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4), lum = (c: number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const ratio = (p: number[], q: number[]) => (Math.max(lum(p), lum(q)) + 0.05) / (Math.min(lum(p), lum(q)) + 0.05);
+  return ratio(b, s) > ratio(t, s) ? "bg" : "text";
 }
 
 /** With a category highlight, whether category `i` keeps its series colour (else it recedes). */

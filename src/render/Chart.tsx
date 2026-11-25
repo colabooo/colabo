@@ -1,4 +1,4 @@
-import { BAR_FILL, CHART_FONT, chartFont, axisOf, BASELINE_OPACITY, DONUT_HOLE, DOT_R as DOT, cartesianLayout, chartColors, chartPaint, chartValue, directLabels, labelValue, endLabelColor, labelBox, legendLayout, lineLabels, legendShown, pieLayout, pieSlices, valueLabelShown } from "../core/chart";
+import { barFill, sliceLabelColor, CHART_FONT, chartFont, axisOf, BASELINE_OPACITY, DONUT_HOLE, DOT_R as DOT, cartesianLayout, chartColors, chartPaint, chartValue, directLabels, labelValue, endLabelColor, labelBox, legendLayout, lineLabels, legendShown, pieLayout, pieSlices, valueLabelShown } from "../core/chart";
 import { resolveColor, type ChartEl, type Theme } from "../core/model";
 
 // Fixed sizes like PowerPoint chart text: they don't scale with the box. Geometry comes from core/chart, which the
@@ -23,7 +23,7 @@ type Tone = { muted: string; text: string; bg: string };
 function Cartesian({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone }) {
   const L = cartesianLayout(el, theme), { ticks, horiz, left, top, right, base, origin, band, mid, pos } = L;
   const lit = chartPaint(el, theme), paint = lit.map((p) => ({ line: resolveColor(theme, p.line), fill: (i: number) => resolveColor(theme, p.fill(i)), dot: p.dot, width: p.width }));
-  const places = lineLabels(el, L, (j, i) => paint[j].dot(i));
+  const places = lineLabels(el, L, (j, i) => paint[j].dot(i)), fill = barFill(el, L, theme);
   const k = el.series.length, n = el.categories.length;
   const label = (x: number, y: number, v: number, anchor: "middle" | "start" | "end" = "middle") => (
     <text x={x} y={y} textAnchor={anchor} dominantBaseline="central" fill={tone.text}>{labelValue(el, v)}</text>
@@ -45,7 +45,7 @@ function Cartesian({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone 
         : <text key={i} x={mid(i)} y={base + (14 * chartFont(el)) / CHART_FONT} textAnchor="middle" dominantBaseline="central" fill={tone.muted}>{c}</text>)}
       {el.kind === "bar"
         ? el.series.map((ser, j) => ser.values.map((v, i) => {
-            const w = (band * BAR_FILL) / k, start = (horiz ? top : left) + band * i + (band * (1 - BAR_FILL)) / 2 + w * j;
+            const w = (band * fill) / k, start = (horiz ? top : left) + band * i + (band * (1 - fill)) / 2 + w * j;
             const a = origin, b = pos(v), lo = Math.min(a, b), size = Math.abs(b - a);
             return (
               <g key={`${j}:${i}`}>
@@ -97,7 +97,7 @@ function Pie({ el, theme, tone }: { el: ChartEl; theme: Theme; tone: Tone }) {
         return (
           <g key={i}>
             <path data-slice="" d={slicePath(cx, cy, r, hole, start, end)} fill={colors[i]} strokeWidth={2} style={{ stroke: `var(--slide-bg, ${tone.bg})` }} />
-            {el.labels && <text x={cx + lr * Math.sin(at)} y={cy - lr * Math.cos(at)} textAnchor="middle" dominantBaseline="central" fill={tone.text}>{labelValue(el, values[i])}</text>}
+            {el.labels && <text x={cx + lr * Math.sin(at)} y={cy - lr * Math.cos(at)} textAnchor="middle" dominantBaseline="central" fill={tone[sliceLabelColor(theme, colors[i])]}>{labelValue(el, values[i])}</text>}
           </g>
         );
       })}

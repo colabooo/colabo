@@ -9,6 +9,9 @@ import { decodeDeck, encodeDeck } from "./file";
 import { getAsset } from "./assets";
 import { lintDeck } from "../lint/rules";
 import { cellParagraphs, cellStyle } from "./table";
+import { barFill, cartesianLayout, chartColors, receded, sliceLabelColor, touchingLabels } from "./chart";
+import { presetTheme, THEME_IDS } from "./themes";
+import { chartXml } from "../export/pptx/chart";
 import { linePx } from "./textLayout";
 import { fitInsert } from "../ai/fit";
 
@@ -211,5 +214,59 @@ describe("r11 item 3: a table's rows hold their type as laid out (B6)", () => {
   it("lint sees a table that runs over a text under it, as it does a chart", () => {
     const d = ok(deckFor("ink", "report"), [ins(0, "table-clean", { table: rows(5) }, { y: 200, h: 300 }), { op: "add", slide: 0, element: { type: "text", name: "under", x: 80, y: 480, w: 1120, h: 60, paragraphs: [{ runs: [{ text: "네 관 가운데 두 관이 목표를 넘었다", size: 20 }] }] } }]).deck;
     expect(lint(d, "text-overlap").map((f) => f.message).join()).toContain('the table "table"');
+  });
+});
+
+describe("r11 item 3: value labels and grid (B7, B13)", () => {
+  const chart = (d: Deck) => d.slides[0].elements.find((e): e is ChartEl => e.type === "chart")!;
+  const two = (n: number, format: object = { decimals: 1, suffix: "%" }) => ({ op: "add", slide: 0, element: { type: "chart", name: "chart", kind: "bar", x: 80, y: 244, w: 1120, h: 360, categories: "강변 중앙 북부 서부 동부 남부 역전 시청 포구 언덕 들판 솔밭".split(" ").slice(0, n), series: [{ name: "어린이", values: Array(n).fill(32.8) }, { name: "성인", values: Array(n).fill(34.2) }], format } });
+
+  it("bars side by side widen until their labels clear; a chart with room keeps its bars; the PPTX gap says the same", () => {
+    const d = deckFor("ink", "report"), wide = chart(ok(d, [two(4)]).deck), tight = chart(ok(d, [two(8)]).deck);
+    const fill = (c: ChartEl) => barFill(c, cartesianLayout(c, d.theme), d.theme);
+    expect(fill(wide)).toBe(0.6);
+    expect(fill(tight)).toBeGreaterThan(0.6);
+    expect(touchingLabels(tight, d.theme)).toBeUndefined();
+    expect(chartXml(tight, d.theme, 1)).toContain(`<c:gapWidth val="${Math.round(((1 - fill(tight)) / (fill(tight) / 2)) * 100)}"/>`);
+    expect(lint(ok(d, [two(8)]).deck, "text-overlap")).toEqual([]);
+  });
+
+  it("labels that touch even so are said, with what helps; without the suffix and decimals they clear", () => {
+    const d = deckFor("ink", "report");
+    expect(lint(ok(d, [two(12)]).deck, "text-overlap").map((f) => f.message).join()).toMatch(/the value labels "32\.8%" and "34\.2%" \(by "강변"\) touch.*no suffix/);
+    expect(lint(ok(d, [two(12, { decimals: 0 })]).deck, "text-overlap")).toEqual([]);
+  });
+
+  it("a report chart whose bars all carry their value draws no grid, and chart-axis agrees; a chart that does not keeps it", () => {
+    const add = (more: object) => ok(deckFor("ink", "report"), [{ op: "add", slide: 0, element: { type: "chart", name: "chart", kind: "bar", categories: ["7월", "8월", "9월", "10월", "11월", "12월"], series: [{ name: "대출", values: [128.4, 126.9, 131.2, 135.5, 139.8, 141] }], ...more } }]).deck;
+    expect(chart(add({})).axis).toBe("none");
+    expect(lint(add({}), "chart-axis")).toEqual([]);
+    expect(lint(ok(add({}), [{ op: "update", target: "chart", props: { axis: "minimal" } }]).deck, "chart-axis").map((f) => f.message).join()).toContain('use "none"');
+    for (const more of [{ labels: "ends" }, { labels: false }, { kind: "line" }]) { expect(chart(add(more)).axis, JSON.stringify(more)).toBe("minimal"); expect(lint(add(more), "chart-axis")).toEqual([]); }
+  });
+});
+
+describe("r11 item 5: a pie's rest recedes (A10, A15)", () => {
+  const pie = (n: number, more: object = {}) => ({ id: "c", name: "pie", type: "chart", kind: "pie", x: 340, y: 80, w: 600, h: 560, categories: ["첫 배", "낮 배", "막배", "그 밖"].slice(0, n), series: [{ name: "승객", values: [30, 40, 20, 10].slice(0, n) }], labels: true, ...more }) as ChartEl;
+
+  it("on every theme a pie of two draws its share in the accent and the rest in the receded grey", () => {
+    for (const id of THEME_IDS) {
+      const t = presetTheme(id);
+      expect(chartColors(pie(2), t), id).toEqual(["accent1", receded(t)]);
+      expect(chartColors(pie(4, { highlight: ["막배"] }), t)[2], id).toBe("accent1");
+      expect(new Set(chartColors(pie(4, { highlight: ["막배"] }), t)).size, id).toBe(4);
+    }
+    // Four slices with none named stay as they were.
+    expect(chartColors(pie(4), presetTheme("daylight")).slice(0, 3)).toEqual(["accent1", "accent2", "accent3"]);
+    expect(receded({ ...presetTheme("ink"), colors: { ...presetTheme("ink").colors, receded: "#a89f93" } })).toBe("#a89f93");
+  });
+
+  it("lint asks no contrast of the rest, still of the share; a slice's label reads on it, in the app and the PPTX", () => {
+    const deck = (over: object = {}) => ok(deckFor("daylight", "keynote", over), [{ op: "add", slide: 0, element: { ...pie(2), id: undefined } }]).deck;
+    expect(lint(deck(), "contrast")).toEqual([]);
+    expect(lint(deck({ theme: { colors: { accent1: "#e8e8e2" } } }), "contrast")).toHaveLength(1);
+    const t = presetTheme("daylight");
+    expect([sliceLabelColor(t, "#2b2b2e"), sliceLabelColor(t, "#e6e6e2")]).toEqual(["bg", "text"]);
+    expect(chartXml(pie(4), t, 1)).toMatch(/<c:dLbl><c:idx val="1"\/>(?:(?!<\/c:dLbl>).)*(F4F4F1|"bg1"|"lt1")/i);
   });
 });

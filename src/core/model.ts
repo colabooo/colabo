@@ -214,7 +214,7 @@ export const ChartElSchema = z.strictObject({
   fontSize: z.number().min(10).max(48).optional(),
   /** The value axis: "full" (gridlines and tick labels, the default), "minimal" (gridlines only), "none" (a baseline). */
   axis: z.enum(["full", "minimal", "none"]).optional(),
-  /** Category names, or series names, kept in colour while the rest recede (bar, line); see core/chart chartPaint. */
+  /** Category names (a pie's slices), or series names, kept in colour while the rest recede; see core/chart chartPaint. */
   highlight: z.array(z.string()).optional(),
   /** The value axis's ends (bar, line): two charts side by side on one measure share them. Unset: from the data
    * (core/chart valueScale); a value past an end widens the axis to it. PPTX c:scaling c:min / c:max. */
@@ -235,7 +235,7 @@ export const ChartElSchema = z.strictObject({
   if (c.min !== undefined && c.max !== undefined && !(c.min < c.max)) issue(`min ${c.min} must be under max ${c.max}`);
   if ((c.min !== undefined || c.max !== undefined) && c.kind === "pie") issue("min and max apply only to bar and line charts");
   if (c.donut && c.kind !== "pie") issue("donut applies only to pie charts");
-  if (c.highlight?.length && c.kind === "pie") issue("highlight applies only to bar and line charts (pie colours every slice)");
+  if (c.highlight?.length && c.kind === "pie" && highlightMode(c) !== "category") issue("a pie's highlight names its categories (the slices it is about)");
   else if (highlightIssue(c)) issue(highlightIssue(c));
   if (c.kind === "pie") {
     if (c.series.length !== 1) issue(`a pie chart takes exactly one series (got ${c.series.length})`);

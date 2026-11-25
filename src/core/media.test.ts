@@ -103,11 +103,12 @@ describe("image slots in components", () => {
 describe("chart highlight", () => {
   const add = (over: object) => ({ op: "add", slide: 0, element: { type: "chart", name: "c", categories: ["Q1", "Q2", "Q3", "Q4"], series: [{ name: "Sales", values: [1, 2, 3, 4] }], ...over } });
 
-  it("names categories (or series) of a bar or line chart; a wrong one lists the valid ones; pie refuses it", () => {
+  it("names categories (or series) of a bar or line chart; a wrong one lists the valid ones; a pie names its slices (round r7 A10)", () => {
     expect((ok(newDeck(), [add({ highlight: ["Q4"] })]).deck.slides[0].elements[0] as ChartEl).highlight).toEqual(["Q4"]);
     ok(newDeck(), [add({ kind: "line", highlight: ["Q1", "Q3"] })]);
     expect(fail(newDeck(), [add({ highlight: ["Q5"] })])).toBe("new chart element: value: highlight 'Q5' is not a category or a series; categories: Q1, Q2, Q3, Q4; series: Sales");
-    expect(fail(newDeck(), [add({ kind: "pie", highlight: ["Q1"] })])).toMatch(/highlight applies only to bar and line charts/);
+    expect((ok(newDeck(), [add({ kind: "pie", highlight: ["Q1"] })]).deck.slides[0].elements[0] as ChartEl).highlight).toEqual(["Q1"]);
+    expect(fail(newDeck(), [add({ kind: "pie", highlight: ["Sales"] })])).toMatch(/a pie's highlight names its categories/);
   });
 
   it("editing helpers keep it pointing at the same categories", () => {

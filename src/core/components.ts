@@ -2459,12 +2459,16 @@ export function chartDefaults<T extends { axis?: string; labels?: unknown; fontS
   return { ...e, ...chartLook(e, recipe), fontSize: face("data", scale, false).size[1] };
 }
 /** The axis and value labels a chart takes in a deck with `recipe` (chartDefaults; lint chart-axis compares by it). */
-export function chartLook(e: { categories?: unknown; series?: unknown; kind?: unknown }, recipe: string): { axis: string; labels: true | string } {
+/** `own`: the labels the chart sets itself, when it does. */
+export function chartLook(e: { categories?: unknown; series?: unknown; kind?: unknown }, recipe: string, own?: unknown): { axis: string; labels: true | string } {
   const l = kbMode("chart.valueLabels", recipe), axis = kbMode("chart.axis", recipe) as string;
   const n = Array.isArray(e.categories) ? e.categories.length : undefined, one = !Array.isArray(e.series) || e.series.length <= 1;
   if (covers("chart.labelAll.max", recipe) && e.kind !== "pie" && n !== undefined && n <= kbNum("chart.labelAll.max", recipe) && one)
     return { labels: true, axis: axis === "minimal" ? "none" : axis };
-  return { axis, labels: l === "all" ? (one ? true : "all") : l };
+  const labels = l === "all" ? (one ? true : "all") : l, shown = own ?? labels;
+  // Bars that carry every value need no grid: its lines run through the labels and say nothing they do not (round r7 B13).
+  const every = e.kind !== "line" && e.kind !== "pie" && (shown === "all" || (shown === true && one));
+  return { axis: every && axis === "minimal" ? "none" : axis, labels };
 }
 /** Furniture inserted on a slide with a photo keeps off it (r1 C19: the slide number on a white façade): text that would
  * sit on a picture ends 24px short of its left edge, right-aligned text (the deck name, the slide number) moved there. */

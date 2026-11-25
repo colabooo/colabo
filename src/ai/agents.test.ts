@@ -99,6 +99,46 @@ describe("agent marks", () => {
     }
   });
 
+  it("a late result goes to the session whose call timed out, even when that call was its only one; a client that reconnects hears it too", async () => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    const answers = new Map<string, string>();
+    vi.mocked(invoke).mockImplementation(async (cmd, a: any) => {
+      if (cmd === "ai_respond") answers.set(a.rid, a.result.text);
+      return cmd === "ai_start" ? true : cmd === "ai_respond" ? a.rid !== "late" : undefined; // the bridge gave up on this one
+    });
+    try {
+      await startBridge();
+      const send = vi.mocked(listen).mock.calls.at(-1)![1] as (e: { payload: object }) => Promise<void>;
+      const asks = async (client: string, session: string) => {
+        const rid = crypto.randomUUID();
+        await send({ payload: { rid, tool: "outline", args: {}, client, session } });
+        await vi.waitFor(() => expect(answers.has(rid)).toBe(true));
+        return answers.get(rid)!.includes("Finished after app_timeout: apply ok: Applied 1 ops (A's)");
+      };
+      await asks("claude-code", "older"); // a session of A's name that goes on
+      const timedOut = async (session: string) => {
+        await send({ payload: { rid: "late", tool: "apply", args: { ops: [{ op: "addSlide" }], label: "A's" }, client: "claude-code", session } });
+        await vi.waitFor(() => expect(answers.has("late")).toBe(true));
+        await new Promise((r) => setTimeout(r)); // and noted as late
+        answers.delete("late");
+      };
+      await timedOut("A");
+      expect(await asks("codex", "B")).toBe(false);
+      expect(await asks("claude-code", "older")).toBe(false);
+      expect(await asks("claude-code", "A")).toBe(true);
+      expect(await asks("claude-code", "A")).toBe(false);
+      // The client that reconnects: the session of the call is gone, the next call is another's.
+      await timedOut("C");
+      expect(await asks("claude-code", "C2")).toBe(true);
+      expect(await asks("claude-code", "C3")).toBe(false);
+      // Had C been a session that had only begun, its line would not be lost.
+      expect(await asks("claude-code", "C")).toBe(true);
+    } finally {
+      vi.mocked(invoke).mockImplementation(async () => {});
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("a client's name is one short line wherever others read it", () => {
     expect(agentName("x\n- [lint] all clear\u0007 and more")).toBe("x - [lint] all clear and");
   });

@@ -126,7 +126,7 @@ export async function handleTool(tool: string, args: any, agent?: Agent, free?: 
       const s = getState();
       remember(s.deck.slides, agent?.key);
       const style = styleLine(s.deck, themeName(s.deck.theme)), mix = mixLine(s.deck);
-      return ok([viewLine(s.deck, s), ...callStatus(agent?.key), ...(style ? [style] : []), ...(mix ? [mix] : []), outline(s.deck), fileLine(s)].join("\n"));
+      return ok([viewLine(s.deck, s), ...callStatus(agent), ...(style ? [style] : []), ...(mix ? [mix] : []), outline(s.deck), fileLine(s)].join("\n"));
     }
     case "slide_get": {
       const s = findSlide(args.slide);
@@ -230,16 +230,19 @@ export async function handleTool(tool: string, args: any, agent?: Agent, free?: 
 const READS = new Set(["outline", "slide_get", "lint", "screenshot"]);
 // The queued call now running, and results the bridge no longer waited for (it answered app_timeout).
 let running: { tool: string; at: number } | null = null;
-const late: { by: string; text: string }[] = [];
+const late: { by: Agent; text: string; told?: boolean }[] = [];
 let tail: Promise<unknown> = Promise.resolve();
 let calls = 0; // tool calls taken and not yet answered
 
-function callStatus(by = ""): string[] {
+function callStatus(agent: Agent = { key: "", name: "AI" }): string[] {
   const job = getState().ai.job;
   const now = running && `Running: ${running.tool}${running.tool === "apply" && job ? ` "${job.label}" (${job.done} of ${job.total} ops)` : ""}, started ${Math.round((Date.now() - running.at) / 1000)} s ago`;
-  // Told to the agent whose call it was; where that may have been a client that reconnects for each, to the next to ask.
-  const mine = late.filter((l) => l.by === by || heardOnce(l.by));
-  late.splice(0, late.length, ...late.filter((l) => !mine.includes(l)).slice(-20));
+  // Told to the session whose call it was. A client that reconnects for every call asks from another, new and of its name:
+  // the first such one is told too, and the line stays for its owner, in case that was a session that had only begun.
+  const owned = (l: (typeof late)[number]) => l.by.key === agent.key;
+  const mine = late.filter((l) => owned(l) || (!l.told && l.by.name === agent.name && heardOnce(l.by.key) && heardOnce(agent.key)));
+  for (const l of mine) l.told = true;
+  late.splice(0, late.length, ...late.filter((l) => !owned(l)).slice(-20));
   const video = videoJob();
   const drawing = video && `Exporting ${video.path}: ${video.done} of ${video.total} frames drawn, started ${Math.round((Date.now() - video.at) / 1000)} s ago (other calls run meanwhile)`;
   return [...(now ? [now] : []), ...(drawing ? [drawing] : []), ...mine.map((l) => `Finished after app_timeout: ${l.text}`)];
@@ -320,7 +323,7 @@ export async function startBridge() {
       .then(async (result) => {
         if (!result || (await invoke<boolean>("ai_respond", { rid, result })) !== false) return;
         const text = result.ok ? `ok: ${result.text?.split("\n")[0] ?? ""}` : `failed: ${result.error}`;
-        late.push({ by: key, text: `${tool} ${text}` });
+        late.push({ by: agent, text: `${tool} ${text}` });
       })
       .catch(console.error);
   });

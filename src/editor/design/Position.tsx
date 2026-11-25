@@ -1,5 +1,5 @@
 import { t } from "../../i18n";
-import type { Element } from "../../core/model";
+import { isLine, type Element } from "../../core/model";
 import { shortcutLabel } from "../../env";
 import { Icon } from "../Icon";
 import { lockOps } from "../policy";
@@ -7,7 +7,6 @@ import { Num } from "../Scrub";
 import { IconButton, SectionHead } from "../SectionHead";
 import { commit } from "../store";
 
-const isLine = (el: Element) => el.type === "shape" && el.geometry === "line";
 /** Degrees in -180..180. */
 const normDeg = (d: number) => d - 360 * Math.ceil((d - 180) / 360);
 

@@ -8,7 +8,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { inTauri } from "../env";
 import { chooseImages, imageError, insertImageFiles, insertImagePaths } from "./images";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
-import { resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide } from "../core/model";
+import { isLine, resolveColor, SLIDE_H, SLIDE_W, type Deck, type Element, type Paragraph, type Slide } from "../core/model";
 import { CELL_RUN_SIZE } from "../core/textLayout";
 import { anchors, anchorAt, cellKey, insertRow, rowType, tableProps } from "../core/table";
 import { TableEdit } from "./TableEdit";
@@ -69,7 +69,6 @@ function patched(elements: Element[], patch: Record<string, Record<string, unkno
   };
   return normalize(elements.map(map));
 }
-const isLine = (el: Element) => el.type === "shape" && el.geometry === "line";
 const RESIZE_CURSORS = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
 // Resize cursor for a handle on a box rotated by `rot`: the handle's direction snapped to 45°.
 const handleCursor = (h: Handle, rot: number) => {

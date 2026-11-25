@@ -1,5 +1,5 @@
 import { t } from "../../i18n";
-import { shapeStroke, type Element, type ImageEl, type ShapeEl, type Theme } from "../../core/model";
+import { isLine, shapeStroke, type Element, type ImageEl, type ShapeEl, type Theme } from "../../core/model";
 import { ColorField } from "../ColorField";
 import { Num } from "../Scrub";
 import { updateEach, type Props } from "../policy";
@@ -15,7 +15,6 @@ export function strokeColor(el: ShapeEl | ImageEl, v: string): Props {
 
 // Shapes and images (an image's stroke is centred on its edge).
 const strokeOf = (el: ShapeEl | ImageEl) => (el.type === "shape" ? shapeStroke(el) : el.stroke);
-const isLine = (el: Element) => el.type === "shape" && el.geometry === "line";
 
 export function Stroke({ els, theme }: { els: Element[]; theme: Theme }) {
   if (!els.every((el) => el.type === "shape" || el.type === "image")) return null;

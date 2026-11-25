@@ -7,14 +7,11 @@ import { Field, named, Select } from "../Field";
 import { evalExpr } from "../mixed";
 import { updateEach } from "../policy";
 import { commit, getState, select, setTool } from "../store";
+import { Check } from "./Table";
 
 export function insertChart() {
   const r = commit([{ op: "add", slide: getState().slide, element: { ...newChart(), x: 320, y: 180 } }]);
   if (r.ok) { select(r.created); setTool("V"); }
-}
-
-function Check({ label, on, toggle }: { label: string; on: boolean; toggle: () => void }) {
-  return <label className="check"><input type="checkbox" checked={on} onChange={toggle} />{label}</label>;
 }
 
 export function Chart({ els, theme }: { els: Element[]; theme: Theme }) {

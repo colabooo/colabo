@@ -289,6 +289,7 @@ export function recordOf(raw: unknown): ComponentRecord | undefined {
 // paragraphs?: undefined lets `el.paragraphs ?? []` read any element.
 export type GroupEl = Base & { type: "group"; children: Element[]; component?: ComponentRecord; paragraphs?: undefined };
 export type Element = TextEl | ShapeEl | ImageEl | TableEl | ChartEl | GroupEl;
+export const isLine = (el: Element) => el.type === "shape" && el.geometry === "line";
 
 // ponytail: groups never rotate; a rotated group needs children stored relative to the group to stay consistent.
 export const GroupElSchema = z

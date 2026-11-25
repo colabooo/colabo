@@ -210,6 +210,33 @@ function readText(c: Component, slots: string[], given: InsertOp["text"]) {
   }
   return { text, aliasNotes };
 }
+/** Words of the replaced group in slots this call leaves out, in their colours and weights (sizes are set again). The
+ * colours its photo's scrim swapped are the theme's again (W6 review: the photo removed, they were the background's on
+ * the background): the record's accents, and the template's for the rest. With the photo gone, the text colour a photo
+ * sets on muted words is the template's too. */
+function unswapper(old: GroupEl | undefined, images: InsertOp["images"]) {
+  const oldScrim = old && scrimOf(old)?.stops[0].color, photoNow = images && "image" in images ? !NONE_TEXT.test(images.image) : !!oldScrim;
+  const turned: Record<string, string> = (() => { try { return Object.fromEntries(Object.entries(JSON.parse(old?.component?.look?.words ?? "{}") as Record<string, string>).filter(([a, v]) => /^accent/.test(a) && v !== "bg").map(([a, v]) => [v, a])); } catch { return {}; } })();
+  // As the words were before the photo set them (the record's `was`), where the paragraph is as long as it was: a run in
+  // the colour it was set to has its own back; one in another was set by hand, and stays (the background's colour only
+  // while its photo does, W6 re-review n9). An older record has none: by the colours alone.
+  const words = (() => { try { return JSON.parse(old?.component?.look?.words ?? "{}") as Record<string, string>; } catch { return {}; } })();
+  const before = (() => { try { return JSON.parse(words.was ?? "{}") as WordColours; } catch { return {}; } })(), samePhoto = photoNow && !(images && "image" in images);
+  return (r: Paragraph["runs"][number], slot: string, p: Paragraph, pi: number, at: number): Paragraph["runs"][number] => {
+    if (!oldScrim || typeof r.color !== "string") return r;
+    const { color, ...x } = r;
+    const row = before[slot]?.[pi], total = p.runs.reduce((n, q) => n + q.text.length, 0);
+    if (row && row.reduce((n, [len]) => n + len, 0) === total) {
+      let end = 0;
+      const own = row.find(([len]) => (end += len) > at)?.[1] ?? null;
+      const shown = own === "muted" ? "text" : own ?? "text";
+      if (color === (oldScrim === "text" ? words[shown] ?? shown : shown)) return own === null || (!photoNow && own === "text") ? x : { ...x, color: own };
+      if (oldScrim === "text" && color === "bg" && samePhoto) return r;
+    }
+    if (oldScrim === "text" && turned[color]) return { ...x, color: turned[color] };
+    return (oldScrim === "text" && color === "bg") || (!photoNow && color === "text") ? x : r;
+  };
+}
 /** `clamp`: "retry" runs an insert with the slide-title clamp and, when the clamp leaves the block no room, again without
  * it; "on" is that first run (it throws ClampMiss), "off" the second. */
 export function insertComponent(d: Draft, op: InsertOp, created: string[], saved: Component[], nested = false, clamp: "retry" | "on" | "off" = "retry") {
@@ -358,31 +385,7 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   // An option that re-lights or re-paints the layout (focus, current, a gradient, a now marker…) sets the colours
   // itself: carried words drop theirs (r5 A10: "gradient":"none" kept the name's gradient through its carried runs).
   const relit = Object.keys(text).some((k) => /^(focus|current|recommend|recommended|accent|gradient|now|now-at)$/.test(k));
-  // Words of the replaced group in slots this call leaves out, in their colours and weights (sizes are set again). The
-  // colours its photo's scrim swapped are the theme's again (W6 review: the photo removed, they were the background's on
-  // the background): the record's accents, and the template's for the rest. With the photo gone, the text colour a photo
-  // sets on muted words is the template's too.
-  const oldScrim = old && scrimOf(old.el)?.stops[0].color, photoNow = op.images && "image" in op.images ? !NONE_TEXT.test(op.images.image) : !!oldScrim;
-  const turned: Record<string, string> = (() => { try { return Object.fromEntries(Object.entries(JSON.parse(old?.el.component?.look?.words ?? "{}") as Record<string, string>).filter(([a, v]) => /^accent/.test(a) && v !== "bg").map(([a, v]) => [v, a])); } catch { return {}; } })();
-  // As the words were before the photo set them (the record's `was`), where the paragraph is as long as it was: a run in
-  // the colour it was set to has its own back; one in another was set by hand, and stays (the background's colour only
-  // while its photo does, W6 re-review n9). An older record has none: by the colours alone.
-  const words = (() => { try { return JSON.parse(old?.el.component?.look?.words ?? "{}") as Record<string, string>; } catch { return {}; } })();
-  const before = (() => { try { return JSON.parse(words.was ?? "{}") as WordColours; } catch { return {}; } })(), samePhoto = photoNow && !(op.images && "image" in op.images);
-  const unswap = (r: Paragraph["runs"][number], slot: string, p: Paragraph, pi: number, at: number): Paragraph["runs"][number] => {
-    if (!oldScrim || typeof r.color !== "string") return r;
-    const { color, ...x } = r;
-    const row = before[slot]?.[pi], total = p.runs.reduce((n, q) => n + q.text.length, 0);
-    if (row && row.reduce((n, [len]) => n + len, 0) === total) {
-      let end = 0;
-      const own = row.find(([len]) => (end += len) > at)?.[1] ?? null;
-      const shown = own === "muted" ? "text" : own ?? "text";
-      if (color === (oldScrim === "text" ? words[shown] ?? shown : shown)) return own === null || (!photoNow && own === "text") ? x : { ...x, color: own };
-      if (oldScrim === "text" && color === "bg" && samePhoto) return r;
-    }
-    if (oldScrim === "text" && turned[color]) return { ...x, color: turned[color] };
-    return (oldScrim === "text" && color === "bg") || (!photoNow && color === "text") ? x : r;
-  };
+  const unswap = unswapper(old?.el, op.images);
   const carried: Record<string, string | Paragraph[]> = {};
   // A chart's lit category, when the call names none: as drawn (the truth, however it was set); recorded when an earlier
   // call gave it, so it is still there when the data changes (r6 B7: a re-lay of the page carried it as drawn and dropped

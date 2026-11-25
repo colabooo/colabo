@@ -177,6 +177,18 @@ describe("another agent's change", () => {
     expect(text(await add(A, "two"))).not.toContain("Other agents");
   });
 
+  it("says nothing of a change of B's that the user took back, or went on from", async () => {
+    await handleTool("outline", {}, A);
+    await add(B, "from B");
+    undo(); // by the user: the slide is as A read it
+    expect(text(await add(A, "one"))).not.toContain("Other agents");
+    await handleTool("outline", {}, A);
+    await add(B, "b2");
+    undo();
+    commit([{ op: "add", slide: 0, element: { type: "text", name: "user" } }]);
+    expect(text(await add(A, "two"))).not.toContain("Other agents");
+  });
+
   it("does not blame B for the user's undo or redo, nor for A's own change undone by the user", async () => {
     await add(B, "from B"); // B's change
     commit([{ op: "add", slide: 0, element: { type: "text", name: "user" } }]);

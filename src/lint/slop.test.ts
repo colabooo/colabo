@@ -89,6 +89,8 @@ describe("uneven-gap", () => {
   it("lets pairs, groups, a heading over its items, marks and a row with something in its gap pass", () => {
     expect(hits("uneven-gap", col([[100, 30], [138, 30], [224, 30], [262, 30]]))).toEqual([]); // name, role, name, role
     expect(hits("uneven-gap", col([[100, 30], [140, 30], [180, 30], [300, 30], [340, 30], [380, 30]]))).toEqual([]); // two groups
+    expect(hits("uneven-gap", col([[100, 30], [140, 30], [180, 30], [300, 30], [340, 30]]))).toEqual([]); // of three and of two
+    expect(hits("uneven-gap", col([[100, 30], [170, 30], [224, 30], [294, 30]]))).toEqual([]); // the same from either end
     expect(hits("uneven-gap", col([[100, 30], [158, 30], [204, 30], [250, 30]], (i) => (i ? 20 : 26)))).toEqual([]);
     expect(hits("uneven-gap", [0, 70, 200, 230].map((x, i) => shape(`star${i}`, 80 + x, 300, 12, 12, { geometry: "ellipse" } as never)))).toEqual([]);
     expect(hits("uneven-gap", [...row([80, 420, 880]), shape("arrow", 780, 340, 60, 20)])).toEqual([]);

@@ -534,7 +534,7 @@ export async function startBridge() {
   await listen<{ rid: string; tool: string; args: unknown; client?: string; session?: string }>("ai-request", async ({ payload: { rid, tool, args, client, session } }) => {
     const name = agentName(client), key = session ?? client ?? "", { ai } = getState(), mark = ai.marks[key];
     // Who was heard last is on show; a call that comes while another agent's plays does not take its name.
-    if (name && !running) setAi({ agent: { name: mark?.name ?? name, color: mark?.color ?? ai.agent.color } });
+    if (name && !running) setAi({ agent: { name: mark?.name ?? name, color: mark?.color } });
     const agent: Agent = { key, name: name ?? "AI" };
     // Calls arriving together share one check; when the page reloads, the app sends them to the new page.
     if (recycling || (await (check ??= recycleIfLarge().catch(() => false).finally(() => (check = null))))) return;

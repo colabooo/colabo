@@ -237,6 +237,35 @@ function unswapper(old: GroupEl | undefined, images: InsertOp["images"]) {
     return (oldScrim === "text" && color === "bg") || (!photoNow && color === "text") ? x : r;
   };
 }
+/** A chart's lit category, when the call names none: as drawn (the truth, however it was set); recorded when an earlier
+ * call gave it, so it is still there when the data changes (r6 B7: a re-lay of the page carried it as drawn and dropped
+ * it from the record, and the next data replace lit the last bar). New rows take it by its name, else by its place
+ * when they are as many, and the result says which; else the layout's default, said. */
+function carryLit(c: Component, slots: string[], old: GroupEl | undefined, text: Record<string, string | Paragraph[]>, kept: Record<string, string>, carried: Record<string, string | Paragraph[]>) {
+  const lit: Record<string, string> = {}, litNotes: string[] = [];
+  if (old) for (const { el } of walk(old.children)) {
+    const slot = slotOf(el), fslot = slot.replace(/^chart/, "focus");
+    if (el.type !== "chart" || !slots.includes(slot) || !slots.includes(fslot) || fslot in text) continue;
+    const names = el.series.map((x) => x.name), h = el.highlight?.[0];
+    const drawn = h !== undefined && (el.categories.includes(h) || names.includes(h)) ? h : "none", rec = kept[fslot];
+    const hit = (f: string | undefined) => f === undefined ? undefined : NONE_TEXT.test(f) || f.trim() === "0" ? "none" : /^\d+$/.test(f.trim()) ? el.categories[Number(f) - 1] : f.trim();
+    const asRecorded = hit(rec) === drawn, fallback = slot === "chart-2" ? "none" : names.length > 1 ? names.at(-1)! : el.categories.at(-1);
+    delete kept[fslot];
+    const rows = text[slot];
+    if (rows === undefined) { carried[fslot] = drawn; if (rec !== undefined || drawn !== fallback) lit[fslot] = asRecorded ? rec! : drawn; continue; }
+    if (rec === undefined && drawn === fallback) continue;
+    // New rows: the header's series names and the rows' first cells.
+    const cells = asText(rows).split("\n").map((r) => r.split("\t").map((x) => x.trim())).filter((r) => r.some(Boolean));
+    const cats = cells.slice(1).map((r) => r[0] ?? ""), series = (cells[0] ?? []).slice(1), place = el.categories.indexOf(drawn);
+    const now = asRecorded && /^\d+$/.test(rec!.trim()) && Number(rec) <= cats.length ? rec!
+      : drawn === "none" || cats.includes(drawn) || (series.length > 1 && series.includes(drawn)) ? drawn
+      : place >= 0 && cats.length === el.categories.length ? String(place + 1) : undefined;
+    if (now === undefined) { litNotes.push(`insertComponent "${c.id}": ${fslot} "${drawn}" is not in the new rows, so the layout's default is lit; give "${fslot}" to light another`); continue; }
+    carried[fslot] = lit[fslot] = now;
+    if (/^\d+$/.test(now) && now !== drawn) litNotes.push(`insertComponent "${c.id}": ${fslot} stays on row ${now} ("${cats[Number(now) - 1]}"), as "${drawn}" was before`);
+  }
+  return { lit, litNotes };
+}
 /** `clamp`: "retry" runs an insert with the slide-title clamp and, when the clamp leaves the block no room, again without
  * it; "on" is that first run (it throws ClampMiss), "off" the second. */
 export function insertComponent(d: Draft, op: InsertOp, created: string[], saved: Component[], nested = false, clamp: "retry" | "on" | "off" = "retry") {
@@ -387,32 +416,7 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   const relit = Object.keys(text).some((k) => /^(focus|current|recommend|recommended|accent|gradient|now|now-at)$/.test(k));
   const unswap = unswapper(old?.el, op.images);
   const carried: Record<string, string | Paragraph[]> = {};
-  // A chart's lit category, when the call names none: as drawn (the truth, however it was set); recorded when an earlier
-  // call gave it, so it is still there when the data changes (r6 B7: a re-lay of the page carried it as drawn and dropped
-  // it from the record, and the next data replace lit the last bar). New rows take it by its name, else by its place
-  // when they are as many, and the result says which; else the layout's default, said.
-  const lit: Record<string, string> = {}, litNotes: string[] = [];
-  if (old) for (const { el } of walk(old.el.children)) {
-    const slot = slotOf(el), fslot = slot.replace(/^chart/, "focus");
-    if (el.type !== "chart" || !slots.includes(slot) || !slots.includes(fslot) || fslot in text) continue;
-    const names = el.series.map((x) => x.name), h = el.highlight?.[0];
-    const drawn = h !== undefined && (el.categories.includes(h) || names.includes(h)) ? h : "none", rec = kept[fslot];
-    const hit = (f: string | undefined) => f === undefined ? undefined : NONE_TEXT.test(f) || f.trim() === "0" ? "none" : /^\d+$/.test(f.trim()) ? el.categories[Number(f) - 1] : f.trim();
-    const asRecorded = hit(rec) === drawn, fallback = slot === "chart-2" ? "none" : names.length > 1 ? names.at(-1)! : el.categories.at(-1);
-    delete kept[fslot];
-    const rows = text[slot];
-    if (rows === undefined) { carried[fslot] = drawn; if (rec !== undefined || drawn !== fallback) lit[fslot] = asRecorded ? rec! : drawn; continue; }
-    if (rec === undefined && drawn === fallback) continue;
-    // New rows: the header's series names and the rows' first cells.
-    const cells = asText(rows).split("\n").map((r) => r.split("\t").map((x) => x.trim())).filter((r) => r.some(Boolean));
-    const cats = cells.slice(1).map((r) => r[0] ?? ""), series = (cells[0] ?? []).slice(1), place = el.categories.indexOf(drawn);
-    const now = asRecorded && /^\d+$/.test(rec!.trim()) && Number(rec) <= cats.length ? rec!
-      : drawn === "none" || cats.includes(drawn) || (series.length > 1 && series.includes(drawn)) ? drawn
-      : place >= 0 && cats.length === el.categories.length ? String(place + 1) : undefined;
-    if (now === undefined) { litNotes.push(`insertComponent "${c.id}": ${fslot} "${drawn}" is not in the new rows, so the layout's default is lit; give "${fslot}" to light another`); continue; }
-    carried[fslot] = lit[fslot] = now;
-    if (/^\d+$/.test(now) && now !== drawn) litNotes.push(`insertComponent "${c.id}": ${fslot} stays on row ${now} ("${cats[Number(now) - 1]}"), as "${drawn}" was before`);
-  }
+  const { lit, litNotes } = carryLit(c, slots, old?.el, text, kept, carried);
   if (old) for (const { el } of walk(old.el.children)) {
     const slot = slotOf(el);
     if (!slots.includes(slot) || slot in text) continue;

@@ -5,12 +5,11 @@ import { describe, expect, it } from "vitest";
 import { newDeck, type Deck, type Element, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
+import { els, named } from "./fixtures/deck";
 import { lintDeck } from "../lint/rules";
 
 const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r.deck; };
 const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]);
-const els = (d: Deck, slide = 0) => walk(d.slides[slide].elements).map((n) => n.el);
-const named = (d: Deck, name: string, slide = 0) => els(d, slide).find((e) => e.name === name) as TextEl | undefined;
 const run = (e: Element | undefined) => (e as TextEl).paragraphs[0].runs[0];
 
 describe("r3 A1: every foot line fits its box and shares one baseline", () => {

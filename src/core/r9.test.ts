@@ -2,25 +2,19 @@
 // Round 9 fixes (W5, fix/r6-frictions): what the sixth blind-deck round's testers met. Examples from other trades (a
 // hospital booking system, a city library, a mountain park, a ferry line), never the test briefs.
 import { describe, expect, it } from "vitest";
-import { newDeck, slotOf, type ChartEl, type Deck, type Element, type GroupEl, type ImageEl, type ShapeEl, type TextEl } from "./model";
+import { slotOf, type ChartEl, type Deck, type Element, type GroupEl, type ImageEl, type ShapeEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
+import { ok, deckFor, els, notes, lint, ins } from "./fixtures/deck";
 import { copyOps } from "../editor/clipboard";
 import { getAsset, putAsset } from "./assets";
-import { lintDeck } from "../lint/rules";
 import { mixLine } from "./outline";
 
-const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
-const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]).deck;
-const els = (d: Deck, slide = 0) => walk(d.slides[slide].elements).map((n) => n.el);
 const group = (d: Deck, name: string, slide = 0) => d.slides[slide].elements.find((e) => e.name === name) as GroupEl;
 const part = (g: GroupEl, slot: string) => walk(g.children).map((n) => n.el).find((e) => slotOf(e) === slot) as TextEl | undefined;
 const textOf = (e: Element | undefined) => (e?.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n");
-const notes = (r: { notes?: string[] }) => (r.notes ?? []).join("\n");
 const boxOf = (es: Element[]) => ({ top: Math.min(...es.map((e) => e.y)), bottom: Math.max(...es.map((e) => e.y + e.h)) });
 const sizeOf = (e: Element | undefined) => Math.max(...(e?.paragraphs ?? []).flatMap((p) => p.runs.map((r) => r.size ?? 0)));
-const lint = (d: Deck, rule: string) => lintDeck(d).filter((f) => f.rule === rule);
-const ins = (slide: number, component: string, text?: Record<string, string>, more: Record<string, unknown> = {}) => ({ op: "insertComponent", slide, component, ...(text && { text }), ...more });
 
 describe("r9 7a: the second group of one layout on a slide re-runs (its parts were renamed when it was placed)", () => {
   const A = { "metric-1": "82%", "label-1": "예약 이행률", "metric-2": "24분", "label-2": "평균 대기", focus: "2", source: "자료: 병원 집계" };

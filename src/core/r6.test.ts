@@ -2,20 +2,16 @@
 // Round 6 fixes (W4, fix/r5-frictions): what the round-5 blind decks and the re-review found. Examples from other
 // trades (a city library, a dental clinic chain, a ferry line), never the test briefs.
 import { describe, expect, it } from "vitest";
-import { newDeck, type Deck, type Element, type GroupEl, type TextEl } from "./model";
+import type { Deck, Element, GroupEl, TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
+import { ok, deckFor, els, named, notes } from "./fixtures/deck";
 import { BUILTIN_COMPONENTS, imageSlotsOf, slotsOf } from "./components";
 import { decodeDeck, encodeDeck } from "./file";
 import { lintDeck } from "../lint/rules";
 import { scaleOf } from "../kb";
 
-const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
-const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]).deck;
-const els = (d: Deck, slide = 0) => walk(d.slides[slide].elements).map((n) => n.el);
-const named = (d: Deck, name: string, slide = 0) => els(d, slide).find((e) => e.name === name) as TextEl | undefined;
 const group = (d: Deck, slide = 0, i = 0) => d.slides[slide].elements[i] as GroupEl;
-const notes = (r: { notes?: string[] }) => (r.notes ?? []).join("\n");
 const runs = (d: Deck, slide = 0) => els(d, slide).flatMap((e) => (e.paragraphs ?? []).flatMap((p) => p.runs));
 const bottom = (d: Deck, slide = 0) => Math.max(...els(d, slide).filter((e) => e.type !== "group" && e.y < 640).map((e) => e.y + e.h));
 

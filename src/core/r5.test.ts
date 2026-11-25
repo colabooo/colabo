@@ -2,17 +2,12 @@
 // Round r5 fixes (testers of round 4: A a keynote with photos, B a quarterly report, C a sales proposal). Item numbers
 // are the friction logs' (B13, C7…). Examples here are from other trades (a clinic network, a lab, a ferry line).
 import { describe, expect, it } from "vitest";
-import { newDeck, type Deck, type Element, type TableEl, type TextEl } from "./model";
-import { applyOps } from "./ops";
-import { walk } from "./tree";
+import type { Deck, Element, TableEl, TextEl } from "./model";
+import { ok, deckFor, els, named } from "./fixtures/deck";
 import { inkOf } from "./components";
 import { lintDeck } from "../lint/rules";
 import { num as kbNum } from "../kb";
 
-const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
-const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]).deck;
-const els = (d: Deck, slide = 0) => walk(d.slides[slide].elements).map((n) => n.el);
-const named = (d: Deck, name: string, slide = 0) => els(d, slide).find((e) => e.name === name) as TextEl | undefined;
 const top = (e: Element | undefined) => Math.max(...(e as TextEl).paragraphs.flatMap((p) => p.runs.map((r) => r.size ?? 0)));
 const table = (d: Deck, slide = 0) => els(d, slide).find((e) => e.type === "table") as TableEl;
 

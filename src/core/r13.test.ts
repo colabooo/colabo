@@ -2,9 +2,10 @@
 // Round 13 fixes (W6c): what the re-review of fix/r7-frictions found. Examples from a city library, never the test briefs.
 import { describe, expect, it } from "vitest";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { DeckSchema, newDeck, slotOf, type ChartEl, type Deck, type Element, type GroupEl, type TableEl, type TextEl } from "./model";
+import { DeckSchema, slotOf, type ChartEl, type Deck, type Element, type GroupEl, type TableEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
+import { ok, deckFor, notes, ins } from "./fixtures/deck";
 import { decodeDeck, encodeDeck, mendedIn } from "./file";
 import { BUILTIN_COMPONENTS, getComponent, slotsOf } from "./components";
 import { getAsset, putAsset } from "./assets";
@@ -14,13 +15,9 @@ import { scaleOf } from "../kb";
 import { decodeRecovery } from "../editor/recovery";
 import { commit, getState, setDeck, undo } from "../editor/store";
 
-const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
 const refused = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (r.ok) throw new Error("accepted"); return r; };
-const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]).deck;
 const group = (d: Deck, name: string) => d.slides[0].elements.find((e) => e.name === name) as GroupEl;
 const part = <T extends Element = TextEl>(g: GroupEl, slot: string) => walk(g.children).map((n) => n.el).find((e) => slotOf(e) === slot) as T;
-const notes = (r: { notes?: string[] }) => (r.notes ?? []).join("\n");
-const ins = (slide: number, component: string, text?: Record<string, string>, more: Record<string, unknown> = {}) => ({ op: "insertComponent", slide, component, ...(text && { text }), ...more });
 const overlaps = (d: Deck) => lintDeck(d).filter((f) => f.rule === "text-overlap").map((f) => f.message);
 /** The deck as it opens again, and that its file is sound as written (opening repairs one that is not). */
 const opens = (d: Deck) => { DeckSchema.parse(JSON.parse(JSON.stringify(d))); return decodeDeck(encodeDeck(d, getAsset)).deck; };

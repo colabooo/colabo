@@ -2,19 +2,13 @@
 // Round 8 fixes (W4c, fix/r5-frictions): what the second review of the round-7 fixes found. Examples from other trades
 // (a ferry line, a dental clinic chain, a city library), never the test briefs.
 import { describe, expect, it } from "vitest";
-import { newDeck, type Deck, type GroupEl, type TableEl, type TextEl } from "./model";
+import type { Deck, GroupEl, TableEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
-import { lintDeck } from "../lint/rules";
+import { ok, deckFor, els, named, notes, lint } from "./fixtures/deck";
 import { mixLine } from "./outline";
 import { copyOps } from "../editor/clipboard";
 
-const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
-const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]).deck;
-const els = (d: Deck, slide = 0) => walk(d.slides[slide].elements).map((n) => n.el);
-const named = (d: Deck, name: string, slide = 0) => els(d, slide).find((e) => e.name === name) as TextEl | undefined;
-const notes = (r: { notes?: string[] }) => (r.notes ?? []).join("\n");
-const lint = (d: Deck, rule: string) => lintDeck(d).filter((f) => f.rule === rule);
 const tables = (d: Deck, slide = 0) => els(d, slide).filter((e): e is TableEl => e.type === "table");
 
 const TABLE = "운항편\t정시율\t비고\n아침 첫 배\t96%\t날씨 영향 적음\n오후 배\t88%\t물때 영향\n저녁 배\t91%\t승객 많음";

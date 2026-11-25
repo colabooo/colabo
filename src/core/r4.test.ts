@@ -4,19 +4,16 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { getAsset, putAsset } from "./assets";
 import { TALL_PNG, WIDE_PNG } from "./fixtures/images";
-import { newDeck, type Deck, type Element, type ImageEl, type TextEl } from "./model";
+import type { Deck, Element, ImageEl, TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
+import { ok, deckFor, els, named } from "./fixtures/deck";
 import { lintDeck } from "../lint/rules";
 import { textLines } from "./components";
 import { chartPaint, valueLabelShown } from "./chart";
 import { resolveColor, type ChartEl } from "./model";
 import { runAdvances } from "../fonts/registry";
 
-const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
-const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]).deck;
-const els = (d: Deck, slide = 0) => walk(d.slides[slide].elements).map((n) => n.el);
-const named = (d: Deck, name: string, slide = 0) => els(d, slide).find((e) => e.name === name) as TextEl | undefined;
 const runs = (e: Element | undefined) => (e as TextEl).paragraphs.flatMap((p) => p.runs).filter((r) => r.text.trim());
 const PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 /** A width × height photo, calm all over (a night sky). Distinct bytes per photo: an asset's id is its content's hash. */

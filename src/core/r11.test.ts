@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newDeck, slotOf, type ChartEl, type Deck, type Element, type GroupEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
+import { ok, notes, lint, ins } from "./fixtures/deck";
 import { decodeDeck, encodeDeck } from "./file";
 import { getAsset } from "./assets";
 import { lintDeck } from "../lint/rules";
@@ -17,14 +18,10 @@ import { KB_RECIPES } from "../kb";
 import { fitInsert, prepareFitOps } from "../ai/fit";
 import { prepareBatch } from "../ai/batch";
 
-const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
 const deckFor = (preset: string, recipe: string, more: object = {}) => ok(newDeck(), [{ op: "setTheme", preset, recipe, ...more }]).deck;
 const group = (d: Deck, name: string, slide = 0) => d.slides[slide].elements.find((e) => e.name === name) as GroupEl;
 const part = <T extends Element = TextEl>(g: GroupEl, slot: string) => walk(g.children).map((n) => n.el).find((e) => slotOf(e) === slot) as T;
-const notes = (r: { notes?: string[] }) => (r.notes ?? []).join("\n");
-const ins = (slide: number, component: string, text?: Record<string, string>, more: Record<string, unknown> = {}) => ({ op: "insertComponent", slide, component, ...(text && { text }), ...more });
 
-const lint = (d: Deck, rule: string) => lintDeck(d).filter((f) => f.rule === rule);
 const BA = { "before-label": "지금", before: "8시간\n전화와 종이로 접수", "after-label": "도입 뒤", after: "10분\n창구에서 바로 접수" };
 const box = (els: Element[]) => ({ top: Math.min(...els.map((e) => e.y)), bottom: Math.max(...els.map((e) => e.y + e.h)) });
 

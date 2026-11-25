@@ -6,22 +6,16 @@ import { strToU8, zipSync } from "fflate";
 import { DeckSchema, newDeck, slotOf, type Deck, type Element, type GroupEl, type ShapeEl, type TableEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
+import { ok, deckFor, els, notes, lint, ins } from "./fixtures/deck";
 import { decodeDeck, encodeDeck } from "./file";
 import { getAsset, putAsset } from "./assets";
 import { dropUserComponent, putUserComponent } from "./components";
-import { lintDeck } from "../lint/rules";
 
-const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
 const failure = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); return r.ok ? "" : r.message; };
-const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]).deck;
-const els = (d: Deck, slide = 0) => walk(d.slides[slide].elements).map((n) => n.el);
 const group = (d: Deck, name: string, slide = 0) => d.slides[slide].elements.find((e) => e.name === name) as GroupEl;
 const part = (g: GroupEl, slot: string) => walk(g.children).map((n) => n.el).find((e) => slotOf(e) === slot) as TextEl | undefined;
 const textOf = (e: Element | undefined) => (e?.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n");
-const notes = (r: { notes?: string[] }) => (r.notes ?? []).join("\n");
 const sizeOf = (e: Element | undefined) => Math.max(...(e?.paragraphs ?? []).flatMap((p) => p.runs.map((r) => r.size ?? 0)));
-const lint = (d: Deck, rule: string) => lintDeck(d).filter((f) => f.rule === rule);
-const ins = (slide: number, component: string, text?: Record<string, string>, more: Record<string, unknown> = {}) => ({ op: "insertComponent", slide, component, ...(text && { text }), ...more });
 
 describe("r10 M1: a bad slot never blocks a deck from opening", () => {
   // One element of every type at the top level, and the same inside a group inside a group.

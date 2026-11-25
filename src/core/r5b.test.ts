@@ -2,19 +2,13 @@
 // The review of the round-5 fixes (fix/r4-frictions): what it broke and the tests that would have caught it. Examples
 // from other trades (a clinic network, a lab, a ferry line), as in r5.test.ts.
 import { describe, expect, it } from "vitest";
-import { newDeck, type Deck, type Element, type GroupEl, type TableEl, type TextEl } from "./model";
-import { applyOps } from "./ops";
-import { walk } from "./tree";
+import type { Deck, Element, GroupEl, TableEl, TextEl } from "./model";
+import { ok, deckFor, els, named, notes } from "./fixtures/deck";
 import { cellStyle, tableOutset } from "./table";
 import { lintDeck, wordCount } from "../lint/rules";
 
-const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
-const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]).deck;
-const els = (d: Deck, slide = 0) => walk(d.slides[slide].elements).map((n) => n.el);
-const named = (d: Deck, name: string, slide = 0) => els(d, slide).find((e) => e.name === name) as TextEl | undefined;
 const top = (e: Element | undefined) => Math.max(...(e as TextEl).paragraphs.flatMap((p) => p.runs.filter((r) => r.text.trim()).map((r) => r.size ?? 0)));
 const colours = (d: Deck, re: RegExp, slide = 0) => els(d, slide).filter((e) => re.test(e.name)).map((e) => `${e.name}:${(e as TextEl).paragraphs?.[0]?.runs[0]?.color}`).sort();
-const notes = (r: { notes?: string[] }) => (r.notes ?? []).join("\n");
 
 const GRID = { "metric-1": "1,250", "label-1": "Visits a day", "metric-2": "4,800", "label-2": "Tests a week", "metric-3": "9,600", "label-3": "Calls a month" };
 const STEPS = { "step-1": "Book", "step-2": "See", "step-3": "Follow up" };

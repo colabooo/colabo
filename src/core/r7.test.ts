@@ -2,21 +2,15 @@
 // Round 7 fixes (W4b, fix/r5-frictions): what the review of the round-6 fixes found. Examples from other trades (a ferry
 // line, a dental clinic chain, a city library), never the test briefs.
 import { describe, expect, it } from "vitest";
-import { newDeck, type Deck, type GroupEl, type TextEl } from "./model";
+import type { Deck, GroupEl, TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
-import { lintDeck } from "../lint/rules";
+import { ok, deckFor, els, named, notes, lint } from "./fixtures/deck";
 import { mixLine } from "./outline";
 
-const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
-const deckFor = (preset: string, recipe: string) => ok(newDeck(), [{ op: "setTheme", preset, recipe }]).deck;
-const els = (d: Deck, slide = 0) => walk(d.slides[slide].elements).map((n) => n.el);
-const named = (d: Deck, name: string, slide = 0) => els(d, slide).find((e) => e.name === name) as TextEl | undefined;
 const group = (d: Deck, slide = 0, i = 0) => d.slides[slide].elements[i] as GroupEl;
-const notes = (r: { notes?: string[] }) => (r.notes ?? []).join("\n");
 const textOf = (e: TextEl | undefined) => (e?.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n");
 const top = (e: TextEl | undefined) => Math.max(...(e?.paragraphs ?? []).flatMap((p) => p.runs.filter((r) => r.text.trim()).map((r) => r.size ?? 0)));
-const lint = (d: Deck, rule: string) => lintDeck(d).filter((f) => f.rule === rule);
 /** Every slot a note says was left off is not drawn. */
 const leftOffTrue = (d: Deck, n: string, slide = 0) => {
   const said = [...n.matchAll(/left off ((?:"[^"]+"(?:, )?)+)/g)].flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]));

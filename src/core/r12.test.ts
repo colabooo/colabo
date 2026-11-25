@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newDeck, slotOf, type ChartEl, type Deck, type Element, type GroupEl, type TableEl, type TextEl } from "./model";
 import { applyOps, holdPlan } from "./ops";
 import { walk } from "./tree";
+import { ok, notes, lint, ins } from "./fixtures/deck";
 import { getComponent } from "./components";
 import { getAsset, putAsset } from "./assets";
 import { fitOps } from "./fit";
@@ -12,19 +13,14 @@ import { copyOps } from "../editor/clipboard";
 import { barFill, cartesianLayout, chartFont, endLabelW, labelValue, touchingLabels } from "./chart";
 import { familyAdvances } from "../fonts/registry";
 import { chartXml } from "../export/pptx/chart";
-import { lintDeck } from "../lint/rules";
 import { prepareFitOps } from "../ai/fit";
 import { prepareBatch } from "../ai/batch";
 
-const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
 const deckFor = (preset: string, recipe: string, more: object = {}) => ok(newDeck(), [{ op: "setTheme", preset, recipe, ...more }]).deck;
 const group = (d: Deck, name: string, slide = 0) => d.slides[slide].elements.find((e) => e.name === name) as GroupEl;
 const part = <T extends Element = TextEl>(g: GroupEl, slot: string) => walk(g.children).map((n) => n.el).find((e) => slotOf(e) === slot) as T;
 const textOf = (e: Element | undefined) => (e?.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n");
 const sizeOf = (e: Element) => Math.max(...(e.paragraphs ?? []).flatMap((p) => p.runs.map((r) => r.size ?? 0)));
-const notes = (r: { notes?: string[] }) => (r.notes ?? []).join("\n");
-const ins = (slide: number, component: string, text?: Record<string, string>, more: Record<string, unknown> = {}) => ({ op: "insertComponent", slide, component, ...(text && { text }), ...more });
-const lint = (d: Deck, rule: string) => lintDeck(d).filter((f) => f.rule === rule);
 
 const PAGE = { "section-label": "2. 이용 현황", title: "지점 이용", headline: "강변관이 대출을 이끌었다", body: "강변관 대출은 두 해 이어 늘었다\n북부관은 공사로 한 달 닫았다", source: "자료: 도서관 통계" };
 const PAIR = { "chart-1-title": "대출(만 권)", "chart-1": "관\t대출\n강변\t14\n중앙\t12\n북부\t9", "chart-2-title": "방문(만 명)", "chart-2": "관\t방문\n강변\t21\n중앙\t18\n북부\t11" };

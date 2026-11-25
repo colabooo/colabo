@@ -516,7 +516,7 @@ describe("handleTool", () => {
       expect((await handleTool("render", { slide: 0, deck: "/Users/kim/other.colabo" })).ok).toBe(false);
       // A network path is never looked up: that would reach out to its host.
       vi.mocked(invoke).mockClear();
-      for (const deck of ["//host/share/a.colabo", String.raw`\host\share.colabo`]) expect((await handleTool("render", { slide: 0, deck })).ok).toBe(false);
+      for (const deck of ["//host/share/a.colabo", "\\\\host\\share\\a.colabo"]) expect((await handleTool("render", { slide: 0, deck })).ok).toBe(false);
       expect(vi.mocked(invoke)).not.toHaveBeenCalled();
     });
 

@@ -7,7 +7,7 @@ import { cellColours, getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { busyShare, calmAdvice, inBand, inkOf } from "../core/components";
 import { RULES, num } from "../kb";
-import { paras, hasText, q, layoutOf, FURNITURE } from "./common";
+import { paras, hasText, q, layoutOf, FURNITURE, shownOpacity } from "./common";
 import { hexOf, paintHexes, alphaOf, over, layer, isGradient, gradientAt } from "./paint";
 
 // ---- depth (spec v3 M1, M5): gradients, text over photos, one photo treatment ----
@@ -42,9 +42,7 @@ export function gradientUse(theme: Theme, slide: Slide, els: Element[]): string[
 export function textOnImage(theme: Theme, slide: Slide, els: Element[], strict: boolean): [string, string][] {
   const out: [string, string][] = [];
   // What shows of an element is its own opacity times its groups' (a hand-made scrim grouped with its photo).
-  const shown = new Map<string, number>();
-  const walkOp = (list: Element[], k: number) => { for (const e of list) { const o = k * (e.opacity ?? 1); if (e.type === "group") walkOp(e.children, o); else shown.set(e.id, o); } };
-  walkOp(slide.elements, 1);
+  const shown = new Map(shownOpacity(slide.elements));
   const opacity = (e: Element) => shown.get(e.id) ?? e.opacity ?? 1;
   const meets = (a: Element, b: Element) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const floor = paintHexes(theme, slide.background)?.[0]?.slice(0, 7) ?? "#000000";

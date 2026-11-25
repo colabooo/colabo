@@ -80,10 +80,10 @@ export const isRich = (els: Element[]) => els.some((e) => e.type === "image" || 
 /** A cover, section or statement slide: little text and no chart, table or image. */
 export const sparseSlide = (s: Slide) => { const els = leaves(s); return !isRich(els) && words(els) <= 20; };
 
+/** What shows of each leaf: its own opacity times its groups'. */
+export const shownOpacity = (els: Element[], k = 1): [string, number][] => els.flatMap((e): [string, number][] => { const o = k * (e.opacity ?? 1); return e.type === "group" ? shownOpacity(e.children, o) : [[e.id, o]]; });
 /** Leaves shown at the dimmed strength or fainter (rules.json emphasis.dimOpacity max), their groups' opacity included. */
 export function dimmedLeaves(slide: Slide): Set<string> {
-  const out = new Set<string>(), max = num("emphasis.dimOpacity", "max");
-  const go = (els: Element[], k: number) => { for (const e of els) { const o = k * (e.opacity ?? 1); if (e.type === "group") go(e.children, o); else if (o <= max + 1e-9) out.add(e.id); } };
-  go(slide.elements, 1);
-  return out;
+  const max = num("emphasis.dimOpacity", "max");
+  return new Set(shownOpacity(slide.elements).filter(([, o]) => o <= max + 1e-9).map(([id]) => id));
 }

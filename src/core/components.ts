@@ -1278,35 +1278,42 @@ function specList(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk",
 }
 /** Before and after: each a number (a figure and its unit, at display size; the after one in the accent) with a line
  * on it under it in the body role (`before-note`; a second line given in `before` goes there), or, when either is not a
- * short figure, a sentence in the lead role; labels over them; the after side on a surface panel. */
-function beforeAfter(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk"): Element[] {
+ * short figure, a sentence in the lead role; labels over them; the after side on a surface panel. Given a room (the body
+ * area under its title, an h) the panel opens to it, its air up to BA_AIR more, the figures as large as both let them be. */
+const BA_AIR = 0.7;
+function beforeAfter(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "talk", _recipe?: string, room?: number): Element[] {
   const heads = [f.before ?? "How it was, in a short sentence", f.after ?? "How it is now, in a short sentence"];
   const notes = [f["before-note"] ?? "", f["after-note"] ?? ""], w = 440;
   const numeric = filled(f) && heads.every(isFigure);
   const ds = roleStyle("display", scale, hangulIn(...heads)), dfc = faceOf(theme, ds, wideOf(sq, "before"));
   // `size` caps the figures (r5 C11: 128px on one slide, 112px on the next, with no way to hold them at one size).
   const cap = capOf(f) ?? Infinity, nsizes = [...roleLadder("display", scale, hangulIn(...heads)), 64, 56].filter((z) => z <= cap);
-  const nsize = nsizes.find((z) => heads.every((x) => numberWidth(x, z, dfc) <= w * 0.94)) ?? (nsizes.length ? 56 : Math.max(24, Math.floor(cap)));
   const bs = roleStyle("body", scale, hangulIn(...notes), { color: "muted" }), ls = roleStyle("lead", scale, hangulIn(...heads));
   const noteSize = sizeFor(notes.filter(Boolean).concat(notes.every((x) => !x) ? ["x"] : []), roleLadder("body", scale, hangulIn(...notes)), w, 2, faceOf(theme, bs, wideOf(sq, "before-note")));
   const noteH = notes.some(Boolean) ? Math.ceil(Math.min(3, most(notes, noteSize, w, faceOf(theme, bs))) * noteSize * koLh(notes, bs.lh ?? 1.5)) + 4 : 0;
   const leadSize = sizeFor(heads, roleLadder("lead", scale, hangulIn(...heads)), w, 3, faceOf(theme, ls, wideOf(sq, "before")));
-  const headH = numeric ? Math.ceil(nsize * 1.1) : Math.ceil(Math.min(3, most(heads, leadSize, w, faceOf(theme, ls))) * leadSize * (ls.lh ?? 1.3)) + 4;
   const lab = roleStyle("body", scale, hangulIn(f["before-label"], f["after-label"]), { weight: 600 }), labH = Math.ceil(lab.size! * 1.4) + 4;
-  const inner = labH + 16 + headH + (noteH ? 12 + noteH : 0), panelH = inner + 80, top = centred(panelH, 176);
+  // A room too small for the figures at that size takes a smaller one, then tighter air.
+  const rest = labH + 16 + (noteH ? 12 + noteH : 0) + 48, nfits = nsizes.filter((z) => heads.every((x) => numberWidth(x, z, dfc) <= w * 0.94));
+  const nsize = nfits.find((z) => room === undefined || rest + Math.ceil(z * 1.1) <= room) ?? nfits.at(-1) ?? (nsizes.length ? 56 : Math.max(24, Math.floor(cap)));
+  const headH = numeric ? Math.ceil(nsize * 1.1) : Math.ceil(Math.min(3, most(heads, leadSize, w, faceOf(theme, ls))) * leadSize * (ls.lh ?? 1.3)) + 4;
+  const inner = labH + 16 + headH + (noteH ? 12 + noteH : 0), plain = inner + 80;
+  const panelH = room === undefined ? plain : Math.max(inner + 48, Math.min(room, Math.round(plain * (1 + BA_AIR)))), top = centred(panelH, 176);
+  // The panel's extra height goes round its words: most over and under them, some between the label and the figure.
+  const extra = panelH - plain, gap = 16 + Math.max(0, Math.round(extra * 0.2)), noteGap = 12 + Math.max(0, Math.round(extra * 0.06)), pad = Math.round((panelH - (labH + gap + headH + (noteH ? noteGap + noteH : 0))) / 2);
   const side = (k: "before" | "after", x: number) => {
-    const after = k === "after", y = top + 40;
+    const after = k === "after", y = top + pad;
     return [
       text(`${k}-label`, x, y, w, labH, after ? "After" : "Before", { ...lab, color: after ? "text" : "muted" }),
       numeric
-        ? text(k, x, y + labH + 16, w, headH, after ? "20분" : "2시간", { ...ds, size: nsize, lh: 1.1, tracking: -10, color: after ? "accent1" : "muted" })
-        : text(k, x, y + labH + 16, w, headH, after ? "How it is now, in a short sentence" : "How it was, in a short sentence", { ...ls, size: leadSize, color: after ? "text" : "muted" }),
-      ...(noteH ? [text(`${k}-note`, x, y + labH + 16 + headH + 12, w, noteH, "", { ...bs, size: noteSize })] : []),
+        ? text(k, x, y + labH + gap, w, headH, after ? "20분" : "2시간", { ...ds, size: nsize, lh: 1.1, tracking: -10, color: after ? "accent1" : "muted" })
+        : text(k, x, y + labH + gap, w, headH, after ? "How it is now, in a short sentence" : "How it was, in a short sentence", { ...ls, size: leadSize, color: after ? "text" : "muted" }),
+      ...(noteH ? [text(`${k}-note`, x, y + labH + gap + headH + noteGap, w, noteH, "", { ...bs, size: noteSize })] : []),
     ];
   };
   // The arrow at the panel's middle, or on the heads' top when that is a few px off it (lint near-align: a sentence pair's
   // middle fell 1–2px from its heads' top).
-  const mid = top + Math.round(panelH / 2), headY = top + 40 + labH + 16;
+  const mid = top + Math.round(panelH / 2), headY = top + pad + labH + gap;
   return [
     ...side("before", 80),
     ...arrow("arrow", 556, Math.abs(mid - headY) <= 6 ? headY : mid, 56, "text"),
@@ -2265,7 +2272,7 @@ export function reachOf(recipe: string | undefined) { return Math.ceil((kbNum("l
 /** Built-ins whose rows an insert's h lays out over that height (r2): row pitch and air grow within ROW_AIR, a short row
  * steps its type up inside the deck's scale, the block hangs from the box's top when it still falls short (dropping only
  * to reach the balance line). */
-export const FILLABLE = new Set(["spec-list", "comparison", "metric-grid", "metric-grid-2", "metric-grid-4", "table-clean", "closing", "process", "timeline-years", "chart-pair", "pricing"]);
+export const FILLABLE = new Set(["spec-list", "comparison", "metric-grid", "metric-grid-2", "metric-grid-4", "table-clean", "closing", "process", "timeline-years", "chart-pair", "pricing", "before-after"]);
 /** The children moved so their block (furniture and full-bleed parts aside) starts at `top`, centred in `h` when shorter
  * (h 0: at the top), and low enough to reach `reach` (lint vertical-balance) when the box reaches it (r3 B9: a metric
  * row centred in the body area the balance advice names, y 244 h 388, ended 2px short of a read page's 77%). */

@@ -101,6 +101,14 @@ function chartOverlaps(el: Element, below: Element[], seen: (a: string, b: strin
     return w >= CHART_TOUCH && h >= CHART_TOUCH && !inside ? [[t.id, `the chart ${q(c)} (to y ${Math.round(c.y + c.h)}) and the text ${q(t)} (from y ${Math.round(k.y)}) overlap by ${Math.round(w)}×${Math.round(h)}px; make the chart end 16px or more above it (on a report page insertComponent with "replace" and "h", no "y", shares the area again), or move the text`]] : [];
   });
 }
+/** A body panel that runs into the furniture's band, over a slide number or a source (round r7 C8: a panel moved down to y 700
+ * lay under the number, and lint had no issue). A panel that bleeds off the slide or spans it is a ground, not this. */
+function panelOverFurniture(el: Element, els: Element[], seen: (a: string, b: string) => boolean, theme: Theme): string | undefined {
+  if (el.type !== "text" || !hasText(el) || !FURNITURE.has(slotOf(el)) || !inBand(el)) return undefined;
+  const i = inkOf(el, theme), over = els.find((o) => o.type === "shape" && o.geometry !== "line" && o.fill !== undefined && (o.opacity ?? 1) > 0.1 && o.w < 1200 && o.h >= 24 && o.y > 4 && o.y + o.h < SLIDE_H - 4 && seen(el.id, o.id)
+    && (el.y >= 360 ? o.y < 620 : o.y + o.h > 64) && Math.min(o.x + o.w, i.x + i.w) - Math.max(o.x, i.x) >= 4 && Math.min(o.y + o.h, i.y + i.h) - Math.max(o.y, i.y) >= 4);
+  return over && `the panel ${q(over)} (y ${Math.round(over.y)}–${Math.round(over.y + over.h)}) runs over the page furniture ${q(el)} (y ${Math.round(i.y)}–${Math.round(i.y + i.h)}); end the body at y 632`;
+}
 function overlaps(el: Element, below: Element[], seen: (a: string, b: string) => boolean): string[] {
   if (!hasText(el)) return [];
   return below.filter((o) => hasText(o) && seen(el.id, o.id)).flatMap((o) => {
@@ -997,6 +1005,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       const below = els.slice(0, i);
       push("off-canvas", offCanvas(el), el.id);
       for (const m of overlaps(el, below, seen)) push("text-overlap", m, el.id);
+      push("text-overlap", panelOverFurniture(el, els, seen, theme), el.id);
       for (const [id, m] of chartOverlaps(el, below, seen, theme)) push("text-overlap", m, id);
       if (el.type === "table") {
         for (const {row,col,cell} of anchors(el)) {

@@ -7,6 +7,7 @@ import { applyOps } from "./ops";
 import { walk } from "./tree";
 import { decodeDeck, encodeDeck } from "./file";
 import { getAsset } from "./assets";
+import { lintDeck } from "../lint/rules";
 
 const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
 const deckFor = (preset: string, recipe: string, more: object = {}) => ok(newDeck(), [{ op: "setTheme", preset, recipe, ...more }]).deck;
@@ -14,6 +15,10 @@ const group = (d: Deck, name: string, slide = 0) => d.slides[slide].elements.fin
 const part = <T extends Element = TextEl>(g: GroupEl, slot: string) => walk(g.children).map((n) => n.el).find((e) => slotOf(e) === slot) as T;
 const notes = (r: { notes?: string[] }) => (r.notes ?? []).join("\n");
 const ins = (slide: number, component: string, text?: Record<string, string>, more: Record<string, unknown> = {}) => ({ op: "insertComponent", slide, component, ...(text && { text }), ...more });
+
+const lint = (d: Deck, rule: string) => lintDeck(d).filter((f) => f.rule === rule);
+const BA = { "before-label": "지금", before: "8시간\n전화와 종이로 접수", "after-label": "도입 뒤", after: "10분\n창구에서 바로 접수" };
+const box = (els: Element[]) => ({ top: Math.min(...els.map((e) => e.y)), bottom: Math.max(...els.map((e) => e.y + e.h)) });
 
 const PAGE = { "section-label": "2. 이용 현황", title: "지점 이용", headline: "강변관이 대출을 이끌었다", body: "강변관 대출은 두 해 이어 늘었다\n북부관은 공사로 한 달 닫았다", source: "자료: 도서관 통계, 2025년 결산" };
 const PAIR = { "chart-1-title": "대출(만 권)", "chart-1": "관\t대출\n강변\t14\n중앙\t12\n북부\t9", "chart-2-title": "방문(만 명)", "chart-2": "관\t방문\n강변\t21\n중앙\t18\n북부\t11" };
@@ -72,5 +77,45 @@ describe("r11 item 2: a report page's blocks keep their parts and their hand edi
   it("a replaced group keeps its animations", () => {
     const d = ok(deckFor("forest", "pitch"), [ins(0, "hero-stat", { number: "42%", caption: "예약한 환자" }), { op: "setAnimations", slide: 0, animations: [{ target: "hero-stat", kind: "entrance", effect: "fade", trigger: "onClick" }] }]).deck;
     expect(ok(d, [ins(0, "hero-stat", { caption: "앱으로 예약한 환자" }, { replace: "hero-stat" })]).deck.slides[0].animations).toEqual(d.slides[0].animations);
+  });
+});
+
+describe("r11 item 3: before-after keeps its title and fills the body area (C8, C9)", () => {
+  const body = (g: GroupEl) => g.children.filter((e) => !/^(title|source)$/.test(slotOf(e)));
+  for (const recipe of ["pitch", "keynote", "report"])
+    it(`${recipe}: y is the block's box, never the title's, and nothing reaches the foot band`, () => {
+      const d = ok(deckFor("forest", recipe), [ins(0, "before-after", { title: "접수가 열 배 빨라졌습니다", source: "자료: 병원 제공 현황", ...BA }), ins(0, "page-furniture", { "section-label": "도입 효과" })]).deck;
+      const g = group(d, "before-after"), title = part(g, "title"), { top, bottom } = box(body(g));
+      // Under its title the panel opens to the body area: at least 70% of it, where 215px of 456 was drawn before.
+      expect(bottom).toBeLessThanOrEqual(632);
+      expect(bottom - top).toBeGreaterThanOrEqual(0.7 * (632 - top));
+      const moved = ok(d, [ins(0, "before-after", undefined, { replace: "before-after", y: 244 })]).deck, m = group(moved, "before-after"), b = box(body(m));
+      expect(part(m, "title").y).toBe(title.y);
+      expect(b.top).toBe(244);
+      expect(b.bottom).toBeLessThanOrEqual(632);
+      const boxed = ok(d, [ins(0, "before-after", undefined, { replace: "before-after", y: 200, h: 260 })]).deck, k = box(body(group(boxed, "before-after")));
+      expect([k.top, k.bottom <= 461]).toEqual([200, true]);
+      for (const x of [d, moved, boxed]) expect(lint(x, "text-overlap")).toEqual([]);
+    });
+
+  it("figures step down before the panel runs past a small box, and sentences fit one too", () => {
+    for (const t of [BA, { before: "접수에 하루가 걸리고 두 번 다시 적습니다", after: "창구에서 열 분이면 끝나고 다시 적지 않습니다" }]) {
+      const d = ok(deckFor("forest", "pitch"), [ins(0, "before-after", { title: "접수가 빨라졌습니다", ...t }, { y: 200, h: 200 })]).deck;
+      const { top, bottom } = box(body(group(d, "before-after")));
+      expect(top).toBe(200);
+      expect(bottom - top).toBeLessThanOrEqual(t === BA ? 260 : 230);
+    }
+  });
+
+  it("without a title or a box it is drawn as before", () => {
+    const g = group(ok(deckFor("forest", "pitch"), [ins(0, "before-after", BA)]).deck, "before-after"), p = part<Element>(g, "after-panel");
+    expect(p.h).toBeLessThan(330);
+  });
+
+  it("lint says when a panel runs over the slide number or a source, and not for a ground or a panel above them", () => {
+    const d = ok(deckFor("forest", "pitch"), [ins(0, "page-furniture", { "section-label": "도입 효과" })]).deck;
+    const panel = (x: number, y: number, w: number, h: number) => ok(d, [{ op: "add", slide: 0, index: 0, element: { type: "shape", name: "panel", geometry: "rect", x, y, w, h, fill: "surface" } }]).deck;
+    expect(lint(panel(640, 400, 560, 300), "text-overlap").map((f) => f.message)).toEqual([expect.stringMatching(/^the panel "panel" \(y 400–700\) runs over the page furniture "page-number" .*end the body at y 632$/)]);
+    for (const x of [panel(640, 400, 560, 232), panel(0, 0, 1280, 720), panel(640, 0, 640, 720), panel(640, 400, 440, 300)]) expect(lint(x, "text-overlap")).toEqual([]);
   });
 });

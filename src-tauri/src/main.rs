@@ -12,6 +12,7 @@ mod install;
 mod mcp;
 mod recovery;
 mod lifecycle;
+mod video;
 #[cfg(target_os = "macos")]
 mod menu;
 #[cfg(target_os = "macos")]
@@ -70,6 +71,7 @@ fn main() {
                 std::process::exit(if running { 0 } else { 1 })
             });
             app.manage(store);
+            video::clean_temp();
             // Without it the library commands fail and the editor says so; decks still work.
             match components::ComponentStore::open(app.path().app_data_dir()?) {
                 Ok(components) => _ = app.manage(components),
@@ -83,8 +85,9 @@ fn main() {
             files::path_exists,
             files::same_file,
             files::save_font_files,
-            files::ffmpeg_available,
-            files::ffmpeg_mp4,
+            files::check_writable,
+            video::ffmpeg_available,
+            video::ffmpeg_mp4,
             recovery::recovery_read,
             recovery::recovery_write,
             recovery::recovery_clear,
@@ -111,6 +114,7 @@ fn main() {
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 bridge::remove_session();
+                video::stop();
             }
             lifecycle::on_event(app, event)
         });

@@ -6,7 +6,7 @@ import { inTauri } from "../env";
 import { missingFonts } from "../export/fonts";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
-import { saveMp4 } from "../export/video";
+import { saveMp4, videoJob } from "../export/video";
 import { pathExists, saveFontFiles, writeBytes } from "./fileio";
 import { getState } from "./store";
 import { t, type Key } from "../i18n";
@@ -66,7 +66,7 @@ export function ExportMenu({ menu, run, setStatus }: { menu: ReturnType<typeof u
   const [busy, setBusy] = useState(false);
   const timer = useRef<number>(undefined);
 
-  const pick = ([, choose, write]: Item) => {
+  const pick = ([key, choose, write]: Item) => {
     setOpen(false);
     if (!inTauri()) return console.warn("export: not running in Tauri");
     setBusy(true);
@@ -76,8 +76,10 @@ export function ExportMenu({ menu, run, setStatus }: { menu: ReturnType<typeof u
         if (!target) return;
         clearTimeout(timer.current);
         setStatus({ text: t("exporting") });
+        // A video takes minutes: say how far it is.
+        const progress = key === "exportMp4" && window.setInterval(() => { const job = videoJob(); if (job) setStatus({ text: t("exportingVideo", { n: Math.floor((100 * job.done) / job.total) }) }); }, 500);
         try {
-          const warning = await write(target);
+          const warning = await write(target).finally(() => progress && clearInterval(progress));
           setStatus({ text: t("exportedTo", { file: fileName(target) }), warning: warning || null });
           timer.current = window.setTimeout(() => setStatus(null), 5000);
         } catch (e) {

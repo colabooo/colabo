@@ -27,7 +27,8 @@ export const captureSlideWithText = (slide: Slide, theme: Theme, opts: CaptureOp
 
 /** The frame `at` (0–1) of the transition into `next` from `prev`: the presenter's two layers (Presenter.tsx), `prev`
  * with every click done and `next` before its first, under the presenter's own animations, paused at that point. */
-export const captureTransition = (prev: Slide, next: Slide, theme: Theme, at: number, pixelRatio = 1) =>
+export const captureTransition = (prev: Slide, next: Slide, theme: Theme, at: number) => transitionFrame(prev, next, theme, { at }, (root) => rasterize(root, SLIDE_W, SLIDE_H));
+const transitionFrame = <T>(prev: Slide, next: Slide, theme: Theme, play: { at: number; full?: boolean }, draw: (root: HTMLElement) => Promise<T>) =>
   withTimeout(
     withOffscreen(
       createElement("div", { style: { position: "relative", width: SLIDE_W, height: SLIDE_H, overflow: "hidden" } },
@@ -36,25 +37,32 @@ export const captureTransition = (prev: Slide, next: Slide, theme: Theme, at: nu
             createElement(SlideView, { slide, theme, scale: 1, hidden: hiddenAt(slide, i ? -1 : Infinity) })))),
       async (root) => {
         const [from, to] = Array.from(root.children) as HTMLElement[];
-        await playTransition({ from, to }, next.transition, prev, next, { at });
-        return rasterize(root, SLIDE_W, SLIDE_H, pixelRatio);
+        await playTransition({ from, to }, next.transition, prev, next, play);
+        return draw(root);
       },
     ),
     10_000,
     "capture timed out",
   );
 
-/** The frame `ms` into click step `step` of `slide` (0: what plays on entering it), as the presenter plays it: the
- * slide as the step before left it, the step's animations paused there. */
-export const captureStepAt = (slide: Slide, theme: Theme, step: number, ms: number, pixelRatio = 1) =>
-  withTimeout(
+/** A frame of the deck played through, on a canvas of 1280×720 × `ratio`: click state `step` (0: on entering the slide);
+ * with `ms` that far into the step's animations (the slide as the step before left it, they paused there); with `from`,
+ * `at` (0–1) into the transition from that slide. The deck's own motion whatever this computer's reduced-motion setting:
+ * the frames are for others. */
+export type Frame = { slide: Slide; step: number; ms?: number } | { slide: Slide; from: Slide; at: number };
+export function drawFrame(f: Frame, theme: Theme, ratio: number): Promise<HTMLCanvasElement> {
+  const draw = (root: HTMLElement) => drawNode(root, SLIDE_W, SLIDE_H, ratio, paintColor(theme, f.slide.background));
+  if ("from" in f) return transitionFrame(f.from, f.slide, theme, { at: f.at, full: true }, draw);
+  const { slide, step, ms } = f;
+  return withTimeout(
     withOffscreenSlide(slide, theme, async (root) => {
-      await playStep(root, slide, step, { at: ms });
-      return rasterize(root, SLIDE_W, SLIDE_H, pixelRatio);
-    }, hiddenAt(slide, step - 1)),
+      if (ms !== undefined) await playStep(root, slide, step, { at: ms, full: true });
+      return draw(root);
+    }, hiddenAt(slide, ms === undefined ? step : step - 1)),
     10_000,
     "capture timed out",
   );
+}
 
 export const toBytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 
@@ -368,6 +376,14 @@ function painter(W: number, H: number) {
 }
 
 export async function rasterize(node: HTMLElement, width: number, height: number, pixelRatio = 1, format: "png" | "jpeg" = "png", quality = 0.92, background?: string, stage: (at: string) => void = () => {}) {
+  // JPEG has no alpha: white, then the slide background (may be unknown or translucent), so nothing turns black.
+  const out = await drawNode(node, width, height, pixelRatio, background ?? (format === "jpeg" ? "#fff" : undefined), stage);
+  const url = out.toDataURL(`image/${format}`, quality);
+  return url.slice(url.indexOf(",") + 1);
+}
+
+/** The node's picture on a canvas, over white and `background` when one is given. */
+async function drawNode(node: HTMLElement, width: number, height: number, pixelRatio: number, background?: string, stage: (at: string) => void = () => {}): Promise<HTMLCanvasElement> {
   // Inline stored bytes: WebKit cannot rasterize blob URLs, and CSP blocks fetching them.
   await Promise.all(Array.from(node.querySelectorAll("img")).map(async (img) => {
     if (!img.src.startsWith("blob:")) return;
@@ -410,14 +426,12 @@ export async function rasterize(node: HTMLElement, width: number, height: number
     const out = document.createElement("canvas");
     out.width = W; out.height = H;
     const ctx = out.getContext("2d")!;
-    // JPEG has no alpha: white, then the slide background (may be unknown or translucent), so nothing turns black.
-    if (format === "jpeg" || background !== undefined) {
+    if (background !== undefined) {
       ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = background ?? "#fff"; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = background; ctx.fillRect(0, 0, W, H);
     }
     ctx.drawImage(checked.canvas, 0, 0);
-    const url = out.toDataURL(`image/${format}`, quality);
-    return url.slice(url.indexOf(",") + 1);
+    return out;
   }
   // WebKit may not paint images at all for a hidden page.
   throw Error(pageHidden() ? HIDDEN_CAPTURE : INCOMPLETE_CAPTURE);

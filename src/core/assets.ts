@@ -195,9 +195,17 @@ export function assetUrl(id: string): string {
   if (!urls.has(id)) urls.set(id, URL.createObjectURL(new Blob([new Uint8Array(asset.bytes)], { type: asset.mime })));
   return urls.get(id)!;
 }
+const pins = new Set<ReadonlySet<string>>();
+/** Keeps these assets whatever document is opened, until the returned function is called (a long export draws them). */
+export function pinAssets(ids: string[]): () => void {
+  const pin = new Set(ids);
+  pins.add(pin);
+  return () => void pins.delete(pin);
+}
+
 export function clearAssets(keep: ReadonlySet<string> = new Set()) {
   for (const id of assets.keys()) {
-    if (keep.has(id)) continue;
+    if (keep.has(id) || [...pins].some((p) => p.has(id))) continue;
     const url = urls.get(id);
     if (url) URL.revokeObjectURL(url);
     urls.delete(id); assets.delete(id);

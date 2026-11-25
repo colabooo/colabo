@@ -34,7 +34,7 @@ step("A adds a box", !(await call(a, "apply", { label: "A box", ops: [box("box-a
 await call(a, "outline");
 step("B adds a box", !(await call(b, "apply", { label: "B box", ops: [box("box-b", 760, 200, "surface")] })).isError);
 const noted = text(await call(a, "apply", { label: "A moves", ops: [{ op: "update", target: "box-a", props: { y: 240 } }] }));
-step("A's apply names B's change", /Other agents:\n- agent-b changed slide 1 \[s_\w+\] after you last read it/.test(noted), noted.split("\n").find((l) => l.includes("agent-b")));
+step("A's apply names B's change", /Other agents:\n- agent-b changed slide 1 \[s_\w+\] index 0 after you last read it/.test(noted), noted.split("\n").find((l) => l.includes("agent-b")));
 const quiet = text(await call(a, "apply", { label: "A again", ops: [{ op: "update", target: "box-a", props: { y: 260 } }] }));
 step("no note when nothing changed since", !quiet.includes("Other agents"));
 

@@ -17,7 +17,7 @@ import { fontWarning } from "../export/fonts";
 import contract from "../shared/contract.json";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
-import { saveMp4 } from "../export/video";
+import { saveMp4, videoJob } from "../export/video";
 import { flushRecovery } from "../editor/recovery-lifecycle";
 import { encodeCarried } from "../editor/carry";
 import { getState, markSaved, savedDeck, setAgent, setAi, setDeck, undo, type State } from "../editor/store";
@@ -247,7 +247,8 @@ function findSlide(ref: unknown) {
 }
 
 // Read-only (no op, no dirty flag), so it runs while paused or presenting.
-async function exportTool({ format, path, steps, slide: ref, overwrite, fonts, hold }: any): Promise<ToolResult> {
+// `free`: an MP4 is minutes of drawing the deck as it is now, so the calls behind it go on meanwhile.
+async function exportTool({ format, path, steps, slide: ref, overwrite, fonts, hold }: any, free?: () => void): Promise<ToolResult> {
   if (!contract.exportFormats.includes(format)) return err("export: format must be pptx, pdf, png or mp4");
   if (hold !== undefined && (format !== "mp4" || typeof hold !== "number" || !(hold >= 0.5 && hold <= 30))) return err("export: hold (0.5 to 30 seconds) goes only with format mp4");
   if (fonts !== undefined && (format !== "pptx" || typeof fonts !== "boolean")) return err("export: fonts (true or false) goes only with format pptx");
@@ -262,7 +263,10 @@ async function exportTool({ format, path, steps, slide: ref, overwrite, fonts, h
     const exists = await existsError("export", path, overwrite);
     if (exists) return exists;
     if (format === "mp4") {
-      const { seconds, encoder } = await saveMp4(deck, path, { hold });
+      const before = async () => { const there = await existsError("export", path, overwrite); if (there && !there.ok) throw new Error(there.error); };
+      const drawn = saveMp4(deck, path, { hold, before });
+      free?.();
+      const { seconds, encoder } = await drawn;
       return ok(`Exported ${deck.slides.length} slide${deck.slides.length === 1 ? "" : "s"} to ${path} (${seconds.toFixed(2)} s, 1920×1080, 30 fps, H.264 by ${encoder}, no sound)`);
     }
     const bytes =
@@ -282,7 +286,7 @@ async function exportTool({ format, path, steps, slide: ref, overwrite, fonts, h
   return ok(`Exported ${n} slide${n === 1 ? "" : "s"} to ${path}${pages}${warning ? `\n${warning}` : ""}${handoff}`);
 }
 
-export async function handleTool(tool: string, args: any, agent?: Agent): Promise<ToolResult> {
+export async function handleTool(tool: string, args: any, agent?: Agent, free?: () => void): Promise<ToolResult> {
   args ??= {};
   const name = tool as ToolName; // tsc rejects a case missing from the catalog (tools.ts) and a catalog name without a case
   const wrong = args.deck === undefined ? null : await wrongDeck(args.deck);
@@ -437,7 +441,7 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
       }
     }
     case "export":
-      return exportTool(args);
+      return exportTool(args, free);
     default:
       name satisfies never;
       return err(`unknown tool: ${tool}`);
@@ -458,31 +462,36 @@ function callStatus(by = ""): string[] {
   // Told to the agent whose call it was; where that may have been a client that reconnects for each, to the next to ask.
   const mine = late.filter((l) => l.by === by || heardOnce(l.by));
   late.splice(0, late.length, ...late.filter((l) => !mine.includes(l)).slice(-20));
-  return [...(now ? [now] : []), ...mine.map((l) => `Finished after app_timeout: ${l.text}`)];
+  const video = videoJob();
+  const drawing = video && `Exporting ${video.path}: ${video.done} of ${video.total} frames drawn, started ${Math.round((Date.now() - video.at) / 1000)} s ago (other calls run meanwhile)`;
+  return [...(now ? [now] : []), ...(drawing ? [drawing] : []), ...mine.map((l) => `Finished after app_timeout: ${l.text}`)];
 }
 
-const run = (tool: string, args: unknown, start: () => Promise<boolean>, agent?: Agent): Promise<ToolResult | null> =>
+const run = (tool: string, args: unknown, start: () => Promise<boolean>, agent?: Agent, free?: () => void): Promise<ToolResult | null> =>
   start()
-    .then((go) => (go ? handleTool(tool, args, agent) : null))
+    .then((go) => (go ? handleTool(tool, args, agent, free) : null))
     .catch((e): ToolResult => err(String(e instanceof Error ? e.message : e)));
 
-/** Other calls run one at a time: a render waits for visible apply/pointer work and its commit. `start` says
- * whether the bridge still waits for the call; one it gave up on before its turn is dropped (null). */
+/** Other calls run one at a time (an MP4 export until it has its deck): a render waits for visible apply/pointer work
+ * and its commit. `start` says whether the bridge still waits for the call; one it gave up on before its turn is dropped (null). */
 export function enqueue(tool: string, args: unknown, start = async () => true, agent?: Agent): Promise<ToolResult | null> {
   calls++;
   if (agent) heard(agent.key);
   const answered = <T,>(p: Promise<T>) => p.finally(() => calls--);
   if (READS.has(tool)) return answered(run(tool, args, start, agent));
+  let mine: typeof running = null, free!: () => void;
+  const done = () => { if (running === mine) running = null; };
+  const freed = new Promise<void>((r) => (free = () => (done(), r())));
   const next = tail.then(() =>
     run(tool, args, async () => {
       if (!(await start())) return false;
-      running = { tool, at: Date.now() };
+      running = mine = { tool, at: Date.now() };
       // One call runs at a time, so its cursor, outline and the name on show are this agent's (reads draw nothing).
       if (agent) setAgent(agent.key, agent.name, heardOnce);
       return true;
-    }, agent).finally(() => (running = null)),
+    }, agent, free).finally(done),
   );
-  tail = next;
+  tail = Promise.race([next, freed]);
   return answered(next);
 }
 
@@ -496,7 +505,7 @@ let recycling = false; // the state is handed over and the page is going: start 
 // A reload alone keeps the web process and what WebKit holds in it: the app ends the process and loads the page anew.
 const restart = async () => { if (!(await invoke<boolean>("web_restart").catch(() => false))) location.reload(); };
 export async function recycleIfLarge(reload = restart): Promise<boolean> {
-  const idle = (s = getState()) => !calls && !s.editing && !s.interaction && !s.imagesBusy && !s.presenting && !s.previewing && !s.ai.job;
+  const idle = (s = getState()) => !calls && !s.editing && !s.interaction && !s.imagesBusy && !s.presenting && !s.previewing && !s.ai.job && !videoJob();
   if (!idle()) return false;
   // Never a reason to hold a call: a reading that does not come back in 3 s counts as none.
   const mb = await withTimeout(invoke<number | null>("web_footprint"), 3000, "footprint").catch(() => null);

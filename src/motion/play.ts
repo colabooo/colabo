@@ -28,10 +28,10 @@ async function settle(anims: globalThis.Animation[], signal?: AbortSignal) {
  * up front (its fill holds the first frame); afterwards every touched element's visibility is set to
  * hiddenAt(slide, index), whether the step ran out or was finished early. Reduced motion: every
  * entrance/exit becomes a 150 ms fade, all starting together; emphasis is skipped.
- * With `at` the step is left paused `at` ms in, and visibility is not settled.
+ * With `at` the step is left paused `at` ms in, and visibility is not settled. `full`: reduced motion does not apply.
  */
-export async function playStep(root: HTMLElement, slide: Slide, index: number, opts: Opts & { at?: number } = {}): Promise<void> {
-  const reduce = prefersReducedMotion();
+export async function playStep(root: HTMLElement, slide: Slide, index: number, opts: Opts & { at?: number; full?: boolean } = {}): Promise<void> {
+  const reduce = !opts.full && prefersReducedMotion();
   const step = buildSteps(slide.animations)[index];
   const anims: globalThis.Animation[] = [];
   const targets = new Set(step.items.map((it) => it.anim.target));
@@ -70,9 +70,9 @@ const MORPH_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
  * holding a SlideView (`to` above `from` in DOM order); the caller removes `from` afterwards.
  * `at` (0–1) instead leaves every animation paused at that share of the duration, for a still of the frame.
  */
-export async function playTransition(stage: { from: HTMLElement; to: HTMLElement }, t: Transition, prev: Slide, next: Slide, opts: Opts & { at?: number } = {}): Promise<void> {
+export async function playTransition(stage: { from: HTMLElement; to: HTMLElement }, t: Transition, prev: Slide, next: Slide, opts: Opts & { at?: number; full?: boolean } = {}): Promise<void> {
   if (t.effect === "none") return;
-  const reduce = prefersReducedMotion();
+  const reduce = !opts.full && prefersReducedMotion();
   const timing: KeyframeAnimationOptions = { duration: reduce ? REDUCED_MS : t.duration, fill: "forwards" };
   let anims: globalThis.Animation[];
   if (t.effect === "morph" && !reduce) anims = morph(stage, prev, next, { ...timing, easing: MORPH_EASING });

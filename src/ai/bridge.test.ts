@@ -26,6 +26,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => {}) }));
 vi.mock("../editor/recovery-lifecycle", () => ({ flushRecovery: vi.fn(async () => {}) }));
 vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn(), writeBytes: vi.fn(), pathExists: vi.fn(async () => false) }));
 vi.mock("../export/pptx/package", () => ({ exportPptx: vi.fn(() => new Uint8Array([80, 75])) }));
+vi.mock("../export/video", () => ({ saveMp4: vi.fn(), videoJob: vi.fn(() => null) }));
 vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array([37])), exportPng: vi.fn(async () => new Uint8Array([137])) }));
 vi.mock("./capture", () => ({ captureViewport: vi.fn() }));
 vi.mock("../render/capture", () => ({ captureSlide: vi.fn(), captureTransition: vi.fn(), toBytes: (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)) }));
@@ -1632,5 +1633,34 @@ describe("export mp4", () => {
     expect(await bad({ format: "mp4", path: "/tmp/a.mov" })).toEqual({ ok: false, error: "export: path must end with .mp4" });
     vi.mocked(pathExists).mockResolvedValue(true);
     expect(await bad({ format: "mp4", path: "/tmp/a.mp4" })).toEqual({ ok: false, error: "export: /tmp/a.mp4 exists; pass overwrite: true to replace it" });
+    vi.mocked(pathExists).mockResolvedValue(false);
+  });
+
+  // It takes minutes, and every call waits for the one before it.
+  it("holds no call behind it once it has its deck: they run while it is drawn, and it is of the deck as it was", async () => {
+    const { saveMp4 } = await import("../export/video");
+    let end!: (r: { seconds: number; encoder: string }) => void;
+    vi.mocked(saveMp4).mockImplementationOnce(() => new Promise((r) => (end = r)));
+    vi.mocked(pathExists).mockResolvedValue(false);
+    const deck = getState().deck;
+    const video = enqueue("export", { format: "mp4", path: "/tmp/a.mp4" });
+    const added = await enqueue("apply", { ops: [{ op: "addSlide" }], label: "x" });
+    expect(added?.ok).toBe(true);
+    expect(vi.mocked(saveMp4).mock.calls[0][0]).toBe(deck);
+    const { before } = vi.mocked(saveMp4).mock.calls[0][2]!;
+    await before!();
+    vi.mocked(pathExists).mockResolvedValue(true); // someone made the file meanwhile
+    await expect(before!()).rejects.toThrow("export: /tmp/a.mp4 exists; pass overwrite: true to replace it");
+    vi.mocked(pathExists).mockResolvedValue(false);
+    end({ seconds: 3, encoder: "x" });
+    expect(await video).toMatchObject({ ok: true, text: expect.stringContaining("(3.00 s") });
+  });
+
+  it("outline says how far it is", async () => {
+    const { videoJob } = await import("../export/video");
+    vi.mocked(videoJob).mockReturnValue({ path: "/tmp/a.mp4", done: 3, total: 40, at: Date.now() });
+    const r = await handleTool("outline", {});
+    expect(r.ok && r.text).toContain("Exporting /tmp/a.mp4: 3 of 40 frames drawn, started 0 s ago (other calls run meanwhile)");
+    vi.mocked(videoJob).mockReturnValue(null);
   });
 });

@@ -64,7 +64,8 @@ const TARGETED = ["update", "updateCell", "delete", "reorder", "ungroup"];
 // Only the field the op kind has is read, so a malformed op (a group with `target`) is left to applyOps' schema error.
 function staleOne(deck: Deck, now: Map<string, Element>, { op: raw, targets, target, slide: id, removed }: Touch): string | null {
   const op = raw as Record<string, unknown>;
-  const hits = op.op === "group" ? (Array.isArray(op.targets) ? targets : []) : TARGETED.includes(op.op as string) && target ? [target] : [];
+  const replaces = op.op === "insertComponent" && op.replace !== undefined; // its target is the group it re-runs
+  const hits = op.op === "group" ? (Array.isArray(op.targets) ? targets : []) : (replaces || TARGETED.includes(op.op as string)) && target ? [target] : [];
   const ids = hits.map((h) => h.below[0].id);
   // Deleting a slide removes every element on it.
   if (op.op === "deleteSlide") ids.push(...removed.map((e) => e.id));

@@ -132,10 +132,16 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
   try { ({ steps, notes: fitNotes } = await prepareFitOps(prev, steps)); }
   catch (e) { return err(e instanceof Error ? e.message : String(e)); }
   if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck while the text was measured; read the outline and retry");
+  // holdSizes is now the re-runs it stands for, with targets of their own.
+  const held = staleError(steps);
+  if (held) return err(`op[${held.index}]: ${held.message}`);
   ops = steps.map((s) => s.op);
   const theme = JSON.stringify(prev.theme);
   const before = new Map(prev.slides.map((s) => [s.id, JSON.stringify(s)]));
   const r = await play(ops, label, steps);
+  // Undoable only as the batch left it: an edit the user made in its last moments (a later history, or another deck) is theirs.
+  const { deck: left, history, ai } = getState();
+  if (r.ok && r.deck !== prev && r.deck === left && ai.lastJob?.history === history) applied.set(left, label);
   // saveComponent ops that ran write their files now (the deck is as it was before them, so replaying gives the same copies).
   const ran = r.ok ? ops.length : r.ran ?? 0;
   const saves = components && ran ? await writeComponents(prev, ops.slice(0, ran)) : "";
@@ -146,7 +152,6 @@ async function apply(ops: unknown[], label: string): Promise<ToolResult> {
     return err(`op[${r.index}]: ${r.message}${saves}`);
   }
   const { deck } = getState();
-  if (deck !== prev) applied.set(deck, label);
   // New slides with their 0-based index (ops address slides by index, and a step run's copies shift the ones after it).
   const created = r.created.length ? r.created.map((id) => { const i = deck.slides.findIndex((s) => s.id === id); return i < 0 ? id : `${id} (slide index ${i})`; }).join(", ") : "none";
   // Only touched slides are listed: a full outline of a big deck is tens of KB per apply.

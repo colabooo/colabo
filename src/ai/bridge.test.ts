@@ -385,6 +385,54 @@ describe("handleTool", () => {
     });
   });
 
+  describe("a user's edit around a batch stays theirs", () => {
+    it("undo refuses when the user edited, with or without an undo step, in the batch's last glide", async () => {
+      vi.useFakeTimers();
+      try {
+        for (const opts of [undefined, { history: false }]) {
+          setDeck(newDeck(), null);
+          setAi({ speed: "fast" });
+          const p = handleTool("apply", { label: "glide", ops: [{ op: "add", slide: 0, element: { type: "text", name: "t" } }] });
+          while (!getState().deck.slides[0].elements.length) await vi.advanceTimersByTimeAsync(10);
+          commit([{ op: "add", slide: 0, element: { type: "text", name: "mine" } }], opts); // the op is in, its glide still runs
+          await vi.advanceTimersByTimeAsync(5000);
+          expect((await p).ok).toBe(true);
+          const before = getState().deck, r = await handleTool("undo", { label: "glide" });
+          expect(!r.ok && r.error).toContain("the last change is not an apply");
+          expect(getState().deck).toBe(before);
+        }
+      } finally { vi.useRealTimers(); }
+    });
+
+    it("an animated batch nothing followed is undone", async () => {
+      vi.useFakeTimers();
+      try {
+        setAi({ speed: "fast" });
+        const p = handleTool("apply", { label: "glide", ops: [{ op: "add", slide: 0, element: { type: "text", name: "t" } }] });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect((await p).ok).toBe(true);
+        expect((await handleTool("undo", { label: "glide" })).ok).toBe(true);
+        expect(getState().deck.slides[0].elements).toEqual([]);
+      } finally { vi.useRealTimers(); }
+    });
+
+    it("a replace, and each re-run holdSizes stands for, is stale when the user changed the group since the agent read it", async () => {
+      const claim = (slide: number, claim: string, more = {}) => ({ op: "insertComponent", slide, component: "statement-center", text: { claim, ...more } });
+      const build = { label: "b", ops: [{ op: "setTheme", preset: "forest", recipe: "pitch" }, claim(0, "접수는 짧게"), { op: "addSlide" }, claim(1, "진료는 길게", { size: "64" })] };
+      for (const op of [{ op: "holdSizes" }, { op: "insertComponent", slide: 0, component: "statement-center", replace: "statement-center" }]) {
+        setDeck(newDeck(), null);
+        expect((await handleTool("apply", build)).ok).toBe(true);
+        const g = getState().deck.slides[0].elements[0] as import("../core/model").GroupEl;
+        commit([{ op: "update", target: g.children[0].id, props: { x: g.children[0].x + 30 } }]); // the user nudges the claim
+        const before = getState().deck, r = await handleTool("apply", { label: "h", ops: [op] });
+        expect(!r.ok && r.error, op.op).toMatch(/^op\[0\]: stale: 'statement-center' changed since you last read it/);
+        expect(getState().deck).toBe(before);
+        await handleTool("outline", {});
+        expect((await handleTool("apply", { label: "h", ops: [op] })).ok, op.op).toBe(true);
+      }
+    });
+  });
+
   describe("mutating tools respect the user", () => {
     const tryReplace = async () => {
       vi.mocked(readDeckFile).mockResolvedValue(newDeck());

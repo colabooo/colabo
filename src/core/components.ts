@@ -2684,6 +2684,18 @@ export function figureParts(t: string): { from: number; to: number; half: boolea
   if (!u) return [...parts, { from: at, to: at + rest.length, half: false }];
   return [...parts, { from: at, to: at + u[0].length, half: false }, { from: lead + s.length - u[1].length, to: lead + s.length, half: true }];
 }
+/** A number slot's paragraphs given as runs (to recolour "87%", or carried from the group a replace re-runs, r3 B8/C1):
+ * runs that set no size keep the slot's figure in its parts as plain text would (figureParts: a unit and a leading
+ * qualifier at half size), each piece in the style of the run it came from. */
+export const unitRuns = (ps: Paragraph[], size: number | undefined): Paragraph[] => ps.map((p) => {
+  const text = p.runs.map((r) => r.text).join(""), parts = size !== undefined && p.runs.every((r) => r.size === undefined) ? figureParts(text) : null;
+  if (!parts) return p;
+  const starts = p.runs.map((_, i) => p.runs.slice(0, i).reduce((n, r) => n + r.text.length, 0));
+  return { ...p, runs: parts.flatMap((k) => p.runs.flatMap((r, i) => {
+    const from = Math.max(k.from, starts[i]), to = Math.min(k.to, starts[i] + r.text.length);
+    return to > from ? [{ ...r, text: text.slice(from, to), ...(k.half && { size: Math.round(size! * 5) / 10 }) }] : [];
+  })) };
+});
 
 /** `ps` with its text replaced by `value` (lines are paragraphs, or paragraphs given as such), in the first paragraph's
  * alignment and line height and the first run's style, runs keeping what they set themselves; a slide-number field

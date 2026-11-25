@@ -6,17 +6,11 @@ import {
   defaultMs,
   RECIPE_IDS,
   ThemeFontsSchema,
-  GroupElSchema,
-  ImageElSchema,
   HexColor,
-  ShapeElSchema,
   SlideSchema,
-  TextElSchema,
-  TableElSchema,
   CellSchema,
   Color,
   type Cell,
-  ChartElSchema,
   ParagraphSchema,
   RunSchema,
   TransitionSchema,
@@ -32,34 +26,26 @@ import {
   type ChartEl,
   type From,
   type GroupEl,
-  type ComponentRecord,
   type Paragraph,
   type Slide,
 } from "./model";
-import { cleanTable, fillTable, newTable, tableSize, anchorAt } from "./table";
-import { newChart } from "./chart";
+import { fillTable, anchorAt } from "./table";
 import { getAsset } from "./assets";
 import { headerUnit } from "./units";
 import { uniqueName } from "./names";
 import { flatLine, paragraphsToText } from "./text";
-import { BUILTIN_COMPONENTS, BUILTIN_IDS, bulleted, FILLABLE, FILL_SHARE, barsEnd, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, chartLook, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, type WordColours, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowNow, litRowOf, litTable, rowStyle, rowWords, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
-import { face, mode as kbMode, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
+import { BUILTIN_COMPONENTS, BUILTIN_IDS, bulleted, FILLABLE, FILL_SHARE, barsEnd, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleSizes, mainRoleSize, rescrim, scrimOf, type WordColours, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowNow, litRowOf, litTable, rowStyle, rowWords, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component, unitRuns } from "./components";
+import { face, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, translate, updated, walk, type Path } from "./tree";
+import { SlideRef, OpError, fail, slideName, slideIndex, findElement, unknownKey, schemaFor, validateElement, parseOrFail, checkPaint, checkElementColors, checkIndex, locate, taken, namesOn, build, own, type Draft, numberSlides } from "./draft";
+import { bodyOf, round2, atOf, liveBox, chartKept, keepChart, lockIn, keepIds, layoutOfGroup, inferSlots, componentIdOf } from "./record";
+import { holdAll } from "./holdSizes";
 
-const SlideRef = z.union([z.string(), z.number().int()]);
-/** A number slot's paragraphs given as runs (to recolour "87%", or carried from the group a replace re-runs, r3 B8/C1):
- * runs that set no size keep the slot's figure in its parts as plain text would (figureParts: a unit and a leading
- * qualifier at half size), each piece in the style of the run it came from. */
-const unitRuns = (ps: Paragraph[], size: number | undefined): Paragraph[] => ps.map((p) => {
-  const text = p.runs.map((r) => r.text).join(""), parts = size !== undefined && p.runs.every((r) => r.size === undefined) ? figureParts(text) : null;
-  if (!parts) return p;
-  const starts = p.runs.map((_, i) => p.runs.slice(0, i).reduce((n, r) => n + r.text.length, 0));
-  return { ...p, runs: parts.flatMap((k) => p.runs.flatMap((r, i) => {
-    const from = Math.max(k.from, starts[i]), to = Math.min(k.to, starts[i] + r.text.length);
-    return to > from ? [{ ...r, text: text.slice(from, to), ...(k.half && { size: Math.round(size! * 5) / 10 }) }] : [];
-  })) };
-});
+export { findElement, slideName };
+export type { SlideRef };
+export { holdAll, holdPlan, holdSteps } from "./holdSizes";
+
 /** Words, paragraphs, or a number as its words ("size": 96, "focus": 2). */
 const TextValue = z.union([z.string(), z.number().transform(String), z.array(ParagraphSchema)]);
 /** update style: run fields laid over every run, and the paragraph's alignment, line height and list (null: none). */
@@ -125,7 +111,6 @@ const pageBodyTop = (page: GroupEl) => {
 };
 /** Elements a step run never dims: the slide's title and page furniture. */
 const KEEP_LIT = /^(title|section-label|deck-name|page-number|mark)(-\d+)?$/;
-export type SlideRef = z.infer<typeof SlideRef>;
 
 const A = AnimationSchema.shape;
 const AnimationInput = z.strictObject({
@@ -225,128 +210,9 @@ export type Op = z.infer<typeof OpSchema>;
 /** `saved`: components the batch's saveComponent ops made, for the caller to write to the library.
  * `ran` (player only): how many ops ran before the stop; absent when none did. */
 export type ApplyResult = { ok: true; deck: Deck; created: string[]; saved?: Component[]; notes?: string[] } | { ok: false; index: number; message: string; ran?: number };
-
-class OpError extends Error {}
 /** A slide-title clamp that left the block no room (r7 review: a table pushed under a tall title ran off the slide):
  * the insert runs again at the y given, and the message says why. */
 class ClampMiss extends Error {}
-/** A group's body: its parts out of the head and foot bands, as one box. */
-const bodyOf = (g: GroupEl) => normalize([{ ...g, children: g.children.filter((e) => !inBand(e)) }])[0] ?? g;
-const round2 = (v: number) => Math.round(v * 100) / 100;
-/** Where a group's body is drawn, with each body part's type, x, y and w: the record's `at`. */
-const atOf = (g: GroupEl): NonNullable<ComponentRecord["at"]> => {
-  const b = bodyOf(g), parts = g.children.filter((e) => !inBand(e)).map((e): [string, number, number, number] => [e.type, round2(e.x), round2(e.y), round2(e.w)]);
-  return { x: round2(b.x), y: round2(b.y), w: round2(b.w), h: round2(b.h), ...(parts.length && { parts }) };
-};
-/** How far the group has moved since `at` was written: the offset most of its recorded parts agree on, each matched to a
- * part of the same type and width now. Parts deleted, added or grown by the app's refit do not move it; a tie or no match
- * gives undefined. */
-function partsMove(at: NonNullable<ComponentRecord["at"]>, g: GroupEl): { dx: number; dy: number } | undefined {
-  const votes = new Map<string, number>(), kids = g.children.filter((e) => !inBand(e));
-  for (const [t, px, py, pw] of at.parts ?? [])
-    for (const c of kids) if (c.type === t && Math.abs(c.w - pw) <= 1) { const k = `${Math.round(c.x - px)},${Math.round(c.y - py)}`; votes.set(k, (votes.get(k) ?? 0) + 1); }
-  const [best, next] = [...votes].sort((a, b) => b[1] - a[1]);
-  if (!best || (next && next[1] === best[1])) return undefined;
-  // One part alone is no agreement where several were recorded (r8 review: parts all replaced by hand, one of them of an
-  // old one's type and width, read as a move by the distance between the two).
-  if (best[1] < Math.min(2, Math.ceil(at.parts!.length / 2))) return undefined;
-  const [dx, dy] = best[0].split(",").map(Number);
-  return { dx, dy };
-}
-/** Whether two of the recorded parts are still there by type and width. */
-const matched = (at: NonNullable<ComponentRecord["at"]>, g: GroupEl) => {
-  const kids = g.children.filter((e) => !inBand(e)).map((c) => [c.type, c.w] as const);
-  return (at.parts ?? []).filter(([t, , , w]) => { const k = kids.findIndex(([ct, cw]) => ct === t && Math.abs(cw - w) <= 1); if (k >= 0) kids.splice(k, 1); return k >= 0; }).length >= 2;
-};
-/** The recorded box true to where the group is drawn now (r7 review: a copy pasted 300px lower, its record unchanged,
- * replaced back onto the original): moved by as much as the group's body has moved since the record was written, by any
- * path (update, the editor's copy and paste, a group added by hand). The move is read from the body's top-left corner:
- * the app's own refit after an insert (a table's rows grown to their text in real layout) changes its height, not that
- * corner, and a body whose top dropped while its bottom stayed lost a top part, not moved. A record with no drawn place (an older deck), or a group whose width changed since without update (not a
- * move), keeps only its size: x and y are where the block is drawn now. A record with no box has only the move its
- * parts agree on. */
-function liveBox(rec: ComponentRecord, g: GroupEl): { box?: NonNullable<ComponentRecord["box"]>; moved?: { dx: number; dy: number }; lost?: boolean } {
-  const b = rec.box, at = rec.at, near = (p: number, q: number) => Math.abs(p - q) <= 1;
-  const pm = at?.parts?.length ? partsMove(at, g) : undefined;
-  if (pm) {
-    const dx = Math.abs(pm.dx) <= 1 ? 0 : pm.dx, dy = Math.abs(pm.dy) <= 1 ? 0 : pm.dy;
-    if (!dx && !dy) return { box: b };
-    return { box: b && { ...b, ...(b.x !== undefined && { x: round2(b.x + dx) }), ...(b.y !== undefined && { y: round2(b.y + dy) }) }, moved: { dx, dy } };
-  }
-  if (!b) return {};
-  const body = bodyOf(g);
-  // Several parts recorded and not two of them left where they can be matched: the group was rebuilt by hand, and its
-  // corner says nothing of a move (r8 review): its box is where it is drawn now.
-  if ((at?.parts?.length ?? 0) > 2 && !matched(at!, g)) { const { x: _x, y: _y, ...size } = b; return { box: size, lost: b.x !== undefined || b.y !== undefined }; }
-  // A top part removed by hand (its title deleted) lowers the body's top but leaves its bottom: not a move (r8 review).
-  if (at && near(body.x, at.x) && (near(body.y, at.y) || (body.y > at.y && near(body.y + body.h, at.y + at.h)))) return { box: b };
-  if (at && near(body.w, at.w)) {
-    const dx = near(body.x, at.x) ? 0 : body.x - at.x, dy = near(body.y, at.y) ? 0 : body.y - at.y;
-    return { box: { ...b, ...(b.x !== undefined && { x: round2(b.x + dx) }), ...(b.y !== undefined && { y: round2(b.y + dy) }) }, moved: { dx, dy } };
-  }
-  const { x, y, ...size } = b;
-  return { box: size, lost: x !== undefined || y !== undefined };
-}
-const fail = (message: string): never => {
-  throw new OpError(message);
-};
-
-/** A slide as results name it: its number from 1, its id, the index an op takes ("slide 5 [s_ab12cd] index 4"). */
-export const slideName = (deck: Deck, i: number) => `slide ${i + 1} [${deck.slides[i].id}] index ${i}`;
-function resolveSlide(deck: Deck, ref: SlideRef): number | string {
-  if (typeof ref === "number") return ref >= 0 && ref < deck.slides.length ? ref : `slide index ${ref} out of range`;
-  const i = deck.slides.findIndex((s) => s.id === ref);
-  return i >= 0 ? i : `no slide '${ref}'`;
-}
-
-const slideIndex = (deck: Deck, ref: SlideRef) => {
-  const i = resolveSlide(deck, ref);
-  return typeof i === "string" ? fail(i) : i;
-};
-
-/** Where an element is, by id (any slide) or name (pass `slide` when the name is on several); nested elements too. */
-export function findElement(deck: Deck, target: string, slide?: SlideRef): { slideIndex: number; path: Path } | string {
-  for (const [si, s] of deck.slides.entries()) {
-    const n = walk(s.elements).find((n) => n.el.id === target);
-    if (n) return { slideIndex: si, path: n.path };
-  }
-  let slides = deck.slides.map((_, i) => i);
-  if (slide !== undefined) {
-    const si = resolveSlide(deck, slide);
-    if (typeof si === "string") return si;
-    slides = [si];
-  }
-  const hits = slides.flatMap((si) => {
-    const n = walk(deck.slides[si].elements).find((n) => n.el.name === target);
-    return n ? [{ slideIndex: si, path: n.path }] : [];
-  });
-  if (hits.length > 1) return `element name '${target}' is ambiguous (on ${hits.length} slides); pass 'slide'`;
-  return hits[0] ?? `no element '${target}'`;
-}
-
-function editDistance(a: string, b: string): number {
-  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    const cur = [i];
-    for (let j = 1; j <= b.length; j++)
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    prev = cur;
-  }
-  return prev[b.length];
-}
-
-// Run-level style set on the element itself; the fix is a different shape, not a spelling.
-const RUN_KEYS = ["size", "color", "bold", "weight", "tracking", "lineHeight", "font", "align", "text", "fontSize"];
-const RUNS_HINT = 'text and its style live in paragraphs[].runs[] — e.g. {"paragraphs":[{"runs":[{"text":"…","size":48,"color":"accent1"}]}]}; to change only the words or only the style of an element, update props {"text":"…"} or {"style":{"color":"accent1"}}';
-
-function unknownKey(label: string, key: string, known: string[]): string {
-  if (known.includes("paragraphs") && RUN_KEYS.includes(key)) return `${label} has no prop '${key}'; ${RUNS_HINT}`;
-  const close = known
-    .map((k) => [k, editDistance(key, k)] as const)
-    .filter(([, d]) => d <= 2 && d < key.length)
-    .sort((a, b) => a[1] - b[1])[0];
-  return `${label} has no prop '${key}'${close ? ` (did you mean '${close[0]}'?)` : ""}`;
-}
 
 // Keys of the object schema at `path` inside an op variant, for "did you mean" hints.
 function keysAt(raw: unknown, path: PropertyKey[]): string[] {
@@ -371,159 +237,6 @@ function opError(raw: unknown, error: z.ZodError): string {
   if (issue.code === "unrecognized_keys")
     return unknownKey(where ? `op '${where}'` : "op", issue.keys[0], keysAt(raw, issue.path));
   return `invalid op: ${where || "op"}: ${issue.message}`;
-}
-
-const SCHEMAS = { text: TextElSchema, shape: ShapeElSchema, group: GroupElSchema, image: ImageElSchema, table: TableElSchema, chart: ChartElSchema } as const;
-const schemaFor = (type: unknown, label: string) =>
-  Object.hasOwn(SCHEMAS, String(type)) ? SCHEMAS[type as keyof typeof SCHEMAS] : fail(`${label}: type must be text, shape, image, table, chart or group`);
-
-function validateElement(el: Record<string, unknown>, label: string): Element {
-  const schema = schemaFor(el.type, label);
-  const known = Object.keys(schema.shape);
-  for (const key of Object.keys(el)) if (!known.includes(key)) fail(unknownKey(label, key, known));
-  const r = schema.safeParse(el);
-  if (!r.success) {
-    const issue = r.error.issues[0];
-    fail(`${label}: ${issue.path.join(".") || "value"}: ${issue.message}`);
-  }
-  const parsed = r.data as Element;
-  for (const { el } of walk([parsed])) if (el.type === "image" && el.assetId !== undefined && !getAsset(el.assetId)) fail(`no image asset '${el.assetId}'`);
-  return parsed;
-}
-
-function parseOrFail<S extends z.ZodType>(schema: S, value: unknown, label: string): z.infer<S> {
-  const r = schema.safeParse(value);
-  if (!r.success) {
-    const where = r.error.issues[0].path.join(".");
-    fail(`${label}: ${where ? `${where}: ` : ""}${r.error.issues[0].message}`);
-  }
-  return r.data as z.infer<S>;
-}
-
-/** A colour must be #hex or a token the deck theme defines (the schema alone admits any token). */
-function checkColor(deck: Deck, c: string | undefined) {
-  if (c === undefined || HexColor.safeParse(c).success || Object.hasOwn(deck.theme.colors, c)) return;
-  fail(`colour '${c}' is not a theme token (${Object.keys(deck.theme.colors).join(", ")}) or #hex`);
-}
-
-/** A paint: a colour (checkColor), a theme gradient the deck has, or a gradient whose stops are colours. */
-function checkPaint(deck: Deck, p: Paint | undefined) {
-  if (p === undefined) return;
-  if (typeof p !== "string") return p.stops.forEach((s) => checkColor(deck, s.color));
-  if (!p.startsWith("gradient.")) return checkColor(deck, p);
-  const names = Object.keys(deck.theme.gradients ?? {});
-  if (!names.includes(p.slice(9))) fail(`'${p}' is not one of this theme's gradients (${names.length ? names.map((n) => `gradient.${n}`).join(", ") : "it has none; use a gradient {kind, angle, stops} or a preset with gradients"})`);
-}
-
-/** Checks only the given element fields, so untouched legacy colours keep loading and editing. */
-function checkElementColors(deck: Deck, el: Partial<Element>, keys: string[]) {
-  if (keys.includes("fill") && el.type === "shape") checkPaint(deck, el.fill);
-  if (keys.includes("shadow") && el.type === "image") checkColor(deck, el.shadow?.color);
-  if (keys.includes("stroke") && (el.type === "shape" || el.type === "table" || el.type === "image")) checkColor(deck, el.stroke?.color);
-  if (keys.includes("shadow") && el.type === "shape") checkColor(deck, el.shadow?.color);
-  if (keys.includes("emphasisColumn") && el.type === "table") { checkColor(deck, el.emphasisColumn?.rule?.color); checkColor(deck, el.emphasisColumn?.fill); }
-  if (keys.includes("cells") && el.type === "table") for (const row of el.cells ?? []) for (const cell of row) {
-    checkColor(deck, cell.fill); for (const p of cell.paragraphs) for (const r of p.runs) checkPaint(deck, r.color);
-  }
-  // "receded": the grey a chart's highlight gives the other bars, on every theme (core/chart seriesColor).
-  if (keys.includes("series") && el.type === "chart") for (const s of el.series ?? []) if (s.color !== "receded") checkColor(deck, s.color);
-  if (keys.includes("paragraphs")) for (const p of el.paragraphs ?? []) for (const r of p.runs) checkPaint(deck, r.color);
-}
-
-function checkIndex(index: number, max: number) {
-  if (index < 0 || index > max) fail(`index ${index} out of range 0..${max}`);
-}
-
-function locate(deck: Deck, target: string, slide?: SlideRef) {
-  const r = findElement(deck, target, slide);
-  return typeof r === "string" ? fail(r) : r;
-}
-
-const taken = (name: string) => fail(`element name '${name}' already exists on this slide`);
-const namesOn = (slide: { elements: Element[] }) => new Set(walk(slide.elements).map((n) => n.el.name));
-
-/** A new element from `given` (a group with its children) with fresh ids and defaults, its names added to `names`.
- * A given top-level name already taken fails; descendants get a unique name instead (copies of a group).
- * `part`: inside a component's group, where a renamed descendant records the slot it is (model slotOf). */
-function build(deck: Deck, given: unknown, names: Set<string>, top: boolean, part = false): Element {
-  if (typeof given !== "object" || given === null || Array.isArray(given)) return fail("group children must be element objects");
-  const { id: _ignored, ...g } = given as Record<string, unknown>;
-  const type = g.type;
-  const label = `new ${String(type)} element`;
-  schemaFor(type, label);
-  // Dropped from a file, refused from an op (model slot).
-  if (g.slot !== undefined && (typeof g.slot !== "string" || !g.slot.trim())) fail(`${label}: slot: the component slot a part is, a name`);
-  let name = g.name;
-  if (name === undefined) {
-    let n = 1;
-    while (names.has(`${type}-${n}`)) n++;
-    name = `${type}-${n}`;
-  } else if (typeof name === "string" && names.has(name)) {
-    const was = name;
-    name = top ? taken(name) : uniqueName({ elements: [...names].map((name) => ({ name })) }, name, String(type));
-    if (part && !top && g.slot === undefined) g.slot = was;
-  }
-  if (typeof name === "string") names.add(name);
-  // An image without an asset is an empty slot (a placeholder panel until it is filled).
-  const asset = type === "image" && g.assetId !== undefined ? getAsset(String(g.assetId)) ?? fail(`no image asset '${g.assetId}'`) : undefined;
-  const ratio = asset ? asset.width / asset.height : 1;
-  const imageSize = asset && { fit: "cover", w: Math.min(640, asset.width), h: Math.min(640, asset.width) / ratio };
-  if (imageSize && g.w !== undefined && g.h === undefined) imageSize.h = Number(g.w) / ratio;
-  if (imageSize && g.h !== undefined && g.w === undefined) imageSize.w = Number(g.h) * ratio;
-  if (imageSize && g.w === undefined && g.h === undefined && imageSize.h > 640) { imageSize.h = 640; imageSize.w = 640 * ratio; }
-  const defaults =
-    type === "table" ? newTable(3,3,720,240) : type === "chart" ? newChart() : type === "text" ? { paragraphs: [{ runs: [{ text: "" }] }] } : type === "image" ? { fit: "cover" } : type === "shape" ? { geometry: "rect", ...(g.stroke === undefined && { fill: "accent1" }) } : {}; // stroke, no fill: an outline
-  if (type === "group" && !Array.isArray(g.children)) fail(`${label}: children must be an array of elements`);
-  const children = type === "group" && { children: (g.children as unknown[]).map((c) => build(deck, c, names, false, part || !!g.component)) };
-  if (type === "table") Object.assign(g, tableSize(defaults as import("./model").TableEl, g));
-  // A new chart in a deck with a recipe takes the recipe's axis and value labels (rules.json chart.axis, chart.valueLabels).
-  if (type === "chart" && deck.recipe) {
-    // Chart text at the scale's data size (shown decks read it from the back of the room; read decks at a table's body size).
-    const d: { axis?: string; labels?: unknown; fontSize?: number } = chartDefaults({ categories: g.categories, series: g.series, kind: g.kind } as { axis?: string; categories?: unknown; series?: unknown; kind?: unknown }, deck.recipe, scaleOf(deck.recipe));
-    if (g.labels !== undefined) d.axis = chartLook({ categories: g.categories, series: g.series, kind: g.kind }, deck.recipe, g.labels).axis;
-    for (const k of ["axis", "labels", "fontSize"] as const) if (g[k] === undefined && d[k] !== undefined) g[k] = d[k];
-    if (g.axis === "full") delete g.axis;
-  }
-  // A text given a `role` (r3 B13: hand-added body text took no recipe style) is set in that role of the deck's scale:
-  // the role's top size, line height (the Korean one for Hangul), weight and colour, on every run and paragraph that
-  // does not set its own; the role is not stored.
-  if (g.role !== undefined) {
-    const g0role = g.role, role = typeof g.role === "string" ? TEXT_ROLES[g.role] : undefined;
-    if (type !== "text" || !role) fail(`${label}: role is one of ${Object.keys(TEXT_ROLES).join(", ")} (a text's)`);
-    delete g.role;
-    const ps = (Array.isArray(g.paragraphs) ? g.paragraphs : (defaults as { paragraphs: unknown[] }).paragraphs) as Paragraph[];
-    const hangul = ps.some((p) => p.runs?.some((r) => /[가-힯]/.test(r.text ?? "")));
-    const st = roleStyle(role!.role, scaleOf(deck.recipe), hangul, role!.more), { lh, align: _a, ...run } = st as typeof st & { lh?: number; align?: string };
-    g.paragraphs = ps.map((p) => ({ ...p, ...(p.lineHeight === undefined && lh !== undefined && { lineHeight: role!.lh ?? lh }), ...(g0role === "bullets" && p.list === undefined && { list: "bullet" }), runs: (p.runs ?? []).map((r) => ({ ...run, ...r })) }));
-  }
-  // A new table takes the ruled look unless it says how its lines go (a copy of a grid table carries its stroke).
-  if (type === "table" && g.rules === undefined && g.stroke === undefined) {
-    const t = { ...defaults, ...g } as import("./model").TableEl;
-    if (Array.isArray(t.cells) && Array.isArray(t.rows)) for (const [k, v] of Object.entries(cleanTable(t))) if (g[k] === undefined) g[k] = v;
-  }
-  const el = validateElement({ x: 64, y: 64, w: 400, h: 100, ...defaults, ...imageSize, ...g, ...children, id: newId("e"), name }, label);
-  checkElementColors(deck, el, Object.keys(el));
-  return el;
-}
-
-/** The deck being built by one applyOps call: its shell and slide list are already copies; a slide is
- * deep-copied the first time an op writes to it (`own`), so untouched slides stay shared with the input. */
-type Draft = { deck: Deck; owned: Set<Slide>; notes: string[] };
-
-function own(d: Draft, si: number): Slide {
-  let s = d.deck.slides[si];
-  if (!d.owned.has(s)) d.owned.add((s = d.deck.slides[si] = structuredClone(s)));
-  return s;
-}
-
-/** Every slide-number field's text set to its slide's number (1-based); only slides whose numbers change are copied. */
-function numberSlides(d: Draft) {
-  const runs = (s: Slide) => walk(s.elements).flatMap(({ el }) =>
-    (el.type === "table" ? el.cells.flat().flatMap((c) => c.paragraphs) : el.paragraphs ?? []).flatMap((p) => p.runs.filter((r) => r.field)));
-  d.deck.slides.forEach((s, i) => {
-    const n = String(i + 1);
-    if (runs(s).some((r) => r.text !== n)) for (const r of runs(own(d, i))) r.text = n;
-  });
 }
 
 /** The size a role already has in the deck (its smallest, lint role-size's), for an insert or replace that names none
@@ -561,191 +274,10 @@ function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined 
   });
   return `insertComponent "${layoutIdOf(g)}": ${parts.join("; ")}`;
 }
-/** What a chart's hand edits may have changed (update): its axis, labels, text size and scale, direction, label room and
- * opacity, and its series' colours. */
-const CHART_KEPT = ["axis", "labels", "fontSize", "format", "legend", "min", "max", "horizontal", "labelWidth", "opacity"] as const;
-/** Those a chart keeps under new rows: the rest is the data's. */
-const CHART_LOOK: readonly string[] = ["axis", "fontSize", "horizontal", "opacity"];
-/** What an unset one draws as (a "full" axis is stored unset). */
-const UNSET: Partial<Record<(typeof CHART_KEPT)[number], unknown>> = { axis: "full", labels: false, fontSize: 16, horizontal: false, opacity: 1 };
-/** The record of a chart as drawn (look): those, its colours, and its kind and width, which are the layout's to set. */
-const chartKept = (e: ChartEl): Record<string, unknown> => ({ ...Object.fromEntries(CHART_KEPT.map((k) => [k, e[k] ?? UNSET[k]])), colors: e.series.map((s) => s.color ?? null), kind: e.kind, w: round2(e.w) });
-/** `next`, a replaced group's chart drawn anew, with what was set by hand on the chart it replaces (round r7 A6): what that
- * one has otherwise than the app drew it (`look`), or with no record (an older deck) on a page's own re-lay all that is
- * neither what the app draws now nor what it drew then (a recipe's "minimal" axis, W6 review m1). New rows take its look
- * only (CHART_LOOK), a new focus no colours. `reset`: what was set by hand and is not kept. */
-function keepChart(next: ChartEl, was: ChartEl, look: string | undefined, relay: boolean, rows: boolean, focus: boolean, recipe: string | undefined): { el: ChartEl; kept: string[]; reset: string[] } {
-  let drawn: Record<string, unknown> | undefined;
-  try { drawn = look === undefined ? undefined : JSON.parse(look); } catch { drawn = undefined; }
-  if (!drawn && !relay) return { el: next, kept: [], reset: [] };
-  const now = chartKept(was), then = drawn ?? chartKept(next), since = ["horizontal", "labelWidth", "opacity", "kind", "w"], differs = (k: string) => (!drawn || "kind" in drawn || !since.includes(k)) && (k !== "w" || "w" in then) && JSON.stringify(now[k]) !== JSON.stringify(then[k]);
-  const edited = CHART_KEPT.filter((k) => differs(k) && !(!drawn && k === "axis" && recipe && now.axis === kbMode("chart.axis", recipe)));
-  const keys = edited.filter((k) => (!rows || CHART_LOOK.includes(k)) && !(k === "horizontal" && next.kind !== "bar"));
-  const el = { ...next } as ChartEl;
-  // An unset one is its drawn value: left unset it would take the recipe's again (build).
-  for (const k of keys) { const v = was[k] ?? UNSET[k]; if (v === undefined) delete el[k]; else Object.assign(el, { [k]: v }); }
-  const coloured = differs("colors"), colours = coloured && !rows && !focus && was.series.length === next.series.length;
-  if (colours) el.series = next.series.map((s, i) => { const { color: _c, ...rest } = s, c = was.series[i].color; return c ? { ...rest, color: c } : rest; });
-  const reset = [...edited.filter((k) => !keys.includes(k)), ...(coloured && !colours && !focus ? ["colours"] : []), ...(drawn && differs("kind") ? ["kind"] : []), ...(drawn && differs("w") && Math.abs(was.w - Number(drawn.w)) > 1 ? ["width"] : [])];
-  return { el, kept: [...keys, ...(colours ? ["colours"] : [])], reset };
-}
-/** The user locked `e` or something in it: what no write of the app's own (a page's re-lay, a scrim set again, a step run's
- * dimming, holdSizes) may change (W6 review P1). */
-const lockIn = (e: Element) => walk([e]).some((n) => n.el.locked);
-/** A replaced group's parts keep their ids by slot and type, so what names them (a client's last read, the selection) still
- * does, and their locks. */
-function keepIds(g: GroupEl, old: GroupEl): GroupEl {
-  const was = new Map<string, Element[]>(), key = (e: Element) => `${e.type} ${slotOf(e)}`;
-  for (const { el } of walk(old.children)) was.set(key(el), [...(was.get(key(el)) ?? []), el]);
-  const take = (e: Element): Element => { const o = was.get(key(e))?.shift(), out = o ? { ...e, id: o.id, ...(o.locked && { locked: true }) } : e; return out.type === "group" ? { ...out, children: out.children.map(take) } : out; };
-  return { ...g, children: g.children.map(take) };
-}
-/** What holdSizes re-runs (round r7 A9, C11: "insert the tightest slide first" cannot be known before its words are): each
- * placed layout whose numbers, claim or prices are larger than the same role's smallest in the deck, with that size, as the
- * insertComponent replace calls an agent would have made one by one; and a line on what was held and what could not be. */
-export function holdPlan(deck: Deck, components?: string[]): { ops: unknown[]; note: string; left: string } {
-  const at = new Map<string, { size: number; slide: number; g: GroupEl; id: string }[]>();
-  deck.slides.forEach((s, i) => {
-    if (s.stepOf) return;
-    for (const g of s.elements) {
-      const id = layoutIdOf(g);
-      if (!id || g.type !== "group" || (components && !components.includes(id))) continue;
-      for (const [key, size] of roleSizes(g)) if (!/ "title"$/.test(key)) at.set(key, [...(at.get(key) ?? []), { size, slide: i, g, id }]);
-    }
-  });
-  const ops = new Map<string, unknown>(), held: string[] = [], left: string[] = [];
-  for (const [key, all] of at) {
-    const least = Math.min(...all.map((x) => x.size)), over = all.filter((x) => x.size > least);
-    if (!over.length) continue;
-    const c = getComponent(over[0].id), on = (xs: typeof all) => `slide${xs.length > 1 ? "s" : ""} ${xs.map((x) => x.slide + 1).join(", ")}`;
-    if (!c || !slotsOf(c, scaleOf(deck.recipe)).includes("size")) { left.push(`${key} is ${least}px on ${on(all.filter((x) => x.size === least))} and larger on ${on(over)}: it has no size option (shorten the longest)`); continue; }
-    const locked = over.filter((x) => lockIn(x.g)), steps = over.filter((x) => !locked.includes(x) && deck.slides.some((s) => s.stepOf === deck.slides[x.slide].id)), run = over.filter((x) => !steps.includes(x) && !locked.includes(x));
-    if (locked.length) left.push(`${key} on ${on(locked)}: locked by the user`);
-    if (steps.length) left.push(`${key} on ${on(steps)}: a step run's first slide (replace it with "size":"${least}" and run stepRun again)`);
-    for (const x of run) ops.set(x.g.id, { op: "insertComponent", slide: deck.slides[x.slide].id, component: x.id, replace: x.g.id, text: { size: String(least) } });
-    if (run.length) held.push(`${key} at ${least}px on ${on(run)} (its size on ${on(all.filter((x) => x.size === least))})`);
-  }
-  return { ops: [...ops.values()], left: left.join("; "), note: `holdSizes: ${held.length ? `held ${held.join("; ")}` : "every role with a size option is one size already"}${left.length ? `. Not held: ${left.join("; ")}` : ""}` };
-}
-/** holdPlan until nothing is left to hold (W6 review m6: held at 104px one was drawn at 96, the next size its arrangement has,
- * and a second call held the others at that): each layout re-run once, at the size the last pass gives it. `run` lays them
- * out on the deck as it is. */
-export function holdAll(deck: Deck, components: string[] | undefined, run: (ops: unknown[]) => Deck): { ops: unknown[]; note: string } {
-  const g = holdSteps(deck, components);
-  let step = g.next();
-  while (!step.done) step = g.next(run(step.value));
-  return step.value;
-}
-/** Its passes: yields the re-runs to lay out, takes the deck they leave, returns them with the line on what was held. */
-export function* holdSteps(deck: Deck, components?: string[]): Generator<unknown[], { ops: unknown[]; note: string }, Deck> {
-  const first = holdPlan(deck, components), ops = new Map(first.ops.map((o) => [(o as { replace: string }).replace, o]));
-  let now = deck, plan = first;
-  for (let pass = 0; pass < 6 && plan.ops.length; pass++) {
-    for (const o of plan.ops) ops.set((o as { replace: string }).replace, o);
-    now = yield [...ops.values()];
-    plan = holdPlan(now, components);
-  }
-  if (!ops.size) return first;
-  // Said as drawn: each role re-run, its size now and where.
-  const done = new Map<string, Map<number, number[]>>(), rest = new Map<string, number[]>();
-  now.slides.forEach((s, i) => { if (!s.stepOf) for (const e of s.elements) for (const [key, size] of roleSizes(e)) {
-    if (/ "title"$/.test(key)) continue;
-    if (!ops.has(e.id)) { rest.set(`${key} ${size}`, [...(rest.get(`${key} ${size}`) ?? []), i + 1]); continue; }
-    const at = done.get(key) ?? new Map<number, number[]>();
-    done.set(key, at.set(size, [...(at.get(size) ?? []), i + 1]));
-  } });
-  const slides = (xs: number[]) => `slide${xs.length > 1 ? "s" : ""} ${xs.join(", ")}`;
-  const held = [...done].map(([key, at]) => `${key} ${[...at].map(([z, xs]) => `at ${z}px on ${slides(xs)}${rest.has(`${key} ${z}`) ? ` (its size on ${slides(rest.get(`${key} ${z}`)!)})` : ""}`).join(" and ")}`);
-  return { ops: [...ops.values()], note: `holdSizes: held ${held.join("; ")}${plan.ops.length ? `. Still larger on ${slides(plan.ops.map((o) => now.slides.findIndex((s) => s.id === (o as { slide: string }).slide) + 1))}` : ""}${plan.left ? `. Not held: ${plan.left}` : ""}` };
-}
 /** The row layouts that may go over their area instead of side by side (components stacks). */
 const STACKS = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2"]);
-/** The built-in a group was inserted as. */
-const layoutOfGroup = (e: Element) => e.type !== "group" ? undefined : e.component && BUILTIN_IDS.has(e.component.id) ? e.component.id : componentIdOf(e.name);
 /** The type role whose largest size bounds a layout's `size` (its main text). */
 const SIZE_ROLE: Record<string, import("./components").Role> = { "hero-stat": "hero", "metric-grid": "hero", "metric-grid-2": "hero", "metric-grid-4": "hero", statement: "statement", "statement-center": "statement", "before-after": "display", pricing: "display" };
-/** Recorded slots that cannot be (W5 re-review n2: a file edited by hand, its group's replace failed): one the layout has not,
- * or one two parts claim. Such a part is read by its name's number, off by as much as the group's other parts are (of two
- * that claim one slot and no name says which, the first has it); where nothing says by how much its slot is dropped and the
- * group is read by rank. Any other recorded slot is the app's and wins over the name, which is the user's (W6 review M3: a
- * part renamed in Layers lost its words). Returns how they were read. */
-function cleanSlots(parts: Element[], slots: string[]): string | undefined {
-  const known = new Set(slots), fams = new Set(slots.map(family)), count = new Map<string, number>();
-  for (const e of parts) count.set(slotOf(e), (count.get(slotOf(e)) ?? 0) + 1);
-  const bad = parts.filter((e) => e.slot !== undefined && (!known.has(e.slot) ? fams.has(family(e.slot)) || fams.has(family(e.name)) || known.has(e.name.replace(/-\d+$/, "")) : count.get(e.slot)! > 1));
-  if (!bad.length) return undefined;
-  const num = (t: string) => Number(/\d+/.exec(t)?.[0] ?? NaN), off = new Map<number, number>();
-  for (const e of parts) if (e.slot !== undefined && !bad.includes(e) && /\d/.test(e.slot) && family(e.name) === family(e.slot)) { const d = num(e.name) - num(e.slot); off.set(d, (off.get(d) ?? 0) + 1); }
-  const by = [...off].sort((a, b) => b[1] - a[1])[0]?.[0];
-  const said: string[] = [], claims = bad.map((e) => [e, e.slot!] as const);
-  for (const e of bad) delete e.slot;
-  const used = new Set(parts.filter((e) => e.slot !== undefined).map(slotOf));
-  if (by !== undefined) for (const e of bad) {
-    const bare = e.name.replace(/-\d+$/, ""), s = fams.has(family(e.name)) && /\d/.test(e.name) ? e.name.replace(/\d+/, (n) => String(Number(n) - by)) : known.has(bare) ? bare : undefined;
-    if (!s || !known.has(s) || used.has(s)) continue;
-    e.slot = s;
-    used.add(s);
-    said.push(`"${e.name}" is "${s}"`);
-  }
-  for (const [e, s] of claims) if (e.slot === undefined && known.has(s) && !used.has(s)) { e.slot = s; used.add(s); }
-  return said.length ? `a recorded slot of its parts was none the layout could have; they are read as ${said.slice(0, 4).join(", ")}` : undefined;
-}
-/** The slots of a component group's parts renamed by a build that did not record them (a second group or a pasted copy in an
- * older deck), where a slot the layout needs is missing by name: a name that is a slot and a number ("title-2") is that slot;
- * a numbered family (its figures, "metric-4" to "metric-6") is counted from one by its main part, and every other numbered
- * part takes the number of the main part it lies beside or under. Only where the rename shows (the missing name is taken on
- * the slide, or the group is numbered itself), and only where every part has one clear place: one deleted by hand leaves the
- * rest out of step (W5 review: "metric-1" deleted, the other figures slipped one label along), so nothing is read and the
- * replace says what it needs. Returns how the parts were read. */
-function inferSlots(g: GroupEl, c: Component, slots: string[], taken: Set<string>): string | undefined {
-  const parts = walk(g.children).map((n) => n.el).filter((e) => e.type !== "group"), wrong = cleanSlots(parts, slots), names = new Set(parts.map(slotOf));
-  const missing = (c.required ?? []).filter((s) => !names.has(s));
-  if (wrong) return wrong;
-  // A build that records slots recorded them all: what is missing was deleted.
-  if (!missing.length || parts.some((e) => e.slot !== undefined)) return undefined;
-  if (!missing.some((s) => taken.has(s)) && !(g.name.startsWith(`${c.id}-`) && /^\d+$/.test(g.name.slice(c.id.length + 1)))) return undefined;
-  const known = new Set(slots), families = new Map<string, Element[]>(), as = new Map<Element, string>();
-  for (const e of parts) {
-    const bare = e.name.replace(/-\d+$/, ""), fam = family(e.name);
-    if (!known.has(e.name) && known.has(bare)) { if (names.has(bare)) return undefined; as.set(e, bare); }
-    else if (/\d/.test(e.name) && slots.some((s) => family(s) === fam)) families.set(fam, [...(families.get(fam) ?? []), e]);
-  }
-  // A numbered slot with a number after it ("step-2-body-2") says its item itself: it must lie by that item too.
-  const fixed = new Map<string, Element[]>();
-  for (const [e, s] of as) if (/\d/.test(s)) fixed.set(family(s), [...(fixed.get(family(s)) ?? []), e]);
-  const at = (e: Element) => Number(/\d+/.exec(e.name)![0]), lead = families.get((c.required ?? []).map(family).find((f) => families.has(f)) ?? "") ?? [...families.values()].sort((a, b) => b.length - a.length)[0] ?? [];
-  lead.sort((a, b) => at(a) - at(b));
-  const mid = (e: Element) => [e.x + e.w / 2, e.y + e.h / 2], far = (a: Element, b: Element) => Math.hypot(mid(a)[0] - mid(b)[0], mid(a)[1] - mid(b)[1]);
-  const beside = (a: Element, b: Element) => (a.x < b.x + b.w && b.x < a.x + a.w) || (a.y < b.y + b.h && b.y < a.y + a.h);
-  for (const row of [...families.values(), ...fixed.values()]) {
-    const given = fixed.get(family(as.get(row[0]) ?? "")) === row ? row.map((e) => Number(/\d+/.exec(as.get(e)!)![0]) - 1) : undefined;
-    // A grid's marks ("mark-2-3") have two numbers.
-    if (/\d\D+\d/.test(as.get(row[0]) ?? row[0].name)) return undefined;
-    if (!given) row.sort((a, b) => at(a) - at(b));
-    const of = row.map((e) => (row === lead ? lead.indexOf(e) : lead.reduce((best, l, i) => (far(l, e) < far(lead[best], e) ? i : best), 0)));
-    const off = row.map((e, k) => [e.x - lead[of[k]].x, e.y - lead[of[k]].y]);
-    if (given?.some((i, k) => i !== of[k])) return undefined;
-    if (of.some((i, k) => (k > 0 && i <= of[k - 1]) || !beside(row[k], lead[i]) || Math.abs(off[k][0] - off[0][0]) > 4 || Math.abs(off[k][1] - off[0][1]) > 4)) return undefined;
-    if (!given) row.forEach((e, k) => as.set(e, e.name.replace(/\d+/, String(of[k] + 1))));
-  }
-  // The item its record lights is the one drawn lit (two items gone with their words leave the numbers out of step).
-  const lit = lead.find((e) => (e.paragraphs ?? []).some((p) => p.runs.some((r) => r.color === "accent1"))), rec = g.component?.options;
-  const focus = rec?.focus ?? rec?.current ?? rec?.recommended;
-  if (lit && focus && /^[1-9]\d*$/.test(focus.trim()) && Number(focus) !== lead.indexOf(lit) + 1) return undefined;
-  if ([...as.values()].some((s) => !known.has(s)) || new Set(as.values()).size !== as.size || missing.some((s) => ![...as.values()].includes(s))) return undefined;
-  const read = [...as].filter(([e, s]) => e.name !== s);
-  for (const [e, s] of read) e.slot = s;
-  return `"${g.name}" was placed by an older build that renamed its parts; they are read as ${read.slice(0, 4).map(([e, s]) => `"${e.name}" is "${s}"`).join(", ")}${read.length > 4 ? `, and ${read.length - 4} more` : ""}`;
-}
-/** Roles a hand-added text may take (add {"type":"text","role":…}): the type roles of the deck's scale, and the parts a
- * page is built of. */
-const TEXT_ROLES: Record<string, { role: import("./components").Role; more?: Record<string, unknown>; lh?: number }> = {
-  title: { role: "title" }, lead: { role: "lead" }, body: { role: "body" }, caption: { role: "caption", more: { color: "muted" } }, label: { role: "label", more: { color: "muted" } },
-  statement: { role: "statement" }, "chart-title": { role: "lead", more: { weight: 700 } }, note: { role: "body", more: { color: "muted" } },
-  source: { role: "caption", more: { color: "muted" }, lh: 1.45 }, bullets: { role: "body", lh: 1.6 },
-};
-/** The built-in a top-level group was inserted as, from its name ("metric-grid-2": itself, "process-2": process). */
-const componentIdOf = (name: string) => [name, name.replace(/-\d+$/, "")].find((n) => BUILTIN_IDS.has(n));
 /** A report page's bullets (its body) and a figures block (a body layout, or a chart) on one page share the body area
  * (r3 B1, B14, B17: tester B's summary, a head message, three figures and three bullets, took four tries by hand): the
  * block on top, re-laid into the share the bullets leave, the bullets under it with their spacing opened to fill the

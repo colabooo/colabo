@@ -41,6 +41,11 @@ describe("design knowledge base", () => {
     }
   });
 
+  it("the server's instructions name every recipe", () => {
+    const named = /a recipe \(([a-z, ]+)\)/.exec(read("src-tauri/src/mcp.rs"))?.[1];
+    expect(named?.split(", ")).toEqual([...RECIPE_IDS]);
+  });
+
   it("every layout a recipe names is in the registry", () => {
     for (const r of KB_RECIPES) for (const b of r.beats) for (const id of b.layouts) expect(LAYOUTS.has(id), `${r.id}.${b.id}: no component '${id}'`).toBe(true);
   });

@@ -82,19 +82,22 @@ export function motionDuration(slide: Slide): [string | undefined, string][] {
 }
 
 /** Three or more items of one size and kind in a row or column with unequal gaps between them (unslop: uneven spacing).
- * Not uneven: marks (dots, ticks, stars, placed by what they stand for), a heading over its items, a row with something in
- * its wider gap, and items set apart on purpose: the same spacing read from either end (pairs, two wings), or groups. */
+ * Not uneven: what is placed by what it stands for (marks such as dots, ticks and stars, labels such as years, bare bars of
+ * a schedule or a drawn chart), a heading over its items, a row with something in its wider gap, and items set apart on purpose: the same spacing read from either end (pairs, two wings), or groups. */
 export function unevenGaps(slide: Slide, locked: (id: string) => boolean): [string, string][] {
   const items = slide.elements.filter((e) => !furnitureBand(e)), tol = num("layout.gap.tolerance"), out: [string, string][] = [], shown = together(slide);
   const near = (a: number, b: number, by = 2) => Math.abs(a - b) <= by, MARK = 48;
   const kind = (e: Element) => `${e.type}${e.type === "shape" ? e.geometry : ""}${e.type === "text" ? ` ${maxSize(e)} ${paras(e)[0]?.runs[0]?.bold ?? ""}` : ""}`;
+  const within = (o: Element, e: Element) => o !== e && o.x >= e.x && o.y >= e.y && o.x + o.w <= e.x + e.w && o.y + o.h <= e.y + e.h;
+  const bar = (e: Element) => e.type === "shape" && !hasText(e) && Math.min(e.w, e.h) < 2 * MARK && Math.max(e.w, e.h) >= 2 * Math.min(e.w, e.h) && !items.some((o) => within(o, e));
+  const label = (e: Element) => e.type === "text" && e.w < 240; // narrower than a column of a four-column page
   for (const [pos, size, cross, crossSize] of [["x", "w", "y", "h"], ["y", "h", "x", "w"]] as const) {
     const done = new Set<string>();
     for (const e of items) {
       if (done.has(e.id)) continue;
       const row = items.filter((o) => near(o[cross], e[cross]) && near(o[crossSize], e[crossSize]) && near(o[size], e[size]) && kind(o) === kind(e)).sort((a, b) => a[pos] - b[pos]);
       row.forEach((o) => done.add(o.id));
-      if (row.length < 3 || Math.max(e.w, e.h) < MARK || (e.type === "shape" && (e.geometry === "line" || Math.min(e.w, e.h) < 8)) || row.some((o) => locked(o.id)) || row.some((o) => !shown(o.id, row[0].id))) continue;
+      if (row.length < 3 || Math.max(e.w, e.h) < MARK || (e.type === "shape" && (e.geometry === "line" || Math.min(e.w, e.h) < 8)) || row.every(label) || row.every(bar) || row.some((o) => locked(o.id)) || row.some((o) => !shown(o.id, row[0].id))) continue;
       const gaps = row.slice(1).map((o, i) => o[pos] - (row[i][pos] + row[i][size])), least = Math.min(...gaps), most = Math.max(...gaps);
       if (least < 0 || most - least <= tol) continue;
       const wide = gaps.map((g) => g - least > tol), grouped = gaps.length > 2 && most >= 2 * least && gaps.every((g) => near(g, least, tol) || near(g, most, tol)) && 2 * wide.filter(Boolean).length < gaps.length;

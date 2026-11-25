@@ -96,6 +96,21 @@ describe("uneven-gap", () => {
     expect(hits("uneven-gap", [...row([80, 420, 880]), shape("arrow", 780, 340, 60, 20)])).toEqual([]);
     expect(hits("uneven-gap", row([80, 440, 840]).map((e, i) => (i === 2 ? { ...e, locked: true } : e) as Element))).toEqual([]);
   });
+  it("lets labels and bare bars placed by their own scale pass", () => {
+    const at = (xs: number[], make: (x: number, i: number) => Element) => hits("uneven-gap", xs.map(make));
+    expect(at([80, 300, 800, 1100], (x, i) => text(`year${i}`, x, 440, 80, 40, [p(`${2019 + i}`, 28)]))).toEqual([]);
+    expect(at([120, 180, 420, 560], (y, i) => text(`year${i}`, 80, y, 120, 40, [p(`${2019 + i}`, 20)]))).toEqual([]);
+    expect(at([80, 320, 700], (x, i) => shape(`task${i}`, x, 200, 200, 40))).toEqual([]);
+    expect(at([80, 200, 400], (x, i) => shape(`bar${i}`, x, 300, 80, 300))).toEqual([]);
+  });
+  it("still warns on low cards, tiles and pictures, and on columns of text", () => {
+    const xs = [80, 400, 780], low = xs.map((x, i) => shape(`c${i}`, x, 200, 300, 80));
+    expect(hits("uneven-gap", low.map((c) => ({ ...c, paragraphs: [p("카드", 20)] }) as Element))).toHaveLength(1);
+    expect(hits("uneven-gap", [...low, ...low.map((c) => text(`on ${c.id}`, c.x + 16, 220, 268, 40))])[0]).toMatch(/^"c0", "c1", "c2" /);
+    expect(hits("uneven-gap", [80, 200, 360].map((x, i) => shape(`tile${i}`, x, 200, 80, 80)))).toHaveLength(1);
+    expect(hits("uneven-gap", xs.map((x, i) => ({ id: `i${i}`, name: `i${i}`, type: "image", assetId: "a", fit: "cover", x, y: 200, w: 300, h: 80 }) as unknown as Element))).toHaveLength(1);
+    expect(hits("uneven-gap", xs.map((x, i) => text(`t${i}`, x, 200, 300, 200, [p("글")])))).toHaveLength(1);
+  });
   it("still warns on four with one gap off, whatever the others", () => {
     expect(hits("uneven-gap", col([[100, 30], [140, 30], [200, 30], [250, 30]]))).toHaveLength(1);
     expect(hits("uneven-gap", [80, 380, 700, 980].map((x, i) => shape(`c${i}`, x, 240, 240, 200)))).toHaveLength(1);

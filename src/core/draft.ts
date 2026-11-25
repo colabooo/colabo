@@ -143,6 +143,13 @@ export function locate(deck: Deck, target: string, slide?: SlideRef) {
 export const taken = (name: string) => fail(`element name '${name}' already exists on this slide`);
 export const namesOn = (slide: { elements: Element[] }) => new Set(walk(slide.elements).map((n) => n.el.name));
 
+/** Roles a hand-added text may take (add {"type":"text","role":…}): the type roles of the deck's scale, and the parts a
+ * page is built of. */
+const TEXT_ROLES: Record<string, { role: Role; more?: Record<string, unknown>; lh?: number }> = {
+  title: { role: "title" }, lead: { role: "lead" }, body: { role: "body" }, caption: { role: "caption", more: { color: "muted" } }, label: { role: "label", more: { color: "muted" } },
+  statement: { role: "statement" }, "chart-title": { role: "lead", more: { weight: 700 } }, note: { role: "body", more: { color: "muted" } },
+  source: { role: "caption", more: { color: "muted" }, lh: 1.45 }, bullets: { role: "body", lh: 1.6 },
+};
 /** A new element from `given` (a group with its children) with fresh ids and defaults, its names added to `names`.
  * A given top-level name already taken fails; descendants get a unique name instead (copies of a group).
  * `part`: inside a component's group, where a renamed descendant records the slot it is (model slotOf). */
@@ -226,10 +233,3 @@ export function numberSlides(d: Draft) {
     if (runs(s).some((r) => r.text !== n)) for (const r of runs(own(d, i))) r.text = n;
   });
 }
-/** Roles a hand-added text may take (add {"type":"text","role":…}): the type roles of the deck's scale, and the parts a
- * page is built of. */
-const TEXT_ROLES: Record<string, { role: Role; more?: Record<string, unknown>; lh?: number }> = {
-  title: { role: "title" }, lead: { role: "lead" }, body: { role: "body" }, caption: { role: "caption", more: { color: "muted" } }, label: { role: "label", more: { color: "muted" } },
-  statement: { role: "statement" }, "chart-title": { role: "lead", more: { weight: 700 } }, note: { role: "body", more: { color: "muted" } },
-  source: { role: "caption", more: { color: "muted" }, lh: 1.45 }, bullets: { role: "body", lh: 1.6 },
-};

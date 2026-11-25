@@ -100,6 +100,8 @@ export function keepIds(g: GroupEl, old: GroupEl): GroupEl {
   const take = (e: Element): Element => { const o = was.get(key(e))?.shift(), out = o ? { ...e, id: o.id, ...(o.locked && { locked: true }) } : e; return out.type === "group" ? { ...out, children: out.children.map(take) } : out; };
   return { ...g, children: g.children.map(take) };
 }
+/** The built-in a top-level group was inserted as, from its name ("metric-grid-2": itself, "process-2": process). */
+export const componentIdOf = (name: string) => [name, name.replace(/-\d+$/, "")].find((n) => BUILTIN_IDS.has(n));
 /** The built-in a group was inserted as. */
 export const layoutOfGroup = (e: Element) => e.type !== "group" ? undefined : e.component && BUILTIN_IDS.has(e.component.id) ? e.component.id : componentIdOf(e.name);
 /** Recorded slots that cannot be (W5 re-review n2: a file edited by hand, its group's replace failed): one the layout has not,
@@ -175,5 +177,3 @@ export function inferSlots(g: GroupEl, c: Component, slots: string[], taken: Set
   for (const [e, s] of read) e.slot = s;
   return `"${g.name}" was placed by an older build that renamed its parts; they are read as ${read.slice(0, 4).map(([e, s]) => `"${e.name}" is "${s}"`).join(", ")}${read.length > 4 ? `, and ${read.length - 4} more` : ""}`;
 }
-/** The built-in a top-level group was inserted as, from its name ("metric-grid-2": itself, "process-2": process). */
-export const componentIdOf = (name: string) => [name, name.replace(/-\d+$/, "")].find((n) => BUILTIN_IDS.has(n));

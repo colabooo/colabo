@@ -584,11 +584,15 @@ function keepChart(next: ChartEl, was: ChartEl, look: string | undefined, relay:
   const reset = [...edited.filter((k) => !keys.includes(k)), ...(coloured && !colours && !focus ? ["colours"] : []), ...(drawn && differs("kind") ? ["kind"] : []), ...(drawn && differs("w") && Math.abs(was.w - Number(drawn.w)) > 1 ? ["width"] : [])];
   return { el, kept: [...keys, ...(colours ? ["colours"] : [])], reset };
 }
-/** A replaced group's parts keep their ids by slot and type, so what names them (a client's last read, the selection) still does. */
+/** The user locked `e` or something in it: what no write of the app's own (a page's re-lay, a scrim set again, a step run's
+ * dimming, holdSizes) may change (W6 review P1). */
+const lockIn = (e: Element) => walk([e]).some((n) => n.el.locked);
+/** A replaced group's parts keep their ids by slot and type, so what names them (a client's last read, the selection) still
+ * does, and their locks. */
 function keepIds(g: GroupEl, old: GroupEl): GroupEl {
-  const ids = new Map<string, string[]>(), key = (e: Element) => `${e.type} ${slotOf(e)}`;
-  for (const { el } of walk(old.children)) ids.set(key(el), [...(ids.get(key(el)) ?? []), el.id]);
-  const take = (e: Element): Element => { const id = ids.get(key(e))?.shift() ?? e.id; return e.type === "group" ? { ...e, id, children: e.children.map(take) } : { ...e, id }; };
+  const was = new Map<string, Element[]>(), key = (e: Element) => `${e.type} ${slotOf(e)}`;
+  for (const { el } of walk(old.children)) was.set(key(el), [...(was.get(key(el)) ?? []), el]);
+  const take = (e: Element): Element => { const o = was.get(key(e))?.shift(), out = o ? { ...e, id: o.id, ...(o.locked && { locked: true }) } : e; return out.type === "group" ? { ...out, children: out.children.map(take) } : out; };
   return { ...g, children: g.children.map(take) };
 }
 /** What holdSizes re-runs (round r7 A9, C11: "insert the tightest slide first" cannot be known before its words are): each
@@ -610,7 +614,8 @@ export function holdPlan(deck: Deck, components?: string[]): { ops: unknown[]; n
     if (!over.length) continue;
     const c = getComponent(over[0].id), on = (xs: typeof all) => `slide${xs.length > 1 ? "s" : ""} ${xs.map((x) => x.slide + 1).join(", ")}`;
     if (!c || !slotsOf(c, scaleOf(deck.recipe)).includes("size")) { left.push(`${key} is ${least}px on ${on(all.filter((x) => x.size === least))} and larger on ${on(over)}: it has no size option (shorten the longest)`); continue; }
-    const steps = over.filter((x) => deck.slides.some((s) => s.stepOf === deck.slides[x.slide].id)), run = over.filter((x) => !steps.includes(x));
+    const locked = over.filter((x) => lockIn(x.g)), steps = over.filter((x) => !locked.includes(x) && deck.slides.some((s) => s.stepOf === deck.slides[x.slide].id)), run = over.filter((x) => !steps.includes(x) && !locked.includes(x));
+    if (locked.length) left.push(`${key} on ${on(locked)}: locked by the user`);
     if (steps.length) left.push(`${key} on ${on(steps)}: a step run's first slide (replace it with "size":"${least}" and run stepRun again)`);
     for (const x of run) ops.set(x.g.id, { op: "insertComponent", slide: deck.slides[x.slide].id, component: x.id, replace: x.g.id, text: { size: String(least) } });
     if (run.length) held.push(`${key} at ${least}px on ${on(run)} (its size on ${on(all.filter((x) => x.size === least))})`);
@@ -731,6 +736,8 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   // The figures take what the bullets leave, between 40% and 62% of the area.
   const rec = block.type === "group" ? block.component?.box : undefined;
   want ??= rec?.y === undefined ? rec?.h : undefined;
+  // What the user locked stays as it is: the bullets go under a locked block, a block over locked bullets (W6 review P1).
+  const fixed = lockIn(block), still = !!page.locked || !!body.locked;
   // The most a block may take over bullets of size z: they start on the 8px grid, 24px under it.
   const mostAt = (z: number) => Math.floor((632 - needAt(z)) / 8) * 8 - 24 - top;
   // Bullets an earlier, taller block pressed under the body role's size take it back with the room (round r7 B11: the page's
@@ -739,8 +746,13 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   const ups = even && fresh !== page.id ? roleLadder("body", scaleOf(d.deck.recipe), /[가-힯]/.test(body.paragraphs.flatMap((p) => p.runs.map((r) => r.text)).join(""))).filter((z) => z > was) : [];
   const aim = ups.find((z) => mostAt(z) >= (want !== undefined ? Math.max(0.3 * area, want) : 0.4 * area)) ?? was;
   const need = needAt(aim), most = mostAt(aim);
-  const h = Math.round(want !== undefined ? Math.max(0.3 * area, Math.min(want, most)) : Math.min(0.62 * area, Math.max(0.4 * area, area - 24 - need)));
-  if (block.type === "chart") Object.assign(block, { y: top, h });
+  const h = still ? Math.round(Math.min(want ?? Infinity, body.y - 24 - top)) : Math.round(want !== undefined ? Math.max(0.3 * area, Math.min(want, most)) : Math.min(0.62 * area, Math.max(0.4 * area, area - 24 - need)));
+  if (still && (fixed || h < 0.3 * area)) {
+    d.notes.push(`report page: ${fixed ? `"${block.name}" and the bullets of "${page.name}" are` : `the bullets of "${page.name}" are`} locked by the user and stay where they are${fixed ? "" : `, so "${block.name}" does not share the body area with them`}; lint says where they meet`);
+    return false;
+  }
+  if (fixed) d.notes.push(`report page: "${block.name}" is locked by the user (or a part of it is) and stays as it is; the bullets go under it`);
+  else if (block.type === "chart") Object.assign(block, { y: top, h });
   else {
     const before = d.notes.length;
     // Re-laid as it is lit: the numbered item drawn in the accent (a number, a step) stays the lit one.
@@ -753,7 +765,7 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   }
   const s2 = d.deck.slides[si];
   // A block shorter than its share was centred in it: it goes to the top, the bullets follow it.
-  const g0 = s2.elements.find((e) => e.id === block.id) ?? block, lift = g0.type === "group" ? top - Math.min(...walk(g0.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e)).map((e) => e.y)) : 0;
+  const g0 = s2.elements.find((e) => e.id === block.id) ?? block, lift = g0.type === "group" && !fixed ? top - Math.min(...walk(g0.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e)).map((e) => e.y)) : 0;
   const g = lift < 0 && g0.type === "group" ? { ...g0, y: g0.y + lift, children: g0.children.map((e) => (inBand(e) ? e : { ...e, y: e.y + lift })) } : g0;
   if (g !== g0) s2.elements = s2.elements.map((e) => {
     if (e.id !== g.id) return e;
@@ -762,6 +774,10 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   });
   const parts = g.type === "group" ? walk(g.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e)) : [g];
   const end = Math.max(...parts.map((e) => e.y + e.h)), y0 = Math.ceil((end + 24) / 8) * 8;
+  if (still) {
+    d.notes.push(`report page: the bullets of "${page.name}" are locked by the user and stay at y ${Math.round(body.y)}; "${block.name}" takes the room over them (y ${Math.round(top)}–${Math.round(end)})`);
+    return true;
+  }
   // By the block as drawn: one that stays over its h leaves the bullets less.
   const size = ups.find((z) => z <= aim && needAt(z) <= 632 - y0) ?? was, lines = linesAt(size), room0 = Math.max(size * 2, 632 - y0);
   const lh = Math.min(BULLET_LH_MAX, Math.max(lh0, Math.floor(((room0 - 4) / (lines * size)) * 100) / 100));
@@ -770,12 +786,12 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   const spare = Math.max(0, room0 - Math.ceil(lines * size * lh) - 4), y = y0 + Math.floor(spare / 2 / 8) * 8, room = 632 - y;
   const pg = s2.elements.find((e) => e.id === page.id) as GroupEl;
   // The page's rule under its head goes when a body layout brings its own top rule (r1 B8: two rules read as one doubled).
-  pg.children = pg.children.filter((e) => !(e.name === "rule" && g.type === "group")).map((e) => (e.id === body.id ? { ...e, y, h: room, paragraphs: (e as TextEl).paragraphs.map((p) => ({ ...p, lineHeight: lh, ...(size !== was && { runs: p.runs.map((r) => ({ ...r, size })) }) })) } as TextEl : e));
+  pg.children = pg.children.filter((e) => !(e.name === "rule" && g.type === "group" && !e.locked)).map((e) => (e.id === body.id ? { ...e, y, h: room, paragraphs: (e as TextEl).paragraphs.map((p) => ({ ...p, lineHeight: lh, ...(size !== was && { runs: p.runs.map((r) => ({ ...r, size })) }) })) } as TextEl : e));
   s2.elements = s2.elements.map((e) => (e.id === pg.id ? normalize([{ ...pg }])[0] : e));
   // An h it was given that it is not drawn at is said (W5 review: an h of 150 drew 242px and said nothing), and so is a block
   // that needs more than its share.
   const got = Math.round(end - Math.min(...parts.map((e) => e.y))), over = got > h + 1;
-  const asked = want === undefined ? (over && needAt(size) > 632 - y0 ? `; the block needs ${got}px, more than the ${h}px the bullets leave: fewer bullets, or a block with less in it` : "")
+  const asked = fixed ? (needAt(size) > 632 - y0 ? `; they need ${needAt(size)}px and it leaves ${632 - y0}px: fewer bullets, or ask the user to unlock it` : "") : want === undefined ? (over && needAt(size) > 632 - y0 ? `; the block needs ${got}px, more than the ${h}px the bullets leave: fewer bullets, or a block with less in it` : "")
     : `${want > h + 1 ? `; h ${Math.round(want)} leaves the bullets no room at line height 1.6, so it may take ${h}px at most` : ""}${got > want + 1 ? over ? `; h ${Math.round(want)} is not reached: at its smallest the block is ${got}px` : `; h ${Math.round(want)} is under the least the block takes on a shared page (30% of the area): it is ${got}px`
       : over ? `; the block needs ${got}px` : got < 0.9 * Math.min(want, h) ? `; ${want > h + 1 ? `the ${h}px` : `h ${Math.round(want)}`} is not filled: with its type as large as the deck's scale and its widest item allow the block is ${got}px` : ""}`;
   d.notes.push(`report page: the bullets and "${block.name}" share the body area (y ${top}–632): ${block.name} y ${Math.round(top)}–${Math.round(end)}, the bullets from y ${y} at line height ${lh}${asked || (walk([g]).some((n) => n.el.type === "chart") && want === undefined && block.type === "group" ? `; "h" on "${block.name}" (with replace, no y) gives it more or less of the area, the bullets the rest` : "")}`);
@@ -1243,7 +1259,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       for (const { el: e } of walk((el as GroupEl).children)) if (e.type === "chart" && drawnCharts.has(slotOf(e))) look[slotOf(e)] = JSON.stringify({ ...drawnCharts.get(slotOf(e)), w: round2(e.w) });
       (el as GroupEl).component = { id: c.id, options: { ...kept, ...lit, ...(twice && { label: ((v) => (typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")))(text.label ?? carried.label) }), ...(nested ? {} : Object.fromEntries(Object.entries(asked).filter(([k, v]) => applies(k, v)))) }, ...(Math.abs(k - 1) > 0.01 && { scale: Math.round(k * 1000) / 1000 }), ...(boxRec && Object.keys(boxRec).length && { box: boxRec }), at: atOf(el as GroupEl), ...(c.imageSlots?.includes("image") && scrimOf(el) && { scrim: scrimOf(el) }), ...(Object.keys(look).length && { look }) };
       // A replaced group keeps its id (animations and references stay) and its name.
-      if (old) { el.id = old.el.id; if (op.name === undefined) el.name = old.el.name; }
+      if (old) { el.id = old.el.id; if (op.name === undefined) el.name = old.el.name; if (old.el.locked) el.locked = true; }
       slide.elements.splice(index, 0, el);
       created.push(el.id);
       // A row layout set over its area rather than side by side is said, with how to keep the row (a replace of an older
@@ -1407,7 +1423,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // Another crop, fit or picture under a photo layout's words: its scrim is set again for it (rescrim).
       if (next.type === "image" && path.length === 2 && slotOf(next) === "image" && ["crop", "fit", "assetId"].some((p) => p in props)) {
         const g = slide.elements[path[0]] as GroupEl, children = rescrim(g, deck.theme, el as ImageEl);
-        if (children) {
+        const kept = children?.find((e, i) => (g.locked || g.children[i].locked) && JSON.stringify(e) !== JSON.stringify(g.children[i]));
+        if (kept) d.notes.push(`update "${el.name}": the scrim over it and the words' colours are left as they were, "${g.locked ? g.name : kept.name}" is locked by the user: render and check that the words still read`);
+        else if (children) {
           const flipped = JSON.stringify(children.filter((e) => e.type === "text")) !== JSON.stringify(g.children.filter((e) => e.type === "text"));
           g.children = children;
           if (g.component) g.component = { ...g.component, scrim: scrimOf(g) };
@@ -1546,10 +1564,14 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const dim = op.dim ?? kbNum("emphasis.dimOpacity", "default"), all = new Set(walk(first.elements).map((n) => n.el.name));
       for (const step of op.steps) for (const name of step.focus) if (!all.has(name)) fail(`stepRun: no element '${name}' on ${slideName(deck, si)}; names: ${[...all].join(", ")}`);
       const focus = (els: Element[], lit: Set<string>): Element[] => els.map((el) => {
+        if (el.locked) return el;
         if (lit.has(el.name) || KEEP_LIT.test(el.name)) { const { opacity: _o, ...e } = el; return e as Element; }
         if (el.type === "group" && walk(el.children).some((n) => lit.has(n.el.name))) { const { opacity: _o, ...g } = el; return { ...g, children: focus(el.children, lit) } as Element; }
-        return { ...el, opacity: dim };
+        // A group with a locked part in it is dimmed around that part.
+        return el.type === "group" && lockIn(el) ? { ...el, children: focus(el.children, new Set()) } : { ...el, opacity: dim };
       });
+      const held = walk(first.elements).map((n) => n.el).filter((e) => e.locked);
+      if (held.length) d.notes.push(`stepRun: ${held.map((e) => `"${e.name}"`).join(", ")} ${held.length > 1 ? "are" : "is"} locked by the user and ${held.length > 1 ? "keep their" : "keeps its"} opacity on every step`);
       op.steps.forEach((step, k) => {
         let slide: Slide;
         if (k === 0) slide = own(d, si);

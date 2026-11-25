@@ -1,6 +1,6 @@
-import type { Deck, Paragraph, TableEl, Theme } from "./model";
+import type { Deck, Paragraph, Slide, TableEl, Theme } from "./model";
 import { anchors, cellParagraphs, cellStyle } from "./table";
-import { walk } from "./tree";
+import { chainOf, walk } from "./tree";
 
 /** Laid-out height of cell text `ps` wrapped at `width` (18px default size, the paragraphs' line heights), in px. */
 export type TextHeight = (ps: Paragraph[], width: number, theme: Theme) => number;
@@ -23,12 +23,14 @@ export function fitRows(t: TableEl, height: (ps: Paragraph[], width: number) => 
   return rows.some((r, i) => r !== t.rows[i]) ? rows : null;
 }
 
-/** Ops growing the rows of each table `next` added or changed since `prev` (every table when the theme changed). */
+/** Ops growing the rows of each table `next` added or changed since `prev` (every table when the theme changed, but for one
+ * the user locked: only its own change grows it). */
 export function fitOps(prev: Deck, next: Deck, height: TextHeight) {
   const theme = prev.theme === next.theme;
   const slides = new Set(theme ? prev.slides : []);
   // A touched slide is cloned whole, so tables are compared by content, not identity.
-  const old = new Map(theme ? prev.slides.flatMap((s) => walk(s.elements).flatMap((n) => n.el.type === "table" ? [[n.el.id, JSON.stringify(n.el)] as const] : [])) : []);
+  const locked = (s: Slide, id: string) => chainOf(s, id).some((e) => e.locked);
+  const old = new Map(prev.slides.flatMap((s) => walk(s.elements).flatMap((n) => n.el.type === "table" && (theme || locked(s, n.el.id)) ? [[n.el.id, JSON.stringify(n.el)] as const] : [])));
   return next.slides.filter((s) => !slides.has(s)).flatMap((s) => walk(s.elements).flatMap(({ el }) => {
     const rows = el.type === "table" && old.get(el.id) !== JSON.stringify(el) && fitRows(el, (ps, w) => height(ps, w, next.theme));
     return rows ? [{ op: "update" as const, slide: s.id, target: el.id, props: { rows } }] : [];

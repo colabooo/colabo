@@ -6,6 +6,8 @@ import { newDeck, slotOf, type ChartEl, type Deck, type Element, type GroupEl, t
 import { applyOps } from "./ops";
 import { walk } from "./tree";
 import { getComponent } from "./components";
+import { getAsset, putAsset } from "./assets";
+import { fitOps } from "./fit";
 import { copyOps } from "../editor/clipboard";
 import { barFill, cartesianLayout, chartFont, endLabelW, labelValue, touchingLabels } from "./chart";
 import { familyAdvances } from "../fonts/registry";
@@ -24,6 +26,10 @@ const lint = (d: Deck, rule: string) => lintDeck(d).filter((f) => f.rule === rul
 
 const PAGE = { "section-label": "2. 이용 현황", title: "지점 이용", headline: "강변관이 대출을 이끌었다", body: "강변관 대출은 두 해 이어 늘었다\n북부관은 공사로 한 달 닫았다", source: "자료: 도서관 통계" };
 const PAIR = { "chart-1-title": "대출(만 권)", "chart-1": "관\t대출\n강변\t14\n중앙\t12\n북부\t9", "chart-2-title": "방문(만 명)", "chart-2": "관\t방문\n강변\t21\n중앙\t18\n북부\t11" };
+
+const PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+/** A wide photo whose cells are `cell(k)`. */
+async function photo(cell: (k: number) => string, n = 0) { const id = await putAsset(new Uint8Array([...PX, ...Array(n).fill(0)])); Object.assign(getAsset(id)!, { width: 2560, height: 1440, grid: Array.from({ length: 64 }, (_, k) => cell(k)), spread: undefined, texture: undefined }); return id; }
 
 describe("r12 M3: a known, unique recorded slot wins over the part's name", () => {
   const CASES: [string, string, Record<string, string>][] = [
@@ -207,5 +213,94 @@ describe("r12 m1, m2, m5: what is set on a chart by hand, and what is the app's"
     const r = ok(set(d, [12, 19]), [ins(0, "chart-focus", {}, { replace: "chart-focus" })]);
     expect(of(r.deck).max).toBe(19);
     expect(notes(r)).not.toContain("by hand");
+  });
+});
+
+describe("r12 P1, m14: what the user locked, the app's own writes leave alone and say so", () => {
+  const shared = (recipe = "report") => ok(deckFor("ink", recipe), [ins(0, "report-page", PAGE), ins(0, "chart-pair", PAIR)]).deck;
+  const lock = (d: Deck, target: string) => ok(d, [{ op: "update", target, props: { locked: true } }]).deck;
+  const inner = (d: Deck, g: string, slot: string) => part<Element>(group(d, g), slot);
+  const five = { body: Array.from({ length: 5 }, (_, i) => `줄 ${i + 1} 대출은 두 해 이어 늘었다`).join("\n") };
+
+  it("a locked block, and one with a locked part, stays on the page's re-lay and keeps its lock; the bullets go under it", () => {
+    for (const pick of [() => "chart-pair", (d: Deck) => inner(d, "chart-pair", "chart-1").id]) {
+      const r0 = shared();
+      const target = pick(r0), dl = ok(r0, [{ op: "update", target, props: { locked: true } }]).deck, before = JSON.stringify(group(dl, "chart-pair"));
+      const r = ok(dl, [ins(0, "report-page", five, { replace: "report-page" })]);
+      expect(JSON.stringify(group(r.deck, "chart-pair"))).toBe(before);
+      const body = inner(r.deck, "report-page", "body"), block = group(r.deck, "chart-pair");
+      expect(body.y).toBeGreaterThanOrEqual(block.y + block.h + 24);
+      expect(notes(r)).toContain('"chart-pair" is locked by the user (or a part of it is) and stays as it is; the bullets go under it');
+    }
+  });
+  it("a locked page, or its locked bullets, stay when the block is replaced or put there; the block takes the room over them", () => {
+    for (const what of ["page", "body"]) {
+      const d0 = shared(), d = lock(d0, what === "page" ? "report-page" : inner(d0, "report-page", "body").id), before = JSON.stringify(group(d, "report-page"));
+      for (const more of [{ h: 160 }, {}, { h: 900 }]) {
+        const r = ok(d, [ins(0, "chart-pair", {}, { replace: "chart-pair", ...more })]), block = group(r.deck, "chart-pair");
+        expect(JSON.stringify(group(r.deck, "report-page")), what).toBe(before);
+        expect(block.y + block.h).toBeLessThanOrEqual(inner(r.deck, "report-page", "body").y);
+        expect(notes(r)).toContain('the bullets of "report-page" are locked by the user and stay at y');
+      }
+      const chart = ok(d, [{ op: "delete", target: "chart-pair" }, { op: "add", slide: 0, element: { type: "chart", name: "c", kind: "bar", categories: ["가"], series: [{ name: "s", values: [1] }] } }]);
+      expect(JSON.stringify(group(chart.deck, "report-page"))).toBe(before);
+    }
+    // Bullets that fill the page leave no room over them.
+    const full = lock(ok(deckFor("ink", "report"), [ins(0, "report-page", { ...PAGE, ...five })]).deck, "report-page"), r = ok(full, [ins(0, "chart-pair", PAIR)]);
+    expect(JSON.stringify(group(r.deck, "report-page"))).toBe(JSON.stringify(group(full, "report-page")));
+    expect(notes(r)).toContain("locked by the user and stay where they are");
+  });
+  it("a locked rule on the page stays; both locked, both stay", () => {
+    const page = ok(deckFor("ink", "report"), [ins(0, "report-page", PAGE)]).deck, rule = inner(page, "report-page", "rule");
+    if (rule) expect(inner(ok(lock(page, rule.id), [ins(0, "metric-grid", { "metric-1": "82%", "label-1": "이행률", "metric-2": "24분", "label-2": "대기" })]).deck, "report-page", "rule")).toEqual({ ...rule, locked: true });
+    const d = lock(lock(shared(), "chart-pair"), "report-page"), before = JSON.stringify(d.slides[0].elements);
+    expect(JSON.stringify(ok(d, [{ op: "insertComponent", slide: 0, component: "page-furniture", text: { "deck-name": "도서관" } }]).deck.slides[0].elements.slice(0, 2))).toBe(before);
+  });
+  it("a replace keeps the locks of its group and parts", () => {
+    const d0 = shared(), d = lock(lock(d0, inner(d0, "chart-pair", "chart-2").id), "chart-pair"), r = ok(d, [ins(0, "chart-pair", { "chart-1-title": "대출 권수" }, { replace: "chart-pair" })]).deck;
+    expect(group(r, "chart-pair").locked).toBe(true);
+    expect(walk(group(r, "chart-pair").children).filter((n) => n.el.locked).map((n) => slotOf(n.el))).toEqual(["chart-2"]);
+  });
+  it("holdSizes leaves a locked layout out and says so, and holds the others", () => {
+    const g = (slide: number, size: string) => ins(slide, "metric-grid", { "metric-1": "82%", "label-1": "이행률", "metric-2": "24분", "label-2": "대기", size });
+    const d0 = ok(deckFor("ink", "pitch"), [{ op: "addSlide" }, { op: "addSlide" }, g(0, "64"), g(1, "120"), g(2, "96")]).deck, d = lock(d0, d0.slides[1].elements[0].id), before = JSON.stringify(d.slides[1]);
+    const r = ok(d, [{ op: "holdSizes" }]), size = (i: number) => sizeOf(part(group(r.deck, "metric-grid", i), "metric-1"));
+    expect([size(0), size(1), size(2)]).toEqual([64, 120, 64]);
+    expect(JSON.stringify(r.deck.slides[1])).toBe(before);
+    expect(notes(r)).toMatch(/held .* at 64px on slide 3.*Not held: .* on slide 2: locked by the user/);
+    const p = lock(d0, part(group(d0, "metric-grid", 1), "label-1").id);
+    expect(JSON.stringify(ok(p, [{ op: "holdSizes" }]).deck.slides[1])).toBe(JSON.stringify(p.slides[1]));
+  });
+  it("a step run leaves a locked element's opacity, on the first slide and its copies", () => {
+    const t = (name: string, y: number, more: object = {}) => ({ op: "add", slide: 0, element: { type: "text", name, x: 80, y, w: 400, h: 40, paragraphs: [{ runs: [{ text: name }] }], ...more } });
+    const d0 = ok(deckFor("ink", "lesson"), [t("one", 100), t("two", 200), t("stay", 300), t("a", 400), t("b", 460)]).deck;
+    const d = lock(lock(ok(d0, [{ op: "group", targets: ["a", "b"], slide: 0, name: "pair" }]).deck, "stay"), "a"), r = ok(d, [{ op: "stepRun", slide: 0, steps: [{ focus: ["one"] }, { focus: ["two"] }] }]);
+    for (const s of r.deck.slides) {
+      const op = (name: string) => walk(s.elements).find((n) => n.el.name === name)!.el.opacity;
+      expect([op("stay"), op("a"), op("pair")]).toEqual([undefined, undefined, undefined]);
+      expect(op("b")).toBeLessThan(1);
+    }
+    expect(notes(r)).toContain('"stay", "a" are locked by the user and keep their opacity');
+  });
+  it("a crop leaves the scrim and the words' colours where one of them, or the group, is locked, and says so", async () => {
+    const light = await photo(() => "#f4f4f4ff"), dark = await photo((k) => (k < 8 ? "#101010ff" : "#202020ff"), 1);
+    const d0 = ok(deckFor("daylight", "keynote"), [ins(0, "statement-center", { claim: "천천히 걸으면\n더 많이 보인다" }, { images: { image: light } })]).deck;
+    const swap = (d: Deck) => ok(d, [{ op: "update", slide: 0, target: "image", props: { assetId: dark } }]), rest = (d: Deck) => JSON.stringify(group(d, "statement-center").children.filter((e) => e.name !== "image"));
+    // Unlocked, the dark photo moves the scrim and turns the words.
+    for (const slot of ["scrim", "claim"]) expect(part<Element>(group(swap(d0).deck, "statement-center"), slot)).not.toEqual(part<Element>(group(d0, "statement-center"), slot));
+    for (const what of ["scrim", "claim", "statement-center"]) {
+      const d = lock(d0, what), r = swap(d);
+      expect(rest(r.deck), what).toBe(rest(d));
+      expect(notes(r)).toContain(`"${what}" is locked by the user`);
+    }
+  });
+  it("a theme change does not grow a locked table's rows; its own change does", () => {
+    const table = { op: "add", slide: 0, element: { type: "table", name: "t", x: 80, y: 120, w: 600, h: 120, columns: [300, 300], rows: [60, 60], cells: [["가", "나"], ["다", "라"]].map((row) => row.map((text) => ({ paragraphs: [{ runs: [{ text }] }] }))) } };
+    const d = ok(deckFor("ink", "report"), [table]).deck, locked = lock(d, "t"), tall = () => 90;
+    const themed = (x: Deck) => ok(x, [{ op: "setTheme", preset: "forest" }]).deck;
+    expect(fitOps(d, themed(d), tall)).toHaveLength(1);
+    expect(fitOps(locked, themed(locked), tall)).toEqual([]);
+    const own = ok(locked, [{ op: "updateCell", target: "t", row: 0, col: 0, props: { paragraphs: [{ runs: [{ text: "길게" }] }] } }]).deck;
+    expect(fitOps(locked, own, tall)).toHaveLength(1);
   });
 });

@@ -5,7 +5,7 @@ import { paragraphsToText } from "../text";
 import { walk } from "../tree";
 import { centres, isFigure } from "./type";
 import { slotsOf } from "./parts";
-import { BUILTIN_COMPONENTS } from "./layouts";
+import { BUILTIN_COMPONENTS } from "./builtins";
 import { RENAMED, LAYOUT_IDS, getComponent } from "./library";
 
 // ---- one role, one size: what lint role-size compares and what a later insert is held at ----

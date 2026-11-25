@@ -5,7 +5,8 @@ export { tightTable, growTable, litRowOf, litTable, rowWords, litRowNow, rowStyl
 export { barsEnd, chartData, chartDefaults, chartLook } from "./chartLook";
 export { FILL_SHARE, rhythmTop, BODY_END, VARIANTS, arrangementOf, ownTitle, takesTitle, TITLED, designOf, slotsOf, imageSlotsOf, reachOf, isUserComponentId, type Component } from "./parts";
 export { scrimStops, SCRIM_BEND, SPREAD_MAX, scrimFor, scrimOf, busyShare, calmAdvice, calmCrop, anchorCrop, cropNote, type WordColours } from "./photo";
-export { BULLET_LH_MAX, BUILTIN_COMPONENTS, BUILTIN_IDS } from "./layouts";
+export { BULLET_LH_MAX } from "./layouts";
+export { BUILTIN_COMPONENTS, BUILTIN_IDS } from "./builtins";
 export { LAYOUT_IDS, userComponents, putUserComponent, dropUserComponent, getComponent, componentIds, reserveComponentId, takenComponentIds, componentAssets, listComponents } from "./library";
 export { layoutIdOf, isLead, roleFamily, longClaim, familyOf, roleSizes, sizeRemedy, mainRoleSize } from "./roles";
 export { rescrim, fullBleed, inBand, FILLABLE, bulleted, finishInsert, clearOfImages } from "./finish";

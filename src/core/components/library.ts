@@ -1,7 +1,7 @@
 // Every component an insert can name: the built-ins, the older ids they replaced, and the user's library.
 import { walk } from "../tree";
 import { slotsOf, type Component } from "./parts";
-import { BUILTIN_COMPONENTS } from "./layouts";
+import { BUILTIN_COMPONENTS } from "./builtins";
 
 // v1 ids that were redrawn under a new one: an insert by the old id gets the new design.
 export const RENAMED: Record<string, string> = { "section-title": "section-panel", "chart-takeaway": "chart-focus", steps: "process", timeline: "timeline-years", "big-number": "hero-stat" };

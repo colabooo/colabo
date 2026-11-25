@@ -7,6 +7,8 @@ import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
+// move and click come twice: by coordinates, and by a target element.
+const pointerActions = ["move", "click", "drag", "type", "move", "click"];
 const expectedNames = ["deck_new", "deck_open", "deck_save", "outline", "slide_get", "apply", "undo", "lint", "render", "export", "pointer", "screenshot"];
 
 function checkProtocol(command, args, deadline = 5000, launch = false) {
@@ -89,7 +91,7 @@ function checkProtocol(command, args, deadline = 5000, launch = false) {
         && tool.inputSchema?.type === "object"), "malformed tools/list result");
       assert.deepEqual(list.tools.map(tool => tool.name).sort(), [...expectedNames].sort(), "tool names must match the final twelve-tool surface");
       const pointer = list.tools.find(tool => tool.name === "pointer").inputSchema;
-      assert.deepEqual(pointer.oneOf?.map(variant => variant.properties?.action?.enum?.[0]), ["move", "click", "drag", "type"], "pointer action schemas");
+      assert.deepEqual(pointer.oneOf?.map(variant => variant.properties?.action?.enum?.[0]), pointerActions, "pointer action schemas");
       assert.ok(pointer.oneOf.every(variant => variant.type === "object" && variant.additionalProperties === false
         && variant.required?.includes("action")), "pointer variants must be strict objects");
       const screenshot = list.tools.find(tool => tool.name === "screenshot").inputSchema;
@@ -141,7 +143,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     : request.method === "tools/call" ? { content: [{ type: "text", text: "fixture" }], isError: mode === "tool-error" }
     : { tools: (mode === "missing-tool" ? names.slice(1) : names).map(name => ({ name, inputSchema: {
       type: "object",
-      ...(name === "pointer" && mode !== "bad-pointer-schema" && { oneOf: ["move", "click", "drag", "type"].map(action => ({ type: "object", properties: { action: { enum: [action] } }, required: ["action"], additionalProperties: false })) }),
+      ...(name === "pointer" && mode !== "bad-pointer-schema" && { oneOf: ["move", "click", "drag", "type", "move", "click"].map(action => ({ type: "object", properties: { action: { enum: [action] } }, required: ["action"], additionalProperties: false })) }),
       ...(name === "screenshot" && { properties: { path: { type: "string" }, overwrite: { type: "boolean" }, chrome: { type: "boolean" } }, additionalProperties: mode === "bad-screenshot-schema" }),
     } })) };
   const message = { jsonrpc: "2.0", id: request.id, result };

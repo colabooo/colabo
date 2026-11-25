@@ -5,7 +5,7 @@ import { getAsset } from "./assets";
 import { headerUnit } from "./units";
 import { uniqueName } from "./names";
 import { flatLine, paragraphsToText } from "./text";
-import { BUILTIN_COMPONENTS, BUILTIN_IDS, bulleted, FILLABLE, FILL_SHARE, inBand, reachOf, family, componentIds, clearOfImages, designOf, finishInsert, fitSlot, isFigure, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleSizes, mainRoleSize, scrimOf, type WordColours, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowNow, litRowOf, litTable, rowStyle, rowWords, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component, type Role, unitRuns } from "./components";
+import { BUILTIN_COMPONENTS, BUILTIN_IDS, bulleted, FILLABLE, FILL_SHARE, fullBleed, inBand, reachOf, family, componentIds, clearOfImages, designOf, finishInsert, fitSlot, isFigure, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleSizes, mainRoleSize, scrimOf, type WordColours, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowNow, litRowOf, litTable, rowStyle, rowWords, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component, type Role, unitRuns } from "./components";
 import { face, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { normalize, scale, translate, walk } from "./tree";
 import { fail, slideName, slideIndex, checkIndex, locate, namesOn, build, own, type Draft } from "./draft";
@@ -602,9 +602,9 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   const bands = new Map(built.children.filter(inBand).map((e) => [e.id, e]));
   const bodyBox = bands.size && bands.size < built.children.length ? normalize([{ ...built, children: built.children.filter((e) => !bands.has(e.id)) }])[0] : built;
   // A layout that fills the slide (a full-bleed photo or panel) stays where it is: x, y and w do not apply to it.
-  const bleed = built.children.some((e) => e.w >= 1200 && e.h >= 600);
+  const bleed = built.children.some(fullBleed);
   if (bleed && (op.x ?? bodyBox.x) !== bodyBox.x || bleed && (op.y ?? bodyBox.y) !== bodyBox.y || bleed && op.w !== undefined && op.w !== bodyBox.w)
-    d.notes.push(`insertComponent "${c.id}": it fills the slide (a full-bleed ${built.children.find((e) => e.w >= 1200 && e.h >= 600)!.type === "image" ? "photo" : "panel"}), so x, y and w do not apply; it stays at its place`);
+    d.notes.push(`insertComponent "${c.id}": it fills the slide (a full-bleed ${built.children.find(fullBleed)!.type === "image" ? "photo" : "panel"}), so x, y and w do not apply; it stays at its place`);
   // Replacing, a component with a fixed place keeps the old body's (where it was put or moved); one that places itself
   // from its content (centred, a whole-slide layout) lays itself out again, unless x, y are given.
   // A y given in this call is the one the clamps above left (under a title).
@@ -629,14 +629,14 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   // A block moved under the slide's title that runs past its box there, or past the body area's end, or off the slide,
   // is laid out at the y given instead (r7 review): the clamp never pushes a block off or squashes it past fitting.
   if (slideClamp && clamp === "on" && el.type === "group") {
-    const parts = walk(el.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e) && !(e.w >= 1200 && e.h >= 600));
+    const parts = walk(el.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e) && !fullBleed(e));
     const bottom = parts.length ? Math.max(...parts.map((e) => e.y + e.h)) : 0;
     if (bottom > slideClamp.limit + 1 || bottom > 720) throw new ClampMiss(noRoom(slideClamp.y, slideClamp.to, slideClamp.h));
   }
   // A box the block cannot fill (its type already as large as the deck's scale and the widest item allow) is said, with
   // what fills it: the block stays centred in it (r3 C7: y 200, h 420 read as ignored).
   if (box && !("implicit" in box) && el.type === "group") {
-    const parts = walk(el.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e) && !(e.w >= 1200 && e.h >= 600) && !(titledBlock && slotOf(e) === "title"));
+    const parts = walk(el.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e) && !fullBleed(e) && !(titledBlock && slotOf(e) === "title"));
     const top = Math.min(...parts.map((e) => e.y)), bottom = Math.max(...parts.map((e) => e.y + e.h)), y0 = box.top ?? top, h = box.h;
     const lowered = top > y0 + 8, items = new Set(parts.map((e) => /^(?:metric|step|year|left|key)-(\d+)$/.exec(slotOf(e))?.[1]).filter(Boolean)).size;
     if (parts.length && bottom - top < FILL_SHARE * h)

@@ -2307,6 +2307,8 @@ export function inkOf(el: TextEl, theme?: Theme) {
   return { x: al === "center" ? el.x + (el.w - w) / 2 : al === "right" ? el.x + el.w - w : el.x, y: va === "middle" ? el.y + (el.h - h) / 2 : va === "bottom" ? el.y + el.h - h : el.y, w, h };
 }
 const FOOT = /^(source|footnote|contact|page-number|section-label|deck-name|credit|scrim|image|panel|stage|band|bloom)$/;
+/** A part that fills the slide: a photo, or a layout's panel. */
+export const fullBleed = (e: Element) => e.w >= 1200 && e.h >= 600;
 /** Page furniture a built-in draws in the head or foot band (a source, a footnote, the slide number, the section label):
  * it stays in its band when the body is placed, moved or resized (r3 C8: a moved metric-grid took its source off the
  * slide). */
@@ -2315,7 +2317,7 @@ export const inBand = (e: Element) => /^(source|footnote|contact|page-number|sec
  * is centred in the content area below the heads, on the 8px grid. */
 function centreBlock(children: Element[], area: "slide" | "body", heads: string[], theme?: Theme, below = 0, reachY = 504): Element[] {
   const head = children.filter((e) => heads.includes(e.name) && e.type === "text");
-  const parts = children.filter((e) => !heads.includes(e.name) && !FOOT.test(e.name) && !(e.w >= 1200 && e.h >= 600));
+  const parts = children.filter((e) => !heads.includes(e.name) && !FOOT.test(e.name) && !fullBleed(e));
   if (!parts.length) return children;
   // Ink inside its box: a built-in's box holds the lines its text lays out in (the measuring pass steps type that
   // overflows down and loosens a box laid out for more lines than real layout takes), where the estimate inkOf counts
@@ -2349,7 +2351,7 @@ export const FILLABLE = new Set(["spec-list", "comparison", "metric-grid", "metr
  * (h 0: at the top), and low enough to reach `reach` (lint vertical-balance) when the box reaches it (r3 B9: a metric
  * row centred in the body area the balance advice names, y 244 h 388, ended 2px short of a read page's 77%). */
 function placeBlock(children: Element[], top: number, h: number, reach = 0, fixed: string[] = []): Element[] {
-  const parts = children.filter((e) => !FOOT.test(e.name) && !(e.w >= 1200 && e.h >= 600) && !fixed.includes(e.name));
+  const parts = children.filter((e) => !FOOT.test(e.name) && !fullBleed(e) && !fixed.includes(e.name));
   if (!parts.length) return children;
   const y0 = Math.min(...parts.map((e) => e.y)), bh = Math.max(...parts.map((e) => e.y + e.h)) - y0;
   const low = h && top + h >= reach ? Math.min(top + h - bh, Math.ceil((reach - bh) / 8) * 8) : -Infinity;
@@ -2490,7 +2492,7 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
  * right half, right-aligned. */
 function withCredit(els: Element[], scale: ScaleId, value: string, theme?: Theme): Element[] {
   const foot = (e: Element) => e.y < FOOT_LINE.y + FOOT_LINE.h && e.y + e.h > FOOT_LINE.y;
-  const photos = els.filter((e) => e.type === "image" && !(e.w >= 1200 && e.h >= 600));
+  const photos = els.filter((e) => e.type === "image" && !fullBleed(e));
   const hit = (a: Element, c: TextEl) => a.x < c.x + c.w && c.x < a.x + a.w && a.y < c.y + c.h && c.y < a.y + a.h;
   // The foot line's widest stretch no photo covers (a full-bleed photo lies under a scrim and counts as free).
   let spans: [number, number][] = [[80, 1040]];
@@ -2505,7 +2507,7 @@ function withCredit(els: Element[], scale: ScaleId, value: string, theme?: Theme
   const x = taken.length ? Math.max(snap(inkEnd + 24), Math.min(snap((a + b) / 2), snap(b - need - 4))) : a;
   const onFoot = line(x, b - x, taken.length > 0), shrunk = els.map((e) => (taken.includes(e) ? { ...e, w: Math.min(e.w, x - 24 - e.x) } : e));
   // Clear of photos and of other text by its ink (a long role or caption runs past its box into the foot band).
-  const clear = (c: TextEl, all: Element[]) => !all.some((e) => e !== c && !taken.includes(e) && (e.type === "text" || e.type === "image") && !(e.w >= 1200 && e.h >= 600) && (hit(e, c) || (e.type === "text" && hit({ ...e, ...inkOf(e, theme) }, c))));
+  const clear = (c: TextEl, all: Element[]) => !all.some((e) => e !== c && !taken.includes(e) && (e.type === "text" || e.type === "image") && !fullBleed(e) && (hit(e, c) || (e.type === "text" && hit({ ...e, ...inkOf(e, theme) }, c))));
   const footOk = taken.every((e) => e.x < x - 24 && (e.paragraphs?.[0]?.align ?? "left") === "left") && clear(onFoot, els);
   if (footOk && b - x >= need) return [...shrunk, onFoot];
   // No room there (a cover's presenter and date, a portrait's attribution, a long source): the head band, right, beside

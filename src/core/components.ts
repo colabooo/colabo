@@ -1952,6 +1952,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     range(count(f, /^item-(\d+)/, 2, 5)).map((i) => text(`item-${i + 1}`, 80 + i * 224, 30, 208, 24, ["Context", "Findings", "Proposal", "Cost", "Next steps"][i], label(14, i === 0 ? { color: "text", weight: 700 } : {}))),
   { kind: "furniture" }),
 ];
+export const BUILTIN_IDS = new Set(BUILTIN_COMPONENTS.map((c) => c.id));
 
 // v1 ids that were redrawn under a new one: an insert by the old id gets the new design.
 const RENAMED: Record<string, string> = { "section-title": "section-panel", "chart-takeaway": "chart-focus", steps: "process", timeline: "timeline-years", "big-number": "hero-stat" };

@@ -1,9 +1,7 @@
 import type { Animation, Deck, Element, Paint, Paragraph, Slide } from "./model";
 import { walk } from "./tree";
 import { MIX_CLASS, recipeLine, recipeOf } from "./recipes";
-import { BUILTIN_COMPONENTS } from "./components";
-
-const BUILTIN = new Set(BUILTIN_COMPONENTS.map((c) => c.id));
+import { BUILTIN_IDS } from "./components";
 
 const MAX = 80;
 
@@ -87,7 +85,7 @@ export function mixLine(deck: Deck): string {
   // mix (r5 C12: the appendix was set aside as the close and the real close counted as evidence).
   // A group is the layout its insert record names (r6 review: a statement's group re-run as a closing keeps the name
   // "statement"), else the one its name is.
-  const layoutOf = (e: Slide["elements"][number]) => e.type !== "group" ? undefined : e.component && BUILTIN.has(e.component.id) ? e.component.id : [e.name, e.name.replace(/-\d+$/, "")].find((n) => BUILTIN.has(n));
+  const layoutOf = (e: Slide["elements"][number]) => e.type !== "group" ? undefined : e.component && BUILTIN_IDS.has(e.component.id) ? e.component.id : [e.name, e.name.replace(/-\d+$/, "")].find((n) => BUILTIN_IDS.has(n));
   const FURNITURE = new Set(["page-furniture", "deck-mark", "agenda-tracker"]);
   const idsOf = (s: Slide) => s.elements.map(layoutOf).filter((x): x is string => !!x && !FURNITURE.has(x));
   const CLOSE = /^(closing|closing-line)$/;

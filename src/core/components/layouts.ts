@@ -1,21 +1,20 @@
-// Components: named, reusable groups of elements. Built-ins are data here; the user's library lives in the app data
-// folder (src/editor/library.ts) and is registered below once read. Inserted copies are ordinary groups.
+// The built-in layouts' builds: what each draws from what is filled in, at the deck's type scale.
 import { strFromU8, strToU8, zipSync, type Zippable } from "fflate";
 import { z } from "zod";
-import { cellColours, getAsset, imageExt, type Asset } from "./assets";
-import { imageSourceRect } from "./image";
-import { contrastRatio } from "../lint/color";
-import { CHART_PAD, chartTextW, niceScale } from "./chart";
-import { headerUnit } from "./units";
-import { shade } from "./tint";
-import { MB, readAssets, unzipCapped } from "./file";
-import { ElementSchema, HexColor, mapPaint, parsed, resolveColor, slotOf, type Element, type Gradient, type ImageEl, type Paragraph, type Run, type ShapeEl, type TableEl, type TextEl, type Theme } from "./model";
-import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, linePx, listIndent, RUN_SIZE } from "./textLayout";
-import { GENERIC_ADVANCES, runAdvances, runType, textAdvance, type Advances } from "../fonts/registry";
-import { keepGrid } from "./table";
-import { flatLine, paragraphsToText } from "./text";
-import { normalize, walk } from "./tree";
-import { LADDER, covers, face, koBand, mode as kbMode, num as kbNum, roleLadder, type ScaleId } from "../kb";
+import { cellColours, getAsset, imageExt, type Asset } from "../assets";
+import { imageSourceRect } from "../image";
+import { contrastRatio } from "../../lint/color";
+import { CHART_PAD, chartTextW, niceScale } from "../chart";
+import { headerUnit } from "../units";
+import { shade } from "../tint";
+import { MB, readAssets, unzipCapped } from "../file";
+import { ElementSchema, HexColor, mapPaint, parsed, resolveColor, slotOf, type Element, type Gradient, type ImageEl, type Paragraph, type Run, type ShapeEl, type TableEl, type TextEl, type Theme } from "../model";
+import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, linePx, listIndent, RUN_SIZE } from "../textLayout";
+import { GENERIC_ADVANCES, runAdvances, runType, textAdvance, type Advances } from "../../fonts/registry";
+import { keepGrid } from "../table";
+import { flatLine, paragraphsToText } from "../text";
+import { normalize, walk } from "../tree";
+import { LADDER, covers, face, koBand, mode as kbMode, num as kbNum, roleLadder, type ScaleId } from "../../kb";
 
 /** Elements in slide coordinates; x·y·w·h is their union: the default place and the design size.
  * `colors` is the saving deck's palette, for tokens the inserting deck lacks. `use` is agent-facing (built-ins). */
@@ -62,7 +61,7 @@ export type Component = { id: string; name: string; x: number; y: number; w: num
  * `room`: the height an insert gives the block (insertComponent h); builds that lay rows out spread them over it. */
 export type Build = (fill: Fill, theme?: Theme, squeeze?: Squeeze, scale?: ScaleId, recipe?: string, room?: number) => Element[];
 /** A scale's own design of a component: its elements or a build, with its own fit ladders, roles and extra slots. */
-export type Variant = { elements?: Element[]; build?: Build; fit?: Record<string, number[]>; roles?: Record<string, Role>; slots?: string[] };
+type Variant = { elements?: Element[]; build?: Build; fit?: Record<string, number[]>; roles?: Record<string, Role>; slots?: string[] };
 export type Role = "hero" | "display" | "statement" | "title" | "lead" | "body" | "label" | "caption" | "data";
 /** An insert's text by slot (paragraph values as their lines). */
 type Fill = Record<string, string>;

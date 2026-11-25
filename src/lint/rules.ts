@@ -1066,7 +1066,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         const series = num("chart.series.max"), slices = num("chart.pie.maxSlices");
         if (el.kind !== "pie" && el.series.length > series) push("chart-series", `${q(el)} has ${el.series.length} series; keep to ${series} or fewer, or split the chart`, el.id);
         const touch = touchingLabels(el, theme);
-        if (touch) push("text-overlap", `${q(el)}: the value labels "${touch[0]}" and "${touch[1]}" (by "${touch[2]}") touch, with the bars as wide as they go; leave the unit to a unit line (no suffix), fewer decimals, "horizontal":true, or fewer categories`, el.id);
+        if (touch) push("text-overlap", `${q(el)}: ${touch.by === "label" ? `the value labels "${touch.label}" and "${touch.other}" (by "${touch.category}") touch` : `the value label "${touch.label}" (by "${touch.category}") runs into the taller bar beside it`}, with the bars as wide as they go; leave the unit to a unit line (no suffix), fewer decimals, "horizontal":true, or fewer categories`, el.id);
         if (el.kind === "pie" && el.categories.length > slices) push("pie-slices", `${q(el)} has ${el.categories.length} slices; group the small ones into "Other" (5 or fewer reads best)`, el.id);
         // ponytail: checks against the slide background only, not shapes behind the chart.
         const bg = paintHexes(theme, slide.background)?.[0];

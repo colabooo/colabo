@@ -2,11 +2,14 @@
 // Round 12 fixes (W6b): what the review of fix/r7-frictions found. Examples from other trades (a city library, a hospital
 // front desk), never the test briefs.
 import { describe, expect, it } from "vitest";
-import { newDeck, slotOf, type Deck, type Element, type GroupEl, type TextEl } from "./model";
+import { newDeck, slotOf, type ChartEl, type Deck, type Element, type GroupEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
 import { getComponent } from "./components";
 import { copyOps } from "../editor/clipboard";
+import { barFill, cartesianLayout, chartFont, endLabelW, labelValue, touchingLabels } from "./chart";
+import { familyAdvances } from "../fonts/registry";
+import { chartXml } from "../export/pptx/chart";
 import { lintDeck } from "../lint/rules";
 
 const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
@@ -53,5 +56,52 @@ describe("r12 M3: a known, unique recorded slot wins over the part's name", () =
     g2.children.push({ ...structuredClone(c), id: "e_extra1", name: "메모", slot: "number", paragraphs: [{ runs: [{ text: "덧붙인 말" }] }] } as TextEl);
     for (const e of g2.children) if (e.name === "number") { e.name = "숫자"; e.slot = "number"; }
     expect(textOf(part(group(ok(raw, [ins(0, "hero-stat", {}, { replace: "hero-stat" })]).deck, "hero-stat"), "number"))).toBe("42%");
+  });
+});
+
+describe("r12 M4: a value label clears the bar beside it, or lint says so", () => {
+  const A = [30, 37, 33, 40, 36, 32, 39, 35], B = [33.1, 40.1, 36.1, 32.1, 39.1, 35.1, 31.1, 38.1];
+  const chart = (a: number[], b: number[], more: object = {}) => {
+    const d = ok(deckFor("daylight", "report"), [{ op: "add", slide: 0, element: { type: "chart", name: "c", kind: "bar", x: 80, y: 120, w: 1120, h: 480, categories: a.map((_, i) => `관${i}`), series: [{ name: "올해", values: a }, { name: "작년", values: b }], labels: "all", format: { decimals: 1, suffix: "%" }, ...more } }]).deck;
+    return { d, c: d.slides[0].elements[0] as ChartEl };
+  };
+  const fillOf = ({ d, c }: ReturnType<typeof chart>) => barFill(c, cartesianLayout(c, d.theme), d.theme);
+
+  it("bars 3 to 8 points apart widen until each label stands over its own bar, in the PPTX alike", () => {
+    const x = chart(A, B), L = cartesianLayout(x.c, x.d.theme), fill = fillOf(x);
+    expect((L.band * fill) / 2).toBeGreaterThanOrEqual(5 * chartFont(x.c) * 0.5);
+    expect(fill).toBeGreaterThan(0.6);
+    expect(touchingLabels(x.c, x.d.theme)).toBeUndefined();
+    expect(lint(x.d, "text-overlap")).toEqual([]);
+    expect(chartXml(x.c, x.d.theme, 1)).toContain(`<c:gapWidth val="${Math.round(((1 - fill) / (fill / 2)) * 100)}"/>`);
+  });
+  it("a label wider than the widest bar beside a taller one is said; beside a shorter one it has the room", () => {
+    const more = { w: 620, format: { decimals: 2, suffix: "%" } }, said = lint(chart(A, B, more).d, "text-overlap").map((f) => f.message);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/the value label "30\.00%" \(by "관0"\) runs into the taller bar beside it, with the bars as wide as they go; .*fewer decimals/);
+    expect(touchingLabels(chart([30], [60], { w: 90 }).c)).toMatchObject({ label: "30.0%", by: "bar" });
+    expect(touchingLabels(chart([60], [30], { w: 90 }).c)).toMatchObject({ label: "30.0%", by: "bar" });
+    expect(touchingLabels(chart([30], [30.1], { w: 400 }).c)).toBeUndefined();
+  });
+  it("a negative bar's label, under it, clears the longer bar beside it too; bars that need no more room keep theirs", () => {
+    expect(touchingLabels(chart([-30], [-60], { w: 90 }).c)).toMatchObject({ label: "−30.0%", by: "bar" });
+    expect(fillOf(chart([30, 37], [33, 40]))).toBe(0.6);
+    expect(fillOf(chart(A, B, { labels: "focus", highlight: ["관7"] }))).toBeLessThanOrEqual(0.9);
+  });
+  it("no drawn label lies over a bar where lint is quiet", () => {
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let t = 0; t < 200; t++) {
+      const n = 2 + Math.floor(rnd() * 11), vals = () => Array.from({ length: n }, () => Math.round(rnd() * 900 - (t % 3 ? 0 : 300)) / 10);
+      const x = chart(vals(), vals(), { w: 400 + rnd() * 720, h: 200 + rnd() * 300, format: { decimals: t % 2, suffix: t % 5 ? "%" : "만 명" } }), { c, d } = x;
+      if (lint(d, "text-overlap").length) continue;
+      const L = cartesianLayout(c, d.theme), w = (L.band * fillOf(x)) / 2, F = chartFont(c);
+      const rects = c.categories.flatMap((_, i) => c.series.map((s, j) => ({ i, j, x0: L.mid(i) + (j - 1) * w, x1: L.mid(i) + j * w, y0: Math.min(L.origin, L.pos(s.values[i])), y1: Math.max(L.origin, L.pos(s.values[i])), v: s.values[i] })));
+      for (const p of rects) for (const q of rects) if (p !== q) {
+        const tw = endLabelW(labelValue(c, p.v), F, familyAdvances(d.theme.fonts.body)), cx = (p.x0 + p.x1) / 2, cy = p.v < 0 ? p.y1 + 0.75 * F : p.y0 - 0.75 * F;
+        const over = Math.min(cx + tw / 2, q.x1) - Math.max(cx - tw / 2, q.x0), tall = Math.min(cy + 0.35 * F, q.y1) - Math.max(cy - 0.35 * F, q.y0);
+        expect(over > 0.01 && tall > 0.01, `${t}: ${labelValue(c, p.v)} over bar ${q.i}/${q.j}`).toBe(false);
+      }
+    }
   });
 });

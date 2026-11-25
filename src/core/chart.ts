@@ -70,24 +70,32 @@ export function labelFormatCode(c: Pick<ChartEl, "series" | "format">): string |
 export const CHART_FONT = 16;
 /** A chart's text size (px). */
 export const chartFont = (c: Pick<ChartEl, "fontSize">) => c.fontSize ?? CHART_FONT;
-/** Fraction of each category band the bars fill (side by side); the rest is the gap. Bars whose value labels, side by side
- * at one height, would touch fill more of it (barFill), up to BAR_FILL_MAX. */
+/** Fraction of each category band the bars fill (side by side); the rest is the gap. Bars whose value labels would touch
+ * each other, or run into a taller bar beside them, fill more of it (barFill), up to BAR_FILL_MAX. */
 export const BAR_FILL = 0.6, BAR_FILL_MAX = 0.9;
-/** The upright bars' value labels as drawn at `fill`: their centre, top of bar and width (px) and text. */
-const barLabels = (c: ChartEl, L: CartesianLayout, fill: number, theme?: Theme) => {
+/** The upright bars as drawn at `fill`: box, its end and, where one shows, its value label's text and width (px). */
+const bars = (c: ChartEl, L: CartesianLayout, fill: number, theme?: Theme) => {
   const F = chartFont(c), k = c.series.length, w = (L.band * fill) / k, a = theme && familyAdvances(theme.fonts.body);
-  return c.categories.flatMap((_, i) => c.series.flatMap((s, j) => {
-    if (!valueLabelShown(c, j, i)) return [];
-    const t = labelValue(c, s.values[i]), v = L.pos(s.values[i]);
-    return [{ x: L.mid(i) - (L.band * fill) / 2 + w * (j + 0.5), y: s.values[i] < 0 ? Math.max(L.origin, v) : Math.min(L.origin, v), w: endLabelW(t, F, a), t, i }];
+  return c.categories.flatMap((_, i) => c.series.map((s, j) => {
+    const v = L.pos(s.values[i]), t = valueLabelShown(c, j, i) ? labelValue(c, s.values[i]) : undefined, x = L.mid(i) - (L.band * fill) / 2 + w * j;
+    const top = Math.min(L.origin, v), bottom = Math.max(L.origin, v), under = s.values[i] < 0;
+    return { x, w, top, bottom, end: under ? bottom : top, mid: (under ? bottom : top) + (under ? 1 : -1) * 0.75 * F, t: t ?? "", tw: t === undefined ? 0 : endLabelW(t, F, a), i };
   }));
 };
-/** The first two value labels on upright bars that touch (under 2px apart at about one height, by the estimate, a little over) and the category, or undefined. */
-export function touchingLabels(c: ChartEl, theme?: Theme, L = cartesianLayout(c, theme), fill = barFill(c, L, theme)): [string, string, string] | undefined {
+/** The first value label on upright bars that touches another (under 2px apart at about one height), or runs into a bar
+ * beside its own ("bar": that bar is taller, W6 review M4), by an estimate a little over; with the other's text and the
+ * category; or undefined. */
+export function touchingLabels(c: ChartEl, theme?: Theme, L = cartesianLayout(c, theme), fill = barFill(c, L, theme)): { label: string; other: string; category: string; by: "label" | "bar" } | undefined {
   if (c.kind !== "bar" || c.horizontal || !c.labels) return undefined;
-  const F = chartFont(c), all = barLabels(c, L, fill, theme).sort((p, q) => p.x - q.x);
-  const at = all.findIndex((p, n) => { const q = all[n + 1]; return !!q && q.x - p.x < (p.w + q.w) / 2 + 2 && Math.abs(q.y - p.y) < F; });
-  return at < 0 ? undefined : [all[at].t, all[at + 1].t, c.categories[all[at].i]];
+  const F = chartFont(c), all = bars(c, L, fill, theme).sort((p, q) => p.x - q.x), shown = all.filter((p) => p.t), mid = (p: (typeof all)[number]) => p.x + p.w / 2;
+  const at = shown.findIndex((p, n) => { const q = shown[n + 1]; return !!q && mid(q) - mid(p) < (p.tw + q.tw) / 2 + 2 && Math.abs(q.end - p.end) < F; });
+  if (at >= 0) return { label: shown[at].t, other: shown[at + 1].t, category: c.categories[shown[at].i], by: "label" };
+  // A label stands 0.75 of its type off its bar's end (render/Chart), its figures about 0.8 of it high.
+  for (const p of shown) {
+    const q = all.find((b) => b !== p && Math.abs(mid(b) - mid(p)) < (b.w + p.tw) / 2 - 1e-6 && b.top < p.mid + 0.4 * F && b.bottom > p.mid - 0.4 * F);
+    if (q) return { label: p.t, other: q.t, category: c.categories[p.i], by: "bar" };
+  }
+  return undefined;
 }
 /** The part of each band a chart's bars fill, the same in the app and the PPTX (round r7 B7: "32.8%34.2%" over a pair). */
 export function barFill(c: ChartEl, L: CartesianLayout, theme?: Theme): number {

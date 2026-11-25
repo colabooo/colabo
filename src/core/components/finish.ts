@@ -8,7 +8,8 @@ import { tableOptions } from "./tableLook";
 import { chartDefaults } from "./chartLook";
 import { rect, image, filled, snap, rhythmTop, FOOT_LINE, footLine, slotsOf, reachOf, type Component, type Fill } from "./parts";
 import { scrimFor, withScrim, wordColours, scrimOf, sameGradient, busyShare, calmAdvice, calmCrop, scrimAlpha, type WordColours } from "./photo";
-import { isLead, getComponent } from "./layouts";
+import { getComponent } from "./layouts";
+import { isLead } from "./roles";
 
 /** A row of steps or dates whose boxes end well short of their text's room reads as a band floating high; short ones
  * sit lower, ending at 78% of the height. */

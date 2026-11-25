@@ -6,6 +6,11 @@ import { newDeck, type Deck, type Theme } from "./model";
 // (fonts/registry.ts): runs with font "heading" take `heading` (Hangul in `headingEa`) at the heading weights, runs
 // with font "mono" take `mono`; cobalt's display-only face draws titles from 72px up, smaller headings are Pretendard
 // ExtraBold (headingMin). themes.test.ts checks WCAG AA for every palette and that each pairing exports cleanly.
+// Gradients: a linear angle runs 0 = left → right, 90 = bottom → top, 270 = top → bottom, pos 0 at the start. A radial
+// reaches the box's corners at pos 1 (PowerPoint's path circle), so a bloom's last stop is clear at 0.7, before the edge.
+// `hero` is for one feature-name or display run a slide, its stops readable as text on bg; `floor` (light from the bottom
+// edge) is the background of a cover, a section or a feature-name, `haze` (a soft colour field) that of a cover, a section
+// or a recap-grid; `bloom` is one ellipse behind the product picture on product-stage.
 type Fonts = Theme["fonts"];
 const sans: Fonts = { heading: "Pretendard", body: "Pretendard" }; // headings 700 unless a theme says otherwise
 const mono = "JetBrains Mono";

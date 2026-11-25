@@ -1,21 +1,17 @@
 import { RECIPE_IDS } from "./model";
 import { THEME_IDS, type ThemeId } from "./themes";
-import { BUILTIN_COMPONENTS } from "./components";
 import { KB_RECIPES, num, pair, scaleOf, type ScaleId } from "../kb";
 import type { KbRecipe } from "../kb/schema";
 
 // Deck style recipes: src/kb/recipes.json read as the app ships it. The agent records one with setTheme {recipe}; it
-// is agent-facing metadata (outline, lint, the components' type scale), never exported. Layouts and themes of a later
-// phase (id* in the file, or not yet built) are left out until they exist.
+// is agent-facing metadata (outline, lint, the components' type scale), never exported.
 type RecipeId = (typeof RECIPE_IDS)[number];
 type Recipe = Omit<KbRecipe, "id" | "themes"> & { id: RecipeId; themes: ThemeId[]; scale: ScaleId; words: number; target: number; pace: [number, number]; aim: number };
 
-const built = new Set(BUILTIN_COMPONENTS.map((c) => c.id));
 export const RECIPES: Recipe[] = KB_RECIPES.filter((r) => (RECIPE_IDS as readonly string[]).includes(r.id)).map((r) => ({
   ...r,
   id: r.id as RecipeId,
   themes: r.themes.filter((t): t is ThemeId => (THEME_IDS as string[]).includes(t)),
-  beats: r.beats.map((b) => ({ ...b, layouts: b.layouts.filter((l) => built.has(l)) })).filter((b) => b.layouts.length),
   scale: scaleOf(r.id),
   words: num("words.max", r.id),
   target: num("words.target", r.id),

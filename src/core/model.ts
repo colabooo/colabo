@@ -385,7 +385,7 @@ export const ThemeFontsSchema = z.strictObject({
 export const ThemeSchema = z.strictObject({
   colors: z.record(z.string(), HexColor),
   fonts: ThemeFontsSchema,
-  /** Named gradients ("gradient.<name>" in a paint), from the preset (src/kb/themes.json). */
+  /** Named gradients ("gradient.<name>" in a paint), from the preset (core/themes.ts). */
   gradients: z.record(z.string(), GradientSchema).optional(),
 });
 export type Theme = z.infer<typeof ThemeSchema>;

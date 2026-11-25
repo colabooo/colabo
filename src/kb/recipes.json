@@ -3,10 +3,8 @@
   "recipes": [
     {
       "id": "keynote",
-      "status": "changed",
       "use": "conference talks and tech keynotes: an idea or a body of work presented on stage",
       "themes": ["night", "noir", "daylight", "graphite"],
-      "density": { "wordsKey": "words.max.keynote" },
       "mix": { "statement": 0.45, "evidence": 0.3, "breather": 0.25 },
       "beats": [
         { "id": "open", "layouts": ["cover", "cover-image"], "min": 1, "max": 1, "note": "show variant: centred title, no meta row; with a photo, cover-image or a full-bleed photo under a scrim" },
@@ -23,10 +21,8 @@
     },
     {
       "id": "launch",
-      "status": "new",
       "use": "product or feature launches: what it is, what it does, how good it is, when you can have it",
       "themes": ["daylight", "night", "noir", "tomato"],
-      "density": { "wordsKey": "words.max.launch" },
       "mix": { "statement": 0.4, "evidence": 0.35, "breather": 0.25 },
       "beats": [
         { "id": "open", "layouts": ["cover", "image-full"], "min": 1, "max": 1 },
@@ -44,10 +40,8 @@
     },
     {
       "id": "pitch",
-      "status": "changed",
       "use": "investor and sales decks presented live (and sent afterwards)",
       "themes": ["cobalt", "forest", "marigold", "tomato"],
-      "density": { "wordsKey": "words.max.pitch" },
       "mix": { "statement": 0.3, "evidence": 0.5, "breather": 0.2 },
       "beats": [
         { "id": "open", "layouts": ["cover", "cover-image"], "min": 1, "max": 1 },
@@ -69,10 +63,8 @@
     },
     {
       "id": "editorial",
-      "status": "changed",
       "use": "talks, humanities, annual reports, culture",
       "themes": ["paper", "ink", "moss", "stone"],
-      "density": { "wordsKey": "words.max.editorial" },
       "mix": { "statement": 0.3, "evidence": 0.3, "breather": 0.4 },
       "beats": [
         { "id": "open", "layouts": ["cover-image", "cover"], "min": 1, "max": 1 },
@@ -86,10 +78,8 @@
     },
     {
       "id": "lesson",
-      "status": "existing",
       "use": "teaching and workshops",
       "themes": ["moss", "marigold", "cobalt", "daylight"],
-      "density": { "wordsKey": "words.max.lesson" },
       "mix": { "statement": 0.25, "evidence": 0.5, "breather": 0.25 },
       "beats": [
         { "id": "open", "layouts": ["cover"], "min": 1, "max": 1 },
@@ -105,10 +95,8 @@
     },
     {
       "id": "report",
-      "status": "changed",
       "use": "Korean business reports, public sector, management meetings (보고서형)",
       "themes": ["report", "ledger", "forest", "harbor"],
-      "density": { "wordsKey": "words.max.report" },
       "mix": { "statement": 0.1, "evidence": 0.8, "breather": 0.1 },
       "beats": [
         { "id": "open", "layouts": ["cover"], "min": 1, "max": 1, "note": "organisation and date in the meta row" },
@@ -124,10 +112,8 @@
     },
     {
       "id": "ir",
-      "status": "new",
       "use": "earnings releases, investor updates, investor days (read decks with figures)",
       "themes": ["ledger", "report", "harbor"],
-      "density": { "wordsKey": "words.max.ir" },
       "mix": { "statement": 0.1, "evidence": 0.85, "breather": 0.05 },
       "beats": [
         { "id": "open", "layouts": ["cover"], "min": 1, "max": 1, "note": "period, company, date" },
@@ -144,10 +130,8 @@
     },
     {
       "id": "review",
-      "status": "new",
       "use": "internal reviews: weekly / monthly business reviews, project status, post-mortems",
       "themes": ["ledger", "report", "forest", "graphite"],
-      "density": { "wordsKey": "words.max.review" },
       "mix": { "statement": 0.15, "evidence": 0.75, "breather": 0.1 },
       "beats": [
         { "id": "open", "layouts": ["cover"], "min": 1, "max": 1 },

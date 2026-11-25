@@ -2,15 +2,12 @@
 // Markdown, not JSON). kb.test.ts fails when the committed page is stale; `npm run gen:kb` rewrites it.
 import { KB_RECIPES, RULES, TYPE_SCALE, face as roleFace, num, pair, scaleOf } from "./index";
 import { SCALE_IDS } from "./schema";
-import { RECIPE_IDS } from "../core/model";
-import { THEME_IDS, presetTheme, type ThemeId } from "../core/themes";
+import { presetTheme, type ThemeId } from "../core/themes";
 import { runAdvances, textAdvance } from "../fonts/registry";
 
-// Only what the app ships: recipes and themes of a later phase are left out until they exist.
 /** What a word is, for every budget in words: one definition, used by lint (text-density) and the skills. */
 const WORD_UNIT = "what lies between two spaces. In Korean that is an 어절: \"출생아 수(2024)\" is two words, \"우리가 하는 일\" three; a bracket counts with the word it touches, so \"증설(예산 3억 원)\" is three. A mark with no letter or digit (a dash, a slash), a circled numeral (\"①\") and the item marker that starts a line (\"1.\", \"(2)\") are not words; the same figure inside a line is (\"rose to 12.\" is four words). Text-density counts every word outside the furniture bands (the head band y 0–64 and the foot line from y 620: section label, page number, sources, credits) — titles, head messages, labels with their context lines, step descriptions, captions — and leaves out table cells (data; a table is held to `table.rows.max` rows) and a component's step numerals (\"01\", \"02\").";
-const SHIPPED = KB_RECIPES.filter((r) => (RECIPE_IDS as readonly string[]).includes(r.id));
-const RECIPES = SHIPPED.map((r) => r.id);
+const RECIPES = KB_RECIPES.map((r) => r.id);
 const show = (v: unknown): string => (Array.isArray(v) ? `${v[0]}–${v[1]}` : typeof v === "boolean" ? (v ? "yes" : "no") : String(v));
 const row = (cells: string[]) => `| ${cells.join(" | ")} |`;
 const head = (cells: string[]) => [row(cells), row(cells.map(() => "---"))];
@@ -83,15 +80,14 @@ export function renderNumbers(): string {
     ]),
     "## Recipes",
     "",
-    ...SHIPPED.flatMap((r) => [
+    ...KB_RECIPES.flatMap((r) => [
       `### ${r.id}`,
       "",
-      `${r.use}. Scale ${TYPE_SCALE.recipeScale[r.id] ?? "talk"}; themes ${r.themes.filter((t) => (THEME_IDS as string[]).includes(t)).join(", ")}; mix statement ${r.mix.statement} / evidence ${r.mix.evidence} / breather ${r.mix.breather}.`,
+      `${r.use}. Scale ${TYPE_SCALE.recipeScale[r.id] ?? "talk"}; themes ${r.themes.join(", ")}; mix statement ${r.mix.statement} / evidence ${r.mix.evidence} / breather ${r.mix.breather}.`,
       "",
-      // Layouts that ship in a later phase (id*) are left out until they exist.
-      ...r.beats.map((b) => `- \`${b.id}\`${b.repeat ? " (repeats per section)" : ""} ${b.min}–${b.max}: ${b.layouts.filter((l) => !l.endsWith("*")).map((l) => `\`${l}\``).join(", ") || "(none yet)"}${b.note ? ` — ${b.note}` : ""}`),
+      ...r.beats.map((b) => `- \`${b.id}\`${b.repeat ? " (repeats per section)" : ""} ${b.min}–${b.max}: ${b.layouts.map((l) => `\`${l}\``).join(", ")}${b.note ? ` — ${b.note}` : ""}`),
       ...lengthLine(r.id),
-      titleLine(r.id, r.themes.filter((t) => (THEME_IDS as string[]).includes(t))),
+      titleLine(r.id, r.themes),
       `- Motion: transition ${r.motion.transition.effect}${r.motion.transition.duration ? ` ${r.motion.transition.duration} ms` : ""}${r.motion.transition.sectionEffect ? `, into sections ${r.motion.transition.sectionEffect}` : ""}; builds ${r.motion.builds}${r.motion.note ? ` (${r.motion.note})` : ""}.`,
       `- Furniture: page numbers ${show(r.furniture.pageNumber)}, section label ${show(r.furniture.sectionLabel)}, deck mark ${show(r.furniture.deckMark)}, source ${r.furniture.source}.`,
       `- Backgrounds: ${r.background.states} (${r.background.note}).`,

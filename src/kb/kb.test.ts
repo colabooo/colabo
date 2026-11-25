@@ -1,24 +1,19 @@
-// The knowledge base holds together: its files parse, the committed schemas and numbers page are current, every
+// The knowledge base holds together: its files parse, the committed numbers page is current, every
 // layout, lint rule, key and theme it names exists, and the prose cites only what the JSON holds. `npm run gen:kb`
-// rewrites the generated files.
+// rewrites the page.
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
 import { BUILTIN_COMPONENTS, imageSlotsOf, slotsOf } from "../core/components";
 import { RECIPE_IDS } from "../core/model";
 import { MIX_CLASS } from "../core/recipes";
-import { THEMES } from "../core/themes";
+import { THEME_IDS } from "../core/themes";
 import { RULE_IDS } from "../lint/rules";
 import { KB_RECIPES, RULES, TYPE_SCALE, face, koBand, num } from "./index";
 import { renderNumbers } from "./numbers";
-import { OpenPhaseSchema, RecipesFileSchema, RulesFileSchema, ThemesFileSchema, TypeScaleFileSchema } from "./schema";
-import openJson from "./open-phase.json";
-import themesJson from "./themes.json";
+import { RecipesFileSchema, RulesFileSchema, TypeScaleFileSchema } from "./schema";
 
 const root = new URL("../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
-const OPEN = OpenPhaseSchema.parse(openJson);
-const isOpen = (phase: string | undefined) => !!phase && OPEN.open.includes(phase);
 const LAYOUTS = new Set(BUILTIN_COMPONENTS.map((c) => c.id));
 const LINT = new Set<string>(RULE_IDS);
 const SCALES = ["talk", "show", "read"] as const;
@@ -29,43 +24,30 @@ const PROSE = [
 
 describe("design knowledge base", () => {
   it("every file parses against its schema", () => {
-    for (const [file, schema] of [["rules", RulesFileSchema], ["recipes", RecipesFileSchema], ["type-scale", TypeScaleFileSchema], ["themes", ThemesFileSchema]] as const)
+    for (const [file, schema] of [["rules", RulesFileSchema], ["recipes", RecipesFileSchema], ["type-scale", TypeScaleFileSchema]] as const)
       expect(schema.safeParse(JSON.parse(read(`src/kb/${file}.json`))).error, file).toBeUndefined();
   });
 
-  it("the committed JSON Schemas and numbers.md are generated from the code", async () => {
-    for (const [file, schema] of [["rules", RulesFileSchema], ["recipes", RecipesFileSchema], ["type-scale", TypeScaleFileSchema], ["themes", ThemesFileSchema], ["open-phase", OpenPhaseSchema]] as const)
-      await expect(JSON.stringify(z.toJSONSchema(schema), null, 2) + "\n").toMatchFileSnapshot(`./${file}.schema.json`, "stale schema: run `npm run gen:kb`");
+  it("the committed numbers.md is generated from the code", async () => {
     await expect(renderNumbers() + "\n").toMatchFileSnapshot("../../skills/colabo-design/kb/numbers.md", "stale numbers.md: run `npm run gen:kb`");
   });
 
-  it("recipes are the app's recipes, each with a type scale", () => {
-    // New recipes ship in V3-1.
-    expect(KB_RECIPES.filter((r) => r.status !== "new" || !isOpen("V3-1")).map((r) => r.id).sort()).toEqual([...RECIPE_IDS].sort());
+  it("recipes are the app's recipes, each with a type scale and themes the app has", () => {
+    expect(KB_RECIPES.map((r) => r.id).sort()).toEqual([...RECIPE_IDS].sort());
     for (const r of KB_RECIPES) {
       expect(TYPE_SCALE.recipeScale[r.id], r.id).toBeDefined();
-      expect(RULES[r.density.wordsKey.replace(/\.[a-z]+$/, "")], r.density.wordsKey).toBeDefined();
+      for (const t of r.themes) expect(THEME_IDS as string[], r.id).toContain(t);
       expect(Math.abs(r.mix.statement + r.mix.evidence + r.mix.breather - 1), r.id).toBeLessThan(1e-9);
     }
   });
 
-  it("every layout a recipe names is in the registry, or marked * while its phase is open", () => {
-    const layoutsMd = read("skills/colabo-design/kb/layouts.md");
-    for (const r of KB_RECIPES) for (const b of r.beats) for (const id of b.layouts) {
-      const bare = id.replace(/\*$/, "");
-      if (id.endsWith("*")) {
-        expect(LAYOUTS.has(bare), `${r.id}.${b.id}: ${bare} exists now; drop its * and its open-phase entry`).toBe(false);
-        expect(isOpen(OPEN.layouts[bare]), `${r.id}.${b.id}: ${id} has no open phase in open-phase.json`).toBe(true);
-        expect(layoutsMd.includes(`\`${bare}\` **NEW**`), `${bare} is not marked NEW in layouts.md`).toBe(true);
-      } else expect(LAYOUTS.has(id), `${r.id}.${b.id}: no component '${id}'`).toBe(true);
-    }
-    for (const id of Object.keys(OPEN.layouts)) expect(LAYOUTS.has(id), `${id} shipped; remove it from open-phase.json`).toBe(false);
+  it("every layout a recipe names is in the registry", () => {
+    for (const r of KB_RECIPES) for (const b of r.beats) for (const id of b.layouts) expect(LAYOUTS.has(id), `${r.id}.${b.id}: no component '${id}'`).toBe(true);
   });
 
-  it("layouts.md names only components that exist or are marked NEW", () => {
+  it("layouts.md names only components that exist", () => {
     const md = read("skills/colabo-design/kb/layouts.md");
-    for (const [, id, flag] of md.matchAll(/^\| [^|]+ \| `([a-z0-9-]+)`( \*\*NEW\*\*)?/gm))
-      expect(flag ? !LAYOUTS.has(id) && id in OPEN.layouts : LAYOUTS.has(id) || id in OPEN.layouts, `layouts.md: ${id}${flag ?? ""}`).toBe(true);
+    for (const [, id] of md.matchAll(/^\| [^|]+ \| `([a-z0-9-]+)`/gm)) expect(LAYOUTS.has(id), `layouts.md: ${id}`).toBe(true);
   });
 
   it("slot limits in layouts.md are the components' limits", () => {
@@ -115,14 +97,8 @@ describe("design knowledge base", () => {
     }
   });
 
-  it("every lint rule rules.json names exists, unless its phase is open", () => {
-    for (const [key, r] of Object.entries(RULES)) for (const e of r.enforcedBy.filter((x) => x.startsWith("lint:"))) {
-      const id = e.slice(5);
-      if (LINT.has(id)) continue;
-      expect(isOpen(OPEN.lint[id]), `${key}: lint '${id}' does not exist and has no open phase`).toBe(true);
-      expect(r.status, `${key}: enforced by missing lint '${id}' yet marked existing`).not.toBe("existing");
-    }
-    for (const id of Object.keys(OPEN.lint)) expect(LINT.has(id), `lint ${id} shipped; remove it from open-phase.json`).toBe(false);
+  it("every lint rule rules.json names exists", () => {
+    for (const [key, r] of Object.entries(RULES)) for (const e of r.enforcedBy.filter((x) => x.startsWith("lint:"))) expect(LINT.has(e.slice(5)), `${key}: ${e}`).toBe(true);
   });
 
   it("the prose cites only keys that resolve", () => {
@@ -133,20 +109,12 @@ describe("design knowledge base", () => {
       const v = cut > 0 && RULES[key.slice(0, cut)]?.value;
       return !!v && typeof v === "object" && !Array.isArray(v) && Object.hasOwn(v, key.slice(cut + 1));
     };
-    const field = (path: string) => {
-      const [id, ...rest] = path.split(".");
-      let v: unknown = KB_RECIPES.find((r) => r.id === id);
-      for (const k of rest) v = v && typeof v === "object" ? (v as Record<string, unknown>)[k] : undefined;
-      return v !== undefined;
-    };
     for (const file of PROSE) {
       const text = read(file);
       for (const [, ref] of text.matchAll(/`([a-z0-9]+(?:\.[a-zA-Z0-9<>|-]+)+)`/g)) {
         if (ref.includes("<") || !PREFIX.has(ref.split(".")[0]) || /\.(json|md|ts)$/.test(ref)) continue;
         expect(resolves(ref.replace(/\.\*$/, "")) || ref.endsWith(".*"), `${file}: \`${ref}\``).toBe(true);
       }
-      for (const [, path] of text.matchAll(/recipes\.json#([a-z]+(?:\.[a-zA-Z]+)*)/g)) if (!path.includes("<")) expect(field(path), `${file}: recipes.json#${path}`).toBe(true);
-      for (const [, key] of text.matchAll(/rules\.json#([a-zA-Z0-9.-]+[a-zA-Z0-9])/g)) expect(resolves(key), `${file}: rules.json#${key}`).toBe(true);
     }
   });
 
@@ -174,20 +142,6 @@ describe("design knowledge base", () => {
     for (const [scale, sc] of Object.entries(TYPE_SCALE.scales)) for (const [role, f] of Object.entries(sc.roles)) {
       if (["hero", "label", "data"].includes(role)) continue;
       for (const size of f.hangul.size) expect(f.hangul.lineHeight, `${scale}.${role} at ${size}px`).toBeGreaterThanOrEqual(num("ko.lineHeight.min", koBand(size)));
-    }
-  });
-
-  it("themes.json matches the shipped themes for every phase that is closed", () => {
-    const file = ThemesFileSchema.parse(themesJson);
-    for (const t of file.themes) {
-      if (isOpen(t.phase)) continue;
-      const shipped = THEMES.find((p) => p.id === t.id);
-      expect(shipped, `theme ${t.id}`).toBeDefined();
-      if (t.colors) expect(shipped!.colors, t.id).toEqual(t.colors);
-      if (t.fonts) expect(shipped!.fonts, t.id).toEqual(t.fonts);
-      // Gradients as THEMES ships them (themes.json adds a `use` note to each).
-      if (t.gradients) expect("gradients" in shipped! && shipped.gradients, t.id).toEqual(Object.fromEntries(Object.entries(t.gradients).map(([k, { use: _, ...g }]) => [k, g])));
-      if (t.status === "new") expect(shipped!.mood, t.id).toBe(t.mood);
     }
   });
 

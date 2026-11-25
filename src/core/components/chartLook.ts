@@ -1,6 +1,6 @@
 // How a layout's chart is set: its axis and value labels, where its scale ends, its data from an insert's text.
 import { covers, face, mode as kbMode, num as kbNum, type ScaleId } from "../../kb";
-import type { Fill } from "./layouts";
+import type { Fill } from "./parts";
 
 /** A chart with no value axis and few bars ends its scale at its longest bar: an axis's round end over it is only headroom
  * (round r7 C10: two bars stood under an empty third of the chart). */

@@ -4,7 +4,7 @@ import { CELL_PAD, LINE_HEIGHT, linePx } from "../textLayout";
 import { flatLine, paragraphsToText } from "../text";
 import { LADDER, face, roleLadder, type ScaleId } from "../../kb";
 import { roleStyle, faceOf, textLines, hangulIn } from "./type";
-import type { Fill } from "./layouts";
+import type { Fill } from "./parts";
 
 const sizedRow = (row: TableEl["cells"][number], size: number) => row.map((c) => ({ ...c, paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, size })) })) }));
 /** A ruled table whose rows are lower than one line of their type with its padding (the app grows those on commit: round r7

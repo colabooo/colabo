@@ -5,5 +5,6 @@ export { tightTable, growTable, litRowOf, litTable, rowWords, litRowNow, rowStyl
 export { barsEnd, chartData, chartDefaults, chartLook } from "./chartLook";
 export { FILL_SHARE, rhythmTop, BODY_END, VARIANTS, arrangementOf, ownTitle, takesTitle, TITLED, designOf, slotsOf, imageSlotsOf, reachOf, isUserComponentId, type Component } from "./parts";
 export { scrimStops, SCRIM_BEND, SPREAD_MAX, scrimFor, scrimOf, busyShare, calmAdvice, calmCrop, anchorCrop, cropNote, type WordColours } from "./photo";
-export { BULLET_LH_MAX, BUILTIN_COMPONENTS, BUILTIN_IDS, LAYOUT_IDS, layoutIdOf, isLead, roleFamily, longClaim, familyOf, roleSizes, sizeRemedy, mainRoleSize, userComponents, putUserComponent, dropUserComponent, getComponent, componentIds, reserveComponentId, takenComponentIds, componentAssets, rescrim, fullBleed, inBand, FILLABLE, bulleted, finishInsert, clearOfImages, listComponents } from "./layouts";
+export { BULLET_LH_MAX, BUILTIN_COMPONENTS, BUILTIN_IDS, LAYOUT_IDS, layoutIdOf, isLead, roleFamily, longClaim, familyOf, roleSizes, sizeRemedy, mainRoleSize, userComponents, putUserComponent, dropUserComponent, getComponent, componentIds, reserveComponentId, takenComponentIds, componentAssets, listComponents } from "./layouts";
+export { rescrim, fullBleed, inBand, FILLABLE, bulleted, finishInsert, clearOfImages } from "./finish";
 export { componentName, NAME_RULE, componentId, snapshot, encodeComponent, decodeComponent } from "./userFile";

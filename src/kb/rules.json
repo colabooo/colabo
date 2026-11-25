@@ -907,7 +907,7 @@
       "status": "existing",
       "source": "unslop README (heydamir/unslop): slop tells — glows, emoji labels, shouty copy, uneven spacing; principles 20, 42 (no drop-shadowed cards)",
       "confidence": "convention",
-      "note": "A shadow on a shape that carries text (a card) warns at any count. Gradients and glows are gradient-use."
+      "note": "A shadow on a shape that carries text (a card) warns at any count; pictures under one shadow count once. Gradients and glows are gradient-use."
     },
     "copy.caps.words.max": {
       "value": 3,
@@ -918,7 +918,7 @@
       "status": "existing",
       "source": "unslop README (heydamir/unslop): slop tells — glows, emoji labels, shouty copy, uneven spacing; colabo-design: capitals only for small Latin labels",
       "confidence": "convention",
-      "note": "Latin words in capitals in one paragraph above copy.caps.labelSize.max; acronyms up to this count pass."
+      "note": "Latin words in capitals in one run that reads as a sentence, above copy.caps.labelSize.max; a list of names or acronyms and quoted speech pass."
     },
     "copy.caps.labelSize.max": {
       "value": 24,
@@ -940,7 +940,7 @@
       "status": "existing",
       "source": "unslop README (heydamir/unslop): slop tells — glows, emoji labels, shouty copy, uneven spacing; principle 20 (never emphasise by exclamation)",
       "confidence": "convention",
-      "note": "A repeated mark (!!) warns at any count."
+      "note": "A repeated mark (!!) warns at any count; quoted speech is not counted."
     },
     "margin.side.tolerance": {
       "value": 16,
@@ -961,7 +961,7 @@
       "status": "existing",
       "source": "unslop README (heydamir/unslop): slop tells — glows, emoji labels, shouty copy, uneven spacing",
       "confidence": "convention",
-      "note": "Three or more top-level items of one size in a row or column; their gaps may differ by this much."
+      "note": "Three or more top-level items of one size and kind in a row or column; their gaps may differ by this much. Pairs, groups set apart, marks under 48 px and a gap with something in it are none."
     }
   }
 }

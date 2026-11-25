@@ -331,6 +331,8 @@ export const AnimationSchema = z
       ctx.addIssue({ code: "custom", message: "'from' only applies to fly and wipe" });
   });
 export type Animation = z.infer<typeof AnimationSchema>;
+/** What an animation runs (ms) when nobody says: an exit is shorter than an entrance (motion.exit.duration). */
+export const defaultMs = (kind: Animation["kind"], effect: Effect) => (effect === "appear" ? 0 : kind === "exit" ? 250 : 500);
 
 export const TransitionSchema = z
   .strictObject({

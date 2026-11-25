@@ -1,4 +1,4 @@
-import { EFFECTS_BY_KIND, type Animation, type Effect, type From, type Slide, type Transition } from "../core/model";
+import { defaultMs, EFFECTS_BY_KIND, type Animation, type Effect, type From, type Slide, type Transition } from "../core/model";
 
 /** A row as the setAnimations op takes it; passing the stored id back keeps it. */
 export type AnimInput = Omit<Animation, "id"> & { id?: string };
@@ -18,13 +18,15 @@ export function move<T>(list: T[], from: number, to: number): T[] {
   return next;
 }
 
-/** Patches row i; an effect invalid for the kind becomes the kind's first effect, `from` goes unless fly/wipe, and switching to appear zeroes duration. */
+/** Patches row i; an effect invalid for the kind becomes the kind's first effect, `from` goes unless fly/wipe, switching to appear zeroes duration, and one left at its default takes the new one's. */
 export function withRow(list: AnimInput[], i: number, patch: Partial<AnimInput>): AnimInput[] {
   const a = { ...list[i], ...patch };
   const allowed: readonly Effect[] = EFFECTS_BY_KIND[a.kind];
   if (!allowed.includes(a.effect)) a.effect = allowed[0];
   if (!hasFrom(a.effect)) delete a.from;
-  if (a.effect === "appear" && list[i].effect !== "appear") a.duration = 0;
+  const was = list[i];
+  if (a.effect === "appear" && was.effect !== "appear") a.duration = 0;
+  else if ((a.kind !== was.kind || a.effect !== was.effect) && a.duration === defaultMs(was.kind, was.effect)) a.duration = defaultMs(a.kind, a.effect);
   return list.map((x, j) => (j === i ? a : x));
 }
 

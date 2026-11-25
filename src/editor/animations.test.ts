@@ -100,6 +100,13 @@ describe("withRow appear", () => {
     expect(withRow([row({ kind: "emphasis", effect: "pulse", duration: 700 })], 0, { kind: "entrance" })[0]).toMatchObject({ effect: "appear", duration: 0 });
   });
 
+  it("one left at its default takes the new kind's or effect's; one set by hand stays", () => {
+    expect(withRow([row({})], 0, { kind: "exit" })[0].duration).toBe(250);
+    expect(withRow([row({ kind: "exit", duration: 250 })], 0, { kind: "entrance" })[0].duration).toBe(500);
+    expect(withRow([row({ effect: "appear", duration: 0 })], 0, { effect: "fade" })[0].duration).toBe(500);
+    expect(withRow([row({ duration: 300 })], 0, { kind: "exit" })[0].duration).toBe(300);
+  });
+
   it("other edits keep the duration", () => {
     expect(withRow([row({ effect: "appear", duration: 0 })], 0, { delay: 5 })[0].duration).toBe(0);
     expect(withRow([row({ duration: 700 })], 0, { effect: "zoom" })[0].duration).toBe(700);

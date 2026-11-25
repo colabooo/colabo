@@ -929,23 +929,43 @@ function gradientUse(theme: Theme, slide: Slide, els: Element[]): string[] {
 }
 
 /** Drop shadows past one on a slide, or on a card that carries text: a shadow lifts one thing (unslop: glows and
- * shadowed cards are machine defaults). Gradients and glows are gradient-use's. */
+ * shadowed cards are machine defaults). Pictures under one shadow are one treatment. Gradients and glows are gradient-use's. */
 function effectSlop(els: Element[]): [string | undefined, string][] {
-  const shadowed = els.filter((e) => (e.type === "shape" || e.type === "image") && e.shadow), most = num("effect.shadows.perSlide.max");
+  const cast = (e: Element) => ((e.type === "shape" || e.type === "image") && e.shadow && (e.shadow.blur || e.shadow.x || e.shadow.y) && !/^#.{6}00$/.test(e.shadow.color) ? e.shadow : undefined);
+  const shadowed = els.filter(cast), most = num("effect.shadows.perSlide.max");
   const out: [string | undefined, string][] = shadowed.filter((e) => e.type === "shape" && hasText(e)).map((e) => [e.id, `${q(e)} is a drop-shadowed card; drop the shadow and separate it by space or a surface colour`]);
-  if (shadowed.length > most) out.push([undefined, `${shadowed.length} drop shadows on one slide (${shadowed.map(q).join(", ")}); keep to ${most}: a shadow lifts one thing, such as a product on its floor`]);
+  const treatments = new Set(shadowed.map((e) => (e.type === "image" ? JSON.stringify(cast(e)) : e.id)));
+  if (treatments.size > most) out.push([undefined, `${shadowed.length} drop shadows on one slide (${shadowed.map(q).join(", ")}); keep to ${most}: a shadow lifts one thing, such as a product on its floor`]);
   return out;
 }
 
 // Latin words in capitals ("ROI" is an acronym, "GROW FASTER NOW" is shouting).
-const CAPS_WORD = /^[A-Z][A-Z'’-]+[!?.,:]*$/;
+const CAPS_WORD = /^[A-Z][A-Z0-9'’&-]+[!?.]*$/;
+// Words that make a run of capitals a sentence, however short its words.
+const SENTENCE_WORD = /^(THE|A|AN|AND|OR|OF|TO|IN|ON|FOR|WITH|YOUR|OUR|MY|WE|YOU|IT|IS|ARE|BE|NOW|NOT|NO|ALL|THIS|THAT|GET|GO|DO|UP)[!?.]*$/;
+/** What somebody said is theirs: its words, capitals and marks are not the slide's. */
+const unquoted = (t: string) => t.replace(/[“"«「『〈《][^”"»」』〉》]*[”"»」』〉》]|(?<![\p{L}\p{N}])[‘'][^’']*[’'](?![\p{L}\p{N}])/gu, " ");
+/** The longest run of capitals in `t` that reads as a sentence, in words: a list of names or acronyms ("ROI, SLA and NPS",
+ * "NASA ESA JAXA ISRO") is none, and a comma, a slash or a word in another case ends a run. */
+function shoutedWords(t: string): number {
+  let most = 0;
+  for (const part of t.split(/[,，/·|&;:()–—•\n]|\s[-+]\s/)) {
+    let run: string[] = [];
+    for (const w of [...part.trim().split(/\s+/), ""]) {
+      if (CAPS_WORD.test(w)) { run.push(w); continue; }
+      const letters = run.reduce((n, x) => n + x.replace(/[^A-Z]/g, "").length, 0);
+      if (run.some((x) => SENTENCE_WORD.test(x)) || letters > 4 * run.length) most = Math.max(most, run.length);
+      run = /^[AI]$/.test(w) ? [...run, w] : [];
+    }
+  }
+  return most;
+}
 /** Copy that shouts: a long run of capitals above label size, or exclamation marks repeated or on several lines. */
 function shoutyCopy(els: Element[]): [string | undefined, string][] {
   const out: [string | undefined, string][] = [], words = num("copy.caps.words.max"), label = num("copy.caps.labelSize.max"), bangs = num("copy.exclaim.perSlide.max");
   let exclaimed = 0;
-  for (const el of els) for (const pa of paras(el)) {
-    const t = paragraphsToText([pa]).trim(), caps = t.split(/\s+/).filter((w) => CAPS_WORD.test(w)).length;
-    const size = Math.max(...pa.runs.map((r) => r.size ?? 0));
+  for (const el of els) if (slotOf(el) !== "quote") for (const pa of paras(el)) {
+    const t = unquoted(paragraphsToText([pa])).trim(), caps = shoutedWords(t), size = Math.max(0, ...pa.runs.map((r) => r.size ?? RUN_SIZE));
     if (caps > words && size > label) out.push([el.id, `${q(el)} sets ${caps} words in capitals at ${size}px; write it in sentence case (capitals only for a short label at ${label}px or less)`]);
     if (/[!！]{2,}/.test(t)) out.push([el.id, `${q(el)} repeats exclamation marks ("${t.match(/\S*[!！]{2,}/)![0]}"); say it once, without them`]);
     exclaimed += (t.match(/[!！](?=\s|$)/g) ?? []).length;
@@ -954,12 +974,13 @@ function shoutyCopy(els: Element[]): [string | undefined, string][] {
   return out;
 }
 
-/** Content running closer to the right edge than it starts from the left (taste-skill: equal side margins). Bleeds (an
- * edge at 0 or the slide's width) and furniture are left alone; a block that stops short is vertical-balance's. */
-function sideMargins(els: Element[]): string | undefined {
-  const content = els.filter((e) => !furnitureBand(e) && !fullSlide(e) && !(e.type === "shape" && e.geometry === "line"));
+/** Content running closer to the right edge than it starts from the left (taste-skill: equal side margins), by where its
+ * words end. Bleeds (an edge at 0 or the slide's width), rotated pieces and furniture are left alone; a block that stops
+ * short is vertical-balance's. */
+function sideMargins(els: Element[], theme: Theme): string | undefined {
+  const content = els.filter((e) => !furnitureBand(e) && !fullSlide(e) && !e.rotation && !(e.type === "shape" && e.geometry === "line") && !(e.type === "text" && !hasText(e)));
   if (content.length < 2) return;
-  const left = Math.min(...content.map((e) => e.x)), right = SLIDE_W - Math.max(...content.map((e) => e.x + e.w));
+  const left = Math.min(...content.map((e) => e.x)), right = SLIDE_W - Math.max(...content.map((e) => inkRight(e, theme)));
   // Inside the measured margin band on the left, past it on the right: built-in insets (a list set in from a numeral
   // column) start further in and are not this.
   const [lo, hi] = pair("margin.left"), tol = num("margin.side.tolerance");
@@ -984,19 +1005,27 @@ function motionDuration(slide: Slide): [string | undefined, string][] {
   return out;
 }
 
-/** Three or more items of one size in a row or column with unequal gaps between them (unslop: uneven spacing). */
-function unevenGaps(slide: Slide): [string, string][] {
-  const items = slide.elements.filter((e) => !furnitureBand(e)), tol = num("layout.gap.tolerance"), out: [string, string][] = [];
-  const near = (a: number, b: number) => Math.abs(a - b) <= 2;
+/** Three or more items of one size and kind in a row or column with unequal gaps between them (unslop: uneven spacing).
+ * Not uneven: marks (dots, ticks, stars, placed by what they stand for), a heading over its items, a row with something in
+ * its wider gap, and items set apart on purpose: the same spacing read from either end (pairs, two wings), or groups. */
+function unevenGaps(slide: Slide, locked: (id: string) => boolean): [string, string][] {
+  const items = slide.elements.filter((e) => !furnitureBand(e)), tol = num("layout.gap.tolerance"), out: [string, string][] = [], shown = together(slide);
+  const near = (a: number, b: number, by = 2) => Math.abs(a - b) <= by, MARK = 48;
+  const kind = (e: Element) => `${e.type}${e.type === "shape" ? e.geometry : ""}${e.type === "text" ? ` ${maxSize(e)} ${paras(e)[0]?.runs[0]?.bold ?? ""}` : ""}`;
   for (const [pos, size, cross, crossSize] of [["x", "w", "y", "h"], ["y", "h", "x", "w"]] as const) {
     const done = new Set<string>();
     for (const e of items) {
       if (done.has(e.id)) continue;
-      const row = items.filter((o) => near(o[cross], e[cross]) && near(o[crossSize], e[crossSize]) && near(o[size], e[size])).sort((a, b) => a[pos] - b[pos]);
+      const row = items.filter((o) => near(o[cross], e[cross]) && near(o[crossSize], e[crossSize]) && near(o[size], e[size]) && kind(o) === kind(e)).sort((a, b) => a[pos] - b[pos]);
       row.forEach((o) => done.add(o.id));
-      if (row.length < 3) continue;
-      const gaps = row.slice(1).map((o, i) => o[pos] - (row[i][pos] + row[i][size]));
-      if (gaps.some((g) => g < 0) || Math.max(...gaps) - Math.min(...gaps) <= tol) continue;
+      if (row.length < 3 || Math.max(e.w, e.h) < MARK || (e.type === "shape" && (e.geometry === "line" || Math.min(e.w, e.h) < 8)) || row.some((o) => locked(o.id)) || row.some((o) => !shown(o.id, row[0].id))) continue;
+      const gaps = row.slice(1).map((o, i) => o[pos] - (row[i][pos] + row[i][size])), least = Math.min(...gaps), most = Math.max(...gaps);
+      if (least < 0 || most - least <= tol) continue;
+      const wide = gaps.map((g) => g - least > tol), grouped = gaps.length > 2 && most >= 2 * least && gaps.every((g) => near(g, least, tol) || near(g, most, tol)) && 2 * wide.filter(Boolean).length < gaps.length;
+      if (gaps.length > 2 && (gaps.every((g, i) => near(g, gaps[gaps.length - 1 - i], tol)) || grouped)) continue;
+      // Something stands in the wider gap: an arrow, a rule, a "vs".
+      const between = (i: number) => items.some((o) => !row.includes(o) && o[pos] < row[i + 1][pos] && o[pos] + o[size] > row[i][pos] + row[i][size] && o[pos] >= row[i][pos] && o[pos] + o[size] <= row[i + 1][pos] + row[i + 1][size] && o[cross] < e[cross] + e[crossSize] && o[cross] + o[crossSize] > e[cross]);
+      if (gaps.some((_, i) => wide[i] && between(i))) continue;
       out.push([row[0].id, `${row.map(q).join(", ")} sit in a ${pos === "x" ? "row" : "column"} with gaps of ${gaps.map(fmt).join(", ")}px; space them evenly`]);
     }
   }
@@ -1258,10 +1287,12 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     for (const [element, message] of siblingSizes(els.filter((e) => !leads.has(top.get(e.id)!)), (id) => (top.get(id) === id ? "" : top.get(id) ?? ""))) push("sibling-size", message, element);
     for (const t of els) if (t.type === "table") push("sibling-size", unevenCells(t), t.id);
     push("accent-uses", accentUses(theme, els, (id) => (top.get(id) === id ? "" : top.get(id) ?? "")));
-    for (const [element, message] of effectSlop(els)) push("effect-slop", message, element);
-    for (const [element, message] of shoutyCopy(els)) push("shouty-copy", message, element);
-    push("side-margins", sideMargins(els));
-    for (const [element, message] of unevenGaps(slide)) push("uneven-gap", message, element);
+    // What the user locked is as they want it; nobody else can change it.
+    const locked = new Set(walk(slide.elements).filter((n) => n.el.locked).flatMap((n) => leaves({ elements: [n.el] }).map((l) => l.id).concat(n.el.id))), free = els.filter((e) => !locked.has(e.id));
+    for (const [element, message] of effectSlop(free)) push("effect-slop", message, element);
+    for (const [element, message] of shoutyCopy(free)) push("shouty-copy", message, element);
+    push("side-margins", sideMargins(free, theme));
+    for (const [element, message] of unevenGaps(slide, (id) => locked.has(id))) push("uneven-gap", message, element);
     for (const [element, message] of motionDuration(slide)) push("motion-duration", message, element);
   }
   return out;

@@ -3,6 +3,7 @@ import {
   AnimationSchema,
   Paint,
   DEFAULT_FROM,
+  defaultMs,
   RECIPE_IDS,
   ThemeFontsSchema,
   GroupElSchema,
@@ -1738,7 +1739,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
             ...(from && { from }),
             trigger: a.trigger ?? "onClick",
             delay: a.delay ?? 0,
-            duration: a.duration ?? (a.effect === "appear" ? 0 : 500),
+            duration: a.duration ?? defaultMs(a.kind, a.effect),
           },
           label,
         );

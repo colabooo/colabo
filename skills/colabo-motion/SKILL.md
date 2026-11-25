@@ -29,7 +29,7 @@ The recipe sets the defaults (`kb/numbers.md`, each recipe's Motion line):
 - Several items on one click: first `onClick`, the rest `withPrevious` with `delay` 80–120 ms — each `withPrevious` delay counts from the previous item's start, so they cascade quickly. Use `afterPrevious` only when the next item should wait until everything before it has finished.
 - Transitions: `fade` 300–400 ms between sections, `morph` 600–800 ms for change, `push` only for a sequence that moves forward in space. Never mix more than two transition types in a deck.
 - Total motion on one slide under ~1.5 s per click.
-- Lint `motion-duration` holds the timings to the tokens (`kb/numbers.md`): entrances `motion.entrance.duration`, exits `motion.exit.duration` (an exit left at the 500 ms default warns), `fade` and `morph` transitions `motion.transition.duration`.
+- Lint `motion-duration` holds the timings to the tokens (`kb/numbers.md`): entrances `motion.entrance.duration`, exits `motion.exit.duration` (an exit's default is 250 ms; one kept from an older deck at 500 warns), `fade` and `morph` transitions `motion.transition.duration`.
 - Easing is not yours to set: each effect has its own, the same in the app and the exported PowerPoint (element effects run as PowerPoint's presets, transitions and morph ease in and out). Pick the effect and the duration only.
 
 ## How

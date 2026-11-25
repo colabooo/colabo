@@ -843,13 +843,14 @@ const focusList: Build = (f, theme, sq, scale = "talk") => {
   // the measuring pass squeeze the items far down.
   const roomFor = Math.min(Math.ceil(inkW / 0.94) + 8, 1120 - (figure ? figW + 48 : 0));
   if (figure && figX + figW + 48 + roomFor > 1200) figX = Math.max(80, 1200 - roomFor - 48 - figW);
-  const wide = 80 + inkW >= (kbNum("layout.reach.min") / 100) * 1280;
-  const x = figure ? Math.min(figX + figW + 48, 1200 - roomFor) : filled(f) ? (wide ? 80 : Math.max(80, Math.min(snap(640 - inkW / 2), 1200 - roomFor))) : 160, w = 1200 - x;
+  const wide = 80 + inkW >= (kbNum("layout.reach.min") / 100) * 1280, mid = !figure && !head.length && inkW < 480;
+  // Under its own title the list starts where the title does: one axis (round r7 A8: a left title over a centred list).
+  const x = figure ? Math.min(figX + figW + 48, 1200 - roomFor) : filled(f) ? (wide || head.length ? 80 : Math.max(80, Math.min(snap(640 - inkW / 2), 1200 - roomFor))) : 160, w = 1200 - x;
   return [
     ...head,
     ...(figure ? [text("figure", figX, top + Math.max(0, Math.round((block - fs * 1.2) / 2)), Math.min(280, figW), Math.ceil(fs * 1.2), "70%", { ...hs, color: "muted", size: fs, lh: 1 })] : []),
     // Short items (the longest under 480px) centred on the slide: a few words left-aligned in the middle look stranded.
-    ...items.map((_, i) => text(`item-${i + 1}`, ...((!figure && inkW < 480 ? [80, top + i * pitch, 1120] : [x, top + i * pitch, w]) as [number, number, number]), rowH, FOCUS_ITEMS[i % 5], { ...st, size, ...(!figure && inkW < 480 && { align: "center" as const }) }, !at || i + 1 === at ? {} : { opacity: DIM })),
+    ...items.map((_, i) => text(`item-${i + 1}`, ...((mid ? [80, top + i * pitch, 1120] : [x, top + i * pitch, w]) as [number, number, number]), rowH, FOCUS_ITEMS[i % 5], { ...st, size, ...(mid && { align: "center" as const }) }, !at || i + 1 === at ? {} : { opacity: DIM })),
   ];
 };
 
@@ -2058,6 +2059,7 @@ export function scrimStops(need: { y: number; a: number }[]): number[] {
  * less (by FLIP_GAIN), or about as much (within FLIP_TIE) on a photo whose overall tone favours the opposite, the words
  * are set the other way, as a designer flips white type onto a dark photo.
  * Null without a theme; `colours`: the colour tokens to swap on the words (and hairlines) for the opposite polarity. */
+const ACCENT_READ = 5;
 const FLIP_AT = 0.25, FLIP_GAIN = 0.15, FLIP_TIE = 0.1, ACCENT_COST = 0.1, SCRIM_MAX = 0.95;
 export const SCRIM_BEND = 0.1, SPREAD_MAX = 0.75;
 /** `keep`: the polarity the words are set in stays ("text": light words swapped to the background colour on a scrim in
@@ -2099,7 +2101,12 @@ export function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: Image
   const colours: Record<string, string> = { text: "bg", muted: "bg" }, used = [...new Set(runs.flatMap(({ r }) => (typeof r.color === "string" && /^accent/.test(r.color) ? [r.color] : [])))];
   for (const a of used) colours[a] = "bg";
   const plain = peak(colours);
-  for (const a of used) colours[a] = [a, "accent1", "accent2", "accent3"].find((c) => peak({ ...colours, [a]: c }) <= plain + ACCENT_COST) ?? "bg";
+  // An accent marks what it is on only while it stands out from the words beside it: a hue of its own, the one the deck's
+  // accent has, and no dimmer than ACCENT_READ on the scrim (round r7 A14: the payoff in the theme's third accent, a grey at
+  // 3:1, was fainter than the line it answers). Without one the words are all one colour.
+  const chroma = (h: string) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), hi = Math.max(...v), lo = Math.min(...v), d = hi - lo; return d < 48 ? null : ((hi === v[0] ? (v[1] - v[2]) / d + 6 : hi === v[1] ? (v[2] - v[0]) / d + 2 : (v[0] - v[1]) / d + 4) * 60) % 360; };
+  const marks = (a: string, c: string) => { const p = chroma(hexOf(a)), q = chroma(hexOf(c)); return p !== null && q !== null && Math.min(Math.abs(p - q), 360 - Math.abs(p - q)) <= 40 && contrastRatio(hexOf(c), dark) >= ACCENT_READ; };
+  for (const a of used) colours[a] = [a, "accent1", "accent2", "accent3"].find((c) => marks(a, c) && peak({ ...colours, [a]: c }) <= plain + ACCENT_COST) ?? "bg";
   // Near a tie (both sides need about as much), the side the whole photo favours: light words on a dark photo.
   const whole = asset?.grid ? `#${[1, 3, 5].map((i) => Math.round(asset.grid!.reduce((t, c) => t + parseInt(c.slice(i, i + 2), 16), 0) / asset.grid!.length).toString(16).padStart(2, "0")).join("")}` : null;
   const favours = whole !== null && contrastRatio(bg, whole) > contrastRatio(dark, whole), other = peak(colours);
@@ -2400,6 +2407,8 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
     if (share !== undefined && share >= kbNum("photo.busy.share")) {
       notes?.push(`insertComponent "${c.id}": the words still sit on a busy part of the photo (edges as large as their strokes under ${Math.round(share * 100)}% of them${img.crop ? ", after moving the crop to its calmest offset" : ""}); ${calmAdvice(asset!, img)}`);
     }
+    const lost = scrim?.colours && out.some((e) => e.type === "text" && e.paragraphs.some((p) => p.runs.some((r) => typeof r.color === "string" && /^accent/.test(r.color) && scrim.colours![r.color] === "bg")));
+    if (lost) notes?.push(`insertComponent "${c.id}": the accent line takes the words' own colour: on this photo no accent of the theme's hue reads as strongly as the words beside it`);
     if (scrim) out = withScrim(out, scrim);
   }
   return out;

@@ -10,6 +10,7 @@ import { lintDeck } from "../lint/rules";
 import { exportPptx } from "../export/pptx/package";
 import { unzipSync, strFromU8 } from "fflate";
 import { readingFloor } from "../kb";
+import { contrastRatio } from "../lint/color";
 
 const PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 /** A photo whose 8 × 8 cells are all `mean`, with each cell's spread `[dark, light]` when given. */
@@ -87,19 +88,47 @@ describe("a busy photo: the words are checked against each cell's spread, not on
   });
 });
 
+describe("the payoff on a photo stands out or is one colour with the words (round r7 A14)", () => {
+  const colours = (els: Element[]) => els.flatMap((e) => (e.type === "text" && e.name === "claim" ? e.paragraphs.map((p) => p.runs[0].color) : []));
+  for (const t of THEMES)
+    it(`${t.id}: on a dark and on a bright photo it is never a grey, another hue or under 5:1 where the words flip`, async () => {
+      for (const tone of ["#14161aff", "#e8e8e8ff"]) {
+        const { deck, els } = insert(t.id, "keynote", "statement-center", STATEMENT, await photo(tone));
+        const [first, second] = colours(els) as string[];
+        if (first !== "bg") continue; // its own side: the accent as set
+        expect(["bg", "accent1", "accent2", "accent3"]).toContain(second);
+        if (second === "bg") continue;
+        const hex = (c: string) => deck.theme.colors[c];
+        expect(contrastRatio(hex(second), hex("text"))).toBeGreaterThanOrEqual(5);
+        const ch = [1, 3, 5].map((i) => parseInt(hex(second).slice(i, i + 2), 16));
+        expect(Math.max(...ch) - Math.min(...ch)).toBeGreaterThanOrEqual(48);
+      }
+    });
+  it("an accent bright enough keeps the payoff; one that is not is said", async () => {
+    const id = await photo("#14161aff"), run = (colors: object) => applyOps(newDeck(), [{ op: "setTheme", preset: "daylight", recipe: "keynote", theme: { colors } }, { op: "insertComponent", slide: 0, component: "statement-center", text: STATEMENT, images: { image: id } }]);
+    const bright = run({ accent1: "#5ec8f2" }), dull = run({ accent2: "#b36b00" });
+    if (!bright.ok || !dull.ok) throw new Error("insert failed");
+    expect(colours(walk(bright.deck.slides[0].elements).map((n) => n.el))).toEqual(["bg", "accent1"]);
+    expect(colours(walk(dull.deck.slides[0].elements).map((n) => n.el))).toEqual(["bg", "bg"]);
+    expect((dull.notes ?? []).join()).toContain("the accent line takes the words' own colour");
+    expect((bright.notes ?? []).join()).not.toContain("the accent line takes");
+  });
+});
+
 describe("words over a photo flip polarity when that needs far less scrim (r2), as plain data", () => {
   it("forest over a dark photo: the words in the background colour on a scrim in the text colour; PPTX writes the same", async () => {
     // forest text #13201a on #14161a is 1.0:1: its own way it needs a light scrim near 0.6 (over FLIP_AT); its
     // background colour #f7f9f8 is about 17:1 there bare. The payoff's accent1 #1d6b45 is 3.0:1 on the photo, short
-    // of 3.15, and darker scrims only lower it; accent2 #66844a (L 0.197) is 4.3:1 bare: the payoff takes accent2.
+    // of 3.15, and darker scrims only lower it; accent2 #66844a (L 0.197) is another hue and 4.3:1, dimmer than the
+    // words beside it (round r7 A14): the payoff takes the words' colour.
     const { deck, els } = insert("forest", "pitch", "statement-center", STATEMENT, await photo("#14161aff"));
     expect(stopsOf(els).map((s) => [s.color, s.alpha])).toEqual([["text", 0], ["text", 0], ["text", 0]]);
     const runs = els.flatMap((e) => (e.type === "text" ? e.paragraphs.flatMap((p) => p.runs.map((r) => r.color)) : []));
-    expect(runs).toEqual(["bg", "accent2", "bg"]);
+    expect(runs).toEqual(["bg", "bg", "bg"]);
     expect(lintDeck(deck).filter((w) => w.rule === "text-on-image" || w.rule === "contrast")).toEqual([]);
     const xml = strFromU8(unzipSync(exportPptx(deck))["ppt/slides/slide1.xml"]);
-    // The claim's two runs: the background colour (lt1) and accent2, as the theme's own colours; the scrim in dk1.
-    expect(xml).toMatch(/<a:schemeClr val="lt1"\/><\/a:solidFill>[^]*?<a:t>밤에도 환하면<\/a:t>[^]*?<a:schemeClr val="accent2"\/>[^]*?<a:t>잠이 얕아집니다<\/a:t>/);
+    // The claim's two runs in the background colour (lt1), as the theme's own colour; the scrim in dk1.
+    expect(xml).toMatch(/<a:schemeClr val="lt1"\/><\/a:solidFill>[^]*?<a:t>밤에도 환하면<\/a:t>[^]*?<a:schemeClr val="lt1"\/>[^]*?<a:t>잠이 얕아집니다<\/a:t>/);
     expect(xml).toMatch(/name="scrim"[^]*?<a:gs pos="0"><a:schemeClr val="dk1">/);
   });
 });

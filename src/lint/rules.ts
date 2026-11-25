@@ -14,7 +14,7 @@ import { BUILTIN_COMPONENTS, LAYOUT_IDS, QUALIFIER_LEAD, arrangementOf, layoutId
 import { KB_RECIPES, RULES, covers, flag, koBand, num, pair, readingFloor, readingOfRole, rule as kbRule, scaleOf, type Reading, type ScaleId } from "../kb";
 
 export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch",
-  "focal-size", "composition-run", "step-run", "kpi-line", "unit-missing", "chart-axis", "accent-hues", "closing-empty",
+  "focal-size", "composition-run", "step-run", "kpi-line", "unit-missing", "chart-axis", "accent-hues", "closing-empty", "blank-slide",
   "gradient-use", "text-on-image", "photo-treatment", "placeholder-text", "sibling-size", "accent-uses", "transition-types", "role-size", "chart-scale"] as const;
 type RuleId = (typeof RULE_IDS)[number];
 type Warning = { slide: string; element?: string; rule: RuleId; message: string };
@@ -654,19 +654,25 @@ function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message: strin
     if (said.length && said.every((t) => THANKS.test(t)))
       push("closing-empty", `the last slide only says "${said.join(" / ")}"; end on what to remember and what happens next (closing-line: the line, where to go, a URL; closing: the decision, owner and date)`);
   }
+  // A slide with nothing on it but page furniture (round r7 A18: one left behind when two ideas were merged). One with a
+  // ground of its own (a dark pause) is meant.
+  if (whole && deck.slides.length > 1 && !slide.stepOf && slide.background === "bg" && !leaves(slide).some((e) => !FURNITURE.has(slotOf(e)) && (e.type !== "text" || hasText(e))))
+    push("blank-slide", "nothing is on this slide; fill it or delete it (deleteSlide)");
   // One role, one size (r5 B14, C4: the finding was filed under slide 1, the cover): on each slide whose role stands
   // larger than the tightest slide's, on its group.
   if (whole && !slide.stepOf) for (const f of roleSizes(deck).filter((x) => x.slide === i)) push("role-size", f.message, f.group);
+  // Filed on the first slide that has the extra hue, which names it (round r7 A16: on slide 1 for a colour on slide 23).
+  if (whole && deck.recipe && covers("color.accentHues.max", deck.recipe)) {
+    const hues = deckHues(deck), most = num("color.accentHues.max", deck.recipe);
+    for (const h of hues.slice(most)) if ([...h.where.keys()][0] === i)
+      push("accent-hues", `the deck uses ${hues.length} accent hues (${hues.map((x) => x.hue).join(", ")}); a ${deck.recipe} deck keeps to ${most}: one accent, meaning one thing. ${h.hue} is on ${[...h.where].slice(0, 4).map(([k, e]) => `slide ${k + 1} (${q(e)})`).join(", ")}${h.where.size > 4 ? ` and ${h.where.size - 4} more` : ""}`, h.where.get(i)!.id);
+  }
   if (!whole || i !== 0) return;
   // Kinds of transition between slides, a cut included: a third kind reads as decoration (checklist D13).
   const kinds = new Map<string, number>();
   for (const s of deck.slides.slice(1)) kinds.set(s.transition.effect, (kinds.get(s.transition.effect) ?? 0) + 1);
   const kindsMax = num("motion.transitionTypes.max");
   if (kinds.size > kindsMax) push("transition-types", `(info) the deck moves between slides in ${kinds.size} ways (${[...kinds].map(([k, n]) => `${k === "none" ? "cut" : k} on ${n}`).join(", ")}); keep to ${kindsMax} (motion.transitionTypes.max): cut between slides, step runs included, and one transition into sections`);
-  if (deck.recipe && covers("color.accentHues.max", deck.recipe)) {
-    const hues = deckHues(deck), most = num("color.accentHues.max", deck.recipe);
-    if (hues.length > most) push("accent-hues", `the deck uses ${hues.length} accent hues (${hues.join(", ")}); a ${deck.recipe} deck keeps to ${most}: one accent, meaning one thing`);
-  }
   const states = new Set(deck.slides.map(backState)), most = num("deck.backgroundStates.max"), every = pair("deck.sectionEvery")[1];
   if (states.size > most)
     push("deck-rhythm", `${states.size} slide backgrounds (${[...states].join(", ")}); keep to ${most}: the page background, one for sections and at most one more`);
@@ -752,21 +758,40 @@ function others(recipe: string, of: "titled" | "claim"): string {
 }
 const THANKS = /^(감사합니다|고맙습니다|감사드립니다|thank you|thanks|q\s*&\s*a|questions\??|질문|질의응답|질문 있으신가요\??)[.!]?$/i;
 const NEUTRALS = ["bg", "surface", "text", "muted"];
-/** The non-neutral hues a deck paints with (theme tokens resolved, 30° bins), for accent-hues. */
-function deckHues(deck: Deck): string[] {
-  const used = new Set<string>();
+/** The non-neutral hues a deck paints with (theme tokens resolved, 30° bins), for accent-hues: the theme accent's first, then
+ * by how many slides have them; with the slides (index) and what has each there. */
+type Hue = { hue: string; where: Map<number, Element> };
+const HUES = new WeakMap<Deck, Hue[]>();
+function deckHues(deck: Deck): Hue[] {
+  const known = HUES.get(deck);
+  if (known) return known;
+  const bins = new Map<number, Map<number, Element>>();
+  const bin = (hex: string) => { const c = hue(hex); return c.s >= 25 && c.l > 12 && c.l < 92 ? Math.round(c.h / 30) % 12 : undefined; };
   // The theme's neutrals (bg, surface, text, muted) are its paper and ink, however tinted (paper's surface #e9e1d2),
   // and its own gradients (gradient.hero) its palette: neither is an extra accent.
   const neutral = new Set(NEUTRALS.map((t) => resolveColor(deck.theme, t).slice(0, 7).toLowerCase()));
-  const add = (c: Paint | undefined) => { if (typeof c === "string" && c.startsWith("gradient.")) return; for (const h of (c && paintHexes(deck.theme, c, "#ffffff")) || []) if (!neutral.has(h.slice(0, 7).toLowerCase())) used.add(h.slice(0, 7).toLowerCase()); };
-  for (const s of deck.slides) for (const e of leaves(s)) {
-    for (const p of paras(e)) for (const r of p.runs) if (r.text.trim()) add(r.color);
-    if (e.type === "shape") { add(e.fill); add(e.stroke?.color); }
-    if (e.type === "chart") for (const c of chartColors(e, deck.theme)) add(c);
-    if (e.type === "table") for (const row of e.cells) for (const c of row) add(c.fill);
-  }
-  const bins = new Set([...used].map((h) => hue(h)).filter((c) => c.s >= 25 && c.l > 12 && c.l < 92).map((c) => Math.round(c.h / 30) % 12));
-  return [...bins].map((b) => `${b * 30}°`);
+  deck.slides.forEach((s, i) => {
+    for (const e of leaves(s)) {
+      const add = (c: Paint | undefined) => {
+        if (typeof c === "string" && c.startsWith("gradient.")) return;
+        for (const h of (c && paintHexes(deck.theme, c, "#ffffff")) || []) {
+          const b = neutral.has(h.slice(0, 7).toLowerCase()) ? undefined : bin(h.slice(0, 7).toLowerCase());
+          if (b === undefined) continue;
+          const at = bins.get(b) ?? new Map<number, Element>();
+          if (!at.has(i)) at.set(i, e);
+          bins.set(b, at);
+        }
+      };
+      for (const p of paras(e)) for (const r of p.runs) if (r.text.trim()) add(r.color);
+      if (e.type === "shape") { add(e.fill); add(e.stroke?.color); }
+      if (e.type === "chart") for (const c of chartColors(e, deck.theme)) add(c);
+      if (e.type === "table") for (const row of e.cells) for (const c of row) add(c.fill);
+    }
+  });
+  const main = bin(resolveColor(deck.theme, "accent1").slice(0, 7).toLowerCase());
+  const out = [...bins].sort((a, b) => Number(b[0] === main) - Number(a[0] === main) || b[1].size - a[1].size).map(([b, where]) => ({ hue: `${b * 30}°`, where }));
+  HUES.set(deck, out);
+  return out;
 }
 
 // Horizontal rules: flat lines, and a table's top, header and bottom rules (ruled) or its top edge (grid).

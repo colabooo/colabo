@@ -154,7 +154,7 @@ describe("accent-hues and closing-empty", () => {
   const t = text("t", 80, 64, 600, 80, [p("Hues", { size: 64 })]);
   it("counts colours from 25% saturation, in 30° bins centred on the multiples of 30°", () => {
     // #a65959 is hsl(0, 30%, 50%) and #5980a6 hsl(210, 30%, 50%): two hues, over keynote's one.
-    expect(only(deckOf("keynote", [t, sq("a", "#a65959", 80), sq("b", "#5980a6", 300)]), "accent-hues")[0]).toMatch(/uses 2 accent hues \(0°, 210°\)/);
+    expect(only(deckOf("keynote", [t, sq("a", "#a65959", 80), sq("b", "#5980a6", 300)]), "accent-hues")[0]).toMatch(/uses 2 accent hues \(210°, 0°\)/);
     // #e65e1a: r 230, g 94, b 26 → h = 60 × (94 − 26) / (230 − 26) = 20°; #e6a21a: g 162 → h = 60 × 136 / 204 = 40°.
     // 20 / 30 and 40 / 30 both round to bin 1 (30°): one hue.
     expect(only(deckOf("keynote", [t, sq("a", "#e65e1a", 80), sq("b", "#e6a21a", 300)]), "accent-hues")).toEqual([]);

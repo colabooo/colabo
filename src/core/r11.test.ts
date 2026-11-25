@@ -270,3 +270,29 @@ describe("r11 item 5: a pie's rest recedes (A10, A15)", () => {
     expect(chartXml(pie(4), t, 1)).toMatch(/<c:dLbl><c:idx val="1"\/>(?:(?!<\/c:dLbl>).)*(F4F4F1|"bg1"|"lt1")/i);
   });
 });
+
+describe("r11 item 4: what lint and the layouts missed", () => {
+  it("a blank slide is said in the whole deck's lint, not for a dark pause, a one-slide deck or a slide being built (A18)", () => {
+    const d = ok(deckFor("daylight", "keynote"), [ins(0, "hero-stat", { number: "42%", caption: "정원을 못 채운 배" }), { op: "addSlide" }, { op: "addSlide", background: "text" }, ins(0, "page-furniture", { "section-label": "항로" }, { slides: [1] })]).deck;
+    expect(lint(d, "blank-slide").map((f) => f.slide)).toEqual([d.slides[1].id]);
+    expect(lintDeck(d, { slides: [d.slides[1].id] }).filter((f) => f.rule === "blank-slide")).toEqual([]);
+    expect(lint(newDeck(), "blank-slide")).toEqual([]);
+  });
+
+  it("accent-hues names the slide and the element that hold the extra hue, and is filed there (A16)", () => {
+    const d = ok(deckFor("daylight", "keynote"), [ins(0, "hero-stat", { number: "42%", caption: "정원을 못 채운 배" }), { op: "addSlide" }, { op: "addSlide" }, { op: "add", slide: 2, element: { type: "shape", name: "lamp", geometry: "ellipse", x: 500, y: 200, w: 200, h: 200, fill: "#b36b00" } }]).deck;
+    const [f, ...rest] = lint(d, "accent-hues");
+    expect(rest).toEqual([]);
+    expect([f.slide, f.element]).toEqual([d.slides[2].id, d.slides[2].elements[0].id]);
+    expect(f.message).toMatch(/uses 2 accent hues \(210°, 30°\).*30° is on slide 3 \("lamp"\)$/);
+  });
+
+  for (const recipe of ["keynote", "pitch"])
+    it(`${recipe}: a focus-list starts where its title does; without one it sits as before (A8)`, () => {
+      const items = { "item-1": "신분증", "item-2": "승선권", "item-3": "멀미약", "item-4": "겉옷", focus: "2" };
+      const g = group(ok(deckFor("daylight", recipe), [ins(0, "focus-list", { title: "배를 타기 전에", ...items })]).deck, "focus-list");
+      for (const n of [1, 2, 3, 4]) { const p = part(g, `item-${n}`); expect([p.x, p.paragraphs[0].align ?? "left"]).toEqual([part(g, "title").x, "left"]); }
+      const plain = group(ok(deckFor("daylight", recipe), [ins(0, "focus-list", items)]).deck, "focus-list");
+      expect(part(plain, "item-1").paragraphs[0].align).toBe("center");
+    });
+});

@@ -10,7 +10,7 @@ import { lintDeck } from "../lint/rules";
 import { exportPptx } from "../export/pptx/package";
 import { unzipSync, strFromU8 } from "fflate";
 import { readingFloor } from "../kb";
-import { contrastRatio } from "../lint/color";
+import { contrastRatio } from "./color";
 import { oklch } from "./tint";
 
 const PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ChartElSchema, newDeck, resolveColor, type ChartEl } from "./model";
-import { contrastRatio } from "../lint/color";
+import { contrastRatio } from "./color";
 import { familyAdvances } from "../fonts/registry";
 import { labelBox, labelClear, labelPlace, lineLabels, addCategory, addSeries, cartesianLayout, CHART_PAD, chartPaint, endLabelW, recededSteps, renameCategory, renameSeries, chartColors, fmtValue, legendShown, newChart, niceScale, pieSlices, receded, removeCategory, removeSeries, scaleTicks, setValue, valueScale, withKind } from "./chart";
 import { THEMES, presetTheme } from "./themes";

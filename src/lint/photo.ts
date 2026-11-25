@@ -2,7 +2,7 @@ import { gradientOf, type Paint, type Deck, type Element, type Slide, type Theme
 import { leaves } from "../core/tree";
 import { RUN_SIZE } from "../core/textLayout";
 import { runType } from "../fonts/registry";
-import { contrastRatio } from "./color";
+import { contrastRatio } from "../core/color";
 import { cellColours, getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { busyShare, calmAdvice, inBand, inkOf } from "../core/components";

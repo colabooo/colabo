@@ -1,7 +1,7 @@
 // Words over a photo: the scrim that keeps them readable, how busy the photo is under them, and the calmest crop.
 import { cellColours, getAsset, type Asset } from "../assets";
 import { imageSourceRect } from "../image";
-import { contrastRatio } from "../../lint/color";
+import { contrastRatio } from "../color";
 import { shade } from "../tint";
 import { resolveColor, slotOf, type Element, type Gradient, type ImageEl, type ShapeEl, type TextEl, type Theme } from "../model";
 import { RUN_SIZE } from "../textLayout";

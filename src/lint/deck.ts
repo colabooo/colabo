@@ -2,7 +2,7 @@ import { resolveColor, slotOf, type Paint, SLIDE_H, SLIDE_W, type Deck, type Ele
 import { chartColors } from "../core/chart";
 import { paragraphsToText } from "../core/text";
 import { leaves, walk } from "../core/tree";
-import { hue } from "./color";
+import { hue } from "../core/color";
 import { arrangementOf, layoutIdOf, roleSizes, sizeRemedy } from "../core/components";
 import { KB_RECIPES, covers, flag, num, pair } from "../kb";
 import { type RuleId, paras, hasText, q, an, fmt, maxSize, fullSlide, furnitureBand, isSeq, textLeaves, isKeyFigure, layoutOf, FURNITURE, sparseSlide } from "./common";

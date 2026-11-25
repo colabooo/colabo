@@ -1,7 +1,7 @@
 import { HexColor, gradientOf, resolveColor, type Paint, type Element, type Slide, type Theme } from "../core/model";
 import { RUN_SIZE } from "../core/textLayout";
 import { runType } from "../fonts/registry";
-import { contrastRatio, hue, luminance } from "./color";
+import { contrastRatio, hue, luminance } from "../core/color";
 import { paras, q } from "./common";
 
 // Tokens resolve through the theme; anything else (e.g. "white") is not checkable. Shorthand (#rgb, #rgba) comes out

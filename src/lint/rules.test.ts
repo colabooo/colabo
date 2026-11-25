@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrastRatio, hue } from "./color";
+import { contrastRatio, hue } from "../core/color";
 import { lintDeck } from "./rules";
 import { newDeck, newSlide, type Deck, type Element, type Paragraph } from "../core/model";
 import { applyOps } from "../core/ops";

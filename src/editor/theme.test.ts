@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
-import { contrastRatio } from "../lint/color";
+import { contrastRatio } from "../core/color";
 import { getThemePref, initTheme, setThemePref } from "./theme";
 
 const block = (theme: string) => {

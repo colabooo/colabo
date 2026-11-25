@@ -6,7 +6,7 @@ import { leaves, walk } from "../core/tree";
 import { CELL_RUN_SIZE } from "../core/textLayout";
 import { FONTS, bundled, runType } from "../fonts/registry";
 import { commonFont } from "../export/fonts";
-import { contrastRatio } from "./color";
+import { contrastRatio } from "../core/color";
 import { getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { LAYOUT_IDS, QUALIFIER_LEAD, isLead, inBand, inkOf } from "../core/components";

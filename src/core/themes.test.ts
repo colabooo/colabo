@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrastRatio, hue, luminance } from "../lint/color";
+import { contrastRatio, hue, luminance } from "./color";
 import { lintDeck } from "../lint/rules";
 import { en, ko } from "../i18n";
 import { newDeck, type Theme } from "./model";

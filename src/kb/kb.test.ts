@@ -283,6 +283,16 @@ describe("design knowledge base", () => {
     expect(report).toMatch(/its `label` names the kind of document or the meeting, not the organisation again/);
     expect(report).toMatch(/Bullets say what the figures do not/);
   });
+  // W7: `uvx markitdown "<path>"`, as it was written, opens none of the four kinds (the base package has no readers), and what it
+  // prints on a Windows console is in the console's code page.
+  it("the command that reads the user's files has the readers and writes a file", () => {
+    const deck = read("skills/colabo-deck/SKILL.md");
+    expect([...deck.matchAll(/`((?:uvx|pipx) [^`]*markitdown[^`]*)`/g)].map((m) => m[1])).toEqual([
+      'uvx --from "markitdown[pdf,docx,pptx,xlsx]" markitdown "<absolute path>" -o "<new file>.md"',
+      'pipx run --spec "markitdown[pdf,docx,pptx,xlsx]" markitdown "<absolute path>" -o "<new file>.md"',
+    ]);
+    expect(deck).toMatch(/never send the file to a service/);
+  });
   it("a filled table row, as it is drawn (B11, C11)", () => {
     for (const f of ["skills/colabo-design/SKILL.md", "skills/colabo-design/kb/layouts.md"]) expect(read(f), f).not.toMatch(/every row's text moves in/);
     expect(read("skills/colabo-design/SKILL.md")).toMatch(/the text of every row stays on the table's edges/);

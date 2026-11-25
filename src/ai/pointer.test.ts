@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
+import { walk } from "../core/tree";
 import { Field } from "../editor/Field";
 import { Num } from "../editor/Scrub";
 import { commit, getState, select, setAi, setDeck, setEditing, setPresenting } from "../editor/store";
@@ -406,7 +407,8 @@ it("a target that is missing, on another slide, in grid view, off screen or cove
   const a = targetCanvas();
   const why = (t: Parameters<typeof targetPoint>[0]) => { try { targetPoint(t); return "none"; } catch (e) { return (e as Error).message; } };
   expect(why({ element: "zz" })).toMatch(/^element_not_found: no element zz in the deck; call outline/);
-  expect(why({ element: "c" })).toMatch(/^not_visible: c is on slide 2, the canvas shows slide 1; click slide 2's thumbnail/);
+  act(() => setAi({ follow: false }));
+  expect(why({ element: "c" })).toBe("not_visible: c is on slide 2, and the user looks at slide 1 and is not following you; use apply and render there, or ask them");
   await expect(pointer({ action: "click", target: { element: "c" } })).rejects.toThrow("not_visible");
   hit = host.querySelector<HTMLElement>('[data-el-id="b"]')!;
   expect(why({ element: "a" })).toBe("not_visible: a's center is covered by 'cover'; try another anchor");
@@ -414,8 +416,103 @@ it("a target that is missing, on another slide, in grid view, off screen or cove
   vi.mocked(a.getBoundingClientRect).mockReturnValue(new DOMRect(950, 100, 100, 50));
   expect(why({ element: "a" })).toMatch(/^not_visible: a's center is outside the visible canvas; fit the slide/);
   act(() => setSlide(1));
-  expect(why({ element: "a" })).toMatch(/^not_visible: a is on slide 1, the canvas shows slide 2/);
+  expect(why({ element: "a" })).toMatch(/^not_visible: a is on slide 1, and the user looks at slide 2/);
+  act(() => setAi({ follow: true }));
   act(() => setMode("grid"));
   expect(why({ element: "c" })).toMatch(/^not_visible: c is on slide 2 but the canvas shows the slide grid/);
   await expect(pointer({ action: "click", target: { element: "a" }, x: 1, y: 1 } as never)).rejects.toThrow("invalid_request");
+});
+
+describe("the click lands on the element named, or fails saying why", () => {
+  // Each element's box on screen is its box in the deck at the canvas' 0.5 zoom (happy-dom has no layout).
+  function stage(elements: unknown[]) {
+    const deck = newDeck(); deck.slides.push(newSlide()); deck.slides[0].elements = elements as never;
+    setDeck(deck, null); canvas(); act(() => setAi({ follow: true }));
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.matches(".canvas")) return new DOMRect(100, 50, 800, 600);
+      const el = walk(getState().deck.slides[getState().slide].elements).find((n) => n.el.id === this.dataset.elId)?.el;
+      if (!el) return new DOMRect();
+      const t = ((el.rotation ?? 0) * Math.PI) / 180, w = (Math.abs(el.w * Math.cos(t)) + Math.abs(el.h * Math.sin(t))) / 2, h = (Math.abs(el.w * Math.sin(t)) + Math.abs(el.h * Math.cos(t))) / 2;
+      return new DOMRect(140 + (el.x + el.w / 2) / 2 - w / 2, 70 + (el.y + el.h / 2) / 2 - h / 2, w, h);
+    });
+    // The topmost element whose own (turned) box holds the point; a line takes a press near it.
+    vi.mocked(document.elementFromPoint).mockImplementation((x, y) => {
+      const p = { x: (x - 140) * 2, y: (y - 70) * 2 };
+      for (const n of walk(getState().deck.slides[getState().slide].elements).reverse()) {
+        if (n.el.type === "group") continue;
+        const t = (-(n.el.rotation ?? 0) * Math.PI) / 180, dx = p.x - n.el.x - n.el.w / 2, dy = p.y - n.el.y - n.el.h / 2, near = n.el.type === "shape" && n.el.geometry === "line" ? 5 : 0;
+        if (Math.abs(dx * Math.cos(t) - dy * Math.sin(t)) <= n.el.w / 2 + near && Math.abs(dx * Math.sin(t) + dy * Math.cos(t)) <= n.el.h / 2 + near) return host.querySelector(`.stage [data-el-id="${n.el.id}"]`);
+      }
+      return host.querySelector(".canvas");
+    });
+  }
+  const box = (id: string, x: number, y: number, w: number, h: number, more: object = {}) => ({ id, name: id, type: "shape", geometry: "rect", x, y, w, h, fill: "surface", ...more });
+  const go = async (element: string, more: { anchor?: string; clicks?: 1 | 2 } = {}) => {
+    const { anchor, clicks } = more;
+    await act(() => pointer({ action: "click", target: { element, ...(anchor && { anchor }) }, ...(clicks && { clicks }) }));
+    return getState().selection;
+  };
+
+  it("an element of a group, however deep, and the group itself, whatever group was entered before", async () => {
+    stage([{ id: "g", name: "g", type: "group", x: 100, y: 100, w: 400, h: 100, children: [box("one", 100, 100, 100, 100), { id: "in", name: "in", type: "group", x: 400, y: 100, w: 100, h: 100, children: [box("deep", 400, 100, 100, 100)] }] }, box("out", 600, 400, 100, 100)]);
+    expect(await go("one")).toEqual(["one"]);
+    expect(await go("deep")).toEqual(["deep"]);
+    expect(await go("in")).toEqual(["in"]);
+    expect(await go("out")).toEqual(["out"]);
+    // Nothing of the group is at its middle: one of its parts is pressed for it, unless its centre was asked for.
+    expect(await go("g")).toEqual(["g"]);
+    await expect(go("g", { anchor: "center" })).rejects.toThrow("not_visible: nothing of g is at its center");
+  });
+
+  it("the anchor of a turned element turns with it", async () => {
+    stage([box("t", 300, 300, 300, 60, { rotation: 45 })]);
+    for (const anchor of [undefined, "top-left", "right", "bottom-right", "bottom-left"]) expect(await go("t", { anchor }), anchor).toEqual(["t"]);
+  });
+
+  it("a flat line, and one 1 px high", async () => {
+    stage([box("flat", 100, 200, 400, 0, { geometry: "line", stroke: { color: "text", width: 1 } }), box("thin", 100, 400, 400, 1)]);
+    for (const id of ["flat", "thin"]) for (const anchor of [undefined, "left", "bottom-right", "top"]) expect(await go(id, { anchor }), `${id} ${anchor}`).toEqual([id]);
+  });
+
+  it("its own handles do not take the press; the app's controls are said", async () => {
+    stage([box("a", 100, 100, 200, 100)]);
+    act(() => select(["a"]));
+    const handle = host.appendChild(document.createElement("div")); handle.className = "handle";
+    const real = vi.mocked(document.elementFromPoint).getMockImplementation()!;
+    vi.mocked(document.elementFromPoint).mockImplementation((x, y) => (getState().selection.length ? handle : real(x, y)));
+    expect(await go("a")).toEqual(["a"]);
+    const bar = host.appendChild(document.createElement("div"));
+    vi.mocked(document.elementFromPoint).mockImplementation(() => bar);
+    await expect(go("a")).rejects.toThrow("not_visible: a's center is under the app's own controls");
+  });
+
+  it("what is under another says which; a locked one is selected but not opened; a drawing tool draws nothing", async () => {
+    stage([box("under", 100, 100, 200, 100), box("glass", 80, 80, 300, 200, { fill: undefined }), box("held", 500, 100, 100, 60, { locked: true, paragraphs: [{ runs: [{ text: "x" }] }] })]);
+    await expect(go("under")).rejects.toThrow("not_visible: under's center is covered by 'glass'");
+    expect(await go("held")).toEqual(["held"]);
+    await expect(go("held", { clicks: 2 })).rejects.toThrow("locked: 'held' is locked by the user");
+    act(() => setTool("R"));
+    const { deck } = getState();
+    await expect(go("glass", { anchor: "top-left" })).rejects.toThrow("wrong_tool");
+    expect(getState().deck).toBe(deck);
+    act(() => setTool("V"));
+  });
+
+  it("another slide is opened for it while the user follows, as an apply there would", async () => {
+    stage([box("a", 100, 100, 200, 100)]);
+    act(() => setSlide(1));
+    expect(await go("a")).toEqual(["a"]);
+    expect(getState().slide).toBe(0);
+  });
+
+  it("a request that is wrong says what is wrong with it, in a line", async () => {
+    stage([box("a", 100, 100, 200, 100)]);
+    for (const [bad, why] of [
+      [{ action: "clik", x: 1, y: 1 }, 'invalid_request: pointer takes action "move", "click", "drag" or "type", not "clik"'],
+      [{ action: "click", x: 1 }, "invalid_request: pointer click: y: Invalid input: expected number, received undefined (it takes x and y, or target {element, anchor})"],
+      [{ action: "click", target: { element: "a" }, x: 1, y: 1 }, 'invalid_request: pointer click: Unrecognized keys: "x", "y" (a target goes without x and y)'],
+      [{ action: "move", target: { element: "a", anchor: "middle" } }, "invalid_request: pointer move: target.anchor: Invalid option: expected one of"],
+      [{ action: "drag", from: { x: 1, y: 1 } }, "invalid_request: pointer drag: to: Invalid input: expected object, received undefined"],
+    ] as const) await expect(pointer(bad), JSON.stringify(bad)).rejects.toThrow(why);
+  });
 });

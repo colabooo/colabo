@@ -11,7 +11,7 @@ import { getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { LAYOUT_IDS, QUALIFIER_LEAD, isLead, inBand, inkOf } from "../core/components";
 import { KB_RECIPES, num, readingFloor, scaleOf } from "../kb";
-import { type RuleId, paras, hasText, q, an, fmt, together, maxSize, furnitureBand, textLeaves, mainText, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, sparseSlide, dimmedLeaves } from "./common";
+import { type RuleId, paras, hasText, q, an, fmt, together, maxSize, furnitureBand, textLeaves, mainText, SEQUENCE_NUMBER, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, sparseSlide, dimmedLeaves } from "./common";
 import { hexOf, paintHexes, contrast, isPurple, PURPLE } from "./paint";
 import { gradientUse, textOnImage, photoTreatment } from "./photo";
 import { placeholders, readingRole, readingSize, siblingSizes, unevenCells } from "./reading";
@@ -214,7 +214,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     // A year or a step number ("2026", "2026년", "01") at display size marks a sequence, not a key figure.
     // A key number is a text that is only a figure ("38%", "31만 개", "$4.2M") at 64px or more, not a sentence with a
     // number in it ("8년 뒤 두 배로", "3분기 실적").
-    const numberText = texts.some((e) => maxSize(e) >= 64 && KEY_NUMBER.test(paragraphsToText(paras(e)).trim()) && !/^((19|20)\d\d년?|0?\d)$/.test(paragraphsToText(paras(e)).trim()));
+    const numberText = texts.some((e) => maxSize(e) >= 64 && KEY_NUMBER.test(paragraphsToText(paras(e)).trim()) && !SEQUENCE_NUMBER.test(paragraphsToText(paras(e)).trim()));
     const sourced = texts.some((e) => /^source/i.test(e.name) || SOURCE_LINE.test(paragraphsToText(paras(e))));
     const required = KB_RECIPES.find((r) => r.id === deck.recipe)?.furniture.source === "required";
     // The cover (a cover layout, or the first of several slides without a chart or table) is not an exhibit.

@@ -104,12 +104,13 @@ function chartOverlaps(el: Element, below: Element[], seen: (a: string, b: strin
   });
 }
 /** A body panel that runs into the furniture's band, over a slide number or a source (round r7 C8: a panel moved down to y 700
- * lay under the number, and lint had no issue). A panel that bleeds off the slide or spans it is a ground, not this. */
+ * lay under the number, and lint had no issue). A panel that bleeds off the slide or spans it, from the head band to the foot
+ * (a side panel, a page card) or within the head band (a bar behind the label), is a ground, not this (W6 review m9). */
 function panelOverFurniture(el: Element, els: Element[], seen: (a: string, b: string) => boolean, theme: Theme): string | undefined {
   if (el.type !== "text" || !hasText(el) || !FURNITURE.has(slotOf(el)) || !inBand(el)) return undefined;
   const i = inkOf(el, theme), over = els.find((o) => o.type === "shape" && o.geometry !== "line" && o.fill !== undefined && (o.opacity ?? 1) > 0.1 && o.w < 1200 && o.h >= 24 && o.y > 4 && o.y + o.h < SLIDE_H - 4 && seen(el.id, o.id)
-    && (el.y >= 360 ? o.y < 620 : o.y + o.h > 64) && Math.min(o.x + o.w, i.x + i.w) - Math.max(o.x, i.x) >= 4 && Math.min(o.y + o.h, i.y + i.h) - Math.max(o.y, i.y) >= 4);
-  return over && `the panel ${q(over)} (y ${Math.round(over.y)}–${Math.round(over.y + over.h)}) runs over the page furniture ${q(el)} (y ${Math.round(i.y)}–${Math.round(i.y + i.h)}); end the body at y 632`;
+    && !(o.y <= 64 && o.y + o.h >= 648) && (el.y >= 360 ? o.y < 620 : o.y + o.h > 120) && Math.min(o.x + o.w, i.x + i.w) - Math.max(o.x, i.x) >= 4 && Math.min(o.y + o.h, i.y + i.h) - Math.max(o.y, i.y) >= 4);
+  return over && `the panel ${q(over)} (y ${Math.round(over.y)}–${Math.round(over.y + over.h)}) runs over the page furniture ${q(el)} (y ${Math.round(i.y)}–${Math.round(i.y + i.h)}); ${el.y >= 360 ? "end the body at y 632" : `start the body under it, at y ${Math.ceil((i.y + i.h + 16) / 8) * 8} or lower`}`;
 }
 function overlaps(el: Element, below: Element[], seen: (a: string, b: string) => boolean): string[] {
   if (!hasText(el)) return [];

@@ -39,7 +39,7 @@ import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { headerUnit } from "./units";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, barsEnd, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, chartLook, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowOf, litTable, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
+import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, barsEnd, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, chartLook, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowOf, litTable, rowStyle, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
 import { face, mode as kbMode, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, translate, updated, walk, type Path } from "./tree";
@@ -598,7 +598,7 @@ function keepIds(g: GroupEl, old: GroupEl): GroupEl {
 /** What holdSizes re-runs (round r7 A9, C11: "insert the tightest slide first" cannot be known before its words are): each
  * placed layout whose numbers, claim or prices are larger than the same role's smallest in the deck, with that size, as the
  * insertComponent replace calls an agent would have made one by one; and a line on what was held and what could not be. */
-export function holdPlan(deck: Deck, components?: string[]): { ops: unknown[]; note: string } {
+export function holdPlan(deck: Deck, components?: string[]): { ops: unknown[]; note: string; left: string } {
   const at = new Map<string, { size: number; slide: number; g: GroupEl; id: string }[]>();
   deck.slides.forEach((s, i) => {
     if (s.stepOf) return;
@@ -620,7 +620,38 @@ export function holdPlan(deck: Deck, components?: string[]): { ops: unknown[]; n
     for (const x of run) ops.set(x.g.id, { op: "insertComponent", slide: deck.slides[x.slide].id, component: x.id, replace: x.g.id, text: { size: String(least) } });
     if (run.length) held.push(`${key} at ${least}px on ${on(run)} (its size on ${on(all.filter((x) => x.size === least))})`);
   }
-  return { ops: [...ops.values()], note: `holdSizes: ${held.length ? `held ${held.join("; ")}` : "every role with a size option is one size already"}${left.length ? `. Not held: ${left.join("; ")}` : ""}` };
+  return { ops: [...ops.values()], left: left.join("; "), note: `holdSizes: ${held.length ? `held ${held.join("; ")}` : "every role with a size option is one size already"}${left.length ? `. Not held: ${left.join("; ")}` : ""}` };
+}
+/** holdPlan until nothing is left to hold (W6 review m6: held at 104px one was drawn at 96, the next size its arrangement has,
+ * and a second call held the others at that): each layout re-run once, at the size the last pass gives it. `run` lays them
+ * out on the deck as it is. */
+export function holdAll(deck: Deck, components: string[] | undefined, run: (ops: unknown[]) => Deck): { ops: unknown[]; note: string } {
+  const g = holdSteps(deck, components);
+  let step = g.next();
+  while (!step.done) step = g.next(run(step.value));
+  return step.value;
+}
+/** Its passes: yields the re-runs to lay out, takes the deck they leave, returns them with the line on what was held. */
+export function* holdSteps(deck: Deck, components?: string[]): Generator<unknown[], { ops: unknown[]; note: string }, Deck> {
+  const first = holdPlan(deck, components), ops = new Map(first.ops.map((o) => [(o as { replace: string }).replace, o]));
+  let now = deck, plan = first;
+  for (let pass = 0; pass < 6 && plan.ops.length; pass++) {
+    for (const o of plan.ops) ops.set((o as { replace: string }).replace, o);
+    now = yield [...ops.values()];
+    plan = holdPlan(now, components);
+  }
+  if (!ops.size) return first;
+  // Said as drawn: each role re-run, its size now and where.
+  const done = new Map<string, Map<number, number[]>>(), rest = new Map<string, number[]>();
+  now.slides.forEach((s, i) => { if (!s.stepOf) for (const e of s.elements) for (const [key, size] of roleSizes(e)) {
+    if (/ "title"$/.test(key)) continue;
+    if (!ops.has(e.id)) { rest.set(`${key} ${size}`, [...(rest.get(`${key} ${size}`) ?? []), i + 1]); continue; }
+    const at = done.get(key) ?? new Map<number, number[]>();
+    done.set(key, at.set(size, [...(at.get(size) ?? []), i + 1]));
+  } });
+  const slides = (xs: number[]) => `slide${xs.length > 1 ? "s" : ""} ${xs.join(", ")}`;
+  const held = [...done].map(([key, at]) => `${key} ${[...at].map(([z, xs]) => `at ${z}px on ${slides(xs)}${rest.has(`${key} ${z}`) ? ` (its size on ${slides(rest.get(`${key} ${z}`)!)})` : ""}`).join(" and ")}`);
+  return { ops: [...ops.values()], note: `holdSizes: held ${held.join("; ")}${plan.ops.length ? `. Still larger on ${slides(plan.ops.map((o) => now.slides.findIndex((s) => s.id === (o as { slide: string }).slide) + 1))}` : ""}${plan.left ? `. Not held: ${plan.left}` : ""}` };
 }
 /** The row layouts that may go over their area instead of side by side (components stacks). */
 const STACKS = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2"]);
@@ -1124,14 +1155,20 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         children = typeof done === "string" ? fail(`${done}${gone.length ? ` ("${old!.el.name}" has no ${gone.map((r) => `"${r}"`).join(", ")} left, deleted by hand or renamed past reading; give its words in text to set it again beside the ones there)` : ""}`) : done;
         // A carried table keeps its cells' fills and run styles (a row set apart with updateCell, bold words).
         const was = old && "table" in carried ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
-        // The row an earlier focus lit is set plain again; the one lit now is lit last.
+        // The row an earlier focus lit is set as it was before (the record's), what was set on it by hand since kept; the one
+        // lit now is lit last.
         const unlit = was && old?.el.component?.id === c.id ? litRowOf(was, old.el.component.options.focus) : undefined;
+        const plain = unlit === undefined ? undefined : unlitRow(was!.cells[unlit], (() => { try { return JSON.parse(old!.el.component!.look?.lit ?? "null"); } catch { return null; } })());
         if (was) fillIn("table", (el) => el.type === "table" && el.rows.length === was.rows.length && el.columns.length === was.columns.length ? { ...el, cells: el.cells.map((row, r) => row.map((cell, k) => {
-          if (r === unlit) return cell;
-          const from = was.cells[r][k], size = cell.paragraphs[0]?.runs[0]?.size;
+          const from = r === unlit ? plain![k] : was.cells[r][k], size = cell.paragraphs[0]?.runs[0]?.size;
           return { ...cell, ...(from.fill && { fill: from.fill }), paragraphs: from.paragraphs.map((p) => ({ ...p, runs: p.runs.map(({ size: _s, ...run }) => ({ ...run, ...(size !== undefined && { size }) })) })) };
         })) } : null);
-        if (slots.includes("table") && given.focus) fillIn("table", (el) => (el.type === "table" ? litTable(el, given.focus) : null));
+        if (slots.includes("table") && given.focus) fillIn("table", (el) => {
+          const at = el.type === "table" ? litRowOf(el, given.focus) : undefined;
+          if (el.type !== "table" || at === undefined) return null;
+          look.lit = JSON.stringify(rowStyle(el.cells[at]));
+          return litTable(el, given.focus);
+        });
         // A chart keeps what was set on it by hand (and the record what the app drew, to tell the two apart next time).
         const rowsGiven = Object.keys(text).some((k) => /^chart(-\d)?$/.test(k)), focusGiven = Object.keys(text).some((k) => /^focus(-\d)?$/.test(k)), rec = old?.el.component;
         for (const { el: chart } of walk(children)) {
@@ -1242,8 +1279,11 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // The item an index option lights is its layout's main slot of that number (a grid's metric-3, a process's step-3):
       // with that slot left off, the option names nothing (r5 review: "metric-3":"none" kept "focus 3").
       const lights = c.required?.find((r) => /-1$/.test(r))?.replace(/-1$/, "");
-      const applies = (k: string, v: string) => k === "variant" ? !variants || hasVariant(variantOf(v)) : k === "size" ? !BUILTIN_IDS.has(c.id) || hasSize(v) : /^table-/.test(k) ? !!tab && (k === "table-emphasis" ? tab.emphasisColumn?.index === Number(v) - 1 : list(v) === tab.columns.length) : k === "focus" && tab ? !/^[1-9]/.test(v.trim()) || litRowOf(tab, v) !== undefined
+      const applies = (k: string, v: string) => k === "variant" ? !variants || hasVariant(variantOf(v)) : k === "size" ? !BUILTIN_IDS.has(c.id) || hasSize(v) : /^table-/.test(k) ? !!tab && (k === "table-emphasis" ? tab.emphasisColumn?.index === Number(v) - 1 : list(v) === tab.columns.length) : k === "focus" && tab ? !v.trim() || /^(0|none)$/i.test(v.trim()) || litRowOf(tab, v) !== undefined
         : /^(focus|current|recommend|recommended)$/.test(k) && /^[1-9]\d*$/.test(v.trim()) && c.id !== "comparison" ? drawn.some((e) => slotOf(e) === `${lights}-${v.trim()}` || (!lights && new RegExp(`^[a-z]+(-[a-z]+)?-${v.trim()}$`).test(slotOf(e)))) : true;
+      // One this call gives that names nothing is said (W6 review m4: "focus":"9" on a table of three rows lit none, silently).
+      for (const [k, v] of Object.entries(asked)) if (/^(focus|current|recommend|recommended)$/.test(k) && !applies(k, v))
+        litNotes.push(`insertComponent "${c.id}": "${k}":"${v}" names nothing here, so nothing is lit by it (${tab ? `a row's number, 1–${tab.rows.length - (tab.header ? 1 : 0)}, or its first cell's words` : `there is no item ${v.trim()}`})`);
       const dropped = Object.entries(kept).filter(([k, v]) => !applies(k, v));
       for (const [k] of dropped) delete kept[k];
       // The group records what it is and the options its calls gave (kept ones and this call's; a report page's re-lay
@@ -1300,9 +1340,10 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           if (head && main <= head) d.notes.push(`insertComponent "pricing": the prices ${capped ? `are at ${main}px, as "size" caps them` : holds ? `are at ${main}px, held at their size on slide ${held.slide}` : `stop at ${main}px, as large as "${longest}" fits its column`}, ${main < head ? "under" : "no larger than"} the title's ${Math.round(head)}px, so the two compete (lint weak-hierarchy): ${capped ? `give a larger "size"` : holds ? `shorten the longest price there, so both can be set larger` : `write the longest price shorter (thousands or ten-thousands as its unit), say a word the prices share ("${/^\D{1,4}?(?=[ \d])/.exec(longest ?? "")?.[0].trim() || "from"}", the period) once in the title or the source line, or show two tiers`}`);
         }
         // A size asked for that is not the size drawn is said, with why (r6 A11: "size":"280" drew 240 and said only 240).
-        const want = Number(asked.size), role = SIZE_ROLE[c.id];
-        if (want > 0 && main !== undefined && want > main + 1 && Math.abs(k - 1) <= 0.01) {
-          const words = walk((fin as GroupEl).children).map((x) => x.el).filter((e) => (e.paragraphs ?? []).some((p) => p.runs.some((r) => Math.round(r.size ?? 0) === main))).map((e) => e.paragraphs!.map((p) => p.runs.map((r) => r.text).join("")).join(" "));
+        const want = Number(asked.size), role = SIZE_ROLE[c.id], caption = c.id === "image-full" ? walk([fin]).map((x) => x.el).find((e) => slotOf(e) === "caption") : undefined;
+        const sized = caption ? Math.round(Math.max(...caption.paragraphs!.flatMap((p) => p.runs.map((r) => r.size ?? 0)))) : main;
+        if (want > 0 && sized !== undefined && want > sized + 1 && Math.abs(k - 1) <= 0.01) {
+          const main = sized, words = walk((fin as GroupEl).children).map((x) => x.el).filter((e) => (e.paragraphs ?? []).some((p) => p.runs.some((r) => Math.round(r.size ?? 0) === main))).map((e) => e.paragraphs!.map((p) => p.runs.map((r) => r.text).join("")).join(" "));
           const top = role && face(role, ts, words.some((w) => /[가-힯]/.test(w))).size[1];
           const longest = words.sort((a, b) => b.length - a.length)[0];
           d.notes.push(`insertComponent "${c.id}": "size":"${asked.size}" is the most it may take and is not reached: drawn at ${main}px, ${top && main >= top - 1 ? `the ${role} role's largest in this deck's scale` : `as large as ${longest ? `"${longest}" fits` : "its words fit"} in the layout's width and room`}; ${top && main >= top - 1 ? `${top}px is the size to hold the deck's at` : `shorten it, or hold the others at ${main}px with "size":"${main}"`}`);
@@ -1313,7 +1354,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const keptBox = (["x", "y", "w", "h"] as const).filter((k) => op[k] === undefined && geo[k] !== undefined && (k !== "y" || !box) && !(shared && (k === "y" || k === "h"))).map((k) => k === "h" && box ? `h ${Math.round(box.h)} (y ${Math.round(box.top ?? 0)}–${Math.round((box.top ?? 0) + box.h)})` : `${k} ${Math.round((k === "x" || k === "y" ? usedAt[k] : geo[k])!)}`);
       const boxWhere = live.moved ? " (moved with the group since: where it is now)" : live.lost ? " (x and y where the block is drawn now: the group is no longer the shape it was drawn)" : "";
       const keptOpts = Object.entries(kept).filter(([k, v]) => !(k in carried) && !offSlot(k, v));
-      if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).filter((k) => !left.has(k)).map((k) => `"${k}"`).join(", ")}` : ""}${keptOpts.length ? `; options kept from its earlier calls: ${keptOpts.map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}${dropped.length ? `; dropped: ${dropped.map(([k, v]) => `${k} ${v} (${/^table-/.test(k) ? `the new table has ${tab ? tab.columns.length : "no"} columns` : k === "variant" ? "it has no such variant" : k === "size" ? "it is no size" : `there is no item ${v.trim()} now`})`).join(", ")}` : ""}${old.el.component && old.el.component.id !== c.id && Object.keys(old.el.component.options).some((k) => k !== "label" || !hidden) ? `; its options (${Object.entries(old.el.component.options).filter(([k]) => k !== "label" || !hidden).map(([k, v]) => `${k} ${v}`).join(", ")}) were "${old.el.component.id}"'s and do not carry into "${c.id}"` : ""}${box && op.y === undefined && op.h !== undefined ? `; its top stays at y ${Math.round(box.top ?? 0)}` : ""}${keptBox.length ? `; its box kept from its earlier calls: ${keptBox.join(", ")}${boxWhere}` : shift.dx || shift.dy ? `; placed where its group was moved to (by ${Math.round(shift.dx)}, ${Math.round(shift.dy)})` : ""}${keptPhotos.length ? `; its photo${keptPhotos.length > 1 ? "s" : ""} ${keptPhotos.map((k) => `"${k}"`).join(", ")} kept with ${keptPhotos.length > 1 ? "their" : "its"} crop (images {"${keptPhotos[0]}":"none"} removes it)` : ""}${left.size ? `; left off ${[...left].map((k) => `"${k}"`).join(", ")}` : ""}`);
+      if (old) d.notes.push(`insertComponent "${c.id}" replaced "${old.el.name}" in place${Object.keys(carried).length ? `, keeping ${Object.keys(carried).filter((k) => !left.has(k)).map((k) => `"${k}"`).join(", ")}` : ""}${keptOpts.length ? `; options kept from its earlier calls: ${keptOpts.map(([k, v]) => `${k} ${v}`).join(", ")}` : ""}${dropped.length ? `; dropped: ${dropped.map(([k, v]) => `${k} ${v} (${/^table-/.test(k) ? `the new table has ${tab ? tab.columns.length : "no"} columns` : k === "variant" ? "it has no such variant" : k === "size" ? "it is no size" : k === "focus" && tab ? "the new rows have none of that name or number" : `there is no item ${v.trim()} now`})`).join(", ")}` : ""}${old.el.component && old.el.component.id !== c.id && Object.keys(old.el.component.options).some((k) => k !== "label" || !hidden) ? `; its options (${Object.entries(old.el.component.options).filter(([k]) => k !== "label" || !hidden).map(([k, v]) => `${k} ${v}`).join(", ")}) were "${old.el.component.id}"'s and do not carry into "${c.id}"` : ""}${box && op.y === undefined && op.h !== undefined ? `; its top stays at y ${Math.round(box.top ?? 0)}` : ""}${keptBox.length ? `; its box kept from its earlier calls: ${keptBox.join(", ")}${boxWhere}` : shift.dx || shift.dy ? `; placed where its group was moved to (by ${Math.round(shift.dx)}, ${Math.round(shift.dy)})` : ""}${keptPhotos.length ? `; its photo${keptPhotos.length > 1 ? "s" : ""} ${keptPhotos.map((k) => `"${k}"`).join(", ")} kept with ${keptPhotos.length > 1 ? "their" : "its"} crop (images {"${keptPhotos[0]}":"none"} removes it)` : ""}${left.size ? `; left off ${[...left].map((k) => `"${k}"`).join(", ")}` : ""}`);
       else if (left.size) d.notes.push(`insertComponent "${c.id}": left off ${[...left].map((k) => `"${k}"`).join(", ")}`);
       if (readAs) d.notes.push(`insertComponent "${c.id}": ${readAs}`);
       d.notes.push(...aliasNotes, ...formNotes, ...litNotes);
@@ -1544,7 +1585,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
     case "holdSizes": {
       const bad = op.components?.find((c) => !BUILTIN_IDS.has(c));
       if (bad !== undefined) fail(`holdSizes: components names layouts (${Object.keys(SIZE_ROLE).join(", ")}), not '${bad}'`);
-      const plan = holdPlan(deck, op.components);
+      const plan = holdAll(deck, op.components, (ops) => { const r = applyOps(deck, ops); return r.ok ? r.deck : fail(`holdSizes: ${r.message}`); });
       d.notes.push(plan.note);
       for (const one of plan.ops) apply(d, one as Op, created, saved);
       break;

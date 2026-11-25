@@ -1,6 +1,6 @@
 import { slotOf, type Deck, type Element, type Slide, type Theme } from "../core/model";
 import { LINE_HEIGHT, RUN_SIZE } from "../core/textLayout";
-import { applyOps, holdPlan } from "../core/ops";
+import { applyOps, holdSteps } from "../core/ops";
 import { family, getComponent, isUserComponentId, SQUEEZE_MAX, type Squeeze } from "../core/components";
 import { paragraphsToText } from "../core/text";
 import { walk } from "../core/tree";
@@ -117,14 +117,21 @@ export async function prepareFitOps(deck: Deck, batch: Step[], measure: Measure 
   for (const [index, step] of batch.entries()) {
     let op = step.op;
     // holdSizes is the re-runs it stands for, each fitted as one the agent sends; its own line goes with the first.
-    const plan = holds(op) ? holdPlan(draft, op.components) : undefined;
-    if (plan?.ops.length) {
-      const r = await prepareFitOps(draft, prepareBatch(draft, plan.ops).steps, measure), before = steps.length;
-      steps.push(...r.steps);
-      if (steps[before]) steps[before] = { ...steps[before], notes: [plan.note, ...(steps[before].notes ?? [])] };
-      notes.push(...r.notes);
-      draft = prepareBatch(draft, r.steps.map((s) => s.op)).deck;
-      continue;
+    if (holds(op)) {
+      const passes = holdSteps(draft, op.components), before = steps.length;
+      let pass = passes.next(), r: Awaited<ReturnType<typeof prepareFitOps>> | undefined, after = draft;
+      while (!pass.done) {
+        r = await prepareFitOps(draft, prepareBatch(draft, pass.value).steps, measure);
+        after = prepareBatch(draft, r.steps.map((s) => s.op)).deck;
+        pass = passes.next(after);
+      }
+      if (r) {
+        steps.push(...r.steps);
+        if (steps[before]) steps[before] = { ...steps[before], notes: [pass.value.note, ...(steps[before].notes ?? [])] };
+        notes.push(...r.notes);
+        draft = after;
+        continue;
+      }
     }
     if (fittable(op)) {
       const r = await fitInsert(draft, op, measure);

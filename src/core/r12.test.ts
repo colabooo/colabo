@@ -2,8 +2,8 @@
 // Round 12 fixes (W6b): what the review of fix/r7-frictions found. Examples from other trades (a city library, a hospital
 // front desk), never the test briefs.
 import { describe, expect, it } from "vitest";
-import { newDeck, slotOf, type ChartEl, type Deck, type Element, type GroupEl, type TextEl } from "./model";
-import { applyOps } from "./ops";
+import { newDeck, slotOf, type ChartEl, type Deck, type Element, type GroupEl, type TableEl, type TextEl } from "./model";
+import { applyOps, holdPlan } from "./ops";
 import { walk } from "./tree";
 import { getComponent } from "./components";
 import { getAsset, putAsset } from "./assets";
@@ -13,6 +13,8 @@ import { barFill, cartesianLayout, chartFont, endLabelW, labelValue, touchingLab
 import { familyAdvances } from "../fonts/registry";
 import { chartXml } from "../export/pptx/chart";
 import { lintDeck } from "../lint/rules";
+import { prepareFitOps } from "../ai/fit";
+import { prepareBatch } from "../ai/batch";
 
 const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
 const deckFor = (preset: string, recipe: string, more: object = {}) => ok(newDeck(), [{ op: "setTheme", preset, recipe, ...more }]).deck;
@@ -302,5 +304,100 @@ describe("r12 P1, m14: what the user locked, the app's own writes leave alone an
     expect(fitOps(locked, themed(locked), tall)).toEqual([]);
     const own = ok(locked, [{ op: "updateCell", target: "t", row: 0, col: 0, props: { paragraphs: [{ runs: [{ text: "길게" }] }] } }]).deck;
     expect(fitOps(locked, own, tall)).toHaveLength(1);
+  });
+});
+
+describe("r12 m3, m4: a table's focus", () => {
+  const ROWS = "지점\t예약\n본관\t1,204\n분관\t688\n신관\t410";
+  const table = (d: Deck) => part<TableEl>(group(d, "table-clean"), "table");
+  const made = (focus = "1") => ok(deckFor("ink", "report"), [ins(0, "table-clean", { table: ROWS, focus })]).deck;
+  const again = (d: Deck, text: Record<string, string> = {}) => ok(d, [ins(0, "table-clean", text, { replace: "table-clean" })]);
+  const cell = (d: Deck, row: number, col: number, props: object) => ok(d, [{ op: "updateCell", target: table(d).id, row, col, props }]).deck;
+  const run = (d: Deck, row: number, col: number) => { const { text: _t, size: _s, ...r } = table(d).cells[row][col].paragraphs[0].runs[0]; return { fill: table(d).cells[row][col].fill, ...r }; };
+
+  it("a row lit and lit off again is as it was, and so is one set by hand before, while or after it is lit", () => {
+    const plain = run(made("2"), 1, 1), off = (d: Deck) => again(d, { focus: "2" }).deck;
+    for (const c of [0, 1]) expect(run(off(made()), 1, c)).toEqual(run(made("2"), 1, c));
+    expect(plain).toEqual({ fill: undefined });
+    // While lit.
+    const lit = cell(made(), 1, 1, { fill: "#ffeeaa", paragraphs: [{ runs: [{ text: "1,204", italic: true, color: "#aa0000" }] }] });
+    expect(run(again(lit).deck, 1, 1)).toEqual({ fill: "#ffeeaa", italic: true, color: "#aa0000", weight: 600 });
+    expect(run(off(lit), 1, 1)).toEqual({ fill: "#ffeeaa", italic: true, color: "#aa0000" });
+    // Before: a fill, a bold figure and a bold, coloured name go through it.
+    let d = made("none");
+    d = cell(d, 1, 1, { fill: "#ffeeaa", paragraphs: [{ runs: [{ text: "1,204", weight: 600 }] }] });
+    d = cell(d, 1, 0, { fill: "surface", paragraphs: [{ runs: [{ text: "본관", weight: 700, color: "#aa0000" }] }] });
+    const hand = [run(d, 1, 0), run(d, 1, 1)], on = again(d, { focus: "1" }).deck;
+    expect([run(on, 1, 0), run(on, 1, 1)]).toEqual(hand);
+    expect(run(on, 1, 1).weight).toBe(600);
+    for (const x of [off(on), off(again(on).deck), again(on, { focus: "none" }).deck]) expect([run(x, 1, 0), run(x, 1, 1)]).toEqual(hand);
+    expect(table(off(on)).cells[2][1].fill).toBe("surface");
+  });
+  it("a focus that names no row is said, at insert and when the new rows lack it", () => {
+    for (const focus of ["9", "없음", "2,3", "지점"]) expect(notes(ok(deckFor("ink", "report"), [ins(0, "table-clean", { table: ROWS, focus })])), focus).toContain(`"focus":"${focus}" names nothing here, so nothing is lit by it (a row's number, 1–3, or its first cell's words)`);
+    for (const focus of ["1", "본관", "none", "0"]) expect(notes(ok(deckFor("ink", "report"), [ins(0, "table-clean", { table: ROWS, focus })]))).not.toContain("names nothing");
+    const r = again(made("본관"), { table: "지점\t예약\n북관\t9\n남관\t12" });
+    expect(notes(r)).toContain("dropped: focus 본관 (the new rows have none of that name or number)");
+    expect(notes(r)).not.toContain("options kept");
+    expect(group(r.deck, "table-clean").component!.options.focus).toBeUndefined();
+    expect(notes(ok(deckFor("ink", "pitch"), [ins(0, "process", { "step-1": "접수", "step-2": "진료", "step-3": "수납", focus: "7" })]))).toContain('"focus":"7" names nothing here');
+  });
+});
+
+describe("r12 m6: holdSizes is one pass", () => {
+  it("one drawn smaller than it was held at holds the others too, and the note says the sizes drawn", () => {
+    const d = ok(deckFor("ink", "launch"), [{ op: "addSlide" }, ins(0, "metric-grid-2", { title: "지표 제목입니다", "metric-1": "3배", "label-1": "작년보다 늘어난 회전율의 평균값", "metric-2": "1,234,567", "label-2": "이행률" }), ins(1, "metric-grid", { title: "지표 제목입니다", "metric-1": "약 6배", "label-1": "대기\n오전 기준", "metric-2": "0.8%", "label-2": "평균 대기 시간", size: "200", variant: "columns" }, { h: 260, y: 260 })]).deck;
+    const r = ok(d, [{ op: "holdSizes" }]), size = (i: number, name: string) => sizeOf(part(group(r.deck, name, i), "metric-1"));
+    expect(holdPlan(r.deck).ops).toEqual([]);
+    expect(size(0, "metric-grid-2")).toBe(size(1, "metric-grid"));
+    expect(notes(r)).toContain(`metric-grid "metric-#" at ${size(0, "metric-grid-2")}px on slide`);
+    expect(lint(r.deck, "role-size")).toEqual([]);
+  });
+  it("as the app fits it, too: one step a layout", async () => {
+    const d = ok(deckFor("ink", "launch"), [{ op: "addSlide" }, ins(0, "metric-grid-2", { title: "지표 제목입니다", "metric-1": "3배", "label-1": "작년보다 늘어난 회전율의 평균값", "metric-2": "1,234,567", "label-2": "이행률" }), ins(1, "metric-grid", { title: "지표 제목입니다", "metric-1": "약 6배", "label-1": "대기\n오전 기준", "metric-2": "0.8%", "label-2": "평균 대기 시간", size: "200", variant: "columns" }, { h: 260, y: 260 })]).deck;
+    const { steps } = await prepareFitOps(d, prepareBatch(d, [{ op: "holdSizes" }]).steps, async () => ({ overflow: new Set<string>(), lines: new Map<string, number>() }));
+    expect(new Set(steps.map((s) => (s.op as { replace: string }).replace)).size).toBe(steps.length);
+    expect(holdPlan(ok(d, steps.map((s) => s.op)).deck).ops).toEqual([]);
+    expect(steps[0].notes![0]).toMatch(/^holdSizes: held metric-grid "metric-#" at \d+px on slide/);
+  });
+  it("a cap under a layout's smallest is kept to", () => {
+    const four = (size: string, variant?: string) => ok(deckFor("ink", "pitch"), [ins(0, "metric-grid-4", { ...Object.fromEntries([1, 2, 3, 4].flatMap((i) => [[`metric-${i}`, "82%"], [`label-${i}`, "이행률"]])), size, ...(variant && { variant }) })]).deck;
+    for (const v of [undefined, "lead"]) expect(Math.max(...[1, 2, 3, 4].map((i) => sizeOf(part(group(four("48", v), "metric-grid-4"), `metric-${i}`)))), v).toBe(48);
+  });
+});
+
+describe("r12 m7, m8: one figure leading", () => {
+  const lead = (recipe: string, n: number, figs: string[], labels: string[]) => ok(deckFor("daylight", recipe), [ins(0, n === 4 ? "metric-grid-4" : "metric-grid", { variant: "lead", ...Object.fromEntries(Array.from({ length: n }, (_, i) => [[`metric-${i + 1}`, figs[i % figs.length]], [`label-${i + 1}`, labels[i % labels.length]]]).flat()), ...(recipe === "report" && { title: "창구 실적" }) })]).deck;
+  it("raises no near-align, on any recipe, with any figures and labels", () => {
+    const said: string[] = [];
+    for (const recipe of ["keynote", "launch", "pitch", "report", "ir", "review", "editorial", "lesson"]) for (const n of [2, 3, 4]) for (const figs of [["82%"], ["1,234억", "24분", "9.8억", "12"], ["4.6"]]) for (const labels of [["이행률"], ["평균 대기\n오전 기준", "올해"], ["창구 앞에서 기다린 시간의 평균값", "지점"], ["Share of visits kept"]])
+      for (const f of lint(lead(recipe, n, figs, labels), "near-align")) said.push(`${recipe} ${n} ${figs} ${labels}: ${f.message}`);
+    expect(said).toEqual([]);
+  });
+  it("a long label under the leading figure leaves the others' figures their size", () => {
+    const rest = (l: string) => [2, 3, 4].map((i) => sizeOf(part(group(lead("pitch", 4, ["1,234억", "24분", "9.8억", "12"], [l, "평균 대기", "올해", "지점"]), "metric-grid-4"), `metric-${i}`)));
+    expect(rest("Average share of bookings honoured per branch since the new system")).toEqual(rest("이행률"));
+    expect(rest("이행률")[0]).toBeGreaterThanOrEqual(56);
+  });
+});
+
+describe("r12 m9: a panel over the page furniture", () => {
+  const over = (panel: object) => lint(ok(deckFor("ink", "pitch"), [ins(0, "page-furniture", { "deck-name": "재고", "section-label": "1. 현황" }), { op: "add", slide: 0, index: 0, element: { type: "shape", name: "panel", geometry: "rect", fill: "surface", ...panel } }]).deck, "text-overlap").map((f) => f.message).filter((m) => m.includes('"panel"'));
+  it.each([["a head band", { x: 60, y: 20, w: 1160, h: 60 }], ["an inset side panel", { x: 24, y: 24, w: 260, h: 672 }], ["a page card", { x: 24, y: 24, w: 1160, h: 672 }]])("%s is a ground", (_n, panel) => expect(over(panel)).toEqual([]));
+  it("a body panel over the slide number or up over the label is said, with what can be done", () => {
+    expect(over({ x: 640, y: 244, w: 560, h: 456 }).join()).toContain("end the body at y 632");
+    const up = over({ x: 80, y: 20, w: 560, h: 400 });
+    expect(up).toHaveLength(1);
+    expect(up[0]).toMatch(/start the body under it, at y \d+ or lower/);
+    const at = Number(/at y (\d+)/.exec(up[0])![1]);
+    expect(over({ x: 80, y: at, w: 560, h: 400 })).toEqual([]);
+  });
+});
+
+describe("r12 m10: image-full says a size it does not reach", () => {
+  const cap = "강변관 열람실의 아침, 문을 열기 전 사서가 자리를 정리하는 긴 설명";
+  it("with the size drawn and why; one it reaches says nothing", () => {
+    expect(notes(ok(deckFor("daylight", "keynote"), [ins(0, "image-full", { caption: cap, size: "80" })]))).toMatch(/"size":"80" is the most it may take and is not reached: drawn at \d+px, as large as "강변관/);
+    expect(notes(ok(deckFor("daylight", "keynote"), [ins(0, "image-full", { caption: "아침 열람실", size: "44" })]))).not.toContain("not reached");
   });
 });

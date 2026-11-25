@@ -443,18 +443,21 @@ function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: S
   // looked like the two before it): the lit one leads, the first with none lit.
   if (filled(f) && n > 1 && f.variant?.trim().toLowerCase() === "lead") {
     const H = Math.max(240, room ?? 448), li = on ? on - 1 : 0, rest = range(n).filter((i) => i !== li), P = Math.floor(H / rest.length), top = centred(H, 176);
-    const heroTop = Math.min(heroMax, face("hero", scale, hangulIn(...metrics)).size[1]), big = range(Math.ceil((heroTop - 56) / 8) + 1).map((k) => heroTop - 8 * k).find((z) => numberWidth(metric(li), z, num) <= 512 * 0.94 && 24 + Math.ceil(z * 1.12) + 16 + 2 * leadSize * 1.5 <= H) ?? 56;
-    const under = Math.floor(big / RATIO[scale]), ls = sizeFor(labels, bodyLadder, 480, 2, lab(bodyLadder[0])), lb = labelBox(ls, 480, 2);
-    const small = [...roleLadder("display", scale, false), 64, 56, 48, 44, 40, 36, 32].find((z) => z <= Math.min(under, big * 0.75) && rest.every((i) => numberWidth(metric(i), z, num) <= 480 * 0.94) && 16 + Math.ceil(z * 1.12) + 8 + lb.h + 8 <= P) ?? 32;
+    const heroTop = Math.min(heroMax, face("hero", scale, hangulIn(...metrics)).size[1]), big = range(Math.ceil((heroTop - 56) / 8) + 1).map((k) => heroTop - 8 * k).find((z) => numberWidth(metric(li), z, num) <= 512 * 0.94 && 24 + Math.ceil(z * 1.12) + 16 + 2 * leadSize * 1.5 <= H) ?? Math.min(56, heroMax);
+    const under = Math.floor(big / RATIO[scale]), names = rest.map(label), ls = sizeFor(names, bodyLadder, 480, 2, lab(bodyLadder[0])), lh0 = Math.ceil(Math.min(2, most(names, ls, 480, lab(ls))) * ls * koLh(labels, body.lh ?? 1.4)) + 4;
+    const small = [...roleLadder("display", scale, false), 64, 56, 48, 44, 40, 36, 32].find((z) => z <= Math.min(under, big * 0.75) && rest.every((i) => numberWidth(metric(i), z, num) <= 480 * 0.94) && 16 + Math.ceil(z * 1.12) + 8 + lh0 + 8 <= P) ?? 32;
     const ll = scale === "read" ? ls : roleLadder("lead", scale, hangul).find((z) => most([label(li)], z, 512, lab(z)) <= 3) ?? ls, lh = Math.ceil(Math.min(3, most([label(li)], ll, 512, lab(ll))) * ll * koLh(labels, body.lh ?? 1.4)) + 4, bh = Math.ceil(big * 1.12);
+    // The leading label at a height of the right half's or clear of them all (W6 review m7: 5px off one, lint near-align).
+    const lines = rest.flatMap((_, k) => [top + k * P, top + k * P + 16, top + k * P + 16 + Math.ceil(small * 1.12) + 8]), near = (y: number) => lines.some((v) => Math.abs(v - y) >= 1 && Math.abs(v - y) <= 6);
+    const ly = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, 8, 9, 10, 11, 12].map((d) => top + 24 + bh + 16 + d).find((y) => !near(y)) ?? top + 24 + bh + 16;
     return [
       line(`rule-${li + 1}`, 80, top, 512, 0, "text", 2),
       unitText(text(`metric-${li + 1}`, 80, top + 24, 512, bh, EXAMPLES[li], number(big, li + 1 === on ? { color: "accent1" } : {}))),
-      text(`label-${li + 1}`, 80, top + 24 + bh + 16, 512, lh, "What this number measures", { ...body, size: ll, color: "muted" }),
+      text(`label-${li + 1}`, 80, ly, 512, lh, "What this number measures", { ...body, size: ll, color: "muted" }),
       ...rest.flatMap((i, k) => [
         line(`rule-${i + 1}`, 688, top + k * P, 512, 0, k ? "muted" : "text", k ? 1 : 2),
         unitText(text(`metric-${i + 1}`, 688, top + k * P + 16, 512, Math.ceil(small * 1.12), EXAMPLES[i], number(small))),
-        text(`label-${i + 1}`, 688, top + k * P + 16 + Math.ceil(small * 1.12) + 8, 512, lb.h, "What this number measures", { ...body, size: ls, color: "muted" }),
+        text(`label-${i + 1}`, 688, top + k * P + 16 + Math.ceil(small * 1.12) + 8, 512, lh0, "What this number measures", { ...body, size: ls, color: "muted" }),
       ]),
       footSource(scale, f.source),
     ];
@@ -462,7 +465,7 @@ function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: S
   if (n === 4) {
     const row = columns(4, 32);
     if (filled(f) && labels.every((t) => t.split("\n").length <= 2 && fits(t.split("\n")[0], bodyLadder.at(-1)!, row.w, 1, lab(bodyLadder.at(-1)!)))) {
-      const size0 = inScale([112, 96, 88, 80, 72]).find((s) => metrics.every((m) => numberWidth(m, s, num) <= row.w * 0.94)) ?? 64;
+      const size0 = inScale([112, 96, 88, 80, 72]).find((s) => metrics.every((m) => numberWidth(m, s, num) <= row.w * 0.94)) ?? Math.min(64, heroMax);
       const ls0 = sizeFor(labels, bodyLadder, row.w, 3, lab(bodyLadder[0]));
       const { a: size, b: ls } = growRow(size0, ls0, row.w);
       const lb = labelBox(ls, row.w, 3), rh = 16 + Math.ceil(size * 1.12) + 12 + lb.h, top = centred(rh);
@@ -477,7 +480,7 @@ function metricRow(f: Fill, fixed?: 2 | 4, theme?: Theme, sq?: Squeeze, scale: S
     const cellOf = (sz: number) => 16 + Math.ceil(sz * 1.12) + 12 + lb.h;
     // In a read deck the grid also fits a report page's body area (y 244–656, 412px), where its use puts it.
     const area = room ?? (scale === "read" ? 412 : 472);
-    const size = filled(f) ? inScale([112, 96, 88, 80, 72, 64]).find((s) => metrics.every((m) => numberWidth(m, s, num) <= 544 * 0.94) && 2 * cellOf(s) + 40 <= area) ?? 56 : 96;
+    const size = filled(f) ? inScale([112, 96, 88, 80, 72, 64]).find((s) => metrics.every((m) => numberWidth(m, s, num) <= 544 * 0.94) && 2 * cellOf(s) + 40 <= area) ?? Math.min(56, heroMax) : 96;
     // Given a room the two rows move apart to fill it, the gap at most a row's height.
     const cellH = cellOf(size), gapY = room ? Math.max(40, Math.min(cellH, room - 2 * cellH)) : 40, top = Math.min(centred(2 * cellH + gapY), 648 - 2 * cellH - gapY);
     return [...([[80, top], [656, top], [80, top + cellH + gapY], [656, top + cellH + gapY]] as const).flatMap(([x, y], i) => cell(i, x, y, 544, size, ls, lb.h)), footSource(scale, f.source)];
@@ -1360,7 +1363,7 @@ function beforeAfter(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "tal
     ...side("after", 700),
   ];
 }
-/** A short figure with its unit ("3일", "1,200만 원", "+8%p"): a number line, not a sentence. */
+/** A short figure with its unit ("3일", "1,200만 원", "+11%p"): a number line, not a sentence. */
 export const isFigure = (t: string) => /\d/.test(t) && [...t.trim()].length <= 10 && !/\s\S+\s/.test(t.trim());
 /** A chart's data from an insert's `chart` slot: tab-separated rows, the first the header (the category label, then each
  * series' name), then a category and its values per row ("1,284", "38%", "−2.5" read as numbers); `focus` names the
@@ -2502,10 +2505,28 @@ export function litRowOf(t: TableEl, focus: string | undefined): number | undefi
   return r >= h && r < t.rows.length ? r : undefined;
 }
 /** The row a page is about set apart (round r7 B14: six report pages of tables, steps and lists with no focal colour looked
- * alike): on the surface colour, its words bold, its label in the accent. */
+ * alike): on the surface colour, its words bold, its label in the accent; what was set on it by hand (a fill, a colour, a
+ * bolder weight) stays. */
+const litWeight = (k: number) => (k ? 600 : 700);
+type Cell = TableEl["cells"][number][number];
 export function litTable(t: TableEl, focus: string | undefined): TableEl {
   const at = litRowOf(t, focus);
-  return at === undefined ? t : { ...t, cells: t.cells.map((row, r) => (r !== at ? row : row.map((c, k) => ({ ...c, fill: "surface", paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, weight: k ? 600 : 700, ...(k ? {} : { color: "accent1" }) })) })) })))) };
+  return at === undefined ? t : { ...t, cells: t.cells.map((row, r) => (r !== at ? row : row.map((c, k): Cell => ({ ...c, fill: c.fill ?? "surface", paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, weight: Math.max(litWeight(k), x.weight ?? 0), ...(!k && x.color === undefined && { color: "accent1" }) })) })) })))) };
+}
+/** What a row holds by itself, for the record of the group that lights it: each cell's fill, and its runs' weights and colours. */
+export const rowStyle = (row: Cell[]) => row.map((c) => [c.fill ?? null, ...c.paragraphs.flatMap((p) => p.runs.map((x) => [x.weight ?? null, x.color ?? null]))]);
+/** A lit row (litTable) set as it was (`style`: rowStyle before; none: plain), but for what was changed by hand since. */
+export function unlitRow(row: Cell[], style: unknown): Cell[] {
+  const was = Array.isArray(style) ? style as unknown[][] : [];
+  return row.map((c, k) => {
+    const [fill, ...runs] = was[k] ?? [], { fill: now, ...cell } = c, keep = now !== "surface" ? now : (fill as Cell["fill"] | null | undefined) ?? undefined;
+    let i = 0;
+    return { ...cell, ...(keep !== undefined && { fill: keep }), paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => {
+      const [w, col] = (runs[i++] ?? []) as unknown[], { weight, color, ...run } = x;
+      const wt = weight === litWeight(k) ? (w as number | null | undefined) ?? undefined : weight, cl = !k && color === "accent1" ? (col as typeof color | null) ?? undefined : color;
+      return { ...run, ...(wt !== undefined && { weight: wt }), ...(cl !== undefined && { color: cl }) };
+    }) })) } as Cell;
+  });
 }
 function tableOptions(t: TableEl, given: Fill): TableEl {
   const list = (slot: string) => (given[slot] ?? "").split(/[,\s]+/).filter(Boolean);

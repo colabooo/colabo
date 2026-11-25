@@ -54,7 +54,8 @@ export function WorkPill() {
         <button className="work-pill-text" aria-label={t("resumeAi")} onClick={() => setAi({ paused: false })}>{t("resumeAi")}</button>
       </> : ended!.outcome === "done" ? <>
         <span>{ended!.changes === 1 ? t("pillDoneOne") : t("pillDone", { n: ended!.changes })}</span>
-        <button className="work-pill-text" aria-label={t("undo")} disabled={ended!.history === null || history !== ended!.history} onClick={undo}>{t("undo")}</button>
+        {/* The user's: an agent's pointer could take back another's apply here. Its `undo` takes back its own. */}
+        <button data-native-action className="work-pill-text" aria-label={t("undo")} disabled={ended!.history === null || history !== ended!.history} onClick={undo}>{t("undo")}</button>
       </> : <span>{t("pillStopped", { reason: t(`stopReason.${ended!.outcome}` as Key) })}</span>}
     </div>
   );

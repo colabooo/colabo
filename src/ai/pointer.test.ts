@@ -71,6 +71,16 @@ it("move changes only the virtual cursor, without hit-testing or physical focus"
   expect(getState().deck).toBe(before.deck); expect(getState().selection).toBe(before.selection);
   expect(document.elementFromPoint).not.toHaveBeenCalled(); expect(document.activeElement).toBe(document.body);
 });
+it("does not press the pill's undo, which would take back whichever agent's apply is last", async () => {
+  const { WorkPill } = await import("../editor/WorkPill");
+  mount(createElement(WorkPill));
+  act(() => { commit([{ op: "add", slide: 0, element: { type: "text" } }]); });
+  const { deck, history } = getState();
+  act(() => setAi({ lastJob: { changes: 1, outcome: "done", history, at: 1 } }));
+  hit = host.querySelector<HTMLButtonElement>(".work-pill button:not(:disabled)")!;
+  await act(async () => { await expect(pointer({ action: "click", x: 10, y: 10 })).rejects.toThrow("unsupported_target"); });
+  expect(getState().deck).toBe(deck);
+});
 it("uses the actual Field apply action and a separate selected range", async () => {
   const apply = vi.fn(() => true);
   mount(createElement(Field, { label: "Name", value: "before", apply })); hit = host.querySelector("input")!;

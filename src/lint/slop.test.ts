@@ -35,6 +35,9 @@ describe("shouty-copy", () => {
     expect(hits("shouty-copy", [text("t", 80, 80, 1000, 100, [p("드디어 출시!!", 56)])])).toEqual([expect.stringMatching(/repeats exclamation marks \("출시!!"\)/)]);
     expect(hits("shouty-copy", [text("a", 80, 80, 1000, 100, [p("Fast!", 56)]), text("b", 80, 300, 1000, 100, [p("Cheap!")])])).toEqual([expect.stringMatching(/^2 exclamation marks on one slide/)]);
   });
+  it("counts an exclamation before a closing bracket", () => {
+    expect(hits("shouty-copy", [text("a", 80, 80, 1000, 100, [p("이번엔 다르다 (정말!)", 56)]), text("b", 80, 300, 1000, 100, [p("오늘 [공개!]")])])).toEqual([expect.stringMatching(/^2 exclamation marks on one slide/)]);
+  });
   it("lets lists of names and acronyms, what somebody said, Korean and what the user locked pass", () => {
     const quiet = (...ts: string[]) => expect(hits("shouty-copy", ts.map((t, i) => text(`t${i}`, 80, 80 + i * 120, 1000, 100, [p(t, 48)]))), ts.join(" | ")).toEqual([]);
     quiet("KPI, ROI, SLA, NPS를 함께 본다");
@@ -42,6 +45,7 @@ describe("shouty-copy", () => {
     quiet("NASA ESA JAXA ISRO");
     quiet("SAMSUNG SDS, LG CNS, SK HYNIX, POSCO");
     quiet("B2B와 B2C, D2C: 세 갈래");
+    quiet("THE NORTH FACE 매장", "BANK OF AMERICA 사례");
     quiet("UNICEF and the WHO on PM2.5");
     quiet("“정말 편해요!”", "“다시 올게요!!” 라고 했다", '"STOP THE LINE NOW PLEASE"');
     expect(hits("shouty-copy", [{ ...text("q", 80, 80, 900, 100, [p("정말 편해요!")]), slot: "quote" } as never, text("b", 80, 300, 900, 100, [p("Really!")])])).toEqual([]);

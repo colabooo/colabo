@@ -15,7 +15,7 @@ export function effectSlop(els: Element[]): [string | undefined, string][] {
   return out;
 }
 
-// Latin words in capitals ("ROI" is an acronym, "GROW FASTER NOW" is shouting).
+// Latin words in capitals ("ROI" is an acronym, "GROW YOUR BUSINESS FASTER" is shouting; three words may be a name, as "THE NORTH FACE" is).
 const CAPS_WORD = /^[A-Z][A-Z0-9'’&-]+[!?.]*$/;
 // Words that make a run of capitals a sentence, however short its words.
 const SENTENCE_WORD = /^(THE|A|AN|AND|OR|OF|TO|IN|ON|FOR|WITH|YOUR|OUR|MY|WE|YOU|IT|IS|ARE|BE|NOW|NOT|NO|ALL|THIS|THAT|GET|GO|DO|UP)[!?.]*$/;
@@ -44,7 +44,7 @@ export function shoutyCopy(els: Element[]): [string | undefined, string][] {
     const t = unquoted(paragraphsToText([pa])).trim(), caps = shoutedWords(t), size = Math.max(0, ...pa.runs.map((r) => r.size ?? RUN_SIZE));
     if (caps > words && size > label) out.push([el.id, `${q(el)} sets ${caps} words in capitals at ${size}px; write it in sentence case (capitals only for a short label at ${label}px or less)`]);
     if (/[!！]{2,}/.test(t)) out.push([el.id, `${q(el)} repeats exclamation marks ("${t.match(/\S*[!！]{2,}/)![0]}"); say it once, without them`]);
-    exclaimed += (t.match(/[!！](?=\s|$)/g) ?? []).length;
+    exclaimed += (t.match(/[!！](?=[\s)\]）］]|$)/g) ?? []).length;
   }
   if (exclaimed > bangs) out.push([undefined, `${exclaimed} exclamation marks on one slide; emphasise by size, colour or dimming instead (keep to ${bangs})`]);
   return out;

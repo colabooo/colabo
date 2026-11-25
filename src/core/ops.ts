@@ -27,6 +27,7 @@ import {
   type ImageEl,
   type TextEl,
   type TableEl,
+  type ChartEl,
   type From,
   type GroupEl,
   type ComponentRecord,
@@ -550,6 +551,32 @@ function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined 
   });
   return `insertComponent "${layoutIdOf(g)}": ${parts.join("; ")}`;
 }
+/** What a chart's hand edits may have changed (update): its axis, labels, text size and scale, and its series' colours. */
+const CHART_KEPT = ["axis", "labels", "fontSize", "format", "legend", "min", "max"] as const;
+const chartKept = (e: ChartEl): Record<string, unknown> => ({ ...Object.fromEntries(CHART_KEPT.map((k) => [k, e[k]])), colors: e.series.map((s) => s.color ?? null) });
+/** `next`, a replaced group's chart drawn anew, with what was set by hand on the chart it replaces (round r7 A6): what that
+ * one has otherwise than the app drew it (`look`), or on a page's own re-lay all of it. New rows take the axis and the text
+ * size only (the rest is the data's), a new focus no colours. */
+function keepChart(next: ChartEl, was: ChartEl, look: string | undefined, relay: boolean, rows: boolean, focus: boolean): { el: ChartEl; kept: string[] } {
+  let drawn: Record<string, unknown> | undefined;
+  try { drawn = look === undefined ? undefined : JSON.parse(look); } catch { drawn = undefined; }
+  if (!drawn && !relay) return { el: next, kept: [] };
+  const now = chartKept(was), differs = (k: string) => JSON.stringify(now[k]) !== JSON.stringify(drawn ? drawn[k] : chartKept(next)[k]);
+  const keys = (rows ? (["axis", "fontSize"] as const) : CHART_KEPT).filter(differs);
+  const el = { ...next } as ChartEl;
+  // An unset one is its drawn value: left unset it would take the recipe's again (build).
+  for (const k of keys) { const v = was[k] ?? { axis: "full", labels: false, fontSize: 16 }[k as string]; if (v === undefined) delete el[k]; else Object.assign(el, { [k]: v }); }
+  const colours = !rows && !focus && was.series.length === next.series.length && differs("colors");
+  if (colours) el.series = next.series.map((s, i) => { const { color: _c, ...rest } = s, c = was.series[i].color; return c ? { ...rest, color: c } : rest; });
+  return { el, kept: [...keys, ...(colours ? ["colours"] : [])] };
+}
+/** A replaced group's parts keep their ids by slot and type, so what names them (a client's last read, the selection) still does. */
+function keepIds(g: GroupEl, old: GroupEl): GroupEl {
+  const ids = new Map<string, string[]>(), key = (e: Element) => `${e.type} ${slotOf(e)}`;
+  for (const { el } of walk(old.children)) ids.set(key(el), [...(ids.get(key(el)) ?? []), el.id]);
+  const take = (e: Element): Element => { const id = ids.get(key(e))?.shift() ?? e.id; return e.type === "group" ? { ...e, id, children: e.children.map(take) } : { ...e, id }; };
+  return { ...g, children: g.children.map(take) };
+}
 /** The row layouts that may go over their area instead of side by side (components stacks). */
 const STACKS = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2"]);
 /** The built-in a group was inserted as. */
@@ -626,6 +653,9 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   // A block in the body area, or the one just inserted wherever its own layout put it.
   const blocks = slide.elements.filter((e) => e !== page && (e.id === fresh || e.y >= top - 24) && e.y < 632 && (e.type === "chart" || (e.type === "group" && FILLABLE.has(componentIdOf(e.name) ?? "") && componentIdOf(e.name) !== "closing")));
   if (blocks.length !== 1) return false;
+  // Something else put on the page is no reason to lay the two out again (round r7 A6, B18: a hero-stat put on the page made
+  // every part of its chart-pair anew, its hand-set axis gone).
+  if (fresh !== undefined && fresh !== page.id && fresh !== blocks[0].id) return false;
   const block = blocks[0], size = Math.max(...body.paragraphs.flatMap((p) => p.runs.map((r) => r.size ?? 20)));
   const lines = Math.max(1, Math.round(inkOf({ ...body, paragraphs: body.paragraphs.map((p) => ({ ...p, lineHeight: 1 })) }, d.deck.theme).h / size));
   const lh0 = body.paragraphs[0]?.lineHeight ?? 1.6, need = Math.ceil(lines * size * lh0) + 4;
@@ -739,7 +769,6 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const block = g.children.filter((e) => !inBand(e) && !(slotOf(e) === "title" && (TITLED.has(c.id) || takesTitle(c, scaleOf(deck.recipe)))));
         old = { at: hit.path[0], el: g as GroupEl, body: { x: body.x, y: body.y, w: body.w }, top: block.length ? Math.min(...block.map((e) => e.y)) : body.y };
         slide.elements.splice(hit.path[0], 1);
-        slide.animations = slide.animations.filter((a) => a.target !== g.id);
       }
       // The deck's recipe picks the type scale, and with it the component's show or read design where it has one.
       const ts = scaleOf(deck.recipe), design = designOf(c, ts);
@@ -813,6 +842,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const slots = slotsOf(c, ts);
       const readAs = old?.el.component?.id === c.id ? inferSlots(old.el, c, [...slots, ...imageSlotsOf(c, ts)], namesOn(slide)) : undefined;
       const NONE = /^\s*none\s*$/i;
+      const look: Record<string, string> = {};
       // The call's text read once, an older slot name (an alias) as the slots it stands for, before anything reads it (r6
       // review: "source":"none" was recorded as "source" while the hero's footnote stayed drawn, and "source" words after
       // "footnote":"none" were eaten by the recorded none). "none" leaves every slot it stands for off; words spread their
@@ -997,6 +1027,17 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           const from = was.cells[r][k], size = cell.paragraphs[0]?.runs[0]?.size;
           return { ...cell, ...(from.fill && { fill: from.fill }), paragraphs: from.paragraphs.map((p) => ({ ...p, runs: p.runs.map(({ size: _s, ...run }) => ({ ...run, ...(size !== undefined && { size }) })) })) };
         })) } : null);
+        // A chart keeps what was set on it by hand (and the record what the app drew, to tell the two apart next time).
+        const rowsGiven = Object.keys(text).some((k) => /^chart(-\d)?$/.test(k)), focusGiven = Object.keys(text).some((k) => /^focus(-\d)?$/.test(k)), rec = old?.el.component;
+        for (const { el: chart } of walk(children)) {
+          if (chart.type !== "chart") continue;
+          look[chart.name] = JSON.stringify(chartKept(chart));
+          const wasChart = rec?.id === c.id ? walk(old!.el.children).map((n) => n.el).find((e): e is ChartEl => e.type === "chart" && slotOf(e) === chart.name) : undefined;
+          if (!wasChart) continue;
+          const k = keepChart(chart, wasChart, rec!.look?.[chart.name], nested, rowsGiven, focusGiven);
+          fillIn(chart.name, (el) => (el === chart ? k.el : null));
+          if (k.kept.length && !nested) litNotes.push(`insertComponent "${c.id}": "${chart.name}" keeps the ${k.kept.join(", ")} set on it by hand ("update" changes ${k.kept.length > 1 ? "them" : "it"})`);
+        }
         // A layout that places its block itself (not centred under its heads) moves it down clear of its own title.
         if (titled && !c.centre && !box) {
           const head = children.find((e): e is TextEl => e.type === "text" && e.name === "title")!, end = Math.ceil(inkOf(head, deck.theme).y + inkOf(head, deck.theme).h) + 32;
@@ -1029,7 +1070,8 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const names = namesOn(slide);
       // A built-in's group is named by its id, one of yours by the name you gave it.
       const name = op.name ?? uniqueName({ elements: [...names].map((name) => ({ name })) }, c.id.startsWith("my-") ? c.name : c.id);
-      const built = normalize([build(deck, { type: "group", name, children }, names, true, true)])[0] as GroupEl;
+      const fresh = normalize([build(deck, { type: "group", name, children }, names, true, true)])[0] as GroupEl;
+      const built = old && old.el.component?.id === c.id ? keepIds(fresh, old.el) : fresh;
       // x, y and w place the body; furniture in the head and foot bands (a source, the slide number) stays in its band (r3).
       const bands = new Map(built.children.filter(inBand).map((e) => [e.id, e]));
       const bodyBox = bands.size && bands.size < built.children.length ? normalize([{ ...built, children: built.children.filter((e) => !bands.has(e.id)) }])[0] : built;
@@ -1103,7 +1145,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const moved = { ...(shift.dx && geo.x === undefined && { x: at.x }), ...(shift.dy && geo.y === undefined && !box && { y: at.y }) };
       const boxRec = Object.fromEntries(Object.entries(nested ? was ?? {} : { ...drawnBox, ...moved }).filter(([, v]) => v !== undefined).map(([key, v]) => [key, Math.round(v! * 100) / 100])) as NonNullable<GroupEl["component"]>["box"];
       // With it, where the body is drawn, so a later move of the group (by any path) moves the box with it.
-      (el as GroupEl).component = { id: c.id, options: { ...kept, ...lit, ...(twice && { label: ((v) => (typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")))(text.label ?? carried.label) }), ...(nested ? {} : Object.fromEntries(Object.entries(asked).filter(([k, v]) => applies(k, v)))) }, ...(Math.abs(k - 1) > 0.01 && { scale: Math.round(k * 1000) / 1000 }), ...(boxRec && Object.keys(boxRec).length && { box: boxRec }), at: atOf(el as GroupEl), ...(c.imageSlots?.includes("image") && scrimOf(el) && { scrim: scrimOf(el) }) };
+      (el as GroupEl).component = { id: c.id, options: { ...kept, ...lit, ...(twice && { label: ((v) => (typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")))(text.label ?? carried.label) }), ...(nested ? {} : Object.fromEntries(Object.entries(asked).filter(([k, v]) => applies(k, v)))) }, ...(Math.abs(k - 1) > 0.01 && { scale: Math.round(k * 1000) / 1000 }), ...(boxRec && Object.keys(boxRec).length && { box: boxRec }), at: atOf(el as GroupEl), ...(c.imageSlots?.includes("image") && scrimOf(el) && { scrim: scrimOf(el) }), ...(Object.keys(look).length && { look }) };
       // A replaced group keeps its id (animations and references stay) and its name.
       if (old) { el.id = old.el.id; if (op.name === undefined) el.name = old.el.name; }
       slide.elements.splice(index, 0, el);

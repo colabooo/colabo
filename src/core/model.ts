@@ -263,6 +263,8 @@ export const ComponentRecordSchema = z.strictObject({
   at: z.strictObject({ x: z.number(), y: z.number(), w: z.number().nonnegative(), h: z.number().nonnegative(), parts: z.array(z.tuple([z.string(), z.number(), z.number(), z.number()])).optional() }).optional(),
   // The fill the app set the scrim over the group's photo to: a scrim that has another now was set by hand.
   scrim: GradientSchema.optional(),
+  // How the app drew each chart (its slot; chartKept as JSON): what its chart has otherwise now was set by hand.
+  look: z.record(z.string(), z.string()).optional(),
 });
 export type ComponentRecord = z.infer<typeof ComponentRecordSchema>;
 /** A saved record as a hint, not data the deck needs (r5 review: a numeric "size" made the whole deck refuse to open):
@@ -280,7 +282,8 @@ export function recordOf(raw: unknown): ComponentRecord | undefined {
   const parts = Array.isArray(a.parts) ? (a.parts as unknown[]).filter((q): q is [string, number, number, number] => Array.isArray(q) && q.length === 4 && typeof q[0] === "string" && fine(q[1]) && fine(q[2]) && fine(q[3])) : [];
   const at = fine(a.x) && fine(a.y) && fine(a.w) && fine(a.h) && (a.w as number) >= 0 && (a.h as number) >= 0 ? { x: a.x as number, y: a.y as number, w: a.w as number, h: a.h as number, ...(parts.length && { parts }) } : undefined;
   const scrim = GradientSchema.safeParse(r.scrim);
-  return { id: r.id, options, ...(fine(r.scale, true) && { scale: r.scale as number }), ...(Object.keys(box).length && { box }), ...(at && { at }), ...(scrim.success && { scrim: scrim.data }) };
+  const look = typeof r.look === "object" && r.look && !Array.isArray(r.look) ? Object.fromEntries(Object.entries(r.look).filter((e): e is [string, string] => typeof e[1] === "string")) : undefined;
+  return { id: r.id, options, ...(fine(r.scale, true) && { scale: r.scale as number }), ...(Object.keys(box).length && { box }), ...(at && { at }), ...(scrim.success && { scrim: scrim.data }), ...(look && Object.keys(look).length && { look }) };
 }
 /** Children use slide coordinates; x·y·w·h are the union of the children's unrotated boxes (core keeps it so). */
 // paragraphs?: undefined lets `el.paragraphs ?? []` read any element.

@@ -75,6 +75,16 @@ describe("r11 item 2: a report page's blocks keep their parts and their hand edi
     expect(notes(moved)).not.toContain("by hand");
   });
 
+  it("nothing is taken for a hand edit where nothing was set, in any recipe (a full axis is stored unset)", () => {
+    for (const recipe of ["keynote", "pitch", "lesson", "review", "report", "ir"]) for (const [id, text] of [["chart-pair", PAIR], ["chart-focus", { takeaway: "강변관이 이끈다", chart: PAIR["chart-1"] }], ["kpi-verdict", { "metric-label": "대출", verdict: "대출이 늘었다", chart: PAIR["chart-1"] }], ["exhibit", { title: "대출", chart: PAIR["chart-1"] }]] as [string, Record<string, string>][]) {
+      const first = applyOps(deckFor("ink", recipe), [ins(0, id, text)]);
+      if (!first.ok) continue;
+      const r = ok(first.deck, [ins(0, id, undefined, { replace: id })]);
+      expect(notes(r), `${recipe} ${id}`).not.toContain("by hand");
+      expect(JSON.stringify(group(r.deck, id).children), `${recipe} ${id}`).toBe(JSON.stringify(group(first.deck, id).children));
+    }
+  });
+
   it("new rows take the axis and text size set by hand, not the old scale", () => {
     const r = ok(shared(), [ins(0, "chart-pair", { "chart-2": "관\t방문\n강변\t90\n중앙\t75\n북부\t60" }, { replace: "chart-pair" })]);
     const c = part<ChartEl>(group(r.deck, "chart-pair"), "chart-2");

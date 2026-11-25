@@ -557,7 +557,9 @@ function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined 
 }
 /** What a chart's hand edits may have changed (update): its axis, labels, text size and scale, and its series' colours. */
 const CHART_KEPT = ["axis", "labels", "fontSize", "format", "legend", "min", "max"] as const;
-const chartKept = (e: ChartEl): Record<string, unknown> => ({ ...Object.fromEntries(CHART_KEPT.map((k) => [k, e[k]])), colors: e.series.map((s) => s.color ?? null) });
+/** What an unset one draws as (a "full" axis is stored unset). */
+const UNSET: Partial<Record<(typeof CHART_KEPT)[number], unknown>> = { axis: "full", labels: false, fontSize: 16 };
+const chartKept = (e: ChartEl): Record<string, unknown> => ({ ...Object.fromEntries(CHART_KEPT.map((k) => [k, e[k] ?? UNSET[k]])), colors: e.series.map((s) => s.color ?? null) });
 /** `next`, a replaced group's chart drawn anew, with what was set by hand on the chart it replaces (round r7 A6): what that
  * one has otherwise than the app drew it (`look`), or on a page's own re-lay all of it. New rows take the axis and the text
  * size only (the rest is the data's), a new focus no colours. */
@@ -569,7 +571,7 @@ function keepChart(next: ChartEl, was: ChartEl, look: string | undefined, relay:
   const keys = (rows ? (["axis", "fontSize"] as const) : CHART_KEPT).filter(differs);
   const el = { ...next } as ChartEl;
   // An unset one is its drawn value: left unset it would take the recipe's again (build).
-  for (const k of keys) { const v = was[k] ?? { axis: "full", labels: false, fontSize: 16 }[k as string]; if (v === undefined) delete el[k]; else Object.assign(el, { [k]: v }); }
+  for (const k of keys) { const v = was[k] ?? UNSET[k]; if (v === undefined) delete el[k]; else Object.assign(el, { [k]: v }); }
   const colours = !rows && !focus && was.series.length === next.series.length && differs("colors");
   if (colours) el.series = next.series.map((s, i) => { const { color: _c, ...rest } = s, c = was.series[i].color; return c ? { ...rest, color: c } : rest; });
   return { el, kept: [...keys, ...(colours ? ["colours"] : [])] };

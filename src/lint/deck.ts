@@ -5,7 +5,7 @@ import { leaves, walk } from "../core/tree";
 import { hue } from "./color";
 import { arrangementOf, layoutIdOf, roleSizes as layoutRoleSizes, sizeRemedy } from "../core/components";
 import { KB_RECIPES, covers, flag, num, pair } from "../kb";
-import { type RuleId, paras, hasText, q, an, fmt, maxSize, fullSlide, furnitureBand, isSeq, texts, isFigure, layoutOf, FURNITURE, sparseSlide } from "./common";
+import { type RuleId, paras, hasText, q, an, fmt, maxSize, fullSlide, furnitureBand, isSeq, textLeaves, isFigure, layoutOf, FURNITURE, sparseSlide } from "./common";
 import { paintHexes } from "./paint";
 
 /** Openers, section and agenda slides and closings: no figure there is an exhibit that needs a source. */
@@ -195,7 +195,7 @@ const runOf = (s: Slide) => s.stepOf ?? s.id;
 function titledBody(s: Slide): boolean {
   if (OPENERS.has(layoutOf(s) ?? "")) return false;
   const els = leaves(s).filter((e) => !furnitureBand(e));
-  const t = texts(els).filter((e) => !isSeq(e));
+  const t = textLeaves(els).filter((e) => !isSeq(e));
   if (!t.length) return false;
   const top = t.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a)), size = maxSize(top);
   return top.x < 160 && top.y < 140 && size >= 36 && size <= 64 && els.some((e) => e !== top && e.y > 180 && (e.type === "chart" || e.type === "table" || ((e.type === "text" || e.type === "shape") && hasText(e))));
@@ -208,7 +208,7 @@ function plainClaim(s: Slide): boolean {
   const els = leaves(s).filter((e) => !furnitureBand(e) && !FURNITURE.has(e.name)), id = layoutOf(s);
   if (els.some((e) => e.type === "image" || e.type === "chart" || e.type === "table" || (e.type === "shape" && e.geometry !== "line" && e.fill !== undefined))) return false;
   if (id !== undefined && id !== "statement" && id !== "statement-center") return false;
-  const t = texts(els);
+  const t = textLeaves(els);
   if (!t.length || t.length > 3 || !t.every((e) => paras(e).every((p) => p.align === "center"))) return false;
   return !isFigure(t.reduce((a, b) => (maxSize(b) > maxSize(a) ? b : a)));
 }

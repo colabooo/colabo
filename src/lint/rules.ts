@@ -11,7 +11,7 @@ import { getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { LAYOUT_IDS, QUALIFIER_LEAD, isLead, inBand, inkOf } from "../core/components";
 import { KB_RECIPES, num, readingFloor, scaleOf } from "../kb";
-import { type RuleId, paras, hasText, q, an, fmt, together, maxSize, furnitureBand, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, sparseSlide, dimmedLeaves } from "./common";
+import { type RuleId, paras, hasText, q, an, fmt, together, maxSize, furnitureBand, textLeaves, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, sparseSlide, dimmedLeaves } from "./common";
 import { hexOf, paintHexes, contrast, isPurple, PURPLE } from "./paint";
 import { gradientUse, textOnImage, photoTreatment } from "./photo";
 import { placeholders, readingRole, readingSize, siblingSizes, unevenCells } from "./reading";
@@ -209,7 +209,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     if (report && n > 40 && !leaves(slide).some((e) => (e.name === "headline" || e.name === "verdict") && hasText(e)))
       push("text-density", `a ${n}-word report page without a head message; add a "headline" text under the title that states the page's conclusion`);
     const sparse = sparseSlide(slide), si = deck.slides.indexOf(slide);
-    const texts = els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));
+    const texts = textLeaves(els);
     // A key figure on any slide but the cover (a hero number is a sparse slide, and the one that most needs a source).
     // A year or a step number ("2026", "2026년", "01") at display size marks a sequence, not a key figure.
     // A key number is a text that is only a figure ("38%", "31만 개", "$4.2M") at 64px or more, not a sentence with a

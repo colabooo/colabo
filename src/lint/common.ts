@@ -55,7 +55,7 @@ export function inkRight(e: Element, theme: Theme): number {
     return a === "left" ? e.x + w : a === "center" ? e.x + (e.w + w) / 2 : e.x + e.w;
   }));
 }
-export const texts = (els: Element[]) => els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));
+export const textLeaves = (els: Element[]) => els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));
 /** A number with at most a short unit and no space ("250개", "38%", "$4.2M", "+12.7%"): a key figure, not a year or a
  * step numeral. */
 export const isFigure = (e: Element) => { const t = paragraphsToText(paras(e)).trim(); return /^[+\-−]?\D{0,2}?[\d.,]*\d[^\s\d]{0,4}$/.test(t) && !/^((19|20)\d\d년?|0?\d)$/.test(t) && !seqText(t); };

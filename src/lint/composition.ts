@@ -7,17 +7,17 @@ import { RUN_SIZE } from "../core/textLayout";
 import { runType } from "../fonts/registry";
 import { QUALIFIER_LEAD, chartLook, inkOf } from "../core/components";
 import { covers, flag, koBand, num, rule as kbRule, scaleOf } from "../kb";
-import { type RuleId, paras, hasText, q, an, fmt, maxSize, wordCount, fullSlide, furnitureBand, isSeq, inkRight, texts, isFigure, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, words, wordsBy, isRich, dimmedLeaves } from "./common";
+import { type RuleId, paras, hasText, q, an, fmt, maxSize, wordCount, fullSlide, furnitureBand, isSeq, inkRight, textLeaves, isFigure, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, words, wordsBy, isRich, dimmedLeaves } from "./common";
 
 /** Per-recipe slide checks of spec v3: focal size, the verdict line, the unit line, the chart's axis. */
 export function slideRules(deck: Deck, slide: Slide, els: Element[], push: (rule: RuleId, message: string | undefined, element?: string) => void) {
   const recipe = deck.recipe;
   if (!recipe) return;
-  const content = els.filter((e) => !furnitureBand(e)), t = texts(content);
+  const content = els.filter((e) => !furnitureBand(e)), t = textLeaves(content);
   const charts = els.filter((e): e is ChartEl => e.type === "chart"), rich = isRich(els);
   // Lists in focus mark their focus by contrast, not size. A step run's dimmed items are still the row (r3 A7: on a
   // step the lit step alone was taken for the focal text).
-  const list = LISTS.has(layoutOf(slide) ?? "") || listed(t) || listed(texts(leaves(slide).filter((e) => !furnitureBand(e))));
+  const list = LISTS.has(layoutOf(slide) ?? "") || listed(t) || listed(textLeaves(leaves(slide).filter((e) => !furnitureBand(e))));
   if (!rich && !list && t.length && covers("type.focal.min", recipe)) {
     const focal = Math.max(...t.map(maxSize)), min = num("type.focal.min", recipe);
     if (focal < min) push("focal-size", `the largest text is ${fmt(focal)}px; a ${recipe} slide without a chart, table or image needs one focal text of ${min}px or more (a number, a name, one claim)`);
@@ -60,7 +60,7 @@ const STATEMENT_SLOTS = new Set(["claim", "line", "name"]);
 // The title is the text with the largest type (topmost on a tie). Boxes, not laid-out text, mark where content ends.
 // ponytail: a tall text box with short text counts as reaching its box bottom; measure text height if that misleads.
 export function composition(els: Element[], recipe: string | undefined, theme: Theme, centred = false, drawn = els, floorOf: (e: Element) => number = () => 0, opener = false): [RuleId, string, string?][] {
-  const texts = els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e));
+  const texts = textLeaves(els);
   if (!texts.length) return [];
   const title = texts.reduce((a, b) => (maxSize(b) > maxSize(a) || (maxSize(b) === maxSize(a) && b.y < a.y) ? b : a));
   // A bar comparison's bars are its chart.
@@ -96,7 +96,7 @@ export function composition(els: Element[], recipe: string | undefined, theme: T
   }
   // A left-aligned block of three texts or more whose lines all end in the left part of the slide leaves the rest empty.
   // Dimmed items of a list in focus take their place too (`drawn`: every leaf but a dimmed copy of the slide before).
-  const block = drawn.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e) && !furnitureBand(e) && !FURNITURE.has(e.name) && !isSeq(e));
+  const block = textLeaves(drawn).filter((e) => !furnitureBand(e) && !FURNITURE.has(e.name) && !isSeq(e));
   if (!rich && block.length >= 3 && !block.every((e) => paras(e).every((p) => p.align === "center"))) {
     const right = Math.max(...drawn.filter((e) => !fullSlide(e) && !furnitureBand(e) && !FURNITURE.has(e.name)).map((e) => inkRight(e, theme))), reach = num("layout.reach.min");
     if (right < (reach / 100) * SLIDE_W)
@@ -119,7 +119,7 @@ export function composition(els: Element[], recipe: string | undefined, theme: T
     const slideTitle = (e: Element) => e !== focal && e.y < 140 && e.x < 160 && maxSize(e) >= 36 && maxSize(e) <= 64;
     // A list's items (three or more of one family) are its content, not a level under the focal text (round r1 C9, C21);
     // dimmed ones too (a step run's other steps, r3 A7).
-    const list = peers([...texts, ...drawn.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e) && !texts.includes(e))]);
+    const list = peers([...texts, ...textLeaves(drawn).filter((e) => !texts.includes(e))]);
     const below = texts.filter((e) => e !== focal && !furnitureBand(e) && !seq(e) && !slideTitle(e) && !list.has(e) && maxSize(e) < maxSize(focal));
     const top = maxSize(focal), next = Math.max(0, ...below.map(maxSize)), ratio = num("type.focalRatio.min", recipe);
     // A next text at its own reading floor (kb readingFloor: a supporting line at type.support.min, body text at
@@ -234,7 +234,7 @@ export function heavyRows(els: Element[], theme: Theme): [string, string][] {
     return s > m.size || (s === m.size && w > m.weight) ? { size: s, weight: w } : m;
   }, { size: 0, weight: 0 });
   const h = top(head);
-  return els.filter((e) => e !== head && (e.type === "text" || e.type === "shape") && hasText(e) && e.y >= head.y + head.h - 1 && !furnitureBand(e) && !FURNITURE.has(e.name) && !/^(year|metric|price)-\d+$/.test(slotOf(e)) && !KEY_NUMBER.test(paragraphsToText(paras(e)).trim()))
+  return textLeaves(els).filter((e) => e !== head && e.y >= head.y + head.h - 1 && !furnitureBand(e) && !FURNITURE.has(e.name) && !/^(year|metric|price)-\d+$/.test(slotOf(e)) && !KEY_NUMBER.test(paragraphsToText(paras(e)).trim()))
     .flatMap((e) => { const r = top(e); return r.size >= h.size && r.weight >= h.weight ? [[e.id, `${q(e)} is ${fmt(r.size)}px at weight ${r.weight}, as heavy as the head message ${q(head)} (${fmt(h.size)}px, ${h.weight}); a read page's rows sit under it: set them in the body role (\`type.body.min\` up, at most the lead role's smallest) or a lighter weight`] as [string, string]] : []; });
 }
 /** Two bar or line charts on one slide that show one kind of value (the same format prefix and suffix, or neither with

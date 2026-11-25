@@ -5,7 +5,7 @@ import { leaves } from "../core/tree";
 import { CELL_RUN_SIZE } from "../core/textLayout";
 import { BUILTIN_COMPONENTS, designOf, family } from "../core/components";
 import { num, readingFloor, readingOfRole, scaleOf, type Reading, type ScaleId } from "../kb";
-import { paras, hasText, q, an, fmt, maxSize, wordCount, isSeq, HANGUL, FURNITURE } from "./common";
+import { paras, hasText, q, an, fmt, maxSize, wordCount, isSeq, textLeaves, HANGUL, FURNITURE } from "./common";
 
 const norm = (t: string) => t.replace(/\s+/g, " ").trim();
 
@@ -63,7 +63,7 @@ const READING_WHAT: Record<Reading, string> = { support: "a supporting line (und
 export function readingSize(recipe: string | undefined, els: Element[], layoutOf: (id: string) => string | undefined): [string, string][] {
   if (!recipe || scaleOf(recipe) === "read") return [];
   const min = num("type.body.min", recipe), scale = scaleOf(recipe);
-  const texts = els.filter((e) => (e.type === "text" || e.type === "shape") && hasText(e) && !isSeq(e));
+  const texts = textLeaves(els).filter((e) => !isSeq(e));
   const roles = texts.map((e) => readingRole(e, layoutOf(e.id), scale));
   return texts.flatMap((e, i) => {
     const r = roles[i], reading: Reading = r === "caption" ? "read" : r, floor = readingFloor(recipe, reading);
@@ -78,7 +78,7 @@ export function readingSize(recipe: string | undefined, els: Element[], layoutOf
 // ---- sibling rows: the items of one family (name-1, name-2; value-1…4) in one component are one size ----
 export function siblingSizes(els: Element[], groupOf: (id: string) => string): [string, string][] {
   const fams = new Map<string, Element[]>();
-  for (const e of els) if ((e.type === "text" || e.type === "shape") && hasText(e) && /\d/.test(e.name)) {
+  for (const e of textLeaves(els)) if (/\d/.test(e.name)) {
     // The item number is the first one; a second names a column ("mark-2-1": row 2 of column 1, a column of its own).
     const k = `${groupOf(e.id)}|${e.name.replace(/\d+/, "#")}`;
     fams.set(k, [...(fams.get(k) ?? []), e]);

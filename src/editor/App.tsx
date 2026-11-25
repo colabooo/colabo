@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
-import { inTauri, isMac, redoYKey, shortcutKey, textEntry, typing, undoRedoKey } from "../env";
+import { fileName, inTauri, isMac, redoYKey, shortcutKey, textEntry, typing, undoRedoKey } from "../env";
 import { clearRecovery, discardRecovery, flushRecovery, isRecoveryPaused, startRecovery } from "./recovery-lifecycle";
 import { RenderBoundary } from "./RenderBoundary";
 import { Canvas } from "./Canvas";
@@ -111,7 +111,7 @@ const unchanged = (before: State) => {
 // Before closing or opening another deck. Save is the default button; Esc or the window's X cancels.
 async function askSave(s: State): Promise<"save" | "discard" | "cancel"> {
   const buttons = { yes: t("save"), no: t("dontSave"), cancel: t("cancel") };
-  const name = s.filePath?.split(/[\\/]/).pop() ?? t("untitled");
+  const name = s.filePath ? fileName(s.filePath) : t("untitled");
   const r = await message(t("saveChangesAsk", { name }), { title: "Colabo", kind: "warning", buttons });
   return r === buttons.yes || r === "Yes" ? "save" : r === buttons.no || r === "No" ? "discard" : "cancel";
 }

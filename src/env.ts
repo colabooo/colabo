@@ -7,6 +7,8 @@ export const textEntry = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || t.tagName === "TEXTAREA" || (t instanceof HTMLInputElement && TEXT_INPUT.has(t.type)));
 export const inTauri = () => "__TAURI_INTERNALS__" in window;
 export const isMac = () => /Mac/.test(navigator.platform);
+/** The last part of a path, with either platform's separators. */
+export const fileName = (path: string) => path.split(/[\\/]/).pop()!;
 // Shortcut hint in the platform's style: "⇧⌘S" on macOS, "Ctrl+Shift+S" elsewhere.
 export const shortcutLabel = (key: string, shift = false) =>
   isMac() ? `${shift ? "⇧" : ""}⌘${key}` : `Ctrl+${shift ? "Shift+" : ""}${key}`;

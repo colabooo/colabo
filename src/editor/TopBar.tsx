@@ -6,7 +6,7 @@ import { ExportMenu, type Status } from "./ExportMenu";
 import { useStore } from "./store";
 import { AvatarStack } from "./AvatarStack";
 import { useMenu } from "./useMenu";
-import { shortcutLabel } from "../env";
+import { fileName, shortcutLabel } from "../env";
 
 type Props = { error: string | null; recoveryError: string | null; onDismissError?: () => void; onDismissRecoveryError?: () => void; onDiscardRecovery: () => void; onSave: () => void; onSaveAs: () => void; onOpen: () => void; run: (f: () => Promise<void>) => void };
 
@@ -49,7 +49,7 @@ export function TopBar({ error, recoveryError, onDismissError, onDismissRecovery
   const exportMenu = useMenu();
   const filePath = useStore((s) => s.filePath);
   const dirty = useStore((s) => s.dirty);
-  const name = filePath?.split(/[\\/]/).pop() ?? t("untitled");
+  const name = filePath ? fileName(filePath) : t("untitled");
   return (
     <div className="topbar">
       <FileMenu onOpen={onOpen} onSave={onSave} onSaveAs={onSaveAs} onExport={() => exportMenu.trigger.ref.current?.disabled || exportMenu.setOpen(true)} />

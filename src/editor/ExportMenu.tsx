@@ -2,7 +2,7 @@ import { Icon } from "./Icon";
 import { useRef, useState } from "react";
 import type { useMenu } from "./useMenu";
 import { ask, open as openDialog, save } from "@tauri-apps/plugin-dialog";
-import { inTauri } from "../env";
+import { fileName, inTauri } from "../env";
 import { missingFonts } from "../export/fonts";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
@@ -12,8 +12,6 @@ import { getState } from "./store";
 import { t, type Key } from "../i18n";
 
 export type Status = { text: string; warning?: string | null } | null;
-
-const fileName = (path: string) => path.split(/[\\/]/).pop()!;
 
 function saveAs(ext: string, name: string) {
   const base = getState().filePath ? fileName(getState().filePath!).replace(/\.colabo$/i, "") : t("untitled");

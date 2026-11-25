@@ -11,6 +11,7 @@ import { videoJob } from "../export/video";
 import { flushRecovery } from "../editor/recovery-lifecycle";
 import { encodeCarried } from "../editor/carry";
 import { getState, markSaved, savedDeck, setAgent, setAi, setDeck, undo, type State } from "../editor/store";
+import { inTauri } from "../env";
 import { errorMessage } from "../i18n";
 import { prefersReducedMotion } from "../motion/play";
 import { hiddenAt, stepCount } from "../motion/timeline";
@@ -305,7 +306,7 @@ export function agentName(client: string | undefined): string | null {
 }
 
 export async function startBridge() {
-  if (!("__TAURI_INTERNALS__" in window)) return;
+  if (!inTauri()) return;
   let check: Promise<boolean> | null = null;
   recycling = false;
   await listen<{ rid: string; tool: string; args: unknown; client?: string; session?: string }>("ai-request", async ({ payload: { rid, tool, args, client, session } }) => {

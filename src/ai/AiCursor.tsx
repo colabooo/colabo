@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { setMark, useStore, type AgentMark } from "../editor/store";
 import { gridRect, toScreen, type View } from "../editor/viewport";
 import { STEP_MS } from "./player";
@@ -10,10 +10,13 @@ const IDLE_MS = 3000;
 export const markColor = (color: number) => (color === 0 ? "var(--ai)" : `var(--agent-${color < 0 ? "grey" : color})`);
 const markFill = (color: number) => (color === 0 ? "var(--ai-fill)" : `var(--agent-${color < 0 ? "grey" : color}-fill)`);
 
-// One cursor per agent, each fading on its own.
+/** The app's AI colours (frame, pill, avatar, thumbnail dot) as those of the agent on show. */
+export const agentVars = (color = 0) => (color === 0 ? undefined : ({ "--ai": markColor(color), "--ai-fill": markFill(color) } as CSSProperties));
+
+// One cursor per agent, each fading on its own; one taken over from an agent that left goes on from where it was.
 export function AiCursor({ view, grid }: { view: View; grid: boolean }) {
   const marks = useStore((s) => s.ai.marks);
-  return <>{Object.entries(marks).map(([key, mark]) => <AgentCursor key={key} id={key} mark={mark} view={view} grid={grid} />)}</>;
+  return <>{Object.entries(marks).map(([key, mark]) => <AgentCursor key={mark.color} id={key} mark={mark} view={view} grid={grid} />)}</>;
 }
 
 // Drawn in the canvas overlay in screen px (same size at any zoom); purely visual, never touches the OS pointer.

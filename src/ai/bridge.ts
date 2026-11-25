@@ -31,12 +31,10 @@ import { withTimeout } from "../render/offscreen";
 import { captureViewport } from "./capture";
 import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
 import { sameFile } from "./samefile";
-import { otherWriters, remember, rememberApplied, staleError } from "./seen";
+import { appliedAs, heard, heardOnce, markApplied, own, remember, staleError, wrote, type Agent } from "./seen";
 import type { ToolName } from "./tools";
 
 type ToolResult = { ok: true; text?: string; image?: string } | { ok: false; error: string };
-/** The calling agent: its MCP session (its client's name from an older `colabo mcp`; "" unknown) and display name. */
-export type Agent = { key: string; name: string };
 
 const ok = (text: string): ToolResult => ({ ok: true, text });
 /** What a clean lint does not promise (one line). */
@@ -52,14 +50,12 @@ async function wrongDeck(expected: unknown): Promise<ToolResult | null> {
   if (expected === documentId || (filePath !== null && (await sameFile(expected, filePath)) && getState().documentId === documentId)) return null;
   return err(`wrong_deck: the open document is ${filePath ?? "not saved yet"} [${documentId}], not ${expected}; nothing was done. The user or another agent opened it: run outline, and open yours (deck_open) only once outline says this one is saved, or ask the user`);
 }
-/** The decks an apply left, with its label and its caller: while one is the open deck, undo takes that apply back. */
-const applied = new WeakMap<Deck, { label: string; by: string }>();
 /** A never-saved document with nothing in it to keep: it was opened fresh here (not a recovered draft), and each deck Ctrl+Z
  * or Ctrl+Shift+Z can reach is that one or differs from it in nothing but the theme (a preset's, or one an apply set),
  * recipe and minutes. A first deck fallen off the end of the history counts as work: what followed it may have too. */
 const nothingToKeep = ({ deck, history }: State) => {
   const saved = savedDeck(), all = [deck, ...history.past, ...history.future];
-  return !!saved && all.includes(saved) && all.every((d) => d === saved || (isEmpty(d) && (applied.has(d) || !!matchPreset(d.theme))));
+  return !!saved && all.includes(saved) && all.every((d) => d === saved || (isEmpty(d) && (!!appliedAs(d) || !!matchPreset(d.theme))));
 };
 const bare = ({ slides }: Deck) => JSON.stringify(slides.map(({ id: _, ...s }) => s));
 const isEmpty = (d: Deck) => d.slides.length === 1 && bare(d) === bare(startingDeck());
@@ -145,7 +141,7 @@ async function apply(ops: unknown[], label: string, agent?: Agent): Promise<Tool
   let { steps } = prepareBatch(prev, ops);
   const busy = busyError(steps) ?? lockError(steps);
   if (busy) return err(`op[${busy.index}]: ${busy.message}`);
-  const stale = staleError(steps);
+  const stale = staleError(steps, agent?.key);
   if (stale) return err(`op[${stale.index}]: ${stale.message}`);
   try { steps = await prepareImageOps(prev, steps); }
   catch (e) { return err(e instanceof Error ? e.message : String(e)); }
@@ -156,7 +152,7 @@ async function apply(ops: unknown[], label: string, agent?: Agent): Promise<Tool
   catch (e) { return err(e instanceof Error ? e.message : String(e)); }
   if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck while the text was measured; read the outline and retry");
   // holdSizes is now the re-runs it stands for, with targets of their own.
-  const held = staleError(steps);
+  const held = staleError(steps, agent?.key);
   if (held) return err(`op[${held.index}]: ${held.message}`);
   ops = steps.map((s) => s.op);
   const theme = JSON.stringify(prev.theme);
@@ -164,14 +160,12 @@ async function apply(ops: unknown[], label: string, agent?: Agent): Promise<Tool
   const r = await play(ops, label, steps);
   // Undoable only as the batch left it: an edit the user made in its last moments (a later history, or another deck) is theirs.
   const { deck: left, history, ai } = getState();
-  if (r.ok && r.deck !== prev && r.deck === left && ai.lastJob?.history === history) applied.set(left, { label, by: agent?.key ?? "" });
+  if (r.ok && r.deck !== prev && r.deck === left && ai.lastJob?.history === history) markApplied(left, label, agent?.key ?? "");
   // saveComponent ops that ran write their files now (the deck is as it was before them, so replaying gives the same copies).
   const ran = r.ok ? ops.length : r.ran ?? 0;
   const saves = components && ran ? await writeComponents(prev, ops.slice(0, ran)) : "";
   if (!r.ok) {
-    // Ops 0..index-1 were committed: rebuild what they changed here, rare enough not to keep a deck per op.
-    const applied = r.index > 0 && prepareBatch(prev, ops.slice(0, r.index)).deck;
-    if (applied) rememberApplied(prev, applied);
+    if (r.left) wrote(agent, prev, r.left, getState().deck); // ops 0..index-1 were committed
     return err(`op[${r.index}]: ${r.message}${saves}`);
   }
   const { deck } = getState();
@@ -181,7 +175,7 @@ async function apply(ops: unknown[], label: string, agent?: Agent): Promise<Tool
   const ids = prev.slides.map((s) => s.id);
   const changed = deck.slides.filter((s) => before.get(s.id) !== JSON.stringify(s));
   const shown = new Set([...changed.map((s) => s.id), ...movedSlides(ids, deck.slides.map((s) => s.id))]);
-  const others = agent ? otherWriters(agent.key, agent.name, prev, changed, deck) : [];
+  const others = wrote(agent, prev, r.deck); // not `deck`: what the user changed after the last op is theirs
   remember(deck.slides.filter((s) => shown.has(s.id)), agent?.key);
   const deleted = ids.filter((id) => !deck.slides.some((s) => s.id === id));
   const n = deck.slides.length;
@@ -298,7 +292,7 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
       const blocked = replaceBlocked();
       if (blocked) return blocked;
       setDeck(startingDeck(), null);
-      remember(getState().deck.slides);
+      remember(getState().deck.slides, agent?.key);
       return ok(`New deck created: document ${docName()}.\n${outline(getState().deck)}`);
     }
     case "deck_open": {
@@ -314,7 +308,7 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
       if (late) return late;
       if (getState().documentGeneration !== before.documentGeneration || getState().deck !== before.deck) return err("interrupted: the document changed while opening; retry");
       setDeck(deck, args.path);
-      remember(getState().deck.slides);
+      remember(getState().deck.slides, agent?.key);
       const mended = mendedIn(deck);
       return ok([outline(getState().deck), fileLine(getState()), ...(mended.length ? [`The file held numbers no element has, mended as it opened (not saved yet; look at these):\n${mended.map((m) => `- ${m}`).join("\n")}`] : [])].join("\n"));
     }
@@ -350,7 +344,7 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
       const s = getState();
       remember(s.deck.slides, agent?.key);
       const style = styleLine(s.deck, themeName(s.deck.theme)), mix = mixLine(s.deck);
-      return ok([viewLine(s.deck, s), ...callStatus(), ...(style ? [style] : []), ...(mix ? [mix] : []), outline(s.deck), fileLine(s)].join("\n"));
+      return ok([viewLine(s.deck, s), ...callStatus(agent?.key), ...(style ? [style] : []), ...(mix ? [mix] : []), outline(s.deck), fileLine(s)].join("\n"));
     }
     case "slide_get": {
       const s = findSlide(args.slide);
@@ -360,7 +354,7 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
     case "apply":
       return Array.isArray(args.ops) ? apply(args.ops, String(args.label ?? ""), agent) : err("apply: ops must be an array");
     case "undo": {
-      const { ai, editing, interaction, presenting, imagesBusy, deck } = getState(), last = applied.get(deck);
+      const { ai, editing, interaction, presenting, imagesBusy, deck } = getState(), last = appliedAs(deck);
       if (presenting) return err(PRESENTING);
       if (ai.paused) return err(PAUSED);
       if (editing || interaction || imagesBusy) return err("user_editing: the user is editing right now; retry shortly");
@@ -372,6 +366,8 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
       if (args.label == null || label !== String(args.label)) return err(`undo: the last apply is "${label}", not "${args.label}"; nothing was undone (pass the label of the apply to undo)`);
       undo();
       const now = getState().deck, { back, said } = undone(deck, now);
+      own(deck);
+      wrote(agent, deck, now);
       remember(back, agent?.key);
       return ok(`Undid "${label}" (the user can redo it) in document ${docName()}${said.length ? `: ${said.join("; ")}` : ""}${back.length ? `; slides it changed are as they were:\n${outline(now, (x) => back.includes(x))}` : ""}`);
     }
@@ -419,7 +415,9 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
     }
     case "pointer": {
       try {
+        const { deck } = getState();
         await pointer(args);
+        if (getState().deck !== deck) { own(deck); wrote(agent, deck, getState().deck); }
         return ok("Pointer action completed.");
       } catch (e) {
         return err(e instanceof Error ? e.message : String(e));
@@ -450,14 +448,17 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
 const READS = new Set(["outline", "slide_get", "lint", "screenshot"]);
 // The queued call now running, and results the bridge no longer waited for (it answered app_timeout).
 let running: { tool: string; at: number } | null = null;
-const late: string[] = [];
+const late: { by: string; text: string }[] = [];
 let tail: Promise<unknown> = Promise.resolve();
 let calls = 0; // tool calls taken and not yet answered
 
-function callStatus(): string[] {
+function callStatus(by = ""): string[] {
   const job = getState().ai.job;
   const now = running && `Running: ${running.tool}${running.tool === "apply" && job ? ` "${job.label}" (${job.done} of ${job.total} ops)` : ""}, started ${Math.round((Date.now() - running.at) / 1000)} s ago`;
-  return [...(now ? [now] : []), ...late.splice(0).map((l) => `Finished after app_timeout: ${l}`)];
+  // Told to the agent whose call it was; where that may have been a client that reconnects for each, to the next to ask.
+  const mine = late.filter((l) => l.by === by || heardOnce(l.by));
+  late.splice(0, late.length, ...late.filter((l) => !mine.includes(l)).slice(-20));
+  return [...(now ? [now] : []), ...mine.map((l) => `Finished after app_timeout: ${l.text}`)];
 }
 
 const run = (tool: string, args: unknown, start: () => Promise<boolean>, agent?: Agent): Promise<ToolResult | null> =>
@@ -469,14 +470,15 @@ const run = (tool: string, args: unknown, start: () => Promise<boolean>, agent?:
  * whether the bridge still waits for the call; one it gave up on before its turn is dropped (null). */
 export function enqueue(tool: string, args: unknown, start = async () => true, agent?: Agent): Promise<ToolResult | null> {
   calls++;
+  if (agent) heard(agent.key);
   const answered = <T,>(p: Promise<T>) => p.finally(() => calls--);
   if (READS.has(tool)) return answered(run(tool, args, start, agent));
   const next = tail.then(() =>
     run(tool, args, async () => {
       if (!(await start())) return false;
       running = { tool, at: Date.now() };
-      // One call runs at a time, so its cursor and outline are this agent's (reads draw nothing).
-      if (agent) setAgent(agent.key, agent.name);
+      // One call runs at a time, so its cursor, outline and the name on show are this agent's (reads draw nothing).
+      if (agent) setAgent(agent.key, agent.name, heardOnce);
       return true;
     }, agent).finally(() => (running = null)),
   );
@@ -508,12 +510,12 @@ export async function recycleIfLarge(reload = restart): Promise<boolean> {
   return true;
 }
 
-/** Display name for an MCP client name; null when the client gave none. Other clients go by their own name (cut to
- * 24 characters), so two of them on screen can be told apart. */
+/** Display name for an MCP client name; null when the client gave none. Other clients go by their own name (one line of
+ * at most 24 characters: other agents read it in notes), so two of them on screen can be told apart. */
 export function agentName(client: string | undefined): string | null {
-  const c = client?.trim().toLowerCase();
+  const c = client?.replace(/[\s\p{C}]+/gu, " ").trim();
   if (!c) return null;
-  return c.startsWith("claude") ? "Claude" : c.startsWith("codex") ? "Codex" : [...client!.trim()].slice(0, 24).join("");
+  return /^claude/i.test(c) ? "Claude" : /^codex/i.test(c) ? "Codex" : [...c].slice(0, 24).join("").trim();
 }
 
 export async function startBridge() {
@@ -521,16 +523,17 @@ export async function startBridge() {
   let check: Promise<boolean> | null = null;
   recycling = false;
   await listen<{ rid: string; tool: string; args: unknown; client?: string; session?: string }>("ai-request", async ({ payload: { rid, tool, args, client, session } }) => {
-    const name = agentName(client);
-    if (name && name !== getState().ai.agent.name) setAi({ agent: { name } });
-    const agent = { key: session ?? client?.trim() ?? "", name: name ?? getState().ai.agent.name ?? "AI" };
+    const name = agentName(client), key = session ?? client ?? "", { ai } = getState(), mark = ai.marks[key];
+    // Who was heard last is on show; a call that comes while another agent's plays does not take its name.
+    if (name && !running) setAi({ agent: { name: mark?.name ?? name, color: mark?.color ?? ai.agent.color } });
+    const agent: Agent = { key, name: name ?? "AI" };
     // Calls arriving together share one check; when the page reloads, the app sends them to the new page.
     if (recycling || (await (check ??= recycleIfLarge().catch(() => false).finally(() => (check = null))))) return;
     enqueue(tool, args, () => invoke<boolean>("ai_start", { rid }), agent)
       .then(async (result) => {
         if (!result || (await invoke<boolean>("ai_respond", { rid, result })) !== false) return;
         const text = result.ok ? `ok: ${result.text?.split("\n")[0] ?? ""}` : `failed: ${result.error}`;
-        late.push(`${tool} ${text}`);
+        late.push({ by: key, text: `${tool} ${text}` });
       })
       .catch(console.error);
   });

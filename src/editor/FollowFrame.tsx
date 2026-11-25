@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { t } from "../i18n";
+import { agentVars } from "../ai/AiCursor";
 import { useStore, type AiState } from "./store";
 
 const RECENT_MS = 5000;
@@ -21,7 +22,7 @@ export function FollowFrame() {
   if (!followVisible(ai)) return null;
   const name = ai.agent.name ?? "AI";
   return (
-    <div className="follow-frame">
+    <div className="follow-frame" style={agentVars(ai.agent.color)}>
       <span className="follow-tag">{t("followingAgent", { name })} · {t("escToStop")}</span>
     </div>
   );

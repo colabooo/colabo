@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { SLIDE_W, type Slide, type Theme } from "../core/model";
 import type { ApplyResult } from "../core/ops";
 import { isMac, shortcutKey } from "../env";
+import { agentVars } from "../ai/AiCursor";
 import { SlideView } from "../render/SlideView";
 import { Layers } from "./Layers";
 import { commit, getState, setSlide, useStore } from "./store";
@@ -23,6 +24,7 @@ const Thumb = memo(function Thumb({ slide, theme, index: i, current, scale, list
   // The canvas shows the cursor on the current slide, so only another slide gets the dot. Selected as a
   // string, so a running job's progress re-renders only the thumbnails the agent enters or leaves.
   const name = useStore((s) => (s.ai.job?.slide === i && i !== s.slide ? (s.ai.agent.name ?? "AI") : null));
+  const color = useStore((s) => (s.ai.job?.slide === i ? s.ai.agent.color : undefined));
   const here = name === null ? null : t("agentHere", { name });
   return (
     <button className={`thumb${current ? " current" : ""}`} aria-label={here ? `${t("slideN", { n: i + 1 })}, ${here}` : t("slideN", { n: i + 1 })} aria-current={current ? "page" : undefined} tabIndex={current ? 0 : -1} onClick={() => setSlide(i)}
@@ -50,7 +52,7 @@ const Thumb = memo(function Thumb({ slide, theme, index: i, current, scale, list
         list.current?.querySelectorAll<HTMLButtonElement>(".thumb")[next]?.focus();
       }}>
       <span className="thumb-number">{i + 1}</span>
-      <span className="thumb-preview" aria-hidden="true"><Preview slide={slide} theme={theme} scale={scale} />{here && <span className="thumb-ai" title={here} />}</span>
+      <span className="thumb-preview" aria-hidden="true"><Preview slide={slide} theme={theme} scale={scale} />{here && <span className="thumb-ai" style={agentVars(color)} title={here} />}</span>
     </button>
   );
 });

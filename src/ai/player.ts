@@ -1,7 +1,9 @@
 import { findElement, type ApplyResult, type Op, type SlideRef } from "../core/ops";
+import type { Deck } from "../core/model";
 import { getAt, walk } from "../core/tree";
 import { prepareBatch, touches, type Hit, type Mark, type Step, type Touch } from "./batch";
 import { commit, getState, pushHistory, setAi, setSlide, type JobOutcome } from "../editor/store";
+import { own } from "./seen";
 import contract from "../shared/contract.json";
 import { pageHidden, pause } from "../render/offscreen";
 
@@ -111,14 +113,16 @@ async function point(id: string, ms: number) {
   await pause(ms);
 }
 
+/** `left`: the deck as the ops of a stopped batch left it, before anyone changed it. */
+type Played = ApplyResult & { left?: Deck };
 // Stopping after op 0 leaves earlier ops applied; say so, so the agent does not blindly resend the batch.
-function stopAt(i: number, message: string): ApplyResult {
+function stopAt(i: number, message: string, left?: Deck): Played {
   const note = i > 0 ? ` (ops 0..${i - 1} were already applied as one undo step; read the outline before retrying)` : "";
-  return { ok: false, index: i, message: message + note, ...(i > 0 && { ran: i }) };
+  return { ok: false, index: i, message: message + note, ...(i > 0 && { ran: i, left }) };
 }
 
 /** Play `ops`, prepared (`prepareBatch`) against the current deck; callers that already prepared them pass the steps. */
-export async function play(ops: unknown[], label: string, steps: Step[] = prepareBatch(getState().deck, ops).steps): Promise<ApplyResult> {
+export async function play(ops: unknown[], label: string, steps: Step[] = prepareBatch(getState().deck, ops).steps): Promise<Played> {
   if (getState().imagesBusy) return stopAt(0, IMPORTING);
   if (getState().presenting) return stopAt(0, PRESENTING);
   if (getState().ai.paused) return stopAt(0, PAUSED);
@@ -136,8 +140,9 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
     const touched = (ops as Op[]).flatMap((op) => targetsOf(op).map((t) => locate(t, slideRef(op))?.el.id));
     // saveComponent leaves the deck as it is: a batch of only those is no undo step.
     if ((ops as Op[]).every(saveOnly)) return { ok: true, deck: getState().deck, created: [] };
-    const r = commit(ops);
+    const before = getState().deck, r = commit(ops);
     if (r.ok) {
+      own(before);
       const history = getState().history; // the AI's undo step, before anything else can commit
       const ids = new Set(r.deck.slides.flatMap((s) => walk(s.elements).map((n) => n.el.id)));
       setAi({ selection: [...new Set([...touched, ...r.created])].filter((id): id is string => !!id && ids.has(id)) });
@@ -182,7 +187,7 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
       const stop: [JobOutcome, string] | null = s.history !== history ? ["interrupted", INTERRUPTED] : s.imagesBusy ? ["editing", IMPORTING] : s.presenting ? ["failed", PRESENTING] : s.ai.paused ? ["paused", PAUSED] : busy ? ["editing", busy.message] : locked ? ["failed", locked.message] : null;
       if (stop) {
         outcome = stop[0];
-        return stopAt(i, stop[1]);
+        return stopAt(i, stop[1], left);
       }
       if (saveOnly(op)) {
         done++;
@@ -191,7 +196,8 @@ export async function play(ops: unknown[], label: string, steps: Step[] = prepar
         continue;
       }
       const r = commit([op], { history: false });
-      if (!r.ok) return stopAt(i, r.message);
+      if (!r.ok) return stopAt(i, r.message, left);
+      own(s.deck);
       // The batch becomes one undo step only once something changed.
       if (!pushed) {
         pushHistory(s.deck);

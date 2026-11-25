@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { t, type Key } from "../i18n";
+import { agentVars } from "../ai/AiCursor";
 import { Icon } from "./Icon";
 import { setAi, undo, useStore } from "./store";
 
@@ -37,7 +38,7 @@ export function WorkPill() {
   useEffect(() => { if (!visible) { setHovered(false); setFocused(false); } }, [visible]);
   if (!visible) return null;
   return (
-    <div ref={ref} className="work-pill" aria-live="polite"
+    <div ref={ref} className="work-pill" aria-live="polite" style={agentVars(ai.agent.color)}
       onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false); }}>
       <span className="work-pill-avatar" aria-hidden="true">{[...name][0]}</span>

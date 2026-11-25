@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { t, type Key } from "../i18n";
+import { agentVars } from "../ai/AiCursor";
 import { Icon } from "./Icon";
 import { setAi, useStore, type Speed } from "./store";
 import { getThemePref, setThemePref, type ThemePref } from "./theme";
@@ -28,7 +29,7 @@ export function AvatarStack() {
 
   return (
     <div className="avatars">
-      <button className={`avatar ai ${state}`} aria-label={t(ai.paused ? "followAgentPaused" : "followAgent", { name })} title={t(ai.paused ? "followAgentPaused" : "followAgent", { name })}
+      <button className={`avatar ai ${state}`} style={agentVars(ai.agent.color)} aria-label={t(ai.paused ? "followAgentPaused" : "followAgent", { name })} title={t(ai.paused ? "followAgentPaused" : "followAgent", { name })}
         aria-pressed={ai.follow} onClick={() => setAi({ follow: !ai.follow })}>
         {initial(name)}
         {ai.paused && <span className="avatar-badge" aria-hidden="true">❚❚</span>}

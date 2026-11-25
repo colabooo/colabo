@@ -15,10 +15,13 @@ import type { View } from "./viewport";
 export type Tool = "V" | "T" | "R" | "O" | "L"; // select, text, rectangle, ellipse, line
 export type Speed = "watch" | "fast" | "instant";
 export type AiCursorAt = { space?: "viewport"; x: number; y: number; slide: string; at: number };
-/** One agent's own cursor, outline and label. `color` is its slot 0-3; -1 is the grey cursor agents past the fourth share. */
-export type AgentMark = { name: string; color: number; cursor: AiCursorAt | null; selection: string[] };
+/** One agent's own cursor, outline and label (`client`: the name its label comes from; a second of that name is "… 2").
+ * `color` is its slot 0-3; -1 is the grey cursor agents past the fourth share. `at`: its last call. */
+export type AgentMark = { client: string; name: string; color: number; cursor: AiCursorAt | null; selection: string[]; at: number };
 export const AGENT_COLORS = 4;
 export const SHARED_MARK = "*";
+const FREE_MS = 10 * 60_000; // an agent silent this long leaves its colour to a newcomer
+const IDLE_MS = 10_000; // and this long when all four are taken (its cursor has faded)
 export type AiState = {
   paused: boolean;
   speed: Speed;
@@ -28,12 +31,12 @@ export type AiState = {
   // The latest of any agent's (follow and the frame go by it); each agent's own is in `marks`.
   cursor: AiCursorAt | null;
   selection: string[];
-  // Each agent by its MCP client name ("" when it gave none), and the one whose call is running: its
-  // cursor and selection writes land in its mark.
+  // Each agent (ai/seen says who is one) by its key, at most AGENT_COLORS and the shared one, and the one whose call is
+  // running: its cursor and selection writes land in its mark.
   marks: Record<string, AgentMark>;
   current: string;
-  // Display name from the MCP client ("Claude", "Codex", "AI"); null until a client names itself.
-  agent: { name: string | null };
+  // The label of the agent on show ("Claude", "Codex 2") and its colour slot; null until a client names itself.
+  agent: { name: string | null; color?: number };
   // The apply batch being played; `slide` is the 0-based index of the slide the current op is on.
   job: { label: string; slide: number; done: number; total: number } | null;
   // How the last batch that changed anything ended. `history` is the history right after it, so the UI
@@ -229,33 +232,49 @@ export function setAi(partial: Partial<AiState>) {
   const ai = { ...state.ai, ...partial };
   // Clearing either makes no mark for an agent that has none.
   if ((partial.cursor !== undefined || partial.selection !== undefined) && (ai.marks[ai.current] || partial.cursor || partial.selection?.length)) {
-    const m = ai.marks[ai.current] ?? { name: ai.agent.name ?? "AI", color: nextColor(ai.marks), cursor: null, selection: [] };
+    const name = ai.agent.name ?? "AI", m = ai.marks[ai.current] ?? { client: name, name, color: 0, cursor: null, selection: [], at: Date.now() };
     ai.marks = { ...ai.marks, [ai.current]: { ...m, ...(partial.cursor !== undefined && { cursor: partial.cursor }), ...(partial.selection !== undefined && { selection: partial.selection }) } };
   }
   set({ ai });
 }
-const nextColor = (marks: Record<string, AgentMark>) => {
-  const used = new Set(Object.values(marks).map((m) => m.color));
-  return [...Array(AGENT_COLORS).keys()].find((c) => !used.has(c)) ?? -1;
-};
-/** The agent `key` (its MCP client name) starts a call: later cursor and selection writes are its own. The fifth
- * and later agents share one grey mark, labelled with whichever of them ran last. */
-export function setAgent(key: string, name: string) {
-  const { marks } = state.ai;
-  const own = marks[key] ?? (nextColor(marks) >= 0 ? { name, color: nextColor(marks), cursor: null, selection: [] } : null);
-  const k = own ? key : SHARED_MARK;
-  const m = own ?? marks[SHARED_MARK] ?? { name, color: -1, cursor: null, selection: [] };
-  set({ ai: { ...state.ai, current: k, marks: { ...marks, [k]: { ...m, name } } } });
+/** The agent `key` (its client called `name`) starts a call: later cursor and selection writes are its own. A new agent
+ * takes over the mark of one of its name that is `over` (ai/seen heardOnce); else it has the first colour nobody has or has
+ * used lately, else that of the one longest idle; while all four are at work it shares one grey mark, labelled with
+ * whichever of them ran last. */
+export function setAgent(key: string, name: string, over: (key: string) => boolean = () => false) {
+  const now = Date.now(), { [SHARED_MARK]: grey, ...own } = state.ai.marks, all = Object.entries(own);
+  const idle = (m: AgentMark) => now - Math.max(m.at, m.cursor?.at ?? 0);
+  let mark: AgentMark | undefined = own[key];
+  const drop = ([k]: [string, AgentMark]) => void delete own[k];
+  const label = () => {
+    const taken = new Set(Object.values(own).map((m) => m.name));
+    for (let n = 2, l = name; ; l = `${name} ${n++}`) if (!taken.has(l)) return l;
+  };
+  if (!mark) {
+    const left = all.find(([k, m]) => m.client === name && over(k));
+    if (left) { mark = left[1]; drop(left); }
+  }
+  if (!mark) {
+    const slots = [...Array(AGENT_COLORS).keys()].map((color) => { const holder = all.find(([, m]) => m.color === color); return { color, holder, idle: holder ? idle(holder[1]) : Infinity }; });
+    const slot = slots.find((s) => s.idle >= FREE_MS) ?? slots.filter((s) => s.idle >= IDLE_MS).sort((a, b) => b.idle - a.idle)[0];
+    if (slot) {
+      if (slot.holder) drop(slot.holder);
+      mark = { client: name, name: label(), color: slot.color, cursor: null, selection: [], at: now };
+    }
+  }
+  const k = mark ? key : SHARED_MARK;
+  const m: AgentMark = { ...(mark ?? { ...(grey ?? { color: -1, cursor: null, selection: [] }), client: name, name: label() }), at: now };
+  set({ ai: { ...state.ai, current: k, agent: { name: m.name, color: m.color }, marks: { ...own, ...(grey && { [SHARED_MARK]: grey }), [k]: m } } });
 }
 /** Change one agent's mark (its idle timeout clears its outline). */
 export const setMark = (key: string, partial: Partial<AgentMark>) =>
   state.ai.marks[key] && set({ ai: { ...state.ai, marks: { ...state.ai.marks, [key]: { ...state.ai.marks[key], ...partial } } } });
 /** What a page reload carries over (ai/bridge recycles the page between calls): the deck, its undo history (`decks`:
  * the deck, then past, then future), which of them is the saved one (-1: none), the file and where the user is. */
-export type Carried = Pick<State, "filePath" | "dirty" | "slide" | "mode" | "documentGeneration" | "documentId"> & { decks: Deck[]; past: number; saved: number; ai: Pick<AiState, "paused" | "speed" | "follow" | "agent"> };
+export type Carried = Pick<State, "filePath" | "dirty" | "slide" | "mode" | "documentGeneration" | "documentId"> & { decks: Deck[]; past: number; saved: number; ai: Pick<AiState, "paused" | "speed" | "follow" | "agent" | "marks"> };
 export function carry(): Carried {
   const { deck, history, filePath, dirty, slide, mode, documentGeneration, documentId, ai } = state, decks = [deck, ...history.past, ...history.future];
-  return { decks, past: history.past.length, saved: saved ? decks.indexOf(saved) : -1, filePath, dirty, slide, mode, documentGeneration, documentId, ai: { paused: ai.paused, speed: ai.speed, follow: ai.follow, agent: ai.agent } };
+  return { decks, past: history.past.length, saved: saved ? decks.indexOf(saved) : -1, filePath, dirty, slide, mode, documentGeneration, documentId, ai: { paused: ai.paused, speed: ai.speed, follow: ai.follow, agent: ai.agent, marks: Object.fromEntries(Object.entries(ai.marks).map(([k, m]) => [k, { ...m, cursor: null, selection: [] }])) } };
 }
 export function uncarry(c: Carried) {
   const [deck, ...rest] = c.decks;

@@ -1,13 +1,13 @@
 import { resolveColor, slotOf, type Paint, SLIDE_H, SLIDE_W, type ChartEl, type Deck, type Element, type Slide, type Theme } from "../core/model";
 import { axisOf, chartColors, pxPerUnit, valueScale } from "../core/chart";
 import { UNIT } from "../core/units";
-import { paragraphsToText } from "../core/text";
+import { HANGUL, paragraphsToText } from "../core/text";
 import { leaves } from "../core/tree";
 import { RUN_SIZE } from "../core/textLayout";
 import { runType } from "../fonts/registry";
 import { QUALIFIER_LEAD, chartLook, inkOf } from "../core/components";
 import { covers, flag, koBand, num, rule as kbRule, scaleOf } from "../kb";
-import { type RuleId, paras, hasText, q, an, fmt, maxSize, wordCount, fullSlide, furnitureBand, isSeq, inkRight, textLeaves, mainText, isKeyFigure, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, words, wordsBy, isRich, dimmedLeaves } from "./common";
+import { type RuleId, paras, hasText, q, an, fmt, maxSize, wordCount, fullSlide, furnitureBand, isSeq, inkRight, textLeaves, mainText, isKeyFigure, KEY_NUMBER, layoutOf, FURNITURE, words, wordsBy, isRich, dimmedLeaves } from "./common";
 
 /** Per-recipe slide checks (plan repo specs/design-system.md 11): focal size, the verdict line, the unit line, the
  * chart's axis. */

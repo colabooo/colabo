@@ -1,9 +1,10 @@
 // What the layouts are built from (shapes and text by role, lines stacked and centred, rows, the foot line), and what a
 // component says of itself: its design by scale, its slots and images.
 import { slotOf, type Element, type ImageEl, type Paragraph, type ShapeEl, type TextEl, type Theme } from "../model";
+import { HANGUL } from "../text";
 import { normalize, walk } from "../tree";
 import { LADDER, num as kbNum, roleLadder, type ScaleId } from "../../kb";
-import { family, wideOf, HANGUL, HEADING_ROLES, roleStyle, faceOf, textLines, sizeFor, most, koLh, hangulIn, withText, type Role, type Squeeze, type Style } from "./type";
+import { family, wideOf, HEADING_ROLES, roleStyle, faceOf, textLines, sizeFor, most, koLh, hangulIn, withText, type Role, type Squeeze, type Style } from "./type";
 
 /** Elements in slide coordinates; x·y·w·h is their union: the default place and the design size.
  * `colors` is the saving deck's palette, for tokens the inserting deck lacks. `use` is agent-facing (built-ins). */

@@ -1,6 +1,7 @@
 // Text body: ECMA-376 Part 1, 21.1.2. Mirrors src/render/SlideView.tsx: the paragraph's line height (1.2 unless
 // set) of the largest run, "text" colour, body font, the run's weight and letter spacing.
 import type { Paragraph, Run, Theme } from "../../core/model";
+import { HANGUL } from "../../core/text";
 import { lineBox, listIndent, paragraphSize, RUN_SIZE } from "../../core/textLayout";
 import { bundled, eaFont, pptxFace, runType } from "../../fonts/registry";
 import { el, emu, esc, paintFill, spcPts, sz } from "./xml";
@@ -11,7 +12,7 @@ const ALGN = { left: "l", center: "ctr", right: "r" } as const;
 // Any fixed GUID will do: PowerPoint reads the field by its type and renumbers it.
 const FIELD_ID = "{5C7A2F1E-3B4D-4E8A-9C1F-6D2B8E0A4F73}";
 
-export const lang = (s: string) => (/[ᄀ-ᇿ㄰-㆏가-힯]/.test(s) ? "ko-KR" : "en-US");
+export const lang = (s: string) => (HANGUL.test(s) ? "ko-KR" : "en-US");
 
 export { eaFont };
 

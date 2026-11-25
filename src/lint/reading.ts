@@ -1,11 +1,11 @@
 import { slotOf, type Element, type Paragraph } from "../core/model";
-import { paragraphsToText } from "../core/text";
+import { HANGUL, paragraphsToText } from "../core/text";
 import { anchors } from "../core/table";
 import { leaves } from "../core/tree";
 import { CELL_RUN_SIZE } from "../core/textLayout";
 import { BUILTIN_COMPONENTS, designOf, family } from "../core/components";
 import { num, readingFloor, readingOfRole, scaleOf, type Reading, type ScaleId } from "../kb";
-import { paras, hasText, q, an, fmt, maxSize, wordCount, isSeq, textLeaves, HANGUL, FURNITURE } from "./common";
+import { paras, hasText, q, an, fmt, maxSize, wordCount, isSeq, textLeaves, FURNITURE } from "./common";
 
 const norm = (t: string) => t.replace(/\s+/g, " ").trim();
 

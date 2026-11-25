@@ -64,7 +64,6 @@ export const SEQUENCE_NUMBER = /^((19|20)\d\d년?|0?\d)$/;
  * step numeral. */
 export const isKeyFigure = (e: Element) => { const t = paragraphsToText(paras(e)).trim(); return /^[+\-−]?\D{0,2}?[\d.,]*\d[^\s\d]{0,4}$/.test(t) && !SEQUENCE_NUMBER.test(t) && !seqText(t); };
 
-export const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 // The built-in layout a top-level group was inserted as (its name is the id, "-2" when taken), page furniture aside.
 const LAYOUTS = new Set([...LAYOUT_IDS].filter((id) => BUILTIN_COMPONENTS.find((c) => c.id === id)?.kind !== "furniture"));
 /** A figure alone, with at most a short unit ("31만 개", "2.34조", "+12.7%", "$4.2M"). */

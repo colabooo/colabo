@@ -3,8 +3,9 @@ import { CHART_PAD, chartTextW, niceScale } from "../chart";
 import { headerUnit } from "../units";
 import type { Element, ShapeEl, Theme } from "../model";
 import { listIndent } from "../textLayout";
+import { HANGUL } from "../text";
 import { face, num as kbNum, roleLadder, type ScaleId } from "../../kb";
-import { wideOf, HANGUL, roleStyle, centres, faceOf, textLines, fits, width, numberWidth, sizeFor, evenSize, most, koLh, hangulIn, isFigure, plainEm, figureParts, type Role, type Squeeze, type Style } from "./type";
+import { wideOf, roleStyle, centres, faceOf, textLines, fits, width, numberWidth, sizeFor, evenSize, most, koLh, hangulIn, isFigure, plainEm, figureParts, type Role, type Squeeze, type Style } from "./type";
 import { tightScale, chartData } from "./chartLook";
 import { at, text, rect, line, image, arrow, display, title, number, lead, body, label, centredBlock, unitText, filled, count, range, capOf, ROW_AIR, rowPitch, snap, centred, ROOM, FILL, grow, fitPlan, BODY_END, above, stacks, rowInset, steps, columns, footLine, footSource, pageNumber, RATIO, DIM, smallRead, roleSize, valueOf, ownTitle, underTitle, roomUnder, indexOf, lit, reachOf, type Build, type Fill } from "./parts";
 

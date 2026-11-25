@@ -1,4 +1,5 @@
 import type { Run, Theme } from "../core/model";
+import { HANGUL } from "../core/text";
 
 // The fonts Colabo ships (plan repo specs/design-system.md 4.1). Everything font-specific comes from here: the @font-face CSS,
 // the Inspector's font and weight lists, the PPTX typeface per weight, the export warning and the font hand-off.
@@ -231,7 +232,6 @@ export function runType(r: Run, theme: Theme): { font: string; weight: number; e
 export type Advances = { hangul: number; upper: number; digit: number; space: number; narrow: number; lower: number; pct: number; other: number; rare?: number };
 /** For fonts Colabo does not ship (and code that has no theme): the generic Pretendard-like estimate used before. */
 export const GENERIC_ADVANCES: Advances = { hangul: 0.96, upper: 0.68, digit: 0.7, space: 0.28, narrow: 0.34, lower: 0.56, pct: 0.56, other: 0.56 };
-const HANGUL_CJK = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 let KS: Set<string> | undefined;
 /** KS X 1001's Hangul syllables, decoded once from EUC-KR (empty where the decoder is missing: every syllable then counts
  * as rare, the estimate before r4). */
@@ -242,7 +242,7 @@ export function ksSyllables(): Set<string> {
   return KS;
 }
 const advance = (ch: string, a: Advances) =>
-  a.rare !== undefined && ch >= "가" && ch <= "힣" && !ksSyllables().has(ch) ? a.rare : HANGUL_CJK.test(ch) || ch > "⺀" ? a.hangul : /[A-Z]/.test(ch) ? a.upper : /\d/.test(ch) ? a.digit : ch === " " ? a.space
+  a.rare !== undefined && ch >= "가" && ch <= "힣" && !ksSyllables().has(ch) ? a.rare : HANGUL.test(ch) || ch > "⺀" ? a.hangul : /[A-Z]/.test(ch) ? a.upper : /\d/.test(ch) ? a.digit : ch === " " ? a.space
     : /[.,:;'’!|ijlft()·\-]/.test(ch) ? a.narrow : /[a-z]/.test(ch) ? a.lower : ch === "%" ? a.pct : a.other;
 /** Estimated advance of `s` in em (no kerning or tracking, both of which only narrow it). */
 export const textAdvance = (s: string, a: Advances) => [...s].reduce((w, ch) => w + advance(ch, a), 0);

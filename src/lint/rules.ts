@@ -1,6 +1,6 @@
 import { resolveColor, slotOf, SLIDE_H, SLIDE_W, type Deck, type Element, type Theme } from "../core/model";
 import { chartColors, litSlice, touchingLabels } from "../core/chart";
-import { paragraphsToText } from "../core/text";
+import { HANGUL, paragraphsToText } from "../core/text";
 import { anchors, cellBox, cellFill, cellKey, cellParagraphs } from "../core/table";
 import { leaves, walk } from "../core/tree";
 import { CELL_RUN_SIZE } from "../core/textLayout";
@@ -11,7 +11,7 @@ import { getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { LAYOUT_IDS, QUALIFIER_LEAD, isLead, inBand, inkOf } from "../core/components";
 import { KB_RECIPES, num, readingFloor, scaleOf } from "../kb";
-import { type RuleId, paras, hasText, q, an, fmt, together, maxSize, furnitureBand, textLeaves, mainText, SEQUENCE_NUMBER, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, sparseSlide, dimmedLeaves } from "./common";
+import { type RuleId, paras, hasText, q, an, fmt, together, maxSize, furnitureBand, textLeaves, mainText, SEQUENCE_NUMBER, KEY_NUMBER, layoutOf, FURNITURE, sparseSlide, dimmedLeaves } from "./common";
 import { hexOf, paintHexes, contrast, isPurple, PURPLE } from "./paint";
 import { gradientUse, textOnImage, photoTreatment } from "./photo";
 import { placeholders, readingRole, readingSize, siblingSizes, unevenCells } from "./reading";

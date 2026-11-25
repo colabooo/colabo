@@ -1,7 +1,7 @@
 import type { Element, Paragraph, Slide, Theme } from "../core/model";
 import { anchors, cellBox, cellKey, cellStyle } from "../core/table";
 import { leaves } from "../core/tree";
-import { paragraphsToText } from "../core/text";
+import { HANGUL, paragraphsToText } from "../core/text";
 import { withOffscreenSlide, withTimeout } from "../render/offscreen";
 import { toDom } from "../render/paragraphDom";
 import { CELL_RUN_SIZE, LINE_HEIGHT, shapeInset } from "../core/textLayout";
@@ -69,7 +69,6 @@ export const measureFit = (slide: Slide, theme: Theme, ids: string[]): Promise<{
     "measure timed out",
   );
 
-const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 /** Whether a laid-out paragraph's last line wrapped and left one word (a Korean 어절: what lies between spaces) alone:
  * the top of the last character differs from the top of the character before the last space. Only the text after the
  * author's own last line break ("\n") counts: a line the author broke there is not an orphan, and its last 어절 must

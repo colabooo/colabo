@@ -41,6 +41,7 @@ import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { headerUnit } from "./units";
 import { uniqueName } from "./names";
+import { flatLine, paragraphsToText } from "./text";
 import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, barsEnd, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, chartLook, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, type WordColours, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowNow, litRowOf, litTable, rowStyle, rowWords, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
 import { face, mode as kbMode, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
@@ -112,6 +113,10 @@ function inheritParagraphs(own: Paragraph[], given: unknown): unknown {
   });
 }
 type Run = Paragraph["runs"][number];
+/** A slot's words, given as a string or as paragraphs: its lines. */
+const asText = (v: string | Paragraph[]) => (typeof v === "string" ? v : paragraphsToText(v));
+/** The same on one line; "" for anything else. */
+const asLine = (v: unknown) => (typeof v === "string" ? v : Array.isArray(v) ? flatLine(v as Paragraph[]) : "");
 
 /** Where a report page's body area starts: 36px under its head message (y 244 under a one-line head), never above 244. */
 const NONE_TEXT = /^\s*none\s*$/i;
@@ -1021,7 +1026,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const v = text[k], n = typeof v === "string" && /^\d+(\.0*)?$/.test(v.trim()) ? String(Number(v)) : undefined;
         if (n !== undefined && n !== (v as string).trim()) { text[k] = n; aliasNotes.push(`insertComponent "${c.id}": "${k}":"${v}" is read as ${n}`); }
       }
-      const variantOf = (v: unknown) => (typeof v === "string" ? v : Array.isArray(v) ? (v as Paragraph[]).map((p) => p.runs.map((r) => r.text).join("")).join(" ") : "").trim().toLowerCase();
+      const variantOf = (v: unknown) => asLine(v).trim().toLowerCase();
       const variants = VARIANTS[c.id], hasVariant = (v: string) => !v || v === "none" || !!variants?.includes(v);
       if (variants && text.variant !== undefined && !hasVariant(variantOf(text.variant))) fail(`insertComponent: component '${c.id}' has no variant '${variantOf(text.variant)}'; variants: ${variants?.join(", ") ?? "none"}`);
       const hasSize = (v: unknown) => { const t = variantOf(v); return t === "none" || (t !== "" && Number.isFinite(Number(t)) && Number(t) >= 12); };
@@ -1041,7 +1046,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const litTab = kept.focus !== undefined && !("table" in text) && old ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
       const litAt = litTab && litRowNow(litTab, kept.focus, old!.el.component!.look);
       if (litAt !== undefined && litAt !== litRowOf(litTab!, kept.focus)) {
-        const name = litTab!.cells[litAt][0].paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ").trim();
+        const name = flatLine(litTab!.cells[litAt][0].paragraphs).trim();
         kept.focus = litRowOf(litTab!, name) === litAt ? name : String(litAt + 1 - (litTab!.header ? 1 : 0));
       }
       // A unit line the app drew from the series' header (chart-focus; its record says which) and the user took off stays off.
@@ -1095,7 +1100,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         if (rows === undefined) { carried[fslot] = drawn; if (rec !== undefined || drawn !== fallback) lit[fslot] = asRecorded ? rec! : drawn; continue; }
         if (rec === undefined && drawn === fallback) continue;
         // New rows: the header's series names and the rows' first cells.
-        const cells = (typeof rows === "string" ? rows : rows.map((p) => p.runs.map((r) => r.text).join("")).join("\n")).split("\n").map((r) => r.split("\t").map((x) => x.trim())).filter((r) => r.some(Boolean));
+        const cells = asText(rows).split("\n").map((r) => r.split("\t").map((x) => x.trim())).filter((r) => r.some(Boolean));
         const cats = cells.slice(1).map((r) => r[0] ?? ""), series = (cells[0] ?? []).slice(1), place = el.categories.indexOf(drawn);
         const now = asRecorded && /^\d+$/.test(rec!.trim()) && Number(rec) <= cats.length ? rec!
           : drawn === "none" || cats.includes(drawn) || (series.length > 1 && series.includes(drawn)) ? drawn
@@ -1109,7 +1114,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         if (!slots.includes(slot) || slot in text) continue;
         // A table or a chart carries its data as the tab-separated rows the slot takes (r4: a replace of a table or a
         // chart layout failed for its data); a chart its lit category as the focus, when the call names none.
-        if (el.type === "table") carried[slot] = el.cells.map((row) => row.map((c) => c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ")).join("\t")).join("\n");
+        if (el.type === "table") carried[slot] = el.cells.map((row) => row.map((c) => flatLine(c.paragraphs)).join("\t")).join("\n");
         else if (el.type === "chart") {
           const v = (n: number) => `${el.format?.decimals !== undefined ? n.toFixed(el.format.decimals) : n}${el.format?.suffix ?? ""}`;
           carried[slot] = [["", ...el.series.map((x) => x.name)], ...el.categories.map((c, i) => [c, ...el.series.map((x) => v(x.values[i] ?? 0))])].map((r) => r.join("\t")).join("\n");
@@ -1119,7 +1124,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         }
       }
       // The app's own unit line goes with its header: new rows with another unit draw theirs, rows with none draw none.
-      const flat = (v: string | Paragraph[] | undefined) => typeof v === "string" ? v : v?.map((p) => p.runs.map((r) => r.text).join("")).join("\n");
+      const flat = (v: string | Paragraph[] | undefined) => v && asText(v);
       if (autoUnit !== undefined && flat(carried.unit) === autoUnit && headerUnit(flat(text.chart ?? carried.chart)) !== autoUnit) delete carried.unit;
       // A before-after side whose head changes between a figure and a sentence leaves its old note off (r7 review: two
       // sentences drew the old figures' notes under them): under a figure the note says what it counts, under a sentence it
@@ -1127,7 +1132,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const formNotes: string[] = [];
       if (old && c.id === "before-after") for (const side of ["before", "after"]) {
         const note = `${side}-note`, now = text[side], headEl = walk(old.el.children).map((n) => n.el).find((e) => slotOf(e) === side);
-        const head = (v: string | Paragraph[]) => (typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")).split("\n")[0].trim();
+        const head = (v: string | Paragraph[]) => asText(v).split("\n")[0].trim();
         const prev = headEl?.paragraphs ? head(headEl.paragraphs) : "";
         if (now === undefined || note in text || !(note in carried) || !prev || isFigure(prev) === isFigure(head(now))) continue;
         const words = head(carried[note]);
@@ -1147,7 +1152,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const anchored = (el: ImageEl, assetId: string) => { const a = getAsset(assetId); return anchor && a ? anchorCrop(el, a, anchor) : undefined; };
       for (const k of Object.keys(kept)) if (k in carried) delete kept[k];
       const asked = Object.fromEntries(Object.entries(text).filter(([k, v]) => typeof v === "string" && (OPTION.test(k) || offSlot(k, v)))) as Record<string, string>;
-      const same = (v: unknown) => (typeof v === "string" ? v : Array.isArray(v) ? (v as Paragraph[]).map((p) => p.runs.map((r) => r.text).join("")).join(" ") : "").replace(/\s+/g, " ").trim();
+      const same = (v: unknown) => asLine(v).replace(/\s+/g, " ").trim();
       // With no size given or kept, the main display slot is held at the size the role already has in the deck (r4 C5);
       // a block placed at a width of its own (w) is its own size.
       const hasWords = Object.entries({ ...carried, ...text }).some(([k, v]) => !VALUE.test(k) && (typeof v !== "string" || (v.trim() && !NONE.test(v))));
@@ -1166,7 +1171,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const textIn = Object.fromEntries(Object.entries({ ...kept, ...(held && { size: String(held.size) }), ...carried, ...text }).filter(([slot]) => !left.has(slot)));
       const fills = Object.entries(textIn) as [string, string | Paragraph[]][];
       // A built-in that adapts draws itself for what is filled in: items left out go, short text sets larger.
-      const given = Object.fromEntries(fills.map(([slot, v]) => [slot, typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")]));
+      const given = Object.fromEntries(fills.map(([slot, v]) => [slot, asText(v)]));
       if (left.has("unit")) given.unit = ""; // no line, and no room kept for one
       let children = structuredClone(design.build ? design.build(given, deck.theme, op.fit, ts, deck.recipe, room) : design.elements);
       // A body layout given a title draws the recipe's content title over itself (r3 C3), its block laid out under it.
@@ -1254,7 +1259,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         }
         if (c.kind === "furniture") children = clearOfImages(children, slide.elements);
       }
-      const unitLine = children.find((e) => e.name === "unit")?.paragraphs?.map((p) => p.runs.map((r) => r.text).join("")).join("\n");
+      const unitLine = flat(children.find((e) => e.name === "unit")?.paragraphs);
       if (c.id === "chart-focus" && unitLine && unitLine === headerUnit(given.chart)) {
         look.unit = unitLine;
         if (!nested && !("unit" in text) && unitLine !== autoUnit) litNotes.push(`insertComponent "${c.id}": the unit line ("${unitLine}") is the series header's; "unit" sets other words, "unit":"none" leaves it off`);
@@ -1368,7 +1373,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       const boxRec = Object.fromEntries(Object.entries(nested ? was ?? {} : { ...drawnBox, ...moved }).filter(([, v]) => v !== undefined).map(([key, v]) => [key, Math.round(v! * 100) / 100])) as NonNullable<GroupEl["component"]>["box"];
       // With it, where the body is drawn, so a later move of the group (by any path) moves the box with it.
       for (const { el: e } of walk((el as GroupEl).children)) if (e.type === "chart" && drawnCharts.has(slotOf(e))) look[slotOf(e)] = JSON.stringify({ ...drawnCharts.get(slotOf(e)), w: round2(e.w) });
-      (el as GroupEl).component = { id: c.id, options: { ...kept, ...lit, ...(twice && { label: ((v) => (typeof v === "string" ? v : v.map((p) => p.runs.map((r) => r.text).join("")).join("\n")))(text.label ?? carried.label) }), ...(nested ? {} : Object.fromEntries(Object.entries(asked).filter(([k, v]) => applies(k, v)))) }, ...(Math.abs(k - 1) > 0.01 && { scale: Math.round(k * 1000) / 1000 }), ...(boxRec && Object.keys(boxRec).length && { box: boxRec }), at: atOf(el as GroupEl), ...(c.imageSlots?.includes("image") && scrimOf(el) && { scrim: scrimOf(el) }), ...(Object.keys(look).length && { look }) };
+      (el as GroupEl).component = { id: c.id, options: { ...kept, ...lit, ...(twice && { label: asText(text.label ?? carried.label) }), ...(nested ? {} : Object.fromEntries(Object.entries(asked).filter(([k, v]) => applies(k, v)))) }, ...(Math.abs(k - 1) > 0.01 && { scale: Math.round(k * 1000) / 1000 }), ...(boxRec && Object.keys(boxRec).length && { box: boxRec }), at: atOf(el as GroupEl), ...(c.imageSlots?.includes("image") && scrimOf(el) && { scrim: scrimOf(el) }), ...(Object.keys(look).length && { look }) };
       // A replaced group keeps its id (animations and references stay) and its name.
       if (old) { el.id = old.el.id; if (op.name === undefined) el.name = old.el.name; if (old.el.locked) el.locked = true; }
       slide.elements.splice(index, 0, el);
@@ -1406,7 +1411,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         // which said nothing).
         if (c.id === "pricing" && main !== undefined && Math.abs(k - 1) <= 0.01) {
           const over = [...walk([fin]), ...s2.elements.map((el) => ({ el }))].map((x) => x.el).filter((e) => e.type === "text" && slotOf(e) === "title"), head = Math.max(0, ...over.flatMap((e) => (e.paragraphs ?? []).flatMap((p) => p.runs.map((r) => r.size ?? 0))));
-          const longest = walk([fin]).map((x) => x.el).filter((e) => /^price-\d+$/.test(slotOf(e))).map((e) => (e.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join(" ").trim()).sort((a, b) => b.length - a.length)[0];
+          const longest = walk([fin]).map((x) => x.el).filter((e) => /^price-\d+$/.test(slotOf(e))).map((e) => flatLine(e.paragraphs ?? []).trim()).sort((a, b) => b.length - a.length)[0];
           const size = asked.size ?? kept.size, capped = size !== undefined && Number(size) <= main + 1, holds = !capped && size === undefined && !!held && held.size <= main + 1;
           if (head && main <= head) d.notes.push(`insertComponent "pricing": the prices ${capped ? `are at ${main}px, as "size" caps them` : holds ? `are at ${main}px, held at their size on slide ${held.slide}` : `stop at ${main}px, as large as "${longest}" fits its column`}, ${main < head ? "under" : "no larger than"} the title's ${Math.round(head)}px, so the two compete (lint weak-hierarchy): ${capped ? `give a larger "size"` : holds ? `shorten the longest price there, so both can be set larger` : `write the longest price shorter (thousands or ten-thousands as its unit), say a word the prices share ("${/^\D{1,4}?(?=[ \d])/.exec(longest ?? "")?.[0].trim() || "from"}", the period) once in the title or the source line, or show two tiers`}`);
         }
@@ -1414,7 +1419,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const want = Number(asked.size), role = SIZE_ROLE[c.id], caption = c.id === "image-full" ? walk([fin]).map((x) => x.el).find((e) => slotOf(e) === "caption") : undefined;
         const sized = caption ? Math.round(Math.max(...caption.paragraphs!.flatMap((p) => p.runs.map((r) => r.size ?? 0)))) : main;
         if (want > 0 && sized !== undefined && want > sized + 1 && Math.abs(k - 1) <= 0.01) {
-          const main = sized, words = walk((fin as GroupEl).children).map((x) => x.el).filter((e) => (e.paragraphs ?? []).some((p) => p.runs.some((r) => Math.round(r.size ?? 0) === main))).map((e) => e.paragraphs!.map((p) => p.runs.map((r) => r.text).join("")).join(" "));
+          const main = sized, words = walk((fin as GroupEl).children).map((x) => x.el).filter((e) => (e.paragraphs ?? []).some((p) => p.runs.some((r) => Math.round(r.size ?? 0) === main))).map((e) => flatLine(e.paragraphs!));
           const top = role && face(role, ts, words.some((w) => /[가-힯]/.test(w))).size[1];
           const longest = words.sort((a, b) => b.length - a.length)[0];
           d.notes.push(`insertComponent "${c.id}": "size":"${asked.size}" is the most it may take and is not reached: drawn at ${main}px, ${top && main >= top - 1 ? `the ${role} role's largest in this deck's scale` : `as large as ${longest ? `"${longest}" fits` : "its words fit"} in the layout's width and room`}; ${top && main >= top - 1 ? `${top}px is the size to hold the deck's at` : `shorten it, or hold the others at ${main}px with "size":"${main}"`}`);

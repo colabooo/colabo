@@ -1,4 +1,5 @@
 import { newId, SLIDE_W, type Cell, type Paragraph, type TableEl, type TableRules } from "./model";
+import { paragraphsToText } from "./text";
 import { CELL_PAD, CELL_RUN_SIZE } from "./textLayout";
 
 const sum = (ns: number[]) => ns.reduce((a,b) => a+b,0);
@@ -169,7 +170,7 @@ const NUMBER = /^[-+−–]?[$₩€£¥]?\s*[\d][\d,.]*\s*(%p?|%|[a-zA-Z]{0,3}|
 /** Whether `s` reads as a figure ("1,284", "+9.6%", "−0.1%p", "₩12억", "3.2 x", "12억 원"). */
 export const isFigure = (s: string) => NUMBER.test(s.trim());
 const TOTAL = /^(합계|총계|소계|계|total|subtotal|sum)(?=[\s:(]|$)/iu;
-const cellText = (c: Cell) => c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n").trim();
+const cellText = (c: Cell) => paragraphsToText(c.paragraphs).trim();
 
 /** A new table's look (the default when it is added without `rules` or `stroke`): a header row over a 2px text-colour
  * rule, 1px rules between rows and at the foot, no vertical lines, 12px between columns, columns whose body

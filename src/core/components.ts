@@ -13,6 +13,7 @@ import { ElementSchema, HexColor, mapPaint, resolveColor, slotOf, type Element, 
 import { CELL_PAD, CELL_RUN_SIZE, LINE_HEIGHT, linePx, listIndent, RUN_SIZE } from "./textLayout";
 import { GENERIC_ADVANCES, runAdvances, runType, textAdvance, type Advances } from "../fonts/registry";
 import { keepGrid } from "./table";
+import { flatLine, paragraphsToText } from "./text";
 import { normalize, walk } from "./tree";
 import { LADDER, covers, face, koBand, mode as kbMode, num as kbNum, roleLadder, type ScaleId } from "../kb";
 
@@ -134,12 +135,11 @@ export function roleStyle(role: Role, scale: ScaleId, hangul: boolean, more: Sty
   return { size: f.size[1], lh: f.lineHeight, ...(f.tracking && { tracking: f.tracking }), ...(heading ? { font: "heading" } : f.font === "mono" ? { font: "mono" } : {}),
     ...(!heading && f.weight !== 400 && { weight: f.weight }), ...more };
 }
-const allText = (el: Element) => (el.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n");
 /** A filled slot set in its role for its text (a build's slot: everything but the size it chose): the largest run at the role's top size (the others in proportion, so a
  * unit stays half the number), the role's line height and tracking, and a body role's weight (bold runs kept). */
 export function setRole(el: Element, role: Role, scale: ScaleId, resize = true): Element {
   if ((el.type !== "text" && el.type !== "shape") || !el.paragraphs?.length) return el;
-  const f = face(role, scale, HANGUL.test(allText(el))), heading = HEADING_ROLES.has(role);
+  const f = face(role, scale, HANGUL.test(paragraphsToText(el.paragraphs ?? []))), heading = HEADING_ROLES.has(role);
   const base = Math.max(...el.paragraphs.flatMap((p) => p.runs.map((r) => r.size ?? RUN_SIZE)));
   // A build that sized the slot itself (resize false) keeps its size; the role still sets the rest.
   const sized = (resize ? scaleType(el, f.size[1] / base) : el) as TextEl;
@@ -1996,12 +1996,12 @@ export function roleSizes(g: Element): Map<string, number> {
   const fam = familyOf(g, id);
   // A before-after's heads are figures only when both are (r6 review: "3일" beside "실시간" is lead text, as the layout
   // draws it, and was recorded at 32px as the figures' size).
-  const head = (n: string) => { const e = walk(g.children).find((x) => slotOf(x.el) === n)?.el; return (e?.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n").split("\n")[0]; };
+  const head = (n: string) => { const e = walk(g.children).find((x) => slotOf(x.el) === n)?.el; return paragraphsToText(e?.paragraphs ?? []).split("\n")[0]; };
   const figures = isFigure(head("before")) && isFigure(head("after"));
   for (const { el } of walk(g.children)) {
     const slot = slotOf(el);
     if (!ROLE_SLOT.test(slot) || (el.type !== "text" && el.type !== "shape")) continue;
-    const runs = (el.paragraphs ?? []).flatMap((p) => p.runs).filter((r) => r.text.trim()), t = (el.paragraphs ?? []).map((p) => p.runs.map((r) => r.text).join("")).join("\n");
+    const runs = (el.paragraphs ?? []).flatMap((p) => p.runs).filter((r) => r.text.trim()), t = paragraphsToText(el.paragraphs ?? []);
     if (!runs.length || COUNTER.test(t)) continue;
     // A before-after's two figures are one role (a sentence there is lead text, not a display size).
     const pair = /^(before|after)$/.test(slot);
@@ -2377,7 +2377,7 @@ export function tightTable(t: TableEl, room: number, scale: ScaleId): TableEl {
 export function growTable(t: TableEl, room: number, scale: ScaleId, theme?: Theme): TableEl {
   const head = t.rows[0], R = t.rows.length, want = R > 1 ? Math.floor((room - head) / (R - 1)) : 0, base = 22;
   if (!t.rules || R < 2 || t.rows.slice(1).some((h) => h < 88) || want <= 88) return t;
-  const texts = t.cells.slice(1).flatMap((row) => row.map((c, k) => ({ t: c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n"), w: t.columns[k] - 2 * (t.padding ?? 12) })));
+  const texts = t.cells.slice(1).flatMap((row) => row.map((c, k) => ({ t: paragraphsToText(c.paragraphs), w: t.columns[k] - 2 * (t.padding ?? 12) })));
   const hg = hangulIn(...texts.map((x) => x.t)), st = roleStyle("body", scale, hg), fc = faceOf(theme, st);
   const keeps = (z: number) => texts.every((x) => !x.t.trim() || textLines(x.t, z, x.w, fc) <= textLines(x.t, base, x.w, fc));
   const ups = [...new Set([...roleLadder("body", scale, hg), ...roleLadder("lead", scale, hg)])].filter((z) => z > base && keeps(z)).sort((a, b) => a - b);
@@ -2386,7 +2386,7 @@ export function growTable(t: TableEl, room: number, scale: ScaleId, theme?: Them
   // The header row keeps the table's proportion to its body (18 : 22), its label type stepping up with it (r5 review:
   // a 32px body under its 18px header read as two tables), its row taller by its type's growth.
   // A header label that would take another line at that size steps back down (a narrow figure column).
-  const heads = t.cells[0].map((c, k) => ({ t: c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n"), w: t.columns[k] - 2 * (t.padding ?? 12) }));
+  const heads = t.cells[0].map((c, k) => ({ t: paragraphsToText(c.paragraphs), w: t.columns[k] - 2 * (t.padding ?? 12) }));
   const headKeeps = (s: number) => heads.every((x) => !x.t.trim() || textLines(x.t, s, x.w, fc) <= textLines(x.t, 18, x.w, fc));
   let hz = t.header ? Math.max(18, Math.round((z * 18) / base / 2) * 2) : undefined;
   while (hz !== undefined && hz > 18 && !headKeeps(hz)) hz -= 2;
@@ -2520,7 +2520,7 @@ function withCredit(els: Element[], scale: ScaleId, value: string, theme?: Theme
  * ("left,right,right" or "l,r,r"). A list that does not match the table's columns is left out. */
 /** The row (index) a table's `focus` names: a body row's number (1 = the first under the header), or its first cell's words. */
 export function litRowOf(t: TableEl, focus: string | undefined): number | undefined {
-  const k = focus?.trim(), h = t.header ? 1 : 0, words = (c: TableEl["cells"][number][number]) => c.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ").trim();
+  const k = focus?.trim(), h = t.header ? 1 : 0, words = (c: TableEl["cells"][number][number]) => flatLine(c.paragraphs).trim();
   if (!k || /^(0|none)$/i.test(k)) return undefined;
   const byName = t.cells.findIndex((row, r) => r >= h && words(row[0]) === k), r = byName >= 0 ? byName : /^\d+$/.test(k) ? Number(k) - 1 + h : -1;
   return r >= h && r < t.rows.length ? r : undefined;
@@ -2535,7 +2535,7 @@ export function litTable(t: TableEl, focus: string | undefined): TableEl {
   return at === undefined ? t : { ...t, cells: t.cells.map((row, r) => (r !== at ? row : row.map((c, k): Cell => ({ ...c, fill: c.fill ?? "surface", paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, weight: Math.max(litWeight(k), x.weight ?? 0), ...(!k && x.color === undefined && { color: "accent1" }) })) })) })))) };
 }
 /** A row's name: its first cell's words. */
-export const rowWords = (row: Cell[]) => row[0].paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ").trim();
+export const rowWords = (row: Cell[]) => flatLine(row[0].paragraphs).trim();
 /** The row lit now. The group's record (`look`) says which was lit (`row`: its place and its name): that row, wherever it has
  * moved (a row put over it by hand, W6 re-review n7), lit or set plain by hand since: a row the user made look lit is theirs
  * (W6 review 4 n2). With its name edited, the one at `focus`'s or its old place or the only one that looks lit (on a fill, or
@@ -2724,7 +2724,7 @@ const squeezeSizes = (size: number) => [0.9, 0.8, 0.7].map((k) => Math.round(siz
 export function fitSlot(el: Element, ladder: number[], theme?: Theme, squeeze = 0, koFloor = false, minSize = 0, follow = false): Element {
   if (el.type !== "text" || !(ladder.length || squeeze)) return el;
   const base = Math.max(...el.paragraphs.flatMap((p) => p.runs.map((r) => r.size ?? RUN_SIZE)));
-  const text = el.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n");
+  const text = paragraphsToText(el.paragraphs);
   // With koFloor (a deck with a recipe), Hangul set smaller keeps at least its size band's line height (ko.lineHeight.min).
   const own = el.paragraphs[0]?.lineHeight ?? 1.2, floor = koFloor && HANGUL.test(text);
   const lhAt = (s: number) => (floor ? Math.max(own, kbNum("ko.lineHeight.min", koBand(s))) : own);

@@ -1,7 +1,7 @@
 import type { Animation, Deck, Element, Paint, Paragraph, Slide } from "./model";
 import { walk } from "./tree";
 import { MIX_CLASS, recipeLine, recipeOf } from "./recipes";
-import { BUILTIN_IDS } from "./components";
+import { layoutOfGroup } from "./record";
 
 const MAX = 80;
 
@@ -83,11 +83,8 @@ export function mixLine(deck: Deck): string {
   const r = recipeOf(deck.recipe);
   // The close is the last slide with a closing layout; slides after it are an appendix, not presented, and outside the
   // mix (r5 C12: the appendix was set aside as the close and the real close counted as evidence).
-  // A group is the layout its insert record names (r6 review: a statement's group re-run as a closing keeps the name
-  // "statement"), else the one its name is.
-  const layoutOf = (e: Slide["elements"][number]) => e.type !== "group" ? undefined : e.component && BUILTIN_IDS.has(e.component.id) ? e.component.id : [e.name, e.name.replace(/-\d+$/, "")].find((n) => BUILTIN_IDS.has(n));
   const FURNITURE = new Set(["page-furniture", "deck-mark", "agenda-tracker"]);
-  const idsOf = (s: Slide) => s.elements.map(layoutOf).filter((x): x is string => !!x && !FURNITURE.has(x));
+  const idsOf = (s: Slide) => s.elements.map(layoutOfGroup).filter((x): x is string => !!x && !FURNITURE.has(x));
   const CLOSE = /^(closing|closing-line)$/;
   const counted = countedSlides(deck), isClose = (s: Slide) => idsOf(s).some((id) => CLOSE.test(id));
   const closeAt = counted.map(isClose).lastIndexOf(true), end = closeAt > 0 ? closeAt : counted.length - 1, after = counted.slice(end + 1);
@@ -104,9 +101,9 @@ export function mixLine(deck: Deck): string {
   const THANKS = [/감사(합니다|드립니다|드려요|해요|했습니다)/, /^(끝까지|들어|경청|참석|함께|시간).*감사\s*[.!]?$/, /^\W*감사(의 (말|말씀|인사))?\s*[.!]?$/, /고맙(습니다|네요|다|워요)/,
     /질문\s*(있으|있나|받|주세|주십|환영|시간|하세|해\s*주)/, /^\W*질문(과 답변|\s*(및|·|과)\s*(답변|토론))?\s*[.!?]?$/, /궁금(한|하신)\s*(점|것|게|내용)[^,]*(있|물|여쭤|말씀|질문|주세|문의)/, /궁금하(세요|신가요|시면|면)/, /(물어|여쭤)\s*(보|봐)(세요|주세요|십시오|시면|\s*주)/, /^\W*문의\s*(사항|처)?\s*[.!]?$/, /문의\s*(사항|처)?\s*(주세요|주십|바랍니다|환영|:)/,
     /^\W*Q\s*&\s*A\W*$/i, /Q\s*&\s*A\s*(시간|세션|session|time)/i, /\bthank\s+you\b/i, /^\W*(many )?thanks\W*$/i, /^\W*thanks\b(?! to\b)[^.]*\b(listening|coming|joining|time|attention)\b/i, /^\W*(any |your |more )?questions?\W*$/i, /\b(take|welcome|have|any) (your |any )?questions\b/i];
-  const lines = (s: Slide) => walk(s.elements.filter((e) => !FURNITURE.has(layoutOf(e) ?? ""))).flatMap((n) => n.el.paragraphs ?? []).flatMap((p) => p.runs.map((x) => x.text).join("").split("\n")).map((t) => t.trim()).filter(Boolean);
+  const lines = (s: Slide) => walk(s.elements.filter((e) => !FURNITURE.has(layoutOfGroup(e) ?? ""))).flatMap((n) => n.el.paragraphs ?? []).flatMap((p) => p.runs.map((x) => x.text).join("").split("\n")).map((t) => t.trim()).filter(Boolean);
   const thanks = (s: Slide) => lines(s).some((t) => THANKS.some((r) => r.test(t)));
-  const words = (s: Slide) => walk(s.elements.filter((e) => !FURNITURE.has(layoutOf(e) ?? ""))).flatMap((n) => n.el.paragraphs ?? []).map((p) => p.runs.map((x) => x.text).join("")).join(" ");
+  const words = (s: Slide) => walk(s.elements.filter((e) => !FURNITURE.has(layoutOfGroup(e) ?? ""))).flatMap((n) => n.el.paragraphs ?? []).map((p) => p.runs.map((x) => x.text).join("")).join(" ");
   const quiet = (s: Slide) => !APPENDIX.test(words(s)) && !walk(s.elements).some((n) => n.el.type === "table" || n.el.type === "chart") && idsOf(s).length > 0 && idsOf(s).every((id) => MIX_CLASS[id] === "statement" || CLOSE.test(id));
   const tail = after.findIndex((s) => !quiet(s)), lead = tail < 0 ? after : after.slice(0, tail), appendix = tail < 0 ? [] : after.slice(tail);
   const closing = lead.filter(thanks), unclear = lead.filter((s) => !thanks(s));

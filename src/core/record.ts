@@ -102,7 +102,8 @@ export function keepIds(g: GroupEl, old: GroupEl): GroupEl {
 }
 /** The built-in a top-level group was inserted as, from its name ("metric-grid-2": itself, "process-2": process). */
 export const componentIdOf = (name: string) => [name, name.replace(/-\d+$/, "")].find((n) => BUILTIN_IDS.has(n));
-/** The built-in a group was inserted as. */
+/** The built-in a group was inserted as: the one its insert record names (r6 review: a statement's group re-run as a closing
+ * keeps the name "statement"), else the one its name is. */
 export const layoutOfGroup = (e: Element) => e.type !== "group" ? undefined : e.component && BUILTIN_IDS.has(e.component.id) ? e.component.id : componentIdOf(e.name);
 /** Recorded slots that cannot be (W5 re-review n2: a file edited by hand, its group's replace failed): one the layout has not,
  * or one two parts claim. Such a part is read by its name's number, off by as much as the group's other parts are (of two

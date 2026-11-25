@@ -2,13 +2,13 @@ import { gradientOf, type Paint, type Deck, type Element, type Slide, type Theme
 import { leaves } from "../core/tree";
 import { RUN_SIZE } from "../core/textLayout";
 import { runType } from "../fonts/registry";
-import { contrastRatio } from "../core/color";
+import { contrastRatio, overHex } from "../core/color";
 import { cellColours, getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { busyShare, calmAdvice, inBand, inkOf } from "../core/components";
 import { RULES, num } from "../kb";
 import { paras, hasText, q, layoutOf, FURNITURE, shownOpacity } from "./common";
-import { hexOf, paintHexes, alphaOf, over, layer, isGradient, gradientAt } from "./paint";
+import { hexOf, paintHexes, alphaOf, layer, isGradient, gradientAt } from "./paint";
 
 // ---- depth (plan repo specs/design-system.md 6.1, 7.2, 7.3): gradients, text over photos, one photo treatment ----
 /** What carries a gradient on a slide: the background, shapes (a radial one is a glow) and text elements with gradient runs. */
@@ -74,14 +74,14 @@ export function textOnImage(theme: Theme, slide: Slide, els: Element[], strict: 
         let cells = ["#808080"];
         if (asset?.grid && c) {
           const u = c.l + ((x - img.x) / (img.w || 1)) * (1 - c.l - c.r), v = c.t + ((y - img.y) / (img.h || 1)) * (1 - c.t - c.b);
-          cells = cellColours(asset, Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))).map((cell) => over(cell.slice(0, 7), alphaOf(cell), floor));
+          cells = cellColours(asset, Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))).map((cell) => overHex(cell.slice(0, 7), alphaOf(cell), floor));
         }
         cells.forEach((cell, k) => {
           let under = cell;
           for (const s of scrims) {
             const g = gradientOf(theme, s.fill), hex = hexOf(theme, typeof s.fill === "string" ? s.fill : "") ?? "#000000";
             const at = g ? gradientAt(theme, g, s, x, y) : { hex: hex.slice(0, 7), alpha: alphaOf(hex) };
-            under = over(at.hex, at.alpha * opacity(s), under);
+            under = overHex(at.hex, at.alpha * opacity(s), under);
           }
           for (const fg of fgs) {
             const ratio = contrastRatio(fg, under);

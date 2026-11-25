@@ -1,7 +1,7 @@
 import { HexColor, gradientOf, resolveColor, type Paint, type Element, type Slide, type Theme } from "../core/model";
 import { RUN_SIZE } from "../core/textLayout";
 import { runType } from "../fonts/registry";
-import { contrastRatio, hue, luminance } from "../core/color";
+import { contrastRatio, hue, luminance, overHex } from "../core/color";
 import { paras, q } from "./common";
 
 // Tokens resolve through the theme; anything else (e.g. "white") is not checkable. Shorthand (#rgb, #rgba) comes out
@@ -25,14 +25,12 @@ export function paintHexes(theme: Theme, p: Paint, under?: string): string[] | u
     const a = s.a * alphaOf(hex);
     if (a >= 1) { out.push(hex.slice(0, 7)); continue; }
     if (!under) return undefined;
-    out.push(over(hex.slice(0, 7), a, under));
+    out.push(overHex(hex.slice(0, 7), a, under));
   }
   return out;
 }
 // #rgba / #rrggbbaa below full alpha lets what's behind show through.
 export const alphaOf = (hex: string) => (hex.length === 5 ? parseInt(hex[4].repeat(2), 16) : hex.length === 9 ? parseInt(hex.slice(7), 16) : 255) / 255;
-/** `hex` at alpha `a` composited over `under` (both #rrggbb). */
-export const over = (hex: string, a: number, under: string) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * a + parseInt(under.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, "0")).join("");
 const opaque = (hex: string) => (hex.length === 5 ? hex[4].repeat(2) : hex.length === 9 ? hex.slice(7) : "ff").toLowerCase() === "ff";
 // What an element shows behind text: its raw fill when solid; null when it shows pixels we can't
 // compute (an image, a translucent shape or alpha fill); undefined when it isn't a backdrop
@@ -117,5 +115,5 @@ export function gradientAt(theme: Theme, g: NonNullable<ReturnType<typeof gradie
   const j = s.findIndex((p) => p.pos >= k), b = s[j < 0 ? s.length - 1 : j], a0 = s[j < 0 ? s.length - 1 : Math.max(0, j - 1)];
   const f = b.pos === a0.pos ? 0 : (k - a0.pos) / (b.pos - a0.pos);
   const ca = hexOf(theme, a0.color) ?? "#000000", cb = hexOf(theme, b.color) ?? "#000000";
-  return { hex: over(cb.slice(0, 7), f, ca.slice(0, 7)), alpha: (a0.alpha ?? 1) * alphaOf(ca) * (1 - f) + (b.alpha ?? 1) * alphaOf(cb) * f };
+  return { hex: overHex(cb.slice(0, 7), f, ca.slice(0, 7)), alpha: (a0.alpha ?? 1) * alphaOf(ca) * (1 - f) + (b.alpha ?? 1) * alphaOf(cb) * f };
 }

@@ -18,6 +18,9 @@ export function contrastRatio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** `top` at alpha `a` over `under` (#rrggbb). */
+export const overHex = (top: string, a: number, under: string) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(top.slice(i, i + 2), 16) * a + parseInt(under.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, "0")).join("");
+
 // h in degrees, s and l in percent.
 export function hue(hex: string): { h: number; s: number; l: number } {
   const [r, g, b] = rgb(hex).map((v) => v / 255);

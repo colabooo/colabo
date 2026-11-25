@@ -1,7 +1,7 @@
 // Words over a photo: the scrim that keeps them readable, how busy the photo is under them, and the calmest crop.
 import { cellColours, getAsset, type Asset } from "../assets";
 import { imageSourceRect } from "../image";
-import { contrastRatio } from "../color";
+import { contrastRatio, overHex } from "../color";
 import { shade } from "../tint";
 import { resolveColor, slotOf, type Element, type Gradient, type ImageEl, type ShapeEl, type TextEl, type Theme } from "../model";
 import { RUN_SIZE } from "../textLayout";
@@ -9,8 +9,6 @@ import { runType } from "../../fonts/registry";
 import { num as kbNum } from "../../kb";
 
 const hex6 = (c: string) => (c.length <= 5 ? `#${[...c.slice(1, 4)].map((h) => h + h).join("")}` : c.slice(0, 7));
-/** `top` at alpha `a` over `under` (#rrggbb). */
-const overHex = (top: string, a: number, under: string) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(top.slice(i, i + 2), 16) * a + parseInt(under.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, "0")).join("");
 /** The three stops (y 0, 0.5, 1) of a scrim meeting every point's need (`y` 0–1 down the photo, alpha `a`). */
 export function scrimStops(need: { y: number; a: number }[]): number[] {
   // The middle stop sets the other two: each end stop is the least that meets its half's points along a straight line,

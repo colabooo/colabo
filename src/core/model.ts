@@ -90,10 +90,10 @@ export const ShapeElSchema = z.strictObject({
   verticalAlign: z.enum(["top", "middle", "bottom"]).optional(),
 });
 export type ShapeEl = z.infer<typeof ShapeElSchema>;
-/** The stroke a shape draws: its own, else a 2px text-coloured one for lines and none for other shapes. Width 0 draws no line. */
 /** Where text sits vertically: text boxes default to top, shapes to middle; a line's label is always centred. */
 export const textVAlign = (el: TextEl | ShapeEl) =>
   el.type === "text" ? el.verticalAlign ?? "top" : el.geometry === "line" ? "middle" : el.verticalAlign ?? "middle";
+/** The stroke a shape draws: its own, else a 2px text-coloured one for lines and none for other shapes. Width 0 draws no line. */
 export const shapeStroke = (el: ShapeEl) => el.stroke ?? (el.geometry === "line" ? { color: "text", width: 2 } : undefined);
 
 const CropSchema = z.strictObject({ l: z.number().min(0).max(1), t: z.number().min(0).max(1), r: z.number().min(0).max(1), b: z.number().min(0).max(1) })

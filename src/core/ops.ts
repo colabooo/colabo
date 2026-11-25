@@ -60,7 +60,6 @@ const unitRuns = (ps: Paragraph[], size: number | undefined): Paragraph[] => ps.
     return to > from ? [{ ...r, text: text.slice(from, to), ...(k.half && { size: Math.round(size! * 5) / 10 }) }] : [];
   })) };
 });
-/** update text: lines, or paragraphs whose runs set only what they change. */
 /** Words, paragraphs, or a number as its words ("size": 96, "focus": 2). */
 const TextValue = z.union([z.string(), z.number().transform(String), z.array(ParagraphSchema)]);
 /** update style: run fields laid over every run, and the paragraph's alignment, line height and list (null: none). */
@@ -118,8 +117,8 @@ const asText = (v: string | Paragraph[]) => (typeof v === "string" ? v : paragra
 /** The same on one line; "" for anything else. */
 const asLine = (v: unknown) => (typeof v === "string" ? v : Array.isArray(v) ? flatLine(v as Paragraph[]) : "");
 
-/** Where a report page's body area starts: 36px under its head message (y 244 under a one-line head), never above 244. */
 const NONE_TEXT = /^\s*none\s*$/i;
+/** Where a report page's body area starts: 36px under its head message (y 244 under a one-line head), never above 244. */
 const pageBodyTop = (page: GroupEl) => {
   const head = walk([page]).map((n) => n.el).filter((e) => e.name === "headline" || e.name === "title");
   return Math.max(244, ...head.map((e) => Math.ceil(e.y + e.h) + 36));
@@ -223,8 +222,8 @@ export const OpSchema = z.discriminatedUnion("op", [
 ]);
 export type Op = z.infer<typeof OpSchema>;
 
-/** `saved`: components the batch's saveComponent ops made, for the caller to write to the library. */
-/** `ran` (player only): how many ops ran before the stop; absent when none did. */
+/** `saved`: components the batch's saveComponent ops made, for the caller to write to the library.
+ * `ran` (player only): how many ops ran before the stop; absent when none did. */
 export type ApplyResult = { ok: true; deck: Deck; created: string[]; saved?: Component[]; notes?: string[] } | { ok: false; index: number; message: string; ran?: number };
 
 class OpError extends Error {}
@@ -407,7 +406,6 @@ function checkColor(deck: Deck, c: string | undefined) {
   fail(`colour '${c}' is not a theme token (${Object.keys(deck.theme.colors).join(", ")}) or #hex`);
 }
 
-/** Checks only the given element fields, so untouched legacy colours keep loading and editing. */
 /** A paint: a colour (checkColor), a theme gradient the deck has, or a gradient whose stops are colours. */
 function checkPaint(deck: Deck, p: Paint | undefined) {
   if (p === undefined) return;
@@ -417,6 +415,7 @@ function checkPaint(deck: Deck, p: Paint | undefined) {
   if (!names.includes(p.slice(9))) fail(`'${p}' is not one of this theme's gradients (${names.length ? names.map((n) => `gradient.${n}`).join(", ") : "it has none; use a gradient {kind, angle, stops} or a preset with gradients"})`);
 }
 
+/** Checks only the given element fields, so untouched legacy colours keep loading and editing. */
 function checkElementColors(deck: Deck, el: Partial<Element>, keys: string[]) {
   if (keys.includes("fill") && el.type === "shape") checkPaint(deck, el.fill);
   if (keys.includes("shadow") && el.type === "image") checkColor(deck, el.shadow?.color);
@@ -444,8 +443,8 @@ const taken = (name: string) => fail(`element name '${name}' already exists on t
 const namesOn = (slide: { elements: Element[] }) => new Set(walk(slide.elements).map((n) => n.el.name));
 
 /** A new element from `given` (a group with its children) with fresh ids and defaults, its names added to `names`.
- * A given top-level name already taken fails; descendants get a unique name instead (copies of a group). */
-/** `part`: inside a component's group, where a renamed descendant records the slot it is (model slotOf). */
+ * A given top-level name already taken fails; descendants get a unique name instead (copies of a group).
+ * `part`: inside a component's group, where a renamed descendant records the slot it is (model slotOf). */
 function build(deck: Deck, given: unknown, names: Set<string>, top: boolean, part = false): Element {
   if (typeof given !== "object" || given === null || Array.isArray(given)) return fail("group children must be element objects");
   const { id: _ignored, ...g } = given as Record<string, unknown>;

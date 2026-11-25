@@ -93,10 +93,10 @@ export const tableProps = (t:TableEl) => ({columns:t.columns,rows:t.rows,cells:t
 type Stroke = { color: string; width: number };
 type Side = Stroke | null;
 const line = (s: Stroke | undefined): Side => (s && s.width > 0 ? s : null);
-/** The stroke of horizontal grid line `k` (0 = top edge … rows = bottom edge) and vertical line `k` (0 = left edge). */
 /** The stroke of the emphasised column's frame. */
 const frame = (t: TableEl) => line(t.emphasisColumn?.rule ?? { color: "text", width: 2 });
-/** `col`: the segment of the line over that column (the emphasised column closes its frame at the top and bottom edges). */
+/** The stroke of horizontal grid line `k` (0 = top edge … rows = bottom edge) and vertical line `k` (0 = left edge).
+ * `col`: the segment of the line over that column (the emphasised column closes its frame at the top and bottom edges). */
 export function hRule(t: TableEl, k: number, col?: number): Side {
   const e = t.emphasisColumn;
   if (e && col === e.index && (k === 0 || k === t.rows.length)) return frame(t);
@@ -196,8 +196,8 @@ export const keepGrid = <E extends { type: string }>(el: E): E =>
  * the first column twice as wide as the others when there are three or more, header row and body rows at `t`'s own
  * heights, body rows shortened (to 36 at least) when the table would grow past `room` px. Cells take the run style of
  * the cell in the same column of `t`'s first row (header) or second row (body); a ruled table re-reads which columns
- * hold figures and whether the last row is a total. */
-/** `fill`: rows of a short table open up (to 88px) so it reaches that height, as a table set for the page, not a strip. */
+ * hold figures and whether the last row is a total.
+ * `fill`: rows of a short table open up (to 88px) so it reaches that height, as a table set for the page, not a strip. */
 export function fillTable(t: TableEl, tsv: string, room = Infinity, fill = 0): TableEl {
   const lines = tsv.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map((l) => l.split("\t"));
   const R = Math.max(1, lines.length), C = Math.max(1, ...lines.map((l) => l.length));

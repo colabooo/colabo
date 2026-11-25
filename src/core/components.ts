@@ -58,9 +58,9 @@ export type Component = { id: string; name: string; x: number; y: number; w: num
   ties?: Record<string, string[]>;
   /** Built-ins: slots whose first line names the thing (text colour, weight 600) and whose later lines are context (muted). */
   twoTone?: RegExp };
-/** `recipe`: the deck's; without one (an old deck) long text may step under the body minimum rather than overflow. */
+/** `recipe`: the deck's; without one (an old deck) long text may step under the body minimum rather than overflow.
+ * `room`: the height an insert gives the block (insertComponent h); builds that lay rows out spread them over it. */
 export type Build = (fill: Fill, theme?: Theme, squeeze?: Squeeze, scale?: ScaleId, recipe?: string, room?: number) => Element[];
-/** `room`: the height an insert gives the block (insertComponent h); builds that lay rows out spread them over it. */
 /** A scale's own design of a component: its elements or a build, with its own fit ladders, roles and extra slots. */
 export type Variant = { elements?: Element[]; build?: Build; fit?: Record<string, number[]>; roles?: Record<string, Role>; slots?: string[] };
 export type Role = "hero" | "display" | "statement" | "title" | "lead" | "body" | "label" | "caption" | "data";
@@ -238,8 +238,8 @@ export function textLines(text: string, size: number, width: number, face: Face 
   }, 0);
 }
 const fits = (text: string, size: number, width: number, lines: number, face?: Face) => textLines(text, size, width * 0.94, face) <= lines;
-/** Width of a number slot's value with its unit and a leading qualifier at half size (figureParts). */
 const width = (t: string, size: number, face: Face) => textAdvance(t, face(size)) * size;
+/** Width of a number slot's value with its unit and a leading qualifier at half size (figureParts). */
 const numberWidth = (t: string, size: number, face: Face = generic) => { const u = figureParts(t); return u ? u.reduce((w, k) => w + width(t.slice(k.from, k.to), k.half ? size / 2 : size, face), 0) : width(t, size, face); };
 const filled = (f: Fill) => Object.values(f).some((v) => v.trim() !== "");
 /** How many items an insert fills: the highest N among slots matching `re` (N in its first group) that have text,
@@ -252,8 +252,8 @@ function count(f: Fill, re: RegExp, min: number, max: number): number {
 }
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 /** The `size` value slot: the most px a layout's main text (its numbers, its claim) may take, so one role keeps one size
- * across slides when the agent holds it at the tightest slide's (r3 B12); undefined when not a size. */
-/** Whole px: a cap of 96.5 was drawn at 96.5px and said to be 97 (W5 re-review n3). */
+ * across slides when the agent holds it at the tightest slide's (r3 B12); undefined when not a size.
+ * Whole px: a cap of 96.5 was drawn at 96.5px and said to be 97 (W5 re-review n3). */
 const capOf = (f: Fill) => { const n = Math.floor(Number(f.size?.trim())); return Number.isFinite(n) && n >= 12 ? n : undefined; };
 /** Air a row of text may take above and below its lines, as a multiple of the text size: past its own size on each side
  * a ruled row reads as an empty form field, not a row (r2: 1.5 × looked like one in the app's renders of tester B's
@@ -750,7 +750,6 @@ const heroStat = (f: Fill, theme: Theme | undefined, sq: Squeeze | undefined, sc
   ...(f[foot]?.trim() || !filled(f) ? [footLine(foot, 80, 960, "Source: name, date", scale, f[foot])] : []),
 ];
 
-/** A shown deck's chart: the takeaway as the title, the chart full width with no axis and its value on the highlight. */
 /** A chart with no value axis and few bars ends its scale at its longest bar: an axis's round end over it is only headroom
  * (round r7 C10: two bars stood under an empty third of the chart). */
 const FEW_BARS = 5;
@@ -762,6 +761,7 @@ const tightScale = <T extends { categories: string[]; series: { values: number[]
   const max = f.chart?.trim() ? barsEnd(d, recipe) : undefined;
   return max === undefined ? d : { ...d, max };
 };
+/** A shown deck's chart: the takeaway as the title, the chart full width with no axis and its value on the highlight. */
 const chartFocusShow: Build = (f, theme, sq, _scale, recipe) => {
   const t = roleSize("title", "show", [valueOf(f, "takeaway", "What the chart shows")], 1120, 2, theme, wideOf(sq, "takeaway"));
   const th = Math.ceil(Math.min(2, most([valueOf(f, "takeaway", "What the chart shows")], t.size, 1120, t.fc)) * t.size * (t.st.lh ?? 1.1)) + 4;
@@ -1070,8 +1070,6 @@ const quarterChart = (x: number, y: number, w: number, h: number, extra: object)
   ({ ...at("chart", x, y, w, h), type: "chart", kind: "bar", categories: ["3Q25", "4Q25", "1Q26", "2Q26", "3Q26"], highlight: ["3Q26"],
     series: [{ name: "Placeholder", values: [79, 81, 80, 86, 93], color: "accent1" }], ...extra } as Element);
 
-/** A read deck's page furniture (as report-page has): the section label and a live page number, the deck name (right
- * of the head band) when it is given; other decks none. page-furniture on such a page would draw them twice. */
 /** The head band every page of a deck shares (r5 B5: page-furniture and report-page drew two, at other places and
  * weights): the section name left in the text colour at weight 700, the deck name right, muted; the live page number on
  * the foot line. One definition for page-furniture, report-page, kpi-verdict and exhibit. */
@@ -1080,6 +1078,8 @@ const headBand = (scale: ScaleId, section = "1. Section"): Element[] => [
   text("deck-name", 860, 30, 340, 24, "Deck name", label(14, { align: "right" })),
   pageNumber(scale),
 ];
+/** A read deck's page furniture (as report-page has): the section label and a live page number, the deck name (right
+ * of the head band) when it is given; other decks none. page-furniture on such a page would draw them twice. */
 const readFurniture = (scale: ScaleId): Element[] => scale !== "read" ? [] : headBand(scale);
 /** A read page's head, shared by report-page and kpi-verdict (r1 B13: two heads 2px apart in one deck): the topic in
  * the title role (y 60, a line, two when it must) and the head message in the lead role at weight 700 (y 132 or under a
@@ -1515,9 +1515,6 @@ const closingPage: Build = (f, theme, sq, scale = "talk", recipe, room) => {
     ...(f.contact?.trim() || !filled(f) ? [footLine("contact", 80, 960, "name@company.com", scale, f.contact)] : []),
   ];
 };
-/** A Korean report page: the page head (section label, topic title, head message in the text colour), a rule and the
- * body (larger when a few short findings), or a ruled table in the body's place, or nothing there (a body layout
- * inserted at y 244 brings its own top rule: the page's would double it, r1 B8); the source in the foot band. */
 /** Most a report page's bullets open their line spacing to (r3 B1: a bullets-only body stopped at 58% of the page). */
 export const BULLET_LH_MAX = 1.8;
 /** A report page's body line height: 1.6, opened toward its room up to BULLET_LH_MAX (bullets at a 32px indent). */
@@ -1526,6 +1523,9 @@ const bodyLh = (value: string | undefined, room: number, st: Style, theme?: Them
   const lines = value.split("\n").reduce((n, l) => n + textLines(l, st.size!, (1120 - 32) * 0.94, faceOf(theme, st)), 0);
   return Math.min(BULLET_LH_MAX, Math.max(1.6, Math.floor(((room - 4) / (lines * st.size!)) * 100) / 100));
 };
+/** A Korean report page: the page head (section label, topic title, head message in the text colour), a rule and the
+ * body (larger when a few short findings), or a ruled table in the body's place, or nothing there (a body layout
+ * inserted at y 244 brings its own top rule: the page's would double it, r1 B8); the source in the foot band. */
 const reportPage: Build = (f, theme, sq, scale = "read") => {
   // The body in the body role (r2 B3: a few short findings in the lead role read as loud as the head message); several
   // lines become 개조식 bullets when the insert is finished (finishInsert).
@@ -1970,13 +1970,13 @@ const LAYOUT_ROLES = new Set([...LAYOUT_IDS].filter((id) => BUILTIN_COMPONENTS.f
 export const layoutIdOf = (g: Element) => g.type !== "group" ? undefined
   : g.component ? (LAYOUT_ROLES.has(g.component.id) ? g.component.id : undefined)
   : [g.name, g.name.replace(/-\d+$/, "")].find((n) => LAYOUT_ROLES.has(n));
-/** One role's family: two or three numbers in a row are one role (metric-grid, -2); four (metric-grid-4) are another,
- * a denser row whose figures are set by its narrow columns (r5 B4: a summary's three figures held at 80 → 64px by a
- * four-figure page read weaker than the page they summarise, while 96 over 64 read as two kinds of row, not a slip). */
-/** A claim is one role in both statement layouts (r6 C13: 88px in one beside 72px in the other, on screen the same
- * thing), apart from a long one set left over more lines (`long`), a page of its own kind. */
 /** Whether a layout's figures are drawn with one leading (metric-grid's variant "lead"): its sizes are a role of their own. */
 export const isLead = (id: string | undefined, variant: string | undefined) => !!id?.startsWith("metric-grid") && variant?.trim().toLowerCase() === "lead";
+/** One role's family: two or three numbers in a row are one role (metric-grid, -2); four (metric-grid-4) are another,
+ * a denser row whose figures are set by its narrow columns (r5 B4: a summary's three figures held at 80 → 64px by a
+ * four-figure page read weaker than the page they summarise, while 96 over 64 read as two kinds of row, not a slip).
+ * A claim is one role in both statement layouts (r6 C13: 88px in one beside 72px in the other, on screen the same
+ * thing), apart from a long one set left over more lines (`long`), a page of its own kind. */
 export const roleFamily = (id: string, items?: number, long = false, leads = false) => (leads ? "metric-grid-lead" : id === "metric-grid-4" && items !== undefined && items <= 3 ? "metric-grid"
   : /^statement(-center)?$/.test(id) ? (long ? "statement-left" : "statement") : id.replace(/^metric-grid(-2)?$/, "metric-grid"));
 /** Whether an insert's claim is set left over several lines rather than centred (statement only). */
@@ -2095,6 +2095,11 @@ export function scrimStops(need: { y: number; a: number }[]): number[] {
   for (let k = 0; k <= SCRIM_MAX * 100; k++) { const st = ends(k / 100); if (st && (!best || st[0] + 2 * st[1] + st[2] < best[0] + 2 * best[1] + best[2])) best = st; }
   return (best ?? [SCRIM_MAX, SCRIM_MAX, SCRIM_MAX]).map((a) => Math.max(0, Math.ceil(Math.min(SCRIM_MAX, a) * 100 - 1e-6)) / 100);
 }
+/** The least contrast with its scrim an accent keeps; one set lighter for a dark photo goes on to ACCENT_LIT: at 5:1 a green or a
+ * blue line was readable and still fainter than the white line over it. */
+const ACCENT_READ = 5, ACCENT_LIT = 7;
+const FLIP_AT = 0.25, FLIP_GAIN = 0.15, FLIP_TIE = 0.1, ACCENT_COST = 0.1, SCRIM_MAX = 0.95;
+export const SCRIM_BEND = 0.1, SPREAD_MAX = 0.75;
 /** The photo scrim (r1b, r2): a top-to-bottom gradient over the whole photo, its three stops (y 0, 360, 720) as light
  * as the words allow. Every text over the photo is sampled where lint text-on-image samples it (a 5 × 5 grid over its
  * box; under each point the photo's 8 × 8 cell: its mean and its spread's darkest and lightest pixels, so letters over
@@ -2108,13 +2113,8 @@ export function scrimStops(need: { y: number; a: number }[]): number[] {
  * or darker in its own hue, else the background colour). When the theme's own needs a scrim denser than FLIP_AT and the opposite clearly
  * less (by FLIP_GAIN), or about as much (within FLIP_TIE) on a photo whose overall tone favours the opposite, the words
  * are set the other way, as a designer flips white type onto a dark photo.
- * Null without a theme; `colours`: the colour tokens to swap on the words (and hairlines) for the opposite polarity. */
-/** The least contrast with its scrim an accent keeps; one set lighter for a dark photo goes on to ACCENT_LIT: at 5:1 a green or a
- * blue line was readable and still fainter than the white line over it. */
-const ACCENT_READ = 5, ACCENT_LIT = 7;
-const FLIP_AT = 0.25, FLIP_GAIN = 0.15, FLIP_TIE = 0.1, ACCENT_COST = 0.1, SCRIM_MAX = 0.95;
-export const SCRIM_BEND = 0.1, SPREAD_MAX = 0.75;
-/** `keep`: the polarity the words are set in stays ("text": light words swapped to the background colour on a scrim in
+ * Null without a theme; `colours`: the colour tokens to swap on the words (and hairlines) for the opposite polarity.
+ * `keep`: the polarity the words are set in stays ("text": light words swapped to the background colour on a scrim in
  * the text colour), and only the stops are set again. */
 export function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: ImageEl, assetId: string | undefined, keep?: "text"): { fill: ShapeEl["fill"]; colours?: Record<string, string> } | null {
   if (!theme) return null;
@@ -2514,9 +2514,6 @@ function withCredit(els: Element[], scale: ScaleId, value: string, theme?: Theme
   if (clear(onHead, label)) return [...label, onHead];
   return footOk ? [...shrunk, onFoot] : [...els, line(a, b - a, false)];
 }
-/** A table slot's options given at insert (r2 B15): `table-emphasis` frames a column (1 = first), `table-columns`
- * sets relative column widths ("2,3,3,4", scaled to the table's width), `table-align` each column's alignment
- * ("left,right,right" or "l,r,r"). A list that does not match the table's columns is left out. */
 /** The row (index) a table's `focus` names: a body row's number (1 = the first under the header), or its first cell's words. */
 export function litRowOf(t: TableEl, focus: string | undefined): number | undefined {
   const k = focus?.trim(), h = t.header ? 1 : 0, words = (c: TableEl["cells"][number][number]) => flatLine(c.paragraphs).trim();
@@ -2524,11 +2521,11 @@ export function litRowOf(t: TableEl, focus: string | undefined): number | undefi
   const byName = t.cells.findIndex((row, r) => r >= h && words(row[0]) === k), r = byName >= 0 ? byName : /^\d+$/.test(k) ? Number(k) - 1 + h : -1;
   return r >= h && r < t.rows.length ? r : undefined;
 }
+const litWeight = (k: number) => (k ? 600 : 700);
+type Cell = TableEl["cells"][number][number];
 /** The row a page is about set apart (round r7 B14: six report pages of tables, steps and lists with no focal colour looked
  * alike): on the surface colour, its words bold, its label in the accent; what was set on it by hand (a fill, a colour, a
  * bolder weight) stays. */
-const litWeight = (k: number) => (k ? 600 : 700);
-type Cell = TableEl["cells"][number][number];
 export function litTable(t: TableEl, focus: string | undefined): TableEl {
   const at = litRowOf(t, focus);
   return at === undefined ? t : { ...t, cells: t.cells.map((row, r) => (r !== at ? row : row.map((c, k): Cell => ({ ...c, fill: c.fill ?? "surface", paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, weight: Math.max(litWeight(k), x.weight ?? 0), ...(!k && x.color === undefined && { color: "accent1" }) })) })) })))) };
@@ -2571,6 +2568,9 @@ export function unlitRow(row: Cell[], style: unknown): Cell[] {
     }) })) } as Cell;
   });
 }
+/** A table slot's options given at insert (r2 B15): `table-emphasis` frames a column (1 = first), `table-columns`
+ * sets relative column widths ("2,3,3,4", scaled to the table's width), `table-align` each column's alignment
+ * ("left,right,right" or "l,r,r"). A list that does not match the table's columns is left out. */
 function tableOptions(t: TableEl, given: Fill): TableEl {
   const list = (slot: string) => (given[slot] ?? "").split(/[,\s]+/).filter(Boolean);
   const n = t.columns.length, out: TableEl = { ...t };
@@ -2593,8 +2593,8 @@ function tableOptions(t: TableEl, given: Fill): TableEl {
 export function chartDefaults<T extends { axis?: string; labels?: unknown; fontSize?: number; categories?: unknown; series?: unknown }>(e: T, recipe: string, scale: ScaleId): T {
   return { ...e, ...chartLook(e, recipe), fontSize: face("data", scale, false).size[1] };
 }
-/** The axis and value labels a chart takes in a deck with `recipe` (chartDefaults; lint chart-axis compares by it). */
-/** `own`: the labels the chart sets itself, when it does. */
+/** The axis and value labels a chart takes in a deck with `recipe` (chartDefaults; lint chart-axis compares by it).
+ * `own`: the labels the chart sets itself, when it does. */
 export function chartLook(e: { categories?: unknown; series?: unknown; kind?: unknown }, recipe: string, own?: unknown): { axis: string; labels: true | string } {
   const l = kbMode("chart.valueLabels", recipe), axis = kbMode("chart.axis", recipe) as string;
   const n = Array.isArray(e.categories) ? e.categories.length : undefined, one = !Array.isArray(e.series) || e.series.length <= 1;

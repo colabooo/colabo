@@ -13,6 +13,7 @@ import { barFill, cartesianLayout, chartColors, receded, sliceLabelColor, touchi
 import { presetTheme, THEME_IDS, themeName } from "./themes";
 import { chartXml } from "../export/pptx/chart";
 import { linePx } from "./textLayout";
+import { KB_RECIPES } from "../kb";
 import { fitInsert, prepareFitOps } from "../ai/fit";
 import { prepareBatch } from "../ai/batch";
 
@@ -350,6 +351,10 @@ describe("r11 item 6: monotony and focus", () => {
         expect(lint(two.deck, "role-size")).toEqual([]);
         expect(notes(two)).not.toContain("held at");
       });
+
+  it("a pitch's team beat has a page for names without photos and for facts only (C2)", () => {
+    expect(KB_RECIPES.find((r) => r.id === "pitch")!.beats.find((b) => b.id === "team")!.layouts).toEqual(["team", "team-list", "metric-grid"]);
+  });
 
   it("process lights the step it names by its numeral, across and down, and counts as one accent (C16)", () => {
     const STEPS = { title: "네 단계", "step-1": "진단", "step-2": "설치", "step-3": "시범", "step-4": "확대", focus: "3" };

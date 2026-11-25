@@ -10,7 +10,7 @@ import { RULES, num } from "../kb";
 import { paras, hasText, q, layoutOf, FURNITURE, shownOpacity } from "./common";
 import { hexOf, paintHexes, alphaOf, over, layer, isGradient, gradientAt } from "./paint";
 
-// ---- depth (spec v3 M1, M5): gradients, text over photos, one photo treatment ----
+// ---- depth (plan repo specs/design-system.md 6.1, 7.2, 7.3): gradients, text over photos, one photo treatment ----
 /** What carries a gradient on a slide: the background, shapes (a radial one is a glow) and text elements with gradient runs. */
 function gradientsOn(theme: Theme, slide: Slide, els: Element[]) {
   const shapes = els.filter((e) => e.type === "shape" && isGradient(theme, e.fill));

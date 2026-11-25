@@ -24,7 +24,8 @@ export const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
  * small like the unit (r3 C5; W5 review: the period at the price's size took it under the title's). */
 export const QUALIFIER_LEAD = /^(약|최대|최소|평균|대략|총|매?[월연년주일]간?|인당|about|approx\.?|around|from|up to|nearly|almost|over|under|at least|at most)\s*/i;
 const QUALIFIER = new RegExp(`${QUALIFIER_LEAD.source}(?=[+\\-−$€£¥₩]?\\d)`, "iu");
-// The type roles' Latin line heights and their Korean ones (spec v2 §2): Hangul needs more room between lines.
+// The type roles' Latin line heights and their Korean ones (plan repo specs/design-system.md 3.2): Hangul needs more
+// room between lines.
 const KO_LINE: Record<string, number> = { "0.95": 1.2, "1": 1.2, "1.05": 1.3, "1.1": 1.3, "1.2": 1.4, "1.35": 1.45, "1.4": 1.55 };
 export type Style = Omit<Run, "text"> & { lh?: number; align?: Paragraph["align"] };
 

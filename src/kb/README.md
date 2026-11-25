@@ -17,7 +17,7 @@ The JSON and this page live in `src/kb/`; the prose the agent reads ships inside
 | `recipes/<id>.md` | One page per deck type, same headings in each | Agent (colabo-deck skill links the one for the chosen recipe) | `skills/colabo-deck/kb/recipes/<id>.md` |
 | `checklist.md` | Yes/no review list, each line with the lint rule that checks it, if any | Agent final pass; human review | `skills/colabo-deck/kb/checklist.md` |
 | `references.md` | Index of sources | People | `src/kb/references.md` |
-| `rules.json` | Numeric thresholds with `source` and `confidence` | `src/lint/rules.ts`, component fitter (`core/components.ts`), `core/recipes.ts`, generated `numbers.md` | `src/kb/` |
+| `rules.json` | Numeric thresholds with `source` and `confidence` | `src/lint/`, component fitter (`core/components/`), `core/recipes.ts`, generated `numbers.md` | `src/kb/` |
 | `recipes.json` | Recipes as data: beats, allowed layouts, mix, motion, furniture, themes | `core/recipes.ts`, `outline` guidance, MCP `apply` description, lint | `src/kb/` |
 | `type-scale.json` | Role → size, weight, line height, tracking, per scale (show / talk / read), Latin and Hangul | Component fitter, slot fill rules, generated `numbers.md` | `src/kb/` |
 
@@ -28,7 +28,7 @@ Generated file: `skills/colabo-design/kb/numbers.md` (from `rules.json`, `type-s
 - **Numbers** live only in `rules.json` (thresholds, budgets, ratios, flags per recipe) and `type-scale.json` (type roles). Markdown cites them as `` `key` `` and never restates a different number.
   - A key followed by a recipe or band name means that entry of the value object. For example, `words.max.keynote` is the `keynote` entry of `words.max`.
 - **Per-recipe structure** lives only in `recipes.json`: beats, layouts per beat, mix, motion defaults, furniture, background states, theme shortlist. `recipes/<id>.md` explains it and gives reasons.
-- **Slot limits** (characters and lines per slot) live in the component definitions (`limits` in `core/components.ts`). `layouts.md` gives them to the agent, and the kb test compares the two.
+- **Slot limits** (characters and lines per slot) live in the component definitions (`limits` in `core/components/builtins.ts`). `layouts.md` gives them to the agent, and the kb test compares the two.
 - **Theme tokens** live in `core/themes.ts`.
 - **Rules (the prose)** live in `principles.md`. Recipe files and the checklist refer to principles instead of rewording them.
 - **Sources** live in `references.md` (index) and the study doc (observations).
@@ -51,7 +51,7 @@ Generated file: `skills/colabo-design/kb/numbers.md` (from `rules.json`, `type-s
   1. Add the number to `rules.json` with `source`, `confidence` and `enforcedBy`.
   2. Add the imperative line to `principles.md` with its reason and `→ key`.
   3. If code should enforce it, add the lint rule or fitter use and a checklist line.
-  4. Run the kb test. It checks that every key the skills' `kb/` pages cite exists, that every `enforcedBy` lint id exists in `src/lint/rules.ts`, that every layout and theme id exists, and that the files parse. Then run `npm run gen:kb`.
+  4. Run the kb test. It checks that every key the skills' `kb/` pages cite exists, that every `enforcedBy` lint id exists in `src/lint/common.ts`, that every layout and theme id exists, and that the files parse. Then run `npm run gen:kb`.
 - **A recipe.** Add an entry to `recipes.json` and to `type-scale.json#recipeScale`, and its value to the per-recipe rules in `rules.json`. Then write a `recipes/<id>.md` with the same headings as the others: Use when, Sequence, Pacing and mix, Words, Layouts by beat, Themes, Open and close, Motion, Do / Don't. Add the id to `RECIPE_IDS` in `core/model.ts`, its name and use to `i18n.ts` (`recipe.<id>`, `recipe.<id>.use`), its row to the recipe table in colabo-deck's `SKILL.md`, its page to `src-tauri/src/install.rs` and its id to the instructions in `src-tauri/src/mcp.rs`.
 - **A layout.** Add its row to `layouts.md`, list it in the recipes that use it, and add it to the component registry with its slots' type `roles` (their sizes come from `type-scale.json`). Add its id to the Components popover (`GROUPS` in `editor/ComponentsMenu.tsx`) and its name to `i18n.ts` (`component.<id>`).
 

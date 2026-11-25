@@ -13,7 +13,7 @@ type Point = {x:number;y:number};
 const IMAGE_EXTENSIONS = contract.imageExtensions;
 const absolute = (path:string) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path);
 // \\host\share, \\?\, \\.\ (and their slash spellings) reach the network or raw devices; Windows reads both slashes alike.
-// Only agent-supplied paths refuse them (src/ai/images.ts, src/ai/bridge.ts): the user may drop an image from a network share.
+// Only agent-supplied paths refuse them (src/ai/images.ts, src/ai/exportTool.ts): the user may drop an image from a network share.
 export const isNetworkPath = (path:string) => /^[\\/]{2}/.test(path);
 const PATH_MIMES: Record<string, ImageMime | "image/webp"> = {png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",webp:"image/webp"};
 const pathMime = (path:string) => PATH_MIMES[path.split(".").at(-1)!.toLowerCase()];

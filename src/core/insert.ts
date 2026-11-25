@@ -210,10 +210,9 @@ function readText(c: Component, slots: string[], given: InsertOp["text"]) {
   }
   return { text, aliasNotes };
 }
-/** Words of the replaced group in slots this call leaves out, in their colours and weights (sizes are set again). The
- * colours its photo's scrim swapped are the theme's again (W6 review: the photo removed, they were the background's on
- * the background): the record's accents, and the template's for the rest. With the photo gone, the text colour a photo
- * sets on muted words is the template's too. */
+/** The colours the replaced group's photo's scrim swapped are the theme's again (W6 review: the photo removed, they were
+ * the background's on the background): the record's accents, and the template's for the rest. With the photo gone, the
+ * text colour a photo sets on muted words is the template's too. */
 function unswapper(old: GroupEl | undefined, images: InsertOp["images"]) {
   const oldScrim = old && scrimOf(old)?.stops[0].color, photoNow = images && "image" in images ? !NONE_TEXT.test(images.image) : !!oldScrim;
   const turned: Record<string, string> = (() => { try { return Object.fromEntries(Object.entries(JSON.parse(old?.component?.look?.words ?? "{}") as Record<string, string>).filter(([a, v]) => /^accent/.test(a) && v !== "bg").map(([a, v]) => [v, a])); } catch { return {}; } })();
@@ -417,6 +416,7 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   // itself: carried words drop theirs (r5 A10: "gradient":"none" kept the name's gradient through its carried runs).
   const relit = Object.keys(text).some((k) => /^(focus|current|recommend|recommended|accent|gradient|now|now-at)$/.test(k));
   const unswap = unswapper(old?.el, op.images);
+  // Words of the replaced group in slots this call leaves out, in their colours and weights (sizes are set again).
   const carried: Record<string, string | Paragraph[]> = {};
   const { lit, litNotes } = carryLit(c, slots, old?.el, text, kept, carried);
   if (old) for (const { el } of walk(old.el.children)) {

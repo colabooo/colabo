@@ -263,7 +263,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
       line(`rule-${i + 1}`, 176, top + rowH + 12 + i * pitch, 1024, 0),
     ]);
   }, { slots: ["focus"], keep: /^number-\d+$/, required: ["item-1"], centre: "body" }),
-  // ---- spec v3: shown and read deck layouts (set in the deck's type scale) ----
+  // ---- shown and read deck layouts (set in the deck's type scale) ----
   adaptive("hero-stat", "Hero number", "one number at stage size, centred, what it measures in one line, its source small at the foot; accent: \"0\" sets the number in the text colour (a problem, a cost)", (f, theme, sq, scale = "talk") => heroStat(f, theme, sq, scale, "footnote"),
     { kind: "slide", limits: { number: [8, 8], caption: [28, 48, 1], footnote: [60, 100] }, aliases: { source: ["footnote"] }, roles: HERO_ROLES("footnote"), slots: ["size", "accent"] }),
   adaptive("statement-center", "Centred statement", "a short claim centred: its second line (the payoff) is set in accent1 (one line stays in the text colour); one supporting line", statementCenter,

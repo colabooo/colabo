@@ -401,7 +401,7 @@ export const chartFocusShow: Build = (f, theme, sq, _scale, recipe) => {
   ];
 };
 
-// ---- spec v3 layouts: one build each, set in the deck's type scale (show, talk or read) ----
+// ---- layouts (plan repo specs/design-system.md 9): one build each, set in the deck's type scale (show, talk or read) ----
 /** A short claim centred on the slide; two paragraphs read as a lead-in (text) and its payoff (accent1). */
 export const statementCenter: Build = (f, theme, sq, scale = "talk") => payoff(centredBlock(f, [
   { name: "claim", placeholder: "One claim the room\nshould remember", role: "statement", lines: 2 },

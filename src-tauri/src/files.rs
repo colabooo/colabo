@@ -28,7 +28,7 @@ const MAX_READ: u64 = 512 * 1024 * 1024;
 
 /// An absolute path with an allowed extension; device namespaces and relative paths are refused
 /// before touching the file system. Network shares stay allowed here because the user may pick a
-/// deck on one in a file dialog; agent-supplied paths refuse them earlier (src/ai/bridge.ts).
+/// deck on one in a file dialog; agent-supplied paths refuse them earlier (src/ai/exportTool.ts).
 pub(crate) fn checked_path<'a>(path: &'a str, extensions: &[&str]) -> Result<&'a Path, String> {
     let fail = |why: String| Err(format!("{path}: {why}"));
     if path.contains('\0') {

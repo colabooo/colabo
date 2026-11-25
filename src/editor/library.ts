@@ -1,5 +1,5 @@
 // The user's component library on disk (app data `components/`, src-tauri/src/components.rs), held in memory once read.
-// Core (src/core/components.ts) owns the registry; this module reads, writes and deletes the files behind it.
+// Core (src/core/components/library.ts) owns the registry; this module reads, writes and deletes the files behind it.
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getAsset, putAssets } from "../core/assets";

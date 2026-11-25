@@ -9,7 +9,8 @@ import { QUALIFIER_LEAD, chartLook, inkOf } from "../core/components";
 import { covers, flag, koBand, num, rule as kbRule, scaleOf } from "../kb";
 import { type RuleId, paras, hasText, q, an, fmt, maxSize, wordCount, fullSlide, furnitureBand, isSeq, inkRight, textLeaves, mainText, isKeyFigure, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, words, wordsBy, isRich, dimmedLeaves } from "./common";
 
-/** Per-recipe slide checks of spec v3: focal size, the verdict line, the unit line, the chart's axis. */
+/** Per-recipe slide checks (plan repo specs/design-system.md 11): focal size, the verdict line, the unit line, the
+ * chart's axis. */
 export function slideRules(deck: Deck, slide: Slide, els: Element[], push: (rule: RuleId, message: string | undefined, element?: string) => void) {
   const recipe = deck.recipe;
   if (!recipe) return;

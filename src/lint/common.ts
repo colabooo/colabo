@@ -37,8 +37,8 @@ const ITEM_MARK = /^(\d{1,2}[.)]|\(\d{1,2}\))$/, CIRCLED = /^[①-⑳]$/u;
 export const wordCount = (s: string) => s.split(/\r?\n/).reduce((n, line) => n + line.split(/\s+/).filter(Boolean).filter((t, i) => /[\p{L}\p{N}]/u.test(t) && !CIRCLED.test(t) && !(i === 0 && ITEM_MARK.test(t))).length, 0);
 export const fullSlide = (el: Element) => el.w * el.h >= 0.9 * SLIDE_W * SLIDE_H;
 
-// Page furniture (spec v2 §2: a head band above y 64, a foot band from y 620): small and repeated by design, so it
-// counts toward neither small-text nor text-density.
+// Page furniture (plan repo specs/design-system.md 2: a head band above y 64, a foot band from y 620): small and repeated by
+// design, so it counts toward neither small-text nor text-density.
 export const furnitureBand = (e: Element) => e.y + e.h <= 64 || e.y >= 620;
 /** A step or section numeral ("01", "2.", "③"): a component's own counter, neither a word nor a key figure. */
 const seqText = (t: string) => /^\s*(\d{1,2}|[①-⑳])[.)]?\s*$/.test(t);

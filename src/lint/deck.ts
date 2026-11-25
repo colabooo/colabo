@@ -189,9 +189,9 @@ const READ_PAGES = new Set(["report-page", "kpi-verdict", "exhibit"]);
 /** The step run a slide belongs to: its first slide's id. */
 const runOf = (s: Slide) => s.stepOf ?? s.id;
 /** A title-top-left-over-body composition: the slide's topmost text sits at x < 160, y < 140 at 36–64px, and text, a chart
- * or a table sits under it below y 180 (spec v3 §4.5, measured without the component's name). The body's figures may be
- * larger than the title (r6 C12: steps, a table, numbers and a before-after, four titled pages in a row, where only the
- * slide's largest text was looked at). Openers, sections and the close are not. */
+ * or a table sits under it below y 180 (plan repo specs/design-system.md 11, measured without the component's name). The
+ * body's figures may be larger than the title (r6 C12: steps, a table, numbers and a before-after, four titled pages in a
+ * row, where only the slide's largest text was looked at). Openers, sections and the close are not. */
 function titledBody(s: Slide): boolean {
   if (OPENERS.has(layoutOf(s) ?? "")) return false;
   const els = leaves(s).filter((e) => !furnitureBand(e));

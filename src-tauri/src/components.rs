@@ -1,5 +1,5 @@
 //! The user's component library: one `<id>.component` file per component in the app data folder, next to
-//! recovery. The webview encodes and checks the files (src/core/components.ts); this side only keeps every
+//! recovery. The webview encodes and checks the files (src/core/components/userFile.ts); this side only keeps every
 //! path inside the folder and writes atomically.
 use std::{
     fs,

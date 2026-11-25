@@ -60,10 +60,10 @@ export const box = (elements: Element[]) => {
 };
 
 // Built-in parts. Only bg, surface, text, muted and accent1 (every built-in theme and newDeck() set them), one accent at
-// most, radius ≤ 8 (images 12). Type goes by role (spec v2 §2): display, title and number runs use the theme's heading
-// font ("heading", at its weight), labels the theme's mono ("mono"), the rest the body. Body parts sit under a 56px
-// title at y 64 and fill the space below it; `slide` ones are a whole slide with their own title. components.test.ts
-// lints each alone on a slide under every theme.
+// most, radius ≤ 8 (images 12). Type goes by role (plan repo specs/design-system.md 3.1): display, title and
+// number runs use the theme's heading font ("heading", at its weight), labels the theme's mono ("mono"), the rest the
+// body. Body parts sit under a 56px title at y 64 and fill the space below it; `slide` ones are a whole slide with their
+// own title. components.test.ts lints each alone on a slide under every theme.
 export const at = (name: string, x: number, y: number, w: number, h: number) => ({ id: "", name, x, y, w, h });
 export const text = (name: string, x: number, y: number, w: number, h: number, value: string, style: Style = {}, extra: Partial<TextEl> = {}): TextEl => {
   const { lh, align, ...run } = style;
@@ -85,7 +85,8 @@ export const arrow = (name: string, x: number, y: number, w: number, color = "mu
   { ...at(`${name}-head`, x + w - 14, y - 7, 14, 14), type: "shape", geometry: "triangle", fill: color, rotation: 90 },
 ];
 
-// Type roles (spec v2 §2). Line heights and tracking are the Latin ones; a fill with Hangul takes the Korean ones.
+// Type roles (plan repo specs/design-system.md 3.1). Line heights and tracking are the Latin ones; a fill with Hangul
+// takes the Korean ones.
 export const display = (size: number, more: Style = {}): Style => ({ font: "heading", size, tracking: -20, lh: 0.95, ...more });
 export const title = (size = 56, more: Style = {}): Style => ({ font: "heading", size, tracking: -10, lh: 1.05, ...more });
 export const number = (size = 96, more: Style = {}): Style => ({ font: "heading", size, tracking: -20, lh: 1, ...more });
@@ -155,8 +156,9 @@ export const adaptive = (id: string, name: string, use: string, build: Build, op
 // A number slot's placeholder set as a fill would set it (unit at half size).
 export const unitText = (el: TextEl): TextEl => ({ ...el, paragraphs: withText(el.paragraphs, el.paragraphs[0].runs[0].text, { unit: true }) });
 
-// ---- layouts that adapt to what is filled in (spec v3 §2): the number of items given, and short or long text ----
-// A small set of variants per layout, chosen once at insert from estimated line counts; never a general layout engine.
+// ---- layouts that adapt to what is filled in: the number of items given, and short or long text ----
+// A small set of variants per layout, chosen once at insert from estimated line counts; never a general layout engine
+// (plan repo specs/design-system.md 9.2).
 export const filled = (f: Fill) => Object.values(f).some((v) => v.trim() !== "");
 /** How many items an insert fills: the highest N among slots matching `re` (N in its first group) that have text,
  * kept within min…max; with no text at all, max (the placeholder preview). */

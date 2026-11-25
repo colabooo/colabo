@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 pub struct Contract {
     /// Images an import reads (src/editor/images.ts).
     pub image_extensions: Vec<String>,
-    /// Formats the export tool writes (src/ai/bridge.ts).
+    /// Formats the export tool writes (src/ai/exportTool.ts).
     pub export_formats: Vec<String>,
     /// Largest bridge request body; the pointer tool keeps typed text 64 bytes under it (src/ai/pointer.ts).
     pub max_request_bytes: u64,

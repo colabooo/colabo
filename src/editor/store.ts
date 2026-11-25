@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Deck } from "../core/model";
+import { newId, type Deck } from "../core/model";
 import { startingDeck } from "../core/themes";
 import { applyOps, type ApplyResult } from "../core/ops";
 import * as H from "../core/history";
@@ -39,6 +39,7 @@ export type Place = { documentGeneration: number; slide: string | undefined; mod
 export type State = {
   deck: Deck;
   documentGeneration: number; // changes only when a document is opened/replaced, not on edits
+  documentId: string; // the open document's name while it is open (unique across app runs, unlike the generation), for an agent's guard
   history: H.History;
   slide: number;
   selection: string[];
@@ -63,6 +64,7 @@ export type State = {
 let state: State = {
   deck: startingDeck(),
   documentGeneration: 0,
+  documentId: newId("d"),
   history: H.emptyHistory(),
   slide: 0,
   selection: [],
@@ -169,7 +171,7 @@ export function redo() {
 function replaceDeck(deck: Deck, filePath: string | null, dirty: boolean) {
   clearAssets(new Set([...referencedAssets(deck), ...clipboardAssets(), ...componentAssets()]));
   saved = dirty ? null : deck;
-  set({ deck, documentGeneration: state.documentGeneration + 1, filePath, history: H.emptyHistory(), dirty, slide: 0, selection: [], scope: null, editing: null, tableCell: null, interaction: null, preview: null, previewing: false });
+  set({ deck, documentGeneration: state.documentGeneration + 1, documentId: newId("d"), filePath, history: H.emptyHistory(), dirty, slide: 0, selection: [], scope: null, editing: null, tableCell: null, interaction: null, preview: null, previewing: false });
 }
 export const setDeck = (deck: Deck, filePath: string | null) => replaceDeck(deck, filePath, false);
 export const restoreDeck = (deck: Deck, filePath: string | null) => replaceDeck(deck, filePath, true);
@@ -211,15 +213,15 @@ export const setHoverTarget = (hoverTarget: string | null) => set({ hoverTarget 
 export const setAi = (partial: Partial<AiState>) => set({ ai: { ...state.ai, ...partial } });
 /** What a page reload carries over (ai/bridge recycles the page between calls): the deck, its undo history (`decks`:
  * the deck, then past, then future), which of them is the saved one (-1: none), the file and where the user is. */
-export type Carried = Pick<State, "filePath" | "dirty" | "slide" | "mode" | "documentGeneration"> & { decks: Deck[]; past: number; saved: number; ai: Pick<AiState, "paused" | "speed" | "follow" | "agent"> };
+export type Carried = Pick<State, "filePath" | "dirty" | "slide" | "mode" | "documentGeneration" | "documentId"> & { decks: Deck[]; past: number; saved: number; ai: Pick<AiState, "paused" | "speed" | "follow" | "agent"> };
 export function carry(): Carried {
-  const { deck, history, filePath, dirty, slide, mode, documentGeneration, ai } = state, decks = [deck, ...history.past, ...history.future];
-  return { decks, past: history.past.length, saved: saved ? decks.indexOf(saved) : -1, filePath, dirty, slide, mode, documentGeneration, ai: { paused: ai.paused, speed: ai.speed, follow: ai.follow, agent: ai.agent } };
+  const { deck, history, filePath, dirty, slide, mode, documentGeneration, documentId, ai } = state, decks = [deck, ...history.past, ...history.future];
+  return { decks, past: history.past.length, saved: saved ? decks.indexOf(saved) : -1, filePath, dirty, slide, mode, documentGeneration, documentId, ai: { paused: ai.paused, speed: ai.speed, follow: ai.follow, agent: ai.agent } };
 }
 export function uncarry(c: Carried) {
   const [deck, ...rest] = c.decks;
   saved = c.saved >= 0 ? c.decks[c.saved] : null;
-  set({ deck, history: { past: rest.slice(0, c.past), future: rest.slice(c.past) }, filePath: c.filePath, dirty: c.dirty, slide: Math.min(c.slide, deck.slides.length - 1), mode: c.mode, documentGeneration: c.documentGeneration, ai: { ...state.ai, ...c.ai } });
+  set({ deck, history: { past: rest.slice(0, c.past), future: rest.slice(c.past) }, filePath: c.filePath, dirty: c.dirty, slide: Math.min(c.slide, deck.slides.length - 1), mode: c.mode, documentGeneration: c.documentGeneration, documentId: c.documentId, ai: { ...state.ai, ...c.ai } });
 }
 // `saved` is the deck that was written; edits made during the write keep the doc dirty.
 export const markSaved = (filePath: string, written: Deck) => ((saved = written), set({ filePath, dirty: state.deck !== written }));

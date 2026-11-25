@@ -7,7 +7,7 @@ import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
-const expectedNames = ["deck_new", "deck_open", "deck_save", "outline", "slide_get", "apply", "lint", "render", "export", "pointer", "screenshot"];
+const expectedNames = ["deck_new", "deck_open", "deck_save", "outline", "slide_get", "apply", "undo", "lint", "render", "export", "pointer", "screenshot"];
 
 function checkProtocol(command, args, deadline = 5000, launch = false) {
   return new Promise((resolve, reject) => {

@@ -295,13 +295,13 @@ mod tests {
     }
 
     #[test]
-    fn tools_list_has_eleven_tools() {
+    fn tools_list_has_twelve_tools() {
         let r = dispatch(&json!({"jsonrpc":"2.0","id":"a","method":"tools/list"}), &mut None, no_call).unwrap();
         let tools = r["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 11);
+        assert_eq!(tools.len(), 12);
         let mut names: Vec<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         names.sort_unstable();
-        assert_eq!(names, vec!["apply", "deck_new", "deck_open", "deck_save", "export", "lint", "outline", "pointer", "render", "screenshot", "slide_get"]);
+        assert_eq!(names, vec!["apply", "deck_new", "deck_open", "deck_save", "export", "lint", "outline", "pointer", "render", "screenshot", "slide_get", "undo"]);
         assert!(tools.iter().any(|t| t["name"] == "lint"));
         let find = |n: &str| tools.iter().find(|t| t["name"] == n).unwrap();
         let ops = find("apply")["inputSchema"]["properties"]["ops"]["description"].as_str().unwrap();

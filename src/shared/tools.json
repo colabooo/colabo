@@ -1,7 +1,7 @@
 [
   {
     "name": "deck_new",
-    "description": "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user).",
+    "description": "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user; a never-saved empty deck with only its theme set does not count). The answer names the new document's id.",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -26,7 +26,7 @@
   },
   {
     "name": "deck_save",
-    "description": "Save the deck to a .colabo file. path is required the first time. Once the document has a path, saving to a different path writes a copy; the user's document keeps its own path. Replacing another existing file requires overwrite: true, which replaces it permanently; pass it only with the user's explicit OK.",
+    "description": "Save the deck to a .colabo file. path is required the first time. Once the document has a path, saving to a different path only writes a copy of whatever document is open; that one stays open under its own path, and later calls go to it. Replacing another existing file requires overwrite: true, which replaces it permanently; pass it only with the user's explicit OK.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -37,6 +37,10 @@
         "overwrite": {
           "type": "boolean",
           "description": "Permanently replace an existing file other than the current deck; only with the user's explicit OK"
+        },
+        "deck": {
+          "type": "string",
+          "description": "The document you expect open: its path, or its id from outline's File line (d_…). If another is open the call is refused (wrong_deck) and nothing is done. Pass it on every call: the user or another agent can open another one between your calls"
         }
       },
       "required": []
@@ -44,7 +48,7 @@
   },
   {
     "name": "outline",
-    "description": "Compact text listing of every slide and element (ids, names, boxes, text, locked, image asset ids). The first line says which slide the user is viewing and what they have selected or are editing — use it for \"this slide\" or \"the selected box\". Answers at once, even while an earlier call is still running; then a \"Running:\" line names that call (apply with its op progress), and a \"Finished after app_timeout:\" line reports, once, how a call that timed out ended. The last line says where the deck is saved and whether it has unsaved changes (File: /path/deck.colabo; unsaved changes). Cheap; call it before editing. With components: true it lists the component library instead: built-in and the user's own components (id, name, place, size, text slots) for insertComponent.",
+    "description": "Compact text listing of every slide and element (ids, names, boxes, text, locked, image asset ids). The first line says which slide the user is viewing and what they have selected or are editing — use it for \"this slide\" or \"the selected box\". Answers at once, even while an earlier call is still running; then a \"Running:\" line names that call (apply with its op progress), and a \"Finished after app_timeout:\" line reports, once, how a call that timed out ended. The last line says where the deck is saved whether it has unsaved changes, and the open document's id (File: /path/deck.colabo; unsaved changes; document d_ab12cd). Cheap; call it before editing. With components: true it lists the component library instead: built-in and the user's own components (id, name, place, size, text slots) for insertComponent.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -91,10 +95,34 @@
         "label": {
           "type": "string",
           "description": "Short present-tense description shown next to your cursor, e.g. 'Adding title'"
+        },
+        "deck": {
+          "type": "string",
+          "description": "The document you expect open: its path, or its id from outline's File line (d_…). If another is open the call is refused (wrong_deck) and nothing is done. Pass it on every call: the user or another agent can open another one between your calls"
         }
       },
       "required": [
         "ops",
+        "label"
+      ]
+    }
+  },
+  {
+    "name": "undo",
+    "description": "Take back the last apply as one step, as the user's undo does (they can redo it). Only while it is the document's last change: refused after an edit or undo by the user, and when label is not the last apply's (another agent's may be last). Repeat with the label of the one before to go further back.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "The label of the apply to undo"
+        },
+        "deck": {
+          "type": "string",
+          "description": "The document you expect open: its path, or its id from outline's File line (d_…). If another is open the call is refused (wrong_deck) and nothing is done. Pass it on every call: the user or another agent can open another one between your calls"
+        }
+      },
+      "required": [
         "label"
       ]
     }
@@ -147,6 +175,10 @@
         "overwrite": {
           "type": "boolean",
           "description": "With path: replace the file if it already exists (default false: refuse)"
+        },
+        "deck": {
+          "type": "string",
+          "description": "The document you expect open: its path, or its id from outline's File line (d_…). If another is open the call is refused (wrong_deck) and nothing is done. Pass it on every call: the user or another agent can open another one between your calls"
         }
       },
       "required": []
@@ -348,6 +380,10 @@
         "overwrite": {
           "type": "boolean",
           "description": "Replace the file if it already exists (default false: refuse)"
+        },
+        "deck": {
+          "type": "string",
+          "description": "The document you expect open: its path, or its id from outline's File line (d_…). If another is open the call is refused (wrong_deck) and nothing is done. Pass it on every call: the user or another agent can open another one between your calls"
         },
         "fonts": {
           "type": "boolean",

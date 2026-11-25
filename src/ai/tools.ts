@@ -26,6 +26,7 @@ const tool = <N extends string>(name: N, description: string, properties: object
 });
 
 const slideRef = { type: ["string", "integer"], description: "Slide id or 0-based index (results say both: slide 5 … index 4)" };
+const deckGuard = { type: "string", description: "The document you expect open: its path, or its id from outline's File line (d_…). If another is open the call is refused (wrong_deck) and nothing is done. Pass it on every call: the user or another agent can open another one between your calls" };
 const coordinate = { type: "number", minimum: 0 };
 const point = { type: "object", properties: { x: coordinate, y: coordinate }, required: ["x", "y"], additionalProperties: false };
 
@@ -57,20 +58,26 @@ Element fields: id (generated), name (unique per slide, groups included; optiona
 Validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. A batch is one undo step for the user. Errors start with op[i] (the failing op index) and usually suggest the fix. The result lists the created ids, each changed slide's words against the recipe's budget as lint text-density judges them (where the words are once it is near; a claim, line or name against its statement budget; a recap grid has none), a deck summary (slide count, deleted slides) and the outline of only the slides this batch changed, added or moved; call outline to see the rest.`;
 
 export const TOOLS = [
-  tool("deck_new", "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user)."),
+  tool("deck_new", "Start a new empty deck (fails with unsaved_changes if the current deck has unsaved edits; save first or ask the user; a never-saved empty deck with only its theme set does not count). The answer names the new document's id."),
   tool("deck_open", "Open a .colabo file.", { path: { type: "string", description: "Absolute path ending in .colabo" } }, ["path"]),
-  tool("deck_save", "Save the deck to a .colabo file. path is required the first time. Once the document has a path, saving to a different path writes a copy; the user's document keeps its own path. Replacing another existing file requires overwrite: true, which replaces it permanently; pass it only with the user's explicit OK.", {
+  tool("deck_save", "Save the deck to a .colabo file. path is required the first time. Once the document has a path, saving to a different path only writes a copy of whatever document is open; that one stays open under its own path, and later calls go to it. Replacing another existing file requires overwrite: true, which replaces it permanently; pass it only with the user's explicit OK.", {
     path: { type: "string", description: "Absolute local path ending in .colabo" },
     overwrite: { type: "boolean", description: "Permanently replace an existing file other than the current deck; only with the user's explicit OK" },
+    deck: deckGuard,
   }),
-  tool("outline", "Compact text listing of every slide and element (ids, names, boxes, text, locked, image asset ids). The first line says which slide the user is viewing and what they have selected or are editing — use it for \"this slide\" or \"the selected box\". Answers at once, even while an earlier call is still running; then a \"Running:\" line names that call (apply with its op progress), and a \"Finished after app_timeout:\" line reports, once, how a call that timed out ended. The last line says where the deck is saved and whether it has unsaved changes (File: /path/deck.colabo; unsaved changes). Cheap; call it before editing. With components: true it lists the component library instead: built-in and the user's own components (id, name, place, size, text slots) for insertComponent.", {
+  tool("outline", "Compact text listing of every slide and element (ids, names, boxes, text, locked, image asset ids). The first line says which slide the user is viewing and what they have selected or are editing — use it for \"this slide\" or \"the selected box\". Answers at once, even while an earlier call is still running; then a \"Running:\" line names that call (apply with its op progress), and a \"Finished after app_timeout:\" line reports, once, how a call that timed out ended. The last line says where the deck is saved whether it has unsaved changes, and the open document's id (File: /path/deck.colabo; unsaved changes; document d_ab12cd). Cheap; call it before editing. With components: true it lists the component library instead: built-in and the user's own components (id, name, place, size, text slots) for insertComponent.", {
     components: { type: "boolean", description: "true: list the component library instead of the deck" },
   }),
   tool("slide_get", "Full JSON of one slide. slide = slide id or 0-based index.", { slide: slideRef }, ["slide"]),
   tool("apply", "Apply a batch of edit ops to the deck, animated with your cursor.", {
     ops: { type: "array", items: { type: "object" }, description: APPLY_OPS },
     label: { type: "string", description: "Short present-tense description shown next to your cursor, e.g. 'Adding title'" },
+    deck: deckGuard,
   }, ["ops", "label"]),
+  tool("undo", "Take back the last apply as one step, as the user's undo does (they can redo it). Only while it is the document's last change: refused after an edit or undo by the user, and when label is not the last apply's (another agent's may be last). Repeat with the label of the one before to go further back.", {
+    label: { type: "string", description: "The label of the apply to undo" },
+    deck: deckGuard,
+  }, ["label"]),
   tool("lint", "Design checks for one slide (id or 0-based index) or the whole deck, from the deck's data (it does not see the picture: render and look as well). Overflow, contrast, overlap, off-canvas, alignment near-misses, font count, AI-default palette, emoji bullets, text density (words between spaces, a Korean 어절 each, a bracket counting with the word it touches; table cells, step numerals, circled numerals and a line's leading item marker such as 1. not counted), vertical balance (content stopping high with the bottom empty, or a left-aligned block leaving the right side empty), weak hierarchy (no focal element, or a figure no larger than the title), small text (shown decks: any text the audience reads under the recipe's type.body.min, a caption that is the slide's only words included; read decks: most words), empty image slots; and the design system's: a component's sample text left on the slide (placeholder-text), items of one row at different sizes (sibling-size), the accent on more than one thing (accent-uses), one role at different sizes across the deck (role-size, on each slide set larger than the tightest), more than two kinds of transition (transition-types, info), the same layout on neighbouring slides (layout-repeat), deck rhythm, page furniture a pixel out of place (furniture-drift), display line height (display-leading), a Korean title, or a short note, bullet, label or caption, ending in one short 어절 or figure alone on its last line (ko-orphan), large accent areas on content slides (accent-area), enlarged images (image-upscale), legends and multicoloured bars (chart-legend), two charts on one slide showing one kind of value on different axes (chart-scale), two horizontal rules close together with nothing between (double-rule), text and page furniture on photos (text-on-image), and the info-level missing-source and label-title. apply already returns these for the slides you changed; call it with no slide before declaring a deck done. \"No issues.\" means none of these, not that the slides look right", { slide: slideRef }),
   tool("render", "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually. With transition it shows a still of the transition into the slide, played by the presenter's own animation and paused there: render with transition 0.25, 0.5 and 0.75 to check a morph. With path it also writes the PNG there (e.g. to add it with an image op), under export's path and overwrite rules. Fails with render_incomplete when an image or the background did not paint in time (it returns nothing rather than a wrong picture; the deck is fine): render that slide again.", {
     slide: slideRef,
@@ -78,6 +85,7 @@ export const TOOLS = [
     transition: { type: "number", minimum: 0, maximum: 1, description: "Progress 0–1 of the transition into this slide from the one before it (0 = start, 1 = end); not with step" },
     path: { type: "string", description: "Absolute file path ending in .png to also write the image to" },
     overwrite: { type: "boolean", description: "With path: replace the file if it already exists (default false: refuse)" },
+    deck: deckGuard,
   }),
   tool("pointer", "Operate the editor with a virtual pointer in viewport CSS pixels, origin top-left, excluding the native title bar. Actions own a separate virtual target and caret; they never move the OS pointer or take physical focus. Native dialogs are unsupported. Prefer apply for document changes. Returns after the visible action and commit complete; user pause, presenting and physical edits take priority.", {}, [], {
     oneOf: [
@@ -98,6 +106,7 @@ export const TOOLS = [
     steps: { type: "boolean", description: "pdf only: one page per click step instead of one per slide" },
     slide: { type: ["string", "integer"], description: "png only: slide id or 0-based index (default: the slide the user is viewing)" },
     overwrite: { type: "boolean", description: "Replace the file if it already exists (default false: refuse)" },
+    deck: deckGuard,
     fonts: { type: "boolean", description: "pptx only: also save the used bundled font files and their licences to <name>-fonts/ beside the PPTX (files of the same name there are replaced)" },
   }, ["format", "path"]),
 ];

@@ -75,7 +75,7 @@ const widen = (steps = 0) => 1 + 0.15 * steps;
 const wideOf = (sq: Squeeze | undefined, ...fams: string[]) => widen(Math.max(...fams.map((f) => sq?.[f] ?? 0)));
 
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
-/** A short qualifier before a figure ("약 6배", "최대 3곳", "up to 40%") or the period a price is for ("월 39,000원"): set
+/** A short qualifier before a figure ("약 6배", "최대 3곳", "up to 40%") or the period a price is for ("월 52,000원"): set
  * small like the unit (r3 C5; W5 review: the period at the price's size took it under the title's). */
 export const QUALIFIER_LEAD = /^(약|최대|최소|평균|대략|총|매?[월연년주일]간?|인당|about|approx\.?|around|from|up to|nearly|almost|over|under|at least|at most)\s*/i;
 const QUALIFIER = new RegExp(`${QUALIFIER_LEAD.source}(?=[+\\-−$€£¥₩]?\\d)`, "iu");
@@ -1340,7 +1340,7 @@ function beforeAfter(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "tal
     return [
       text(`${k}-label`, x, y, w, labH, after ? "After" : "Before", { ...lab, color: after ? "text" : "muted" }),
       numeric
-        ? text(k, x, y + labH + gap, w, headH, after ? "20분" : "2시간", { ...ds, size: nsize, lh: 1.1, tracking: -10, color: after ? "accent1" : "muted" })
+        ? text(k, x, y + labH + gap, w, headH, after ? "40분" : "3일", { ...ds, size: nsize, lh: 1.1, tracking: -10, color: after ? "accent1" : "muted" })
         : text(k, x, y + labH + gap, w, headH, after ? "How it is now, in a short sentence" : "How it was, in a short sentence", { ...ls, size: leadSize, color: after ? "text" : "muted" }),
       ...(noteH ? [text(`${k}-note`, x, y + labH + gap + headH + noteGap, w, noteH, "", { ...bs, size: noteSize })] : []),
     ];
@@ -1355,7 +1355,7 @@ function beforeAfter(f: Fill, theme?: Theme, sq?: Squeeze, scale: ScaleId = "tal
     ...side("after", 700),
   ];
 }
-/** A short figure with its unit ("2시간", "1,500만 원", "+7%p"): a number line, not a sentence. */
+/** A short figure with its unit ("3일", "1,200만 원", "+8%p"): a number line, not a sentence. */
 export const isFigure = (t: string) => /\d/.test(t) && [...t.trim()].length <= 10 && !/\s\S+\s/.test(t.trim());
 /** A chart's data from an insert's `chart` slot: tab-separated rows, the first the header (the category label, then each
  * series' name), then a category and its values per row ("1,284", "38%", "−2.5" read as numbers); `focus` names the
@@ -1373,7 +1373,7 @@ export function chartData(f: Fill, placeholder: { categories: string[]; series: 
   const off = /^(0|none)$/i.test(k ?? ""), bySeries = names.length > 1 && !off && (k ? names.includes(k) : true), lit = bySeries ? (k && names.includes(k) ? k : names.at(-1)!) : undefined;
   const series = names.map((name, j) => ({ name, values: body.map((r) => value(r[j + 1])), ...((lit ? name === lit : j === 0) && { color: "accent1" }) }));
   const i = k && /^\d+$/.test(k) ? Number(k) - 1 : k ? categories.indexOf(k) : categories.length - 1;
-  // Labels written as the figures were typed: their most decimals ("141.0" beside "131.5"), "%" when every figure has it.
+  // Labels written as the figures were typed: their most decimals ("118.0" beside "104.5"), "%" when every figure has it.
   const cells = body.flatMap((r) => r.slice(1, head.length)).filter(Boolean), decimals = Math.max(0, ...cells.map((c) => /\.(\d+)/.exec(c.replace(/[^\d.]/g, ""))?.[1].length ?? 0));
   const pct = cells.length > 0 && cells.every((c) => /%\s*$/.test(c)), format = { ...(decimals && { decimals: Math.min(6, decimals) }), ...(pct && { suffix: "%" }) };
   return { categories, series: series.length ? series : [{ name: "", values: body.map(() => 0) }], highlight: lit ? [lit] : i >= 0 && i < categories.length && !off ? [categories[i]] : [], ...(Object.keys(format).length && { format }) };

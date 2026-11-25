@@ -295,7 +295,7 @@ describe("design knowledge base", () => {
       // The built-ins' descriptions ship too: outline components: true lists them (r4 C2 read one of C's lines there).
       "src/ai/tools.ts", "src/kb/numbers.ts", "src/core/components.ts",
     ];
-    const BRIEF = /빛공해|밤하늘|은하수|모루|베이커리|매장 순증|출점|루트온|한결|김포|이천|배차|정시율|객단가|A사|B사|경영회의|물류팀|미국 기준|야외 조명|철새|바다거북|유류비/g;
+    const BRIEF = /빛공해|밤하늘|은하수|모루|베이커리|매장 순증|출점|루트온|한결|김포|이천|배차|정시율|객단가|A사|B사|경영회의|물류팀|미국 기준|야외 조명|철새|바다거북|유류비|12명, 31곳|39,000원|6\.6%|[−-]1\.4%|87% and 94%|\+7%p|"20분"|a89f93/gi;
     for (const f of files) expect(read(f).match(BRIEF), f).toBeNull();
   });
 });

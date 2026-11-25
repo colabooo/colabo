@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaDiffers, neverLessCovered, restAgrees, shadowReach, untilEveryFaceDiffers } from "./capture";
+import { areaDiffers, neverLessCovered, restAgrees, shadowReach, untilEveryFaceDiffers } from "./painted";
 
 describe("text paint wait", () => {
   const px = (v: number) => new Uint8ClampedArray([v, v, v, 255]);

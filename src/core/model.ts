@@ -9,7 +9,7 @@ export const Color = z.union([z.string().regex(/^[A-Za-z][\w-]*$/), HexColor], {
 export type Color = z.infer<typeof Color>;
 /** A gradient (spec v3 M1): linear (angle 0 = left → right, 90 = bottom → top) or radial (from the centre out to the
  * box's corners), 2–3 stops, each a colour at a position 0–1 with an optional alpha. PPTX a:gradFill. */
-export const GradientSchema = z.strictObject({
+const GradientSchema = z.strictObject({
   kind: z.enum(["linear", "radial"]),
   angle: z.number().min(0).max(360).optional(),
   stops: z.array(z.strictObject({ color: Color, pos: z.number().min(0).max(1), alpha: z.number().min(0).max(1).optional() })).min(2).max(3),
@@ -122,7 +122,7 @@ export type Cell = z.infer<typeof CellSchema>;
 const NO_FRAME_ROTATION = "tables and charts cannot be rotated (PowerPoint draws them unrotated)";
 /** Rules of a ruled table (core/table cellStyle): horizontal lines at the top and bottom edges, under the header row,
  * above the total row and between the other rows; vertical lines at the sides and between columns. Unset: no line. */
-export const TableRulesSchema = z.strictObject({
+const TableRulesSchema = z.strictObject({
   top: StrokeSchema.optional(), header: StrokeSchema.optional(), rows: StrokeSchema.optional(), total: StrokeSchema.optional(),
   bottom: StrokeSchema.optional(), columns: StrokeSchema.optional(), sides: StrokeSchema.optional(),
 });
@@ -251,7 +251,7 @@ export const slotOf = (e: { name: string; slot?: string }) => e.slot ?? e.name;
  * saved with the deck: what a replace into the same component keeps of what its call leaves out. `scale` is the type's
  * scale when the group was placed at another width than its design's (insertComponent w): a size it draws there is
  * its box's, not the role's. */
-export const ComponentRecordSchema = z.strictObject({
+const ComponentRecordSchema = z.strictObject({
   id: z.string().min(1), options: z.record(z.string(), z.string()), scale: z.number().positive().optional(),
   // The box its calls gave (insertComponent x, y, w, h), kept by a replace that gives none (r5 B11, C10).
   box: z.strictObject({ x: z.number().optional(), y: z.number().optional(), w: z.number().positive().optional(), h: z.number().positive().optional() }).optional(),
@@ -303,12 +303,12 @@ export const GroupElSchema = z
   });
 export const ElementSchema: z.ZodType<Element> = z.discriminatedUnion("type", [TextElSchema, ShapeElSchema, ImageElSchema, TableElSchema, ChartElSchema, GroupElSchema]);
 
-export const FromSchema = z.enum(["left", "right", "top", "bottom"]);
+const FromSchema = z.enum(["left", "right", "top", "bottom"]);
 export type From = z.infer<typeof FromSchema>;
 
 const MOVES = ["appear", "fade", "fly", "wipe", "zoom", "float"] as const;
 export const EFFECTS_BY_KIND = { entrance: MOVES, exit: MOVES, emphasis: ["pulse", "spin", "grow"] } as const;
-export const EffectSchema = z.enum([...MOVES, ...EFFECTS_BY_KIND.emphasis]);
+const EffectSchema = z.enum([...MOVES, ...EFFECTS_BY_KIND.emphasis]);
 export type Effect = z.infer<typeof EffectSchema>;
 const Duration = z.number().min(0).max(10000);
 
@@ -382,7 +382,7 @@ export const ThemeFontsSchema = z.strictObject({
   heading: Font, body: Font, headingEa: Font.optional(), mono: Font.optional(),
   headingWeight: Weight.optional(), headingEaWeight: Weight.optional(), headingMin: z.number().int().min(8).max(400).optional(),
 });
-export const ThemeSchema = z.strictObject({
+const ThemeSchema = z.strictObject({
   colors: z.record(z.string(), HexColor),
   fonts: ThemeFontsSchema,
   /** Named gradients ("gradient.<name>" in a paint), from the preset (core/themes.ts). */

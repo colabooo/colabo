@@ -32,7 +32,7 @@ export const virtualRef = (target: VirtualTarget) => (node: HTMLElement | null) 
 const MAX_REQUEST = contract.maxRequestBytes; // bridge.rs refuses larger bodies
 const coordinate = z.number().finite().nonnegative();
 const point = z.object({ x: coordinate, y: coordinate }).strict();
-export const ANCHORS = ["center", "top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right"] as const;
+const ANCHORS = ["center", "top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right"] as const;
 // An element on the canvas instead of a point: the app finds where it is on screen now.
 const target = z.object({ element: z.string().min(1), anchor: z.enum(ANCHORS).optional() }).strict();
 const clicks = z.union([z.literal(1), z.literal(2)]).optional();

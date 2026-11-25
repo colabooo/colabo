@@ -72,7 +72,7 @@ export const CHART_FONT = 16;
 export const chartFont = (c: Pick<ChartEl, "fontSize">) => c.fontSize ?? CHART_FONT;
 /** Fraction of each category band the bars fill (side by side); the rest is the gap. Bars whose value labels would touch
  * each other, or run into a taller bar beside them, fill more of it (barFill), up to BAR_FILL_MAX. */
-export const BAR_FILL = 0.6, BAR_FILL_MAX = 0.9;
+const BAR_FILL = 0.6, BAR_FILL_MAX = 0.9;
 /** The upright bars as drawn at `fill`: box, its end and, where one shows, its value label's text and width (px): `tw` the
  * estimate a little over, `lw` by the font's own figures, 2% over (W6 re-review n3: labels 10px apart were said to touch). */
 const bars = (c: ChartEl, L: CartesianLayout, fill: number, theme?: Theme) => {

@@ -14,7 +14,7 @@ import type { Touch } from "./batch";
  * What is kept is numbers (when, and a hash of what), never an old slide, for at most MAX_AGENTS agents: one forgotten
  * is as one that has read nothing. */
 export type Agent = { key: string; name: string };
-export const MAX_AGENTS = 256;
+const MAX_AGENTS = 256;
 type Read = { at: number; hash: number };
 type Known = { calls: number; reads: Map<string, Read> };
 const agents = new Map<string, Known>(); // least recently heard of first

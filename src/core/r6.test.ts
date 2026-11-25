@@ -182,8 +182,6 @@ describe("r6 item 5: sizes", () => {
   });
 });
 
-export { type Element };
-
 describe("r6 item 4: a titled block hangs from a rhythm under its title and grows into the body area", () => {
   const block = (d: Deck) => { const p = els(d).filter((e) => e.type !== "group" && e.name !== "title" && !/^(source|page-number|section-label|deck-name)$/.test(e.name)); return { top: Math.min(...p.map((e) => e.y)), bottom: Math.max(...p.map((e) => e.y + e.h)) }; };
   const titleEnd = (d: Deck) => { const t = named(d, "title")!; return t.y + t.h; };

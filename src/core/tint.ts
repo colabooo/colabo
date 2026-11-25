@@ -11,7 +11,7 @@ export function oklch(hex: string): Lch {
   return { l: 0.2104542553 * x + 0.793617785 * y - 0.0040720468 * z, c: Math.hypot(A, B), h: Math.atan2(B, A) };
 }
 /** The #rrggbb nearest `l`, `c` and `h`: the chroma is lowered as far as the screen needs. */
-export function fromOklch({ l, c, h }: Lch): string {
+function fromOklch({ l, c, h }: Lch): string {
   const rgb = (k: number) => {
     const A = k * Math.cos(h), B = k * Math.sin(h), x = (l + 0.3963377774 * A + 0.2158037573 * B) ** 3, y = (l - 0.1055613458 * A - 0.0638541728 * B) ** 3, z = (l - 0.0894841775 * A - 1.291485548 * B) ** 3;
     return [4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z, -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z, -0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z];

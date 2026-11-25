@@ -1,7 +1,7 @@
 // Presenter navigation as a pure reducer. `counts[i]` = click steps of slide i (stepCount).
 // `done` = last finished step (-1 = before step 0); `end` = the end screen after the last slide.
 export type Nav = { slide: number; done: number; end: boolean };
-export type Effect =
+type Effect =
   | { kind: "none" } // nothing changes
   | { kind: "finish" } // jump the running animation to its end state
   | { kind: "exit" } // leave the presenter

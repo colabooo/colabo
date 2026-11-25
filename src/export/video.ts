@@ -10,7 +10,7 @@ import { withTimeout } from "../render/offscreen";
 import { NoticeError } from "../i18n";
 
 export const FPS = 30;
-export const VIDEO = { width: 1920, height: 1080 }; // 1280×720 slides at 1.5×
+const VIDEO = { width: 1920, height: 1080 }; // 1280×720 slides at 1.5×
 const RATIO = VIDEO.width / 1280;
 // H.264 High, then Main and Baseline, at level 4.0 (1080p30).
 const CODECS = ["avc1.640028", "avc1.4d0028", "avc1.420028"];
@@ -23,7 +23,7 @@ const KEY_EVERY = 2 * FPS;
 const COLOR: VideoColorSpaceInit = { primaries: "bt709", transfer: "iec61966-2-1", matrix: "bt709", fullRange: false };
 
 /** One distinct picture of the video, shown for `frames` frames. */
-export type Shot = { frames: number; frame: Frame };
+type Shot = { frames: number; frame: Frame };
 
 /** The video as the presenter plays the deck: the transition into each slide frame by frame, then each click state
  * (0 = on entering it) for `hold` seconds, its step's animations playing from the start of that time (a step

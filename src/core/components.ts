@@ -299,7 +299,7 @@ function fitPlan<T extends { h: number }>(plans: T[], room: number): T {
 }
 /** The gap from a title's box (its end plus the 32px every layout keeps) to the block under it: one rhythm on every
  * titled slide, the block hung from it. */
-export const RHYTHM = 24;
+const RHYTHM = 24;
 /** Where a block under a title starts: a fixed rhythm under the title's box (r5: not centred low in the room). */
 export const rhythmTop = (headEnd: number) => Math.ceil((headEnd + RHYTHM) / 8) * 8;
 

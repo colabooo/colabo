@@ -14,12 +14,12 @@ import type { View } from "./viewport";
 
 export type Tool = "V" | "T" | "R" | "O" | "L"; // select, text, rectangle, ellipse, line
 export type Speed = "watch" | "fast" | "instant";
-export type AiCursorAt = { space?: "viewport"; x: number; y: number; slide: string; at: number };
+type AiCursorAt = { space?: "viewport"; x: number; y: number; slide: string; at: number };
 /** One agent's own cursor, outline and label (`client`: the name its label comes from; a second of that name is "… 2").
  * `color` is its slot 0-3; -1 is the grey cursor agents past the fourth share. `at`: its last call. */
 export type AgentMark = { client: string; name: string; color: number; cursor: AiCursorAt | null; selection: string[]; at: number };
-export const AGENT_COLORS = 4;
-export const SHARED_MARK = "*";
+const AGENT_COLORS = 4;
+const SHARED_MARK = "*";
 const FREE_MS = 10 * 60_000; // an agent silent this long leaves its colour to a newcomer
 const IDLE_MS = 10_000; // and this long when all four are taken (its cursor has faded)
 export type AiState = {

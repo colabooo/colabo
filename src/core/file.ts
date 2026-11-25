@@ -109,9 +109,11 @@ export function decodeDeck(bytes: Uint8Array): { deck: Deck; assets: { id: strin
   const raw = JSON.parse(strFromU8(json));
   let r = DeckSchema.safeParse(unrotateFrames(raw));
   if (!r.success) {
-    const changes = repairNumbers(raw);
-    r = DeckSchema.safeParse(raw);
-    if (r.success) mended.set(r.data, changes);
+    // Junk where an element should be (a null among a group's children) is no number to mend: the file is refused as it parsed.
+    try {
+      const changes = repairNumbers(raw), again = DeckSchema.safeParse(raw);
+      if (again.success) mended.set((r = again).data, changes);
+    } catch { /* refused below */ }
   }
   if (!r.success) {
     const issue = r.error.issues[0];

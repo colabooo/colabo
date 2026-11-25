@@ -323,6 +323,63 @@ describe("r13 n7: the lit row of a table is the one that looks lit", () => {
   });
 });
 
+describe("W6 review 4: the lit row by its record", () => {
+  const T = { title: "관별 수", table: "관\t수\n강변\t1\n중앙\t2\n북부\t3" };
+  const at = (focus: string) => ok(deckFor("ink", "report"), [ins(0, "table-clean", { ...T, focus })]).deck;
+  const cell = (row: number, col: number, text: string, run: object, more: object = {}) => ({ op: "updateCell", target: "table", row, col, props: { paragraphs: [{ runs: [{ text, ...run }] }], ...more } });
+  const to = (d: Deck, focus: string) => part<TableEl>(group(ok(d, [ins(0, "table-clean", { focus }, { replace: "table-clean" })]).deck, "table-clean"), "table");
+  const look = (t: TableEl, r: number) => [t.cells[r][0].fill, t.cells[r][0].paragraphs[0].runs[0].weight, t.cells[r][0].paragraphs[0].runs[0].color, t.cells[r][1].paragraphs[0].runs[0].weight];
+  it.each(["1", "강변"])("n2: a row made bold, accent and filled by hand is the user's, the lit one (focus %s) set plain", (focus) => {
+    const d = ok(at(focus), [cell(1, 0, "강변", { weight: 400, color: "text" }, { fill: null }), cell(1, 1, "1", { weight: 400 }, { fill: null }), cell(3, 0, "북부", { weight: 700, color: "accent1" }, { fill: "#ffeeaa" }), cell(3, 1, "3", { weight: 700 }, { fill: "#ffeeaa" })]).deck;
+    expect(look(to(d, "2"), 3)).toEqual(["#ffeeaa", 700, "accent1", 700]);
+  });
+  it.each(["1", "강변"])("n3: a lit row (focus %s) renamed, its fill taken off, is not left bold beside the new one", (focus) => {
+    const t = part<TableEl>(group(at(focus), "table-clean"), "table"), run = (k: number) => ({ weight: t.cells[1][k].paragraphs[0].runs[0].weight, color: t.cells[1][k].paragraphs[0].runs[0].color });
+    const d = ok(at(focus), [cell(1, 0, "강변(신축)", run(0), { fill: null }), cell(1, 1, "1", run(1), { fill: null })]).deck, after = to(d, "2");
+    expect(look(after, 1)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(look(after, 2)[0]).toBe("surface");
+  });
+  it("n3: nor in a deck an older build made, with no record of the row", () => {
+    const d = structuredClone(ok(at("강변"), [{ op: "updateCell", target: "table", row: 1, col: 0, props: { paragraphs: [{ runs: [{ text: "강변(신축)", weight: 700, color: "accent1" }] }] } }]).deck);
+    delete (group(d, "table-clean").component as { look?: object }).look;
+    const after = to(d, "2");
+    expect([look(after, 1)[0], look(after, 2)[0]]).toEqual([undefined, "surface"]);
+  });
+  it("a row moved by hand is found by its name, and one set plain is not lit again by an empty replace's note", () => {
+    const d = at("2"), t = part<TableEl>(group(d, "table-clean"), "table");
+    const swapped = ok(d, [{ op: "update", target: t.id, props: { cells: [t.cells[0], t.cells[2], t.cells[1], t.cells[3]] } }]).deck;
+    const after = to(swapped, "3");
+    expect([1, 2, 3].map((r) => look(after, r)[0])).toEqual([undefined, undefined, "surface"]);
+  });
+});
+
+describe("W6 review 4 n1: a file broken in two places", () => {
+  it.each([["a null child", [null]], ["a number", [7]], ["no children", undefined], ["words", "x"]])("a group with a null box and %s is refused with its path, as any broken file", (_, children) => {
+    const d = ok(deckFor("ink", "report"), [ins(0, "table-clean", { title: "수", table: "관\t수\n강변\t1" })]).deck;
+    expect(() => decodeDeck(file(d, (els) => Object.assign(els[0], { x: null, children })))).toThrow(/^invalid deck: slides\.0\.elements\.0\./);
+  });
+});
+
+describe("W6 review 3 m3: an item's number written another way", () => {
+  const two = { "left-title": "가", "left-1": "나", "right-title": "다", "right-1": "라" };
+  it.each(["2.0", "02"])('comparison recommend:"%s" is 2, said', (recommend) => {
+    const r = ok(deckFor("ink", "pitch"), [ins(0, "comparison", { ...two, recommend })]), plain = ok(deckFor("ink", "pitch"), [ins(0, "comparison", { ...two, recommend: "2" })]);
+    expect(notes(r)).toContain(`"recommend":"${recommend}" is read as 2`);
+    expect(group(r.deck, "comparison").children.length).toBe(group(plain.deck, "comparison").children.length);
+    expect(group(r.deck, "comparison").component!.options.recommend).toBe("2");
+  });
+  it('timeline-years current:"02" marks the second', () => {
+    const years = { "year-1": "2024", "event-1": "시작", "year-2": "2025", "event-2": "확장", "year-3": "2026", "event-3": "정착" };
+    const draw = (current: string) => JSON.stringify(group(ok(deckFor("ink", "pitch"), [ins(0, "timeline-years", { ...years, current })]).deck, "timeline-years").children.map((e) => ({ ...e, id: "" })));
+    expect(draw("02")).toBe(draw("2"));
+    expect(draw("02")).not.toBe(draw("3"));
+  });
+  it("a table names its rows by their words: \"02\" is the row called that", () => {
+    const r = ok(deckFor("ink", "report"), [ins(0, "table-clean", { title: "동", table: "동\t수\n01\t1\n02\t2\n2\t3", focus: "02" })]);
+    expect(part<TableEl>(group(r.deck, "table-clean"), "table").cells.map((c) => c[0].fill === "surface")).toEqual([false, false, true, false]);
+  });
+});
+
 describe("r13 n9: words' colours on a photo and off it", () => {
   const PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
   async function photo(tone: string, n: number) { const id = await putAsset(new Uint8Array([...PX, ...Array(n).fill(0)])); Object.assign(getAsset(id)!, { width: 2560, height: 1440, grid: Array.from({ length: 64 }, () => tone), spread: undefined }); return id; }

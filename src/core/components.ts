@@ -2534,13 +2534,28 @@ export function litTable(t: TableEl, focus: string | undefined): TableEl {
   const at = litRowOf(t, focus);
   return at === undefined ? t : { ...t, cells: t.cells.map((row, r) => (r !== at ? row : row.map((c, k): Cell => ({ ...c, fill: c.fill ?? "surface", paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, weight: Math.max(litWeight(k), x.weight ?? 0), ...(!k && x.color === undefined && { color: "accent1" }) })) })) })))) };
 }
-/** The row lit now: the one `focus` names where it looks lit, else the only row that does (its name was edited or a row put
- * over it by hand, W6 re-review n7), else the one named. A row bold by hand with no fill under it is no lit one. */
-export function litRowNow(t: TableEl, focus: string | undefined): number | undefined {
-  const named = litRowOf(t, focus), looks = (row: Cell[]) => row.every((c, k) => c.fill !== undefined && c.paragraphs.every((p) => p.runs.every((x) => (x.weight ?? 0) >= litWeight(k) && (k > 0 || x.color === "accent1"))) && (k > 0 || c.paragraphs.some((p) => p.runs.some((x) => x.text.trim()))));
-  if (named !== undefined && looks(t.cells[named])) return named;
-  const lit = t.cells.flatMap((row, r) => (r >= (t.header ? 1 : 0) && looks(row) ? [r] : []));
-  return lit.length === 1 ? lit[0] : named;
+/** A row's name: its first cell's words. */
+export const rowWords = (row: Cell[]) => row[0].paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ").trim();
+/** The row lit now. The group's record (`look`) says which was lit (`row`: its place and its name): that row, wherever it has
+ * moved (a row put over it by hand, W6 re-review n7), lit or set plain by hand since: a row the user made look lit is theirs
+ * (W6 review 4 n2). With its name edited, the one at `focus`'s or its old place or the only one that looks lit (on a fill, or
+ * with the fill taken off: n3). No record (an older build's): the row `focus` names, else the only one that looks lit. */
+export function litRowNow(t: TableEl, focus: string | undefined, look: Record<string, string> = {}): number | undefined {
+  if (!focus?.trim() || /^(0|none)$/i.test(focus.trim())) return undefined;
+  const bold = (row: Cell[]) => row.every((c, k) => c.paragraphs.every((p) => p.runs.every((x) => (x.weight ?? 0) >= litWeight(k) && (k > 0 || x.color === "accent1")))) && rowWords(row) !== "";
+  const looks = (row: Cell[]) => bold(row) && row.every((c) => c.fill !== undefined), body = t.cells.map((_, r) => r).slice(t.header ? 1 : 0);
+  const only = (which: (row: Cell[]) => boolean) => { const at = body.filter((r) => which(t.cells[r])); return at.length === 1 ? at[0] : undefined; };
+  const named = litRowOf(t, focus);
+  let row: [number, string] | undefined;
+  try { const v = JSON.parse(look.row ?? "null"); if (Array.isArray(v) && typeof v[0] === "number" && typeof v[1] === "string") row = [v[0], v[1]]; } catch { /* a record that is none */ }
+  if (row) {
+    const same = body.filter((r) => rowWords(t.cells[r]) === row![1]);
+    if (same.length) return same.includes(row[0]) ? row[0] : same[0];
+    const at = body.includes(row[0]) && bold(t.cells[row[0]]) ? row[0] : undefined;
+    return only(looks) ?? at ?? only(bold) ?? named;
+  }
+  if (named !== undefined && (!look.lit || looks(t.cells[named]))) return named;
+  return only(looks) ?? named;
 }
 /** What a row holds by itself, for the record of the group that lights it: each cell's fill, and its runs' weights and colours. */
 export const rowStyle = (row: Cell[]) => row.map((c) => [c.fill ?? null, ...c.paragraphs.flatMap((p) => p.runs.map((x) => [x.weight ?? null, x.color ?? null]))]);

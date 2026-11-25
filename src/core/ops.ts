@@ -41,7 +41,7 @@ import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { headerUnit } from "./units";
 import { uniqueName } from "./names";
-import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, barsEnd, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, chartLook, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, type WordColours, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowNow, litRowOf, litTable, rowStyle, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
+import { BUILTIN_COMPONENTS, bulleted, FILLABLE, FILL_SHARE, barsEnd, inBand, NAME_RULE, reachOf, SQUEEZE_MAX, chartDefaults, chartLook, family, componentId, componentIds, componentName, clearOfImages, designOf, finishInsert, fitSlot, isFigure, takenComponentIds, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, snapshot, figureParts, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleStyle, roleSizes, mainRoleSize, rescrim, scrimOf, type WordColours, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowNow, litRowOf, litTable, rowStyle, rowWords, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component } from "./components";
 import { face, mode as kbMode, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, scale, siblingsOf, translate, updated, walk, type Path } from "./tree";
@@ -1015,6 +1015,12 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const lines = value.split("\n");
         to.forEach((s, i) => { if (mine(s) && (!self || i === 0 || i < lines.length)) text[s] = (i < to.length - 1 ? lines.slice(i, i + 1) : lines.slice(i)).join("\n"); });
       }
+      // An item's number written another way ("02", "2.0") is that number: some layouts read it, others silently did not (a table
+      // or a chart names its rows by their words, "02" too).
+      if (!slots.some((s) => /^(table|chart(-\d)?)$/.test(s))) for (const k of ["focus", "current", "recommend", "recommended"]) {
+        const v = text[k], n = typeof v === "string" && /^\d+(\.0*)?$/.test(v.trim()) ? String(Number(v)) : undefined;
+        if (n !== undefined && n !== (v as string).trim()) { text[k] = n; aliasNotes.push(`insertComponent "${c.id}": "${k}":"${v}" is read as ${n}`); }
+      }
       const variantOf = (v: unknown) => (typeof v === "string" ? v : Array.isArray(v) ? (v as Paragraph[]).map((p) => p.runs.map((r) => r.text).join("")).join(" ") : "").trim().toLowerCase();
       const variants = VARIANTS[c.id], hasVariant = (v: string) => !v || v === "none" || !!variants?.includes(v);
       if (variants && text.variant !== undefined && !hasVariant(variantOf(text.variant))) fail(`insertComponent: component '${c.id}' has no variant '${variantOf(text.variant)}'; variants: ${variants?.join(", ") ?? "none"}`);
@@ -1032,8 +1038,8 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       // exhibit's label, a slot the layout always draws, came back as its sample "그림 1").
       const kept: Record<string, string> = old?.el.component?.id === c.id ? Object.fromEntries(Object.entries(old.el.component.options).filter(([k]) => slots.includes(k) && !(k in text))) : {};
       // The row lit stays the row lit, where its name was edited or a row put over it by hand.
-      const litTab = kept.focus !== undefined && !("table" in text) && old?.el.component?.look?.lit ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
-      const litAt = litTab && litRowNow(litTab, kept.focus);
+      const litTab = kept.focus !== undefined && !("table" in text) && old ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
+      const litAt = litTab && litRowNow(litTab, kept.focus, old!.el.component!.look);
       if (litAt !== undefined && litAt !== litRowOf(litTab!, kept.focus)) {
         const name = litTab!.cells[litAt][0].paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ").trim();
         kept.focus = litRowOf(litTab!, name) === litAt ? name : String(litAt + 1 - (litTab!.header ? 1 : 0));
@@ -1213,7 +1219,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         const was = old && "table" in carried ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
         // The row an earlier focus lit is set as it was before (the record's), what was set on it by hand since kept; the one
         // lit now is lit last.
-        const unlit = was && old?.el.component?.id === c.id ? (old.el.component.look?.lit ? litRowNow : litRowOf)(was, old.el.component.options.focus) : undefined;
+        const unlit = was && old?.el.component?.id === c.id ? litRowNow(was, old.el.component.options.focus, old.el.component.look) : undefined;
         const plain = unlit === undefined ? undefined : unlitRow(was!.cells[unlit], (() => { try { return JSON.parse(old!.el.component!.look?.lit ?? "null"); } catch { return null; } })());
         if (was) fillIn("table", (el) => el.type === "table" && el.rows.length === was.rows.length && el.columns.length === was.columns.length ? { ...el, cells: el.cells.map((row, r) => row.map((cell, k) => {
           const from = r === unlit ? plain![k] : was.cells[r][k], size = cell.paragraphs[0]?.runs[0]?.size;
@@ -1223,6 +1229,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
           const at = el.type === "table" ? litRowOf(el, given.focus) : undefined;
           if (el.type !== "table" || at === undefined) return null;
           look.lit = JSON.stringify(rowStyle(el.cells[at]));
+          look.row = JSON.stringify([at, rowWords(el.cells[at])]);
           return litTable(el, given.focus);
         });
         // A chart keeps what was set on it by hand (and the record what the app drew, to tell the two apart next time).

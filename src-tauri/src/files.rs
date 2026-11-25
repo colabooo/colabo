@@ -86,6 +86,28 @@ pub fn path_exists(path: String) -> Result<bool, String> {
     Ok(checked_path(&path, &EXISTS_EXTENSIONS)?.exists())
 }
 
+/// The two deck paths are one directory entry: what a write to either replaces (write_atomic renames over the entry, so a
+/// link to the file is another one).
+#[tauri::command]
+pub fn same_file(a: String, b: String) -> bool {
+    let (Ok(a), Ok(b)) = (checked_path(&a, &["colabo"]), checked_path(&b, &["colabo"])) else { return false };
+    let dir = |p: &Path| p.parent().and_then(|d| fs::canonicalize(d).ok());
+    if dir(a).is_none() || dir(a) != dir(b) {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let id = |p: &Path| fs::symlink_metadata(p).ok().filter(|m| m.nlink() == 1).map(|m| (m.dev(), m.ino()));
+        id(a).is_some() && id(a) == id(b)
+    }
+    #[cfg(not(unix))]
+    {
+        let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
+        name(a) == name(b)
+    }
+}
+
 #[tauri::command]
 pub fn write_file(request: Request<'_>) -> Result<(), String> {
     let path: String = serde_json::from_str(
@@ -230,6 +252,31 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_file_is_the_os_s_reading_of_the_path() {
+        let dir = std::env::temp_dir().join(format!("colabo-same-{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir_all(dir.join("sub")).unwrap();
+        let path = |name: &str| dir.join(name).display().to_string();
+        let same = |a: &str, b: &str| same_file(path(a), path(b));
+        fs::write(dir.join("Deck.colabo"), b"x").unwrap();
+        fs::write(dir.join("other.colabo"), b"x").unwrap();
+        assert!(same("Deck.colabo", "Deck.colabo"));
+        assert!(same("Deck.colabo", "sub/../Deck.colabo"));
+        assert!(!same("Deck.colabo", "other.colabo"));
+        assert!(!same("Deck.colabo", "sub/Deck.colabo"));
+        assert!(!same("Deck.colabo", "missing/Deck.colabo"));
+        assert!(!same_file(path("Deck.colabo"), "Deck.colabo".into()));
+        // Another case is the same file where the disk says so (Windows, most Macs).
+        assert_eq!(same("Deck.colabo", "DECK.colabo"), dir.join("DECK.colabo").exists());
+        #[cfg(unix)]
+        {
+            // A write replaces a link itself, not the file it points at.
+            std::os::unix::fs::symlink(dir.join("Deck.colabo"), dir.join("link.colabo")).unwrap();
+            assert!(!same("Deck.colabo", "link.colabo"));
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn font_files_go_beside_the_pptx_and_nothing_else_passes() {

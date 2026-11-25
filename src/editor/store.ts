@@ -88,6 +88,8 @@ let saved: Deck | null = state.deck; // the deck as last opened or written, so d
 const listeners = new Set<() => void>();
 
 export const getState = () => state;
+/** The deck as last opened or written; null for one never written (a recovered draft). */
+export const savedDeck = () => saved;
 
 export function subscribe(fn: () => void) {
   listeners.add(fn);

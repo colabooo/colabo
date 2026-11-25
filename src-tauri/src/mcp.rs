@@ -97,9 +97,12 @@ fn classify(kind: ureq::ErrorKind, reason: String) -> Fail {
     }
 }
 
-/// An older app ignores the extra `client` field.
+/// This process is one MCP session: what it applied, only it may undo.
+static SESSION: LazyLock<String> = LazyLock::new(|| uuid::Uuid::new_v4().simple().to_string());
+
+/// An older app ignores the extra `client` and `session` fields.
 fn call_body(tool: &str, args: &Value, client: Option<&str>) -> Value {
-    let mut body = json!({ "tool": tool, "args": args });
+    let mut body = json!({ "tool": tool, "args": args, "session": *SESSION });
     if let Some(c) = client {
         body["client"] = json!(c);
     }
@@ -460,8 +463,9 @@ mod tests {
 
     #[test]
     fn call_body_has_client_only_when_known() {
-        assert_eq!(call_body("outline", &json!({}), Some("codex")), json!({"tool":"outline","args":{},"client":"codex"}));
-        assert_eq!(call_body("outline", &json!({}), None), json!({"tool":"outline","args":{}}));
+        assert_eq!(call_body("outline", &json!({}), Some("codex")), json!({"tool":"outline","args":{},"client":"codex","session":*SESSION}));
+        assert_eq!(call_body("outline", &json!({}), None), json!({"tool":"outline","args":{},"session":*SESSION}));
+        assert_eq!(SESSION.len(), 32);
     }
 
     #[test]

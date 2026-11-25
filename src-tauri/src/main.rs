@@ -81,6 +81,7 @@ fn main() {
             files::read_file,
             files::write_file,
             files::path_exists,
+            files::same_file,
             files::save_font_files,
             recovery::recovery_read,
             recovery::recovery_write,

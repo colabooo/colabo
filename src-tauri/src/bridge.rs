@@ -322,7 +322,7 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
         Some(_) => return fail(400, "bad_request: 'args' must be an object"),
     };
 
-    let mut payload = request_payload(tool, args, body.get("client"));
+    let mut payload = request_payload(tool, args, &body);
 
     let bridge = app.state::<Bridge>();
     let rid = new_token();
@@ -348,11 +348,13 @@ fn route(app: &AppHandle, token: &str, req: &mut Request) -> (u16, Value) {
     result
 }
 
-/// The event body for the app; a non-string client is dropped, not refused.
-fn request_payload(tool: &str, args: Value, client: Option<&Value>) -> Value {
+/// The event body for the app; a client or session that is no string is dropped, not refused.
+fn request_payload(tool: &str, args: Value, body: &Value) -> Value {
     let mut payload = json!({ "tool": tool, "args": args });
-    if let Some(c) = client.and_then(Value::as_str) {
-        payload["client"] = json!(c);
+    for key in ["client", "session"] {
+        if let Some(v) = body[key].as_str() {
+            payload[key] = json!(v);
+        }
     }
     payload
 }
@@ -604,11 +606,11 @@ mod tests {
     }
 
     #[test]
-    fn request_payload_keeps_only_a_string_client() {
-        let p = |c: Option<Value>| request_payload("t", json!({"a": 1}), c.as_ref());
-        assert_eq!(p(None), json!({"tool": "t", "args": {"a": 1}}));
-        assert_eq!(p(Some(json!("claude"))), json!({"tool": "t", "args": {"a": 1}, "client": "claude"}));
-        assert_eq!(p(Some(json!(42))), json!({"tool": "t", "args": {"a": 1}}));
-        assert_eq!(p(Some(json!({"name": "x"}))), json!({"tool": "t", "args": {"a": 1}}));
+    fn request_payload_keeps_only_a_string_client_and_session() {
+        let p = |body: Value| request_payload("t", json!({"a": 1}), &body);
+        assert_eq!(p(json!({})), json!({"tool": "t", "args": {"a": 1}}));
+        assert_eq!(p(json!({"client": "claude", "session": "s1"})), json!({"tool": "t", "args": {"a": 1}, "client": "claude", "session": "s1"}));
+        assert_eq!(p(json!({"client": 42, "session": null})), json!({"tool": "t", "args": {"a": 1}}));
+        assert_eq!(p(json!({"client": {"name": "x"}})), json!({"tool": "t", "args": {"a": 1}}));
     }
 }

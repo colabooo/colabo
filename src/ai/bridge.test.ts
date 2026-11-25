@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newDeck } from "../core/model";
 import { DEFAULT_THEME, matchPreset, startingDeck } from "../core/themes";
-import { commit, getState, select, setAi, setDeck, beginInteraction, endInteraction, setEditing, setPresenting, setSlide, undo } from "../editor/store";
+import { commit, getState, select, setAi, setDeck, beginInteraction, endInteraction, restoreDeck, setEditing, setPresenting, setSlide, undo } from "../editor/store";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { flushRecovery } from "../editor/recovery-lifecycle";
 import { agentName, enqueue, handleTool, RECYCLE_MB, recycleIfLarge, startBridge } from "./bridge";
 import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
 import { measureText } from "../lint/measure";
 import { lintDeck } from "../lint/rules";
 import { pointer } from "./pointer";
@@ -367,7 +368,7 @@ describe("handleTool", () => {
       await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "update", target: "t", props: { x: 10 } }], label: "two" });
       expect(await undoes("one")).toMatchObject({ ok: false, error: expect.stringContaining('the last apply is "two", not "one"') });
       const r = await undoes("two");
-      expect(r.ok && r.text).toMatch(/^Undid "two" \(the user can redo it\) in document not saved yet \[d_\w+\]; .*\nSlide 1 \[/);
+      expect(r.ok && r.text).toMatch(/^Undid "two" \(the user can redo it\) in document not saved yet \[d_\w+\]: slide s_\w+ it had added removed; slides it changed are as they were:\nSlide 1 \[/);
       expect(getState().deck).toBe(one);
       expect((await undoes("one")).ok).toBe(true);
       expect(getState().deck).toBe(start);
@@ -382,6 +383,154 @@ describe("handleTool", () => {
       expect(await undoes("three")).toMatchObject({ ok: false, error: expect.stringMatching(/^paused_by_user/) });
       setAi({ paused: false });
       expect((await undoes("three")).ok).toBe(true);
+    });
+  });
+
+  describe("a never-saved document is replaced only when nothing in it, its undo or its redo is work (W6 review M1)", () => {
+    const refused = async () => {
+      for (const tool of ["deck_new", "deck_open"]) {
+        vi.mocked(readDeckFile).mockResolvedValue(newDeck());
+        const before = getState(), r = await handleTool(tool, { path: "/tmp/a.colabo" });
+        expect(!r.ok && r.error, tool).toMatch(/^unsaved_changes: the open document \(not saved yet \[d_\w+\]\) has (unsaved changes|work in its undo history); /);
+        expect(getState()).toBe(before);
+      }
+    };
+    beforeEach(() => setDeck(startingDeck(), null));
+
+    it("work the user deleted is one Ctrl+Z away", async () => {
+      addText("a");
+      commit([{ op: "delete", target: "a" }]);
+      await refused();
+      // So is work under a theme set after it.
+      commit([{ op: "setTheme", preset: "forest" }]);
+      await refused();
+    });
+
+    it("work undone is one redo away, though the document reads as clean", async () => {
+      addText("a");
+      undo();
+      expect(getState().dirty).toBe(false);
+      await refused();
+    });
+
+    it("a deleted slide, a note typed and removed", async () => {
+      commit([{ op: "addSlide" }]);
+      commit([{ op: "deleteSlide", slide: 1 }]);
+      await refused();
+      setDeck(startingDeck(), null);
+      commit([{ op: "updateSlide", slide: 0, props: { notes: "x" } }]);
+      commit([{ op: "updateSlide", slide: 0, props: { notes: "" } }]);
+      await refused();
+    });
+
+    it("a recovered draft, and a theme set by hand that no preset gives back", async () => {
+      restoreDeck({ ...startingDeck() }, null);
+      await refused();
+      setDeck(startingDeck(), null);
+      commit([{ op: "setTheme", theme: { colors: { accent1: "#c0392b" } } }]);
+      await refused();
+      setDeck(startingDeck(), null);
+      commit([{ op: "setTheme", preset: "forest" }]);
+      expect((await handleTool("deck_new", {})).ok).toBe(true);
+    });
+
+    it("work pushed off the end of the history counts still", async () => {
+      addText("a");
+      commit([{ op: "delete", target: "a" }]);
+      for (let i = 0; i < 120; i++) commit([{ op: "setTheme", preset: i % 2 ? "forest" : "ink" }]);
+      await refused();
+    });
+
+    it("themes an apply set, undone or not, are nothing to keep", async () => {
+      await handleTool("apply", { ops: [{ op: "setTheme", preset: "ink", theme: { colors: { accent1: "#c0392b" } }, recipe: "pitch" }], label: "x" });
+      await handleTool("apply", { ops: [{ op: "setTheme", minutes: 20 }], label: "y" });
+      undo();
+      expect((await handleTool("deck_new", {})).ok).toBe(true);
+    });
+  });
+
+  describe("undo knows its caller and says what it did (W6 review m11)", () => {
+    const [a, b] = [{ key: "session-a" }, { key: "session-b" }], label = "Add a slide";
+
+    it("another session's apply is not undone under the same label, its own is", async () => {
+      await handleTool("apply", { ops: [{ op: "addSlide" }], label }, a);
+      const after = getState().deck, r = await handleTool("undo", { label }, b);
+      expect(!r.ok && r.error).toBe(`undo: the last apply, "${label}", is another agent's; nothing was undone`);
+      expect((await handleTool("undo", { label })).ok).toBe(false);
+      expect(getState().deck).toBe(after);
+      expect((await handleTool("undo", { label }, a)).ok).toBe(true);
+    });
+
+    it("an apply with no label cannot be undone", async () => {
+      await handleTool("apply", { ops: [{ op: "addSlide" }] }, a);
+      for (const args of [{}, { label: "" }]) expect((await handleTool("undo", args, a)).ok).toBe(false);
+      expect(getState().deck.slides).toHaveLength(2);
+    });
+
+    it("the session comes with the request, the client's name where an older mcp sends none", async () => {
+      vi.stubGlobal("__TAURI_INTERNALS__", {});
+      vi.mocked(invoke).mockImplementation(async (cmd) => (cmd === "ai_start" ? true : undefined));
+      await startBridge();
+      const send = vi.mocked(listen).mock.calls.at(-1)![1] as (e: { payload: object }) => Promise<void>;
+      const call = async (tool: string, args: object, who: object) => {
+        await send({ payload: { rid: "r", tool, args, ...who } });
+        await vi.waitFor(() => expect(vi.mocked(invoke).mock.calls.at(-1)?.[0]).toBe("ai_respond"));
+        const result = (vi.mocked(invoke).mock.calls.at(-1)![1] as { result: { ok: boolean } }).result;
+        vi.mocked(invoke).mockClear();
+        return result.ok;
+      };
+      const one = { client: "claude-code", session: "1" }, two = { client: "claude-code", session: "2" };
+      expect(await call("apply", { ops: [{ op: "addSlide" }], label }, one)).toBe(true);
+      expect(await call("undo", { label }, two)).toBe(false);
+      expect(await call("undo", { label }, one)).toBe(true);
+      expect(await call("apply", { ops: [{ op: "addSlide" }], label }, { client: "codex" })).toBe(true);
+      expect(await call("undo", { label }, { client: "claude-code" })).toBe(false);
+      expect(await call("undo", { label }, { client: "codex" })).toBe(true);
+      vi.mocked(invoke).mockImplementation(async () => {});
+      vi.unstubAllGlobals();
+    });
+
+    it("says the slides gone and back, their order, and the theme", async () => {
+      const text = async (ops: unknown[]) => { await handleTool("apply", { ops, label }, a); const r = await handleTool("undo", { label }, a); return (r as { text: string }).text.split("\n")[0].replace(/^.*\[d_\w+\]/, ""); };
+      expect(await text([{ op: "addSlide" }, { op: "addSlide" }])).toMatch(/^: slides s_\w+, s_\w+ it had added removed$/);
+      expect(await text([{ op: "setTheme", preset: "ink", recipe: "pitch", minutes: 20 }])).toBe(": the theme as it was (no preset); the recipe as it was (none); the minutes as it was (none)");
+      await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "addSlide" }], label: "start" }, a);
+      const [, two, three] = getState().deck.slides.map((s) => s.id);
+      expect(await text([{ op: "deleteSlide", slide: 1 }])).toBe(`: slide ${two} it had deleted put back; slides it changed are as they were:`);
+      expect(await text([{ op: "moveSlide", slide: 2, index: 0 }])).toBe(`: slide ${three} moved back`);
+    });
+  });
+
+  describe("a file is compared as the OS does (W6 review m12)", () => {
+    const P = "/Users/kim/발표.colabo", NFD = P.normalize("NFD");
+    afterEach(() => void vi.mocked(invoke).mockImplementation(async () => {}));
+
+    it("the guard takes another Unicode form, and what the file system says is the open file", async () => {
+      setDeck(startingDeck(), P);
+      expect((await handleTool("render", { slide: 0, deck: NFD })).ok).toBe(true);
+      expect(vi.mocked(invoke)).not.toHaveBeenCalled();
+      expect((await handleTool("render", { slide: 0, deck: "/users/KIM/발표.colabo" })).ok).toBe(false);
+      vi.mocked(invoke).mockImplementation(async (cmd, args) => cmd === "same_file" && (args as { a: string }).a === "/users/KIM/발표.colabo");
+      expect((await handleTool("render", { slide: 0, deck: "/users/KIM/발표.colabo" })).ok).toBe(true);
+      expect((await handleTool("render", { slide: 0, deck: "/Users/kim/other.colabo" })).ok).toBe(false);
+    });
+
+    it("another document opened while the file system answered is not the one expected", async () => {
+      setDeck(startingDeck(), P);
+      vi.mocked(invoke).mockImplementation(async () => { setDeck(startingDeck(), "/Users/kim/other.colabo"); return true; });
+      expect((await handleTool("apply", { ops: [{ op: "addSlide" }], label: "x", deck: "/users/KIM/발표.colabo" })).ok).toBe(false);
+      expect(getState().deck.slides).toHaveLength(1);
+    });
+
+    it("deck_save under another spelling of the open file saves that file, not a copy", async () => {
+      for (const [open, spelt] of [[P, NFD], ["C:\\docs\\Mine.colabo", "c:/docs/mine.colabo"]]) {
+        setDeck(startingDeck(), open);
+        addText("t");
+        vi.mocked(pathExists).mockResolvedValue(true);
+        expect(await handleTool("deck_save", { path: spelt })).toEqual({ ok: true, text: `Saved to ${open} [${getState().documentId}]` });
+        expect(vi.mocked(writeDeckFile).mock.calls.at(-1)![0]).toBe(open);
+        expect(getState().dirty).toBe(false);
+      }
     });
   });
 

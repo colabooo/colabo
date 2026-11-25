@@ -197,13 +197,13 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
   }
   return out;
 }
+const overlap = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 /** A photo credit (r3 A3, C8) on the foot line at caption size, in the widest stretch of it no photo covers (a full-bleed
  * photo lies under a scrim and counts as free): beside a half-slide photo, never on it. Beside a source line it takes the
  * right half, right-aligned. */
 function withCredit(els: Element[], scale: ScaleId, value: string, theme?: Theme): Element[] {
   const foot = (e: Element) => e.y < FOOT_LINE.y + FOOT_LINE.h && e.y + e.h > FOOT_LINE.y;
   const photos = els.filter((e) => e.type === "image" && !fullBleed(e));
-  const hit = (a: Element, c: TextEl) => a.x < c.x + c.w && c.x < a.x + a.w && a.y < c.y + c.h && c.y < a.y + a.h;
   // The foot line's widest stretch no photo covers (a full-bleed photo lies under a scrim and counts as free).
   let spans: [number, number][] = [[80, 1040]];
   for (const p of photos.filter(foot)) spans = spans.flatMap(([a, b]) => [[a, Math.min(b, p.x - 24)], [Math.max(a, p.x + p.w + 24), b]] as [number, number][]).filter(([a, b]) => b - a >= 160);
@@ -217,7 +217,7 @@ function withCredit(els: Element[], scale: ScaleId, value: string, theme?: Theme
   const x = taken.length ? Math.max(snap(inkEnd + 24), Math.min(snap((a + b) / 2), snap(b - need - 4))) : a;
   const onFoot = line(x, b - x, taken.length > 0), shrunk = els.map((e) => (taken.includes(e) ? { ...e, w: Math.min(e.w, x - 24 - e.x) } : e));
   // Clear of photos and of other text by its ink (a long role or caption runs past its box into the foot band).
-  const clear = (c: TextEl, all: Element[]) => !all.some((e) => e !== c && !taken.includes(e) && (e.type === "text" || e.type === "image") && !fullBleed(e) && (hit(e, c) || (e.type === "text" && hit({ ...e, ...inkOf(e, theme) }, c))));
+  const clear = (c: TextEl, all: Element[]) => !all.some((e) => e !== c && !taken.includes(e) && (e.type === "text" || e.type === "image") && !fullBleed(e) && (overlap(e, c) || (e.type === "text" && overlap({ ...e, ...inkOf(e, theme) }, c))));
   const footOk = taken.every((e) => e.x < x - 24 && (e.paragraphs?.[0]?.align ?? "left") === "left") && clear(onFoot, els);
   if (footOk && b - x >= need) return [...shrunk, onFoot];
   // No room there (a cover's presenter and date, a portrait's attribution, a long source): the head band, right, beside
@@ -230,10 +230,9 @@ function withCredit(els: Element[], scale: ScaleId, value: string, theme?: Theme
  * sit on a picture ends 24px short of its left edge, right-aligned text (the deck name, the slide number) moved there. */
 export function clearOfImages(children: Element[], slide: Element[]): Element[] {
   const photos = walk(slide).map((n) => n.el).filter((e) => e.type === "image" && e.w * e.h > 40000);
-  const hit = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const moved = new Set<Element>();
   const out = children.map((e) => {
-    const p = photos.find((q) => hit(e, q));
+    const p = photos.find((q) => overlap(e, q));
     if (!p || e.type !== "text") return e;
     const edge = p.x - 24, right = e.paragraphs[0]?.align === "right";
     // With no room beside the photo (it starts where the text does: a portrait on the left, a full-bleed photo) the text
@@ -245,5 +244,5 @@ export function clearOfImages(children: Element[], slide: Element[]): Element[] 
     return m;
   });
   // A text left of one moved there now ends 16px before it (the section label beside the deck name).
-  return out.map((e) => { const m = [...moved].find((o) => o !== e && hit(o, e) && e.x < o.x); return m ? { ...e, w: Math.max(40, m.x - 16 - e.x) } : e; });
+  return out.map((e) => { const m = [...moved].find((o) => o !== e && overlap(o, e) && e.x < o.x); return m ? { ...e, w: Math.max(40, m.x - 16 - e.x) } : e; });
 }

@@ -656,13 +656,22 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
   // Something else put on the page is no reason to lay the two out again (round r7 A6, B18: a hero-stat put on the page made
   // every part of its chart-pair anew, its hand-set axis gone).
   if (fresh !== undefined && fresh !== page.id && fresh !== blocks[0].id) return false;
-  const block = blocks[0], size = Math.max(...body.paragraphs.flatMap((p) => p.runs.map((r) => r.size ?? 20)));
-  const lines = Math.max(1, Math.round(inkOf({ ...body, paragraphs: body.paragraphs.map((p) => ({ ...p, lineHeight: 1 })) }, d.deck.theme).h / size));
-  const lh0 = body.paragraphs[0]?.lineHeight ?? 1.6, need = Math.ceil(lines * size * lh0) + 4;
+  const block = blocks[0], was = Math.max(...body.paragraphs.flatMap((p) => p.runs.map((r) => r.size ?? 20)));
+  const linesAt = (z: number) => Math.max(1, Math.round(inkOf({ ...body, paragraphs: body.paragraphs.map((p) => ({ ...p, lineHeight: 1, runs: p.runs.map((r) => ({ ...r, size: z })) })) }, d.deck.theme).h / z));
+  // Their own line height, not what an earlier share opened it to (round r7 B10: the most an h may take was figured at 1.6
+  // and the bullets drawn at the 1.8 of before, over their box).
+  const lh0 = Math.min(1.6, body.paragraphs[0]?.lineHeight ?? 1.6), needAt = (z: number) => Math.ceil(linesAt(z) * z * lh0) + 4;
   // The figures take what the bullets leave, between 40% and 62% of the area.
   const rec = block.type === "group" ? block.component?.box : undefined;
   want ??= rec?.y === undefined ? rec?.h : undefined;
-  const most = area - 24 - (Math.ceil(lines * size * 1.6) + 4);
+  // The most a block may take over bullets of size z: they start on the 8px grid, 24px under it.
+  const mostAt = (z: number) => Math.floor((632 - needAt(z)) / 8) * 8 - 24 - top;
+  // Bullets an earlier, taller block pressed under the body role's size take it back with the room (round r7 B11: the page's
+  // bullets were fitted to the old h, and the smaller h of the next op in the batch left them at 16px).
+  const even = new Set(body.paragraphs.flatMap((p) => p.runs.map((r) => r.size))).size === 1;
+  const ups = even && fresh !== page.id ? roleLadder("body", scaleOf(d.deck.recipe), /[가-힯]/.test(body.paragraphs.flatMap((p) => p.runs.map((r) => r.text)).join(""))).filter((z) => z > was) : [];
+  const aim = ups.find((z) => mostAt(z) >= (want !== undefined ? Math.max(0.3 * area, want) : 0.4 * area)) ?? was;
+  const need = needAt(aim), most = mostAt(aim);
   const h = Math.round(want !== undefined ? Math.max(0.3 * area, Math.min(want, most)) : Math.min(0.62 * area, Math.max(0.4 * area, area - 24 - need)));
   if (block.type === "chart") Object.assign(block, { y: top, h });
   else {
@@ -685,14 +694,16 @@ function shareBody(d: Draft, si: number, saved: Component[], fresh?: string, wan
     return n.component?.at ? { ...n, component: { ...n.component, at: atOf(n) } } : n;
   });
   const parts = g.type === "group" ? walk(g.children).map((n) => n.el).filter((e) => e.type !== "group" && !inBand(e)) : [g];
-  const end = Math.max(...parts.map((e) => e.y + e.h)), y0 = Math.ceil((end + 24) / 8) * 8, room0 = Math.max(size * 2, 632 - y0);
+  const end = Math.max(...parts.map((e) => e.y + e.h)), y0 = Math.ceil((end + 24) / 8) * 8;
+  // By the block as drawn: one that stays over its h leaves the bullets less.
+  const size = ups.find((z) => z <= aim && needAt(z) <= 632 - y0) ?? was, lines = linesAt(size), room0 = Math.max(size * 2, 632 - y0);
   const lh = Math.min(BULLET_LH_MAX, Math.max(lh0, Math.floor(((room0 - 4) / (lines * size)) * 100) / 100));
   // Bullets that stay short of the area at their widest spacing (r5 B5: they ended 76px over its end and lint asked for
   // the bullets already there) sit lower: half what is left goes between the figures and them, half under them.
   const spare = Math.max(0, room0 - Math.ceil(lines * size * lh) - 4), y = y0 + Math.floor(spare / 2 / 8) * 8, room = 632 - y;
   const pg = s2.elements.find((e) => e.id === page.id) as GroupEl;
   // The page's rule under its head goes when a body layout brings its own top rule (r1 B8: two rules read as one doubled).
-  pg.children = pg.children.filter((e) => !(e.name === "rule" && g.type === "group")).map((e) => (e.id === body.id ? { ...e, y, h: room, paragraphs: (e as TextEl).paragraphs.map((p) => ({ ...p, lineHeight: lh })) } as TextEl : e));
+  pg.children = pg.children.filter((e) => !(e.name === "rule" && g.type === "group")).map((e) => (e.id === body.id ? { ...e, y, h: room, paragraphs: (e as TextEl).paragraphs.map((p) => ({ ...p, lineHeight: lh, ...(size !== was && { runs: p.runs.map((r) => ({ ...r, size })) }) })) } as TextEl : e));
   s2.elements = s2.elements.map((e) => (e.id === pg.id ? normalize([{ ...pg }])[0] : e));
   // An h it was given that it is not drawn at is said (W5 review: an h of 150 drew 242px and said nothing), and so is a block
   // that needs more than its share.

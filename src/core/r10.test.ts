@@ -283,7 +283,7 @@ describe("r10 m3: an h on a block that shares a report page's body area is drawn
   it("the clamp says the height it draws, not the share it was offered", () => {
     const base = ok(deckFor("ledger", "report"), [page, ins(0, "metric-grid", BLOCKS["metric-grid"])]).deck;
     const r = ok(base, [ins(0, "metric-grid", undefined, { replace: "metric-grid", h: 388 })]);
-    expect(notes(r)).toMatch(/h 388 leaves the bullets no room at line height 1.6, so it may take 264px at most/);
+    expect(notes(r)).toMatch(/h 388 leaves the bullets no room at line height 1.6, so it may take 260px at most/);
     expect(notes(r)).toMatch(new RegExp(`is ${Math.round(drawnH(group(r.deck, "metric-grid")))}px`));
   });
 });

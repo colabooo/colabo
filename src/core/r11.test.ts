@@ -142,3 +142,32 @@ describe("r11 item 3: a cell's words set with updateCell keep its type (C7)", ()
     for (const x of [d, column]) expect(lint(x, "sibling-size")).toEqual([]);
   });
 });
+
+describe("r11 item 3: bullets that share a report page with a block keep inside their box (B10, B11)", () => {
+  const body = (d: Deck) => part(group(d, "report-page"), "body"), size = (d: Deck) => body(d).paragraphs[0].runs[0].size!;
+  const need = (d: Deck) => body(d).paragraphs.length * size(d) * body(d).paragraphs[0].lineHeight!;
+  const three = `${PAGE.body}\n서부관은 개관 첫해라 비교할 해가 없다`;
+  const pages = (body: string, id = "chart-pair", text: Record<string, string> = PAIR) => ok(deckFor("ink", "report"), [ins(0, "report-page", { ...PAGE, body }), ins(0, id, text)]).deck;
+
+  for (const h of [160, 240, 272, 281, 300, 388])
+    it(`chart-pair h ${h}: the most it may take leaves the bullets their lines at 1.6, whatever an earlier share opened them to`, () => {
+      for (const words of [PAGE.body, three]) {
+        const r = ok(pages(words), [ins(0, "chart-pair", undefined, { replace: "chart-pair", h })]);
+        expect(body(r.deck).y + body(r.deck).h).toBeLessThanOrEqual(632);
+        expect(need(r.deck)).toBeLessThanOrEqual(body(r.deck).h);
+        expect(body(r.deck).paragraphs[0].lineHeight).toBeGreaterThanOrEqual(1.6);
+      }
+    });
+
+  it("bullets pressed small by an old h take their size back when a smaller one makes room, also as the page's next op", () => {
+    const four = `${three}\n역전관은 주말 개관을 시작했다\n시청관은 내년에 문을 연다`;
+    // As the fit leaves them: five bullets pressed under 18px by the recorded h.
+    const tight = ok(pages(four), [ins(0, "chart-pair", undefined, { replace: "chart-pair", h: 270 }), ins(0, "report-page", { body: four }, { replace: "report-page", fit: { body: 3 } })]).deck;
+    expect(size(tight)).toBeLessThan(18);
+    const r = ok(tight, [ins(0, "chart-pair", undefined, { replace: "chart-pair", h: 180 })]);
+    expect(size(r.deck)).toBeGreaterThanOrEqual(18);
+    expect(need(r.deck)).toBeLessThanOrEqual(body(r.deck).h);
+    // The page's own op sets what its fit chose, and bullets set by hand at two sizes stay.
+    expect(size(ok(tight, [ins(0, "report-page", { body: four }, { replace: "report-page", fit: { body: 3 } })]).deck)).toBe(size(tight));
+  });
+});

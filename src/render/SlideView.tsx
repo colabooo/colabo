@@ -222,7 +222,8 @@ function ElementView({ el, theme, edit, hidden, origin = { x: 0, y: 0 } }: ViewP
     flexDirection: "column",
     justifyContent: justify[textVAlign(el)],
     textAlign: isText ? undefined : "center",
-    ...(el.type === "shape" && el.geometry !== "line" && { padding: `${SHAPE_INSET.y}px ${SHAPE_INSET.x}px`, boxSizing: "border-box" }),
+    // Never more than the box: padding past it would grow the shape drawn in it (a 5×5 dot came out 19×10).
+    ...(el.type === "shape" && el.geometry !== "line" && { padding: `${Math.min(SHAPE_INSET.y, el.h / 2)}px ${Math.min(SHAPE_INSET.x, el.w / 2)}px`, boxSizing: "border-box" }),
     whiteSpace: "pre-wrap",
     // Words (Korean ones too: PowerPoint keeps them whole, latinLnBrk="0") wrap whole; a word wider than the box
     // breaks inside it, as in PowerPoint and table cells (editor DOM inherits both).

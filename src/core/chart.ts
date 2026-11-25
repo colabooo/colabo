@@ -82,11 +82,11 @@ const barLabels = (c: ChartEl, L: CartesianLayout, fill: number, theme?: Theme) 
     return [{ x: L.mid(i) - (L.band * fill) / 2 + w * (j + 0.5), y: s.values[i] < 0 ? Math.max(L.origin, v) : Math.min(L.origin, v), w: endLabelW(t, F, a), t, i }];
   }));
 };
-/** The first two value labels on upright bars that touch (under 4px apart at about one height) and the category, or undefined. */
+/** The first two value labels on upright bars that touch (under 2px apart at about one height, by the estimate, a little over) and the category, or undefined. */
 export function touchingLabels(c: ChartEl, theme?: Theme, L = cartesianLayout(c, theme), fill = barFill(c, L, theme)): [string, string, string] | undefined {
   if (c.kind !== "bar" || c.horizontal || !c.labels) return undefined;
   const F = chartFont(c), all = barLabels(c, L, fill, theme).sort((p, q) => p.x - q.x);
-  const at = all.findIndex((p, n) => { const q = all[n + 1]; return !!q && q.x - p.x < (p.w + q.w) / 2 + 4 && Math.abs(q.y - p.y) < F; });
+  const at = all.findIndex((p, n) => { const q = all[n + 1]; return !!q && q.x - p.x < (p.w + q.w) / 2 + 2 && Math.abs(q.y - p.y) < F; });
   return at < 0 ? undefined : [all[at].t, all[at + 1].t, c.categories[all[at].i]];
 }
 /** The part of each band a chart's bars fill, the same in the app and the PPTX (round r7 B7: "32.8%34.2%" over a pair). */

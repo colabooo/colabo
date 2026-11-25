@@ -589,7 +589,7 @@
       },
       "unit": "count",
       "enforcedBy": [
-        "lint:chart-series"
+        "skill"
       ],
       "status": "existing",
       "source": "study §3.1 K2 (3 rows), §5.2 R1 (2 bars), R2 (5), R4 (6 quarters)",

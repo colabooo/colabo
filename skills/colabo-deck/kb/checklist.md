@@ -43,7 +43,7 @@ Run this on a finished deck, after `lint` (deck-wide) and after rendering every 
 | S12 | Text on a photo or gradient passes `contrast.text.min` against what is behind it (a scrim or band), and no page furniture sits on a photo? Words over a photo sit on a calm, even area of it, not across lit windows, lights or birds (lint says the photo is too busy)? | `text-on-image` |
 | S13 | Every chart highlights one category or series, has no legend for a single series, and follows `chart.axis` and `chart.valueLabels`; two charts on one measure side by side share one scale and one plot length (`chart-pair`)? | `chart-legend`, `chart-axis`, `chart-scale` |
 | S14 | Read decks: every chart has a unit line, and every chart or key number has a source? | `unit-missing`, `missing-source` |
-| S15 | The chart has no more than `chart.categories.max` categories, and a pie no more than `chart.pie.maxSlices` slices? | `chart-series`, `pie-slices` |
+| S15 | The chart has no more than `chart.categories.max` categories, and a pie no more than `chart.pie.maxSlices` slices? | —, `pie-slices` |
 | S16 | The table uses horizontal rules only, has figures right-aligned and no more than `table.rows.max` rows? | — |
 | S17 | Images are real (supplied or captured), none upscaled past `image.upscale.max`, and no empty slots remain? | `image-upscale`, `image-slot` |
 | S18 | Screens are not inside drawn device frames, and a zoom shows its context? | — |

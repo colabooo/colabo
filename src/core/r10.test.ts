@@ -408,7 +408,7 @@ describe("r10 m6: an error counts slides as results do: the number from 1, the i
   });
   it("no error message of the core or the bridge names a slide by its index alone", async () => {
     const { readFileSync } = await import("node:fs");
-    for (const f of ["src/core/ops.ts", "src/ai/bridge.ts", "src/ai/seen.ts", "src/ai/player.ts", "src/ai/images.ts", "src/ai/fit.ts"])
+    for (const f of ["src/core/ops.ts", "src/ai/bridge.ts", "src/ai/apply.ts", "src/ai/exportTool.ts", "src/ai/result.ts", "src/ai/seen.ts", "src/ai/player.ts", "src/ai/images.ts", "src/ai/fit.ts"])
       expect([f, readFileSync(f, "utf8").split("\n").filter((l) => /slide \$\{(?:si|op\.slide|hit\.slideIndex|deck\.slides\.indexOf\([a-z0-9]+\))\}/.test(l))]).toEqual([f, []]);
   });
 });

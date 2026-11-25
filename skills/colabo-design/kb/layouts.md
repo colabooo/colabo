@@ -26,7 +26,7 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 | Section opener, read or pitch deck (`section-panel`: the panel; `section`, quieter, on the page's own ground: lesson, editorial) | `section` / `section-panel` | `title` (required for section-panel) · `number` · `subtitle` (section-panel) · `next-1..3` (section: what comes next) | A section every 2 slides |
 | Return to the agenda | `agenda-progress` (centred in shown decks, a ruled list in the others) | `item-1..7` 18 / 36, 1 · `current` · `title` (a small label) · `page-1..7` (talk and read decks) | More than 7 items; all items the same colour |
 | The end, shown deck | `closing-line` | `line` (required) 28 / 56, 2 · `availability` 20 / 40 · `url` · image `image` · `credit` · `anchor` | "감사합니다", "Q&A" or "Thank you" alone |
-| The end, read deck | `closing` | `message` (required) · `who-1..3` · `step-1..3` · `when-1..3` · `contact` | Steps without an owner or a date |
+| The end, read deck | `closing` | `message` (required) · `who-1..3` · `step-1..3` · `when-1..3` (with none of the three, no rows) · `contact` | Steps without an owner or a date |
 
 ## One claim, one number, one name
 
@@ -53,7 +53,7 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 | A real screen of the product | `screenshot` | `title` (required) · `caption` · image `image` | Screenshot shrunk to fit with unreadable UI |
 | One part of a screen | `screen-zoom` | `label` 16 / 32 · `title` · image `image` (full) · image `zoom` (same picture; crop it to the part) | Zoom without the context screen; two zooms |
 | A person, place or product photo with a little text | `split-image` | `title` (required) · `label` · `body` · `variant` (`inset`: the photo inside the margins, so page furniture stays readable) · image `image` · `credit` · `anchor` · `size` (the most px the title takes; a shown deck sets it at stage size) | Text half longer than the image half deserves |
-| Atmosphere, a place | `image-full` | `caption` (required) · `label` (the credit, right; its box is as wide as its text needs, the caption takes the rest) · image `image` · `anchor` · `credit` (fills `label`) | Caption over the photo without the band |
+| Atmosphere, a place | `image-full` | `caption` (required) · `label` (the credit, right; its box is as wide as its text needs, the caption takes the rest) · `size` (the caption larger than body text, up to the title role on one line: when it is the slide's only words) · image `image` · `anchor` · `credit` (fills `label`) | Caption over the photo without the band |
 | Two or three cases | `image-grid` | `caption-1..3` (`caption-1` required) · `sub-1..3` · image `image-1..3` · `credit` · `title` (the slide's title, in the recipe's title style) | Mixed photo treatments |
 | The team | `team` | `name-1..4` (`name-1` required) · `role-1..4` · image `photo-1..4` · `credit` · `title` (the slide's title, in the recipe's title style) | Initial tiles in place of photos in a finished deck |
 | The team without photos | `team-list` | `name-1..6` (`name-1` required) · `credential-1..6` · `title` (the slide's title, in the recipe's title style) | Initials or icons in place of the photos you do not have |

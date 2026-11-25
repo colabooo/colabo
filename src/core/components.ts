@@ -48,6 +48,9 @@ export type Component = { id: string; name: string; x: number; y: number; w: num
   imageSlots?: string[];
   /** Built-ins: a `source` slot that, filled, sets a source line in the foot band (r1 C16: data layouts without one). */
   foot?: boolean;
+  /** Slots whose build sets their own (Korean) line height: filled with Hangul they keep it. (A role's Hangul 1.4 read as a
+   * Latin one became 1.55: round r7 C13, A24, 137px from line to line at 88px.) */
+  leading?: RegExp;
   /** Built-ins: shapes that belong to text slots (a hairline over the meta row): drawn only when one of them is. */
   ties?: Record<string, string[]>;
   /** Built-ins: slots whose first line names the thing (text colour, weight 600) and whose later lines are context (muted). */
@@ -146,7 +149,7 @@ export function setRole(el: Element, role: Role, scale: ScaleId, resize = true):
 const wordsOf = (t: string) => t.split(/\s+/).filter(Boolean).length;
 /** Whether a shown deck centres this text (rules.json align.centerMaxWords). */
 const centres = (t: string) => wordsOf(t) <= kbNum("align.centerMaxWords", HANGUL.test(t) ? "hangul" : "latin");
-type Line = { name: string; placeholder: string; role: Role; lines: number; style?: Style; gap?: number; fixed?: boolean;
+type Line = { name: string; placeholder: string; role: Role; lines: number; style?: Style; gap?: number; fixed?: boolean; tight?: boolean;
   /** At most the first line's size divided by this (a shown deck's focal ratio, rules.json type.focalRatio.min). */
   under?: number };
 /** Lines of text set in their roles, centred as one block on the slide (around y `mid`), each at the largest size of
@@ -174,7 +177,7 @@ function centredBlock(f: Fill, rows: Line[], scale: ScaleId, theme: Theme | unde
       // the margin a one-line title was given a two-line box). Text the renderer wraps wider overflows, and the measuring
       // pass steps it down.
       const n = Math.min(r.lines, Math.max(1, textLines(value, size, w, fc)));
-      return { r, value, st: { ...st, size }, h: Math.ceil(n * size * koLh([value], st.lh ?? 1.2)) + 4 };
+      return { r, value, st: { ...st, size }, h: Math.ceil(n * size * (r.tight ? st.lh ?? 1.2 : koLh([value], st.lh ?? 1.2))) + 4 };
     });
   };
   const height = (set: ReturnType<typeof plan>) => set.reduce((t, s, i) => t + s.h + (i ? s.r.gap ?? 24 : 0), 0);
@@ -198,7 +201,7 @@ function centredBlock(f: Fill, rows: Line[], scale: ScaleId, theme: Theme | unde
   });
 }
 
-type DefOpts = Pick<Component, "aliases" | "kind" | "fit" | "slots" | "roles" | "variants" | "limits" | "required" | "keep" | "centre" | "heads" | "imageSlots" | "twoTone" | "ties" | "foot">;
+type DefOpts = Pick<Component, "aliases" | "kind" | "fit" | "slots" | "roles" | "variants" | "limits" | "required" | "keep" | "centre" | "heads" | "imageSlots" | "twoTone" | "ties" | "foot" | "leading">;
 const def = (id: string, name: string, use: string, elements: Element[], opts: DefOpts = {}): Component =>
   ({ id, name, use, ...box(elements), elements, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined)) });
 /** A built-in drawn from what is filled in (see Component.build). */
@@ -1443,7 +1446,7 @@ const splitImage: Build = (f, theme, sq, scale = "talk") => {
     inset ? image("image", 680, 72, 520, 576, { radius: 8 }) : image("image", 640, 0, 640, 720),
     ...centredBlock(f, [
       { name: "label", placeholder: "Context", role: "label", lines: 1, style: { color: "muted" }, gap: show ? 24 : 16 },
-      { name: "title", placeholder: "A short title for what the picture shows", role: show ? "statement" : "title", lines: show ? 3 : 4 },
+      { name: "title", placeholder: "A short title for what the picture shows", role: show ? "statement" : "title", lines: show ? 3 : 4, tight: true },
       { name: "body", placeholder: "Two or three sentences that say what to notice in the picture and why it matters", role: "body", lines: 5, style: {}, gap: show ? 32 : 24, ...(show && { under: RATIO.show }) },
     ], scale, theme, sq, { x: 80, w, align: "left", mid: 360 }),
   ];
@@ -1463,7 +1466,8 @@ const sectionPanel: Build = (f, theme, sq, scale = "talk") => {
  * rows (who in the body role at weight 600, what in the body role, when muted right); the contact, if any, in the
  * foot band. */
 const closingPage: Build = (f, theme, sq, scale = "talk", recipe, room) => {
-  const n = count(f, /^(?:who|step|when)-(\d+)/, 1, 3);
+  // A closing with no rows draws no rules: its message and its contact.
+  const rows = !filled(f) || Object.entries(f).some(([k, v]) => /^(?:who|step|when)-\d/.test(k) && v.trim()), n = rows ? count(f, /^(?:who|step|when)-(\d+)/, 1, 3) : 0;
   const msg = valueOf(f, "message", "The one sentence the audience should leave with");
   // The message in the statement role on two lines, else the title role on three, else smaller (not in a shown deck).
   const opts = [...roleLadder("statement", scale, hangulIn(msg)).map((z) => ({ st: roleStyle("statement", scale, hangulIn(msg)), z, l: 2 })), ...[...roleLadder("title", scale, hangulIn(msg)), ...(scale === "show" ? [] : [40, 36, 32])].map((z) => ({ st: roleStyle("title", scale, hangulIn(msg)), z, l: 4 }))];
@@ -1473,10 +1477,10 @@ const closingPage: Build = (f, theme, sq, scale = "talk", recipe, room) => {
   // The rows in the lead role when every step keeps to a line, else the body role; all of it above the foot band.
   // A row as tall as its tallest part: the step, its who or its when (each up to two lines).
   const whos = range(n).map((i) => f[`who-${i + 1}`] ?? "");
-  const rowAt = (z: number, st: Style) => Math.max(...([[steps, 640], [whens, 240], [whos, 208]] as [string[], number][]).map(([ts, w]) => Math.ceil(Math.min(2, most(ts.map((t) => t || "x"), z, w, faceOf(theme, st))) * z * koLh(ts, st.lh ?? 1.2)))) + 24;
+  const rowAt = (z: number, st: Style) => !n ? 0 : Math.max(...([[steps, 640], [whens, 240], [whos, 208]] as [string[], number][]).map(([ts, w]) => Math.ceil(Math.min(2, most(ts.map((t) => t || "x"), z, w, faceOf(theme, st))) * z * koLh(ts, st.lh ?? 1.2)))) + 24;
   // Everything inside the room: a box given (insertComponent h, r3: the closing ran 45px past y 620), else y 72–632.
   const avail = room && filled(f) ? room : 560;
-  const mhOf = (o: { st: Style; z: number; l: number }) => Math.ceil(Math.min(o.l, most([msg], o.z, 1080, faceOf(theme, o.st))) * o.z * koLh([msg], o.st.lh ?? 1.2)) + 4;
+  const mhOf = (o: { st: Style; z: number; l: number }) => Math.ceil(Math.min(o.l, most([msg], o.z, 1080, faceOf(theme, o.st))) * o.z * (o.st.lh ?? 1.2)) + 4;
   const least = n * rowAt(roleLadder("body", scale, hangulIn(...steps)).at(-1)!, bs);
   const fitting = opts.filter((o) => most([msg], o.z, 1080, faceOf(theme, o.st, wideOf(sq, "message"))) <= o.l);
   const mo = fitting.find((o) => mhOf(o) + 48 + least <= avail) ?? fitting.at(-1) ?? opts.at(-1)!;
@@ -1491,10 +1495,10 @@ const closingPage: Build = (f, theme, sq, scale = "talk", recipe, room) => {
   const wst = roleStyle("body", scale, hangulIn(...whens), { color: "muted", align: "right" });
   const whenSize = Math.min(stepSize, sizeFor(whens.map((w) => w || "x"), roleLadder("body", scale, hangulIn(...whens)), whenW, 1, faceOf(theme, wst)));
   const who = roleStyle("body", scale, true, { weight: 600 });
-  const block = mh + 40 + n * rowH, top = Math.max(72, snap(360 - block / 2)), ruleY = top + mh + 40;
+  const block = mh + (n ? 40 + n * rowH : 0), top = Math.max(72, snap(360 - block / 2)), ruleY = top + mh + 40;
   return [
     text("message", 80, top, 1080, mh, "The one sentence the audience should leave with", { ...m.st, size: m.size }),
-    line("rule", 80, ruleY, 1120, 0, "text", 2),
+    ...(n ? [line("rule", 80, ruleY, 1120, 0, "text", 2)] : []),
     ...range(n).flatMap((i) => [
       text(`who-${i + 1}`, 80, ruleY + 8 + i * rowH, 208, rowH - 16, ["Team", "Owner", "Everyone"][i], { ...who, size: Math.min(who.size!, stepSize) }, { verticalAlign: "middle" }),
       text(`step-${i + 1}`, 320, ruleY + 8 + i * rowH, 640, rowH - 16, ["What they do next", "The decision we need", "When we meet again"][i], { ...sst, size: stepSize }, { verticalAlign: "middle" }),
@@ -1684,7 +1688,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     { kind: "slide", required: ["claim"], slots: ["accent", "size"], roles: { label: "label", claim: "statement", support: "lead" }, variants: { show: { build: showStatement, slots: ["label", "support", "accent", "size"], roles: { label: "label", claim: "statement", support: "lead" } },
       read: { build: statementBuild, slots: ["accent", "size"], roles: { label: "label", claim: "statement", support: "body" } } }, foot: true }),
   adaptive("split-image", "Image half", "image fills the right half (bleed), or variant inset: inside the margins so page furniture stays readable; title and short text left", splitImage,
-    { kind: "slide", required: ["title"], slots: ["variant", "size"], centre: "slide" }),
+    { kind: "slide", required: ["title"], slots: ["variant", "size"], centre: "slide", leading: /^title$/ }),
   adaptive("section", "Section", "section opener on the slide background; big number in the accent; up to three next items (those left out go)", (f) => [
     text("number", 80, 96, 400, 136, "01", number(128, { color: "accent1" })),
     text("title", 80, 304, 1080, 200, "Section title", display(96), { verticalAlign: "bottom" }),
@@ -1695,7 +1699,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
   adaptive("section-panel", "Section divider", "louder section opener on a full-bleed panel: the recipe's section colour (accent1 in a pitch deck, else the text colour); number, title, one line", sectionPanel,
     { kind: "slide", required: ["title"] }),
   adaptive("closing", "Closing", "last slide: the sentence to remember, then one to three who / what / when rows; contact optional", closingPage,
-    { kind: "slide", required: ["message"], centre: "slide" }),
+    { kind: "slide", required: ["message"], centre: "slide", leading: /^message$/ }),
   // The body area starts at y 244 (table-clean's default place); a few short findings take larger type. Filled with a
   // table (tab-separated), the ruled table takes the body's place and the rule under the head message goes: the table's
   // own 2px header rule would sit just below it and read as a double line.
@@ -1754,7 +1758,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
     line("mark", 528, 564, 48, 0, "accent1", 4),
     text("attribution", 528, 584, 672, 88, "Name\nRole, organisation", body(20, { color: "muted" })),
   ], { kind: "slide", required: ["quote-text"], roles: { "quote-text": "title", attribution: "body" }, twoTone: /^attribution$/ }),
-  adaptive("image-full", "Full image", "image across the slide above a caption band: the caption (the slide's words, in the body role) and an optional credit right", (f, theme, sq, scale = "talk") => {
+  adaptive("image-full", "Full image", "image across the slide above a caption band: the caption (the slide's words, in the body role; size sets them larger, up to the title role on one line) and an optional credit right", (f, theme, sq, scale = "talk") => {
     const cap = valueOf(f, "caption", "What and where this is"), cs = roleStyle("body", scale, hangulIn(cap), { color: "text" });
     // The credit's box is as wide as its longest line needs on one line (half the band at most) and the caption takes the
     // rest, a 40px gap between them (r6 A10: a 280px credit box wrapped an ordinary credit, and widened by hand it ran over
@@ -1762,14 +1766,16 @@ export const BUILTIN_COMPONENTS: Component[] = [
     const cls = roleStyle("caption", scale, hangulIn(f.label), { align: "right", color: "muted" }), credit = f.label?.trim() ?? "";
     const lw = !filled(f) ? 280 : credit ? Math.min(540, Math.max(160, Math.ceil(Math.max(...credit.split("\n").map((l) => numberWidth(l, cls.size!, faceOf(theme, cls, wideOf(sq, "label"))))) / 0.94) + 16)) : 0;
     const cw = !filled(f) ? 840 : lw ? 1120 - lw - 40 : 1120;
-    const cz = sizeFor([cap], roleLadder("body", scale, hangulIn(cap)), cw, 1, faceOf(theme, cs, wideOf(sq, "caption")));
+    // `size` sets a caption that is the slide's only words larger than body text, on one line (r7 A23).
+    const bodies = roleLadder("body", scale, hangulIn(cap)), ups = ["title", "lead"].flatMap((r) => roleLadder(r, scale, hangulIn(cap))).filter((z) => z > bodies[0] && z <= (capOf(f) ?? 0)), up = ups.find((z) => fits(cap, z, cw, 1, faceOf(theme, cs, wideOf(sq, "caption"))));
+    const cz = up ?? sizeFor([cap], bodies, cw, 1, faceOf(theme, cs, wideOf(sq, "caption")));
     const lines = Math.min(2, most([cap], cz, cw, faceOf(theme, cs))), ch = Math.ceil(lines * cz * koLh([cap], cs.lh ?? 1.4)) + 4, band = ch + 32;
     return [
       image("image", 0, 0, 1280, 720 - band),
       text("caption", 80, 720 - band + 16, cw, ch, "What and where this is", { ...cs, size: cz }, { verticalAlign: "middle" }),
       ...(f.label?.trim() || !filled(f) ? [text("label", 1200 - lw, 720 - band + 16, lw, ch, "Credit or date", cls, { verticalAlign: "middle" })] : []),
     ];
-  }, { kind: "slide", required: ["caption"], roles: { caption: "body", label: "caption" }, aliases: { credit: ["label"] } }), // the label is the photo's credit
+  }, { kind: "slide", required: ["caption"], roles: { caption: "body", label: "caption" }, aliases: { credit: ["label"] }, slots: ["size"] }), // the label is the photo's credit
   adaptive("image-grid", "Image grid", "two or three examples, an image and caption each", (f, theme, sq, scale = "talk") => {
     const n = count(f, /^(?:image|caption|sub)-(\d+)/, 2, 3), { xs, w } = columns(n, 48);
     const caps = range(n).map((i) => f[`caption-${i + 1}`] ?? "Name of the example"), subs = range(n).map((i) => f[`sub-${i + 1}`] ?? (filled(f) ? "" : "What it shows, one line"));

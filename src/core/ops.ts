@@ -1061,7 +1061,7 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
         if (fieldSlots.has(slot)) continue;
         // A number slot (metric-N, number) sets a unit after its digits at half size: "38%", "1.2억".
         const unit = (/^(metric-\d+|price-\d+|number|figure)$/.test(slot) || (c.id === "bar-compare" && /^value-\d+$/.test(slot)) || (c.id === "before-after" && /^(before|after)$/.test(slot) && isFigure(given[slot] ?? ""))) && design.roles?.[slot] !== "label"; // a small kicker keeps its unit whole
-        fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], unit && typeof value !== "string" ? unitRuns(value, el.paragraphs?.[0]?.runs[0]?.size) : value, { unit }) }
+        fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], unit && typeof value !== "string" ? unitRuns(value, el.paragraphs?.[0]?.runs[0]?.size) : value, { unit }).map((p) => (c.leading?.test(slot) && el.paragraphs?.[0]?.lineHeight !== undefined ? { ...p, lineHeight: el.paragraphs[0].lineHeight } : p)) }
           // A table slot takes tab-separated rows, staying above the foot band (y 624).
           // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504); in a box its height,
           // on a report page the body area's end (y 632, r2).

@@ -515,3 +515,32 @@ describe("r11 item 7: every role at its smallest in one op (A9, C11)", () => {
     expect(lint(done, "role-size")).toEqual([]);
   });
 });
+
+describe("r11, if time allows: leading, a closing with no rows, an image-full caption", () => {
+  const lh = (g: GroupEl, n: string) => part(g, n).paragraphs[0].lineHeight;
+  it("closing's message and split-image's title keep their role's Korean line height (C13, A24)", () => {
+    for (const recipe of ["pitch", "keynote"]) {
+      const g = group(ok(deckFor("forest", recipe), [ins(0, "closing", { message: "접수는 짧게\n진료는 길게", "who-1": "병원", "step-1": "과를 고릅니다" })]).deck, "closing"), m = part(g, "message"), rule = part<Element>(g, "rule");
+      expect(lh(g, "message"), recipe).toBe(1.4);
+      const z = m.paragraphs[0].runs[0].size!;
+      // The box holds its two lines, and the rule is where it ends.
+      expect(m.h).toBeGreaterThanOrEqual(2 * z * 1.4);
+      expect(rule.y - m.y - m.h).toBeLessThanOrEqual(40);
+      expect(lh(group(ok(deckFor("forest", recipe), [ins(0, "closing", { message: "Book short\nCare long", "who-1": "Clinic", "step-1": "Pick a ward" })]).deck, "closing"), "message")).toBeLessThanOrEqual(1.1);
+    }
+    expect(lh(group(ok(deckFor("daylight", "keynote"), [ins(0, "split-image", { title: "안개가 걷히면\n첫 배가 떠난다", body: "하루 네 번" })]).deck, "split-image"), "title")).toBe(1.4);
+  });
+  it("a closing with no rows draws no rules; replaced with a row it draws them", () => {
+    const d = ok(deckFor("daylight", "keynote"), [ins(0, "closing", { message: "바다는 매일\n다른 길을 낸다", contact: "선사 운항팀" })]).deck;
+    expect(group(d, "closing").children.map(slotOf).sort()).toEqual(["contact", "message"]);
+    expect(lint(d, "double-rule")).toEqual([]);
+    expect(part<Element>(group(ok(d, [ins(0, "closing", { "step-1": "표를 예약합니다" }, { replace: "closing" })]).deck, "closing"), "rule")).toBeDefined();
+  });
+  it("image-full's caption takes size, up to the title role on one line; without one it is as before (A23)", () => {
+    const z = (text: Record<string, string>) => { const g = group(ok(deckFor("daylight", "keynote"), [ins(0, "image-full", { caption: "섬으로 가는 마지막 배", ...text })]).deck, "image-full"), c = part(g, "caption"); return [c.paragraphs[0].runs[0].size!, c.y >= part<Element>(g, "image").y + part<Element>(g, "image").h, c.y + c.h <= 720]; };
+    expect(z({})[0]).toBeLessThanOrEqual(30);
+    expect(z({ size: "48" })).toEqual([48, true, true]);
+    expect(z({ size: "200" })).toEqual([52, true, true]);
+    expect(z({ size: "200", caption: "섬으로 가는 마지막 배가 떠난 뒤의 선착장에는 아무도 없었고 바람만 남아 있었다고 한다" })[0]).toBeLessThanOrEqual(30);
+  });
+});

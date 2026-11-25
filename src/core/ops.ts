@@ -639,6 +639,8 @@ function runOps(deck: Deck, ops: unknown[]): ApplyResult {
       for (const s of draft.owned) s.elements = normalize(s.elements);
     } catch (e) {
       if (e instanceof OpError) return { ok: false, index, message: e.message };
+      // An input shape no check above foresaw (a null where an object goes) fails as a bad op does, not out of the batch.
+      if (e instanceof TypeError) return { ok: false, index, message: `${parsed.data.op}: malformed input (${e.message}); check the op against the tool's schema` };
       throw e;
     }
   }

@@ -119,6 +119,15 @@ describe("atomicity", () => {
   it("rejects malformed ops", () => {
     expect(applyOps(newDeck(), [{ op: "explode" }])).toMatchObject({ ok: false, index: 0 });
   });
+
+  it("fails an op whose input breaks it in a way no check names, as a bad op, the batch untouched", () => {
+    const d = newDeck();
+    for (const paragraphs of [[null], [{ runs: [null] }]]) {
+      const r = applyOps(d, [{ op: "addSlide" }, { op: "add", slide: 0, element: { type: "text", role: "body", paragraphs } }]);
+      expect(r).toMatchObject({ ok: false, index: 1, message: expect.stringMatching(/^add: malformed input \(.+\); check the op against the tool's schema$/) });
+    }
+    expect(d.slides).toHaveLength(1);
+  });
 });
 
 describe("slides and order", () => {

@@ -37,9 +37,9 @@ import { bodyOf, round2, atOf, liveBox, lockIn } from "./record";
 import { holdAll } from "./holdSizes";
 import { pageBodyTop, SIZE_ROLE, shareBody, insertComponent } from "./insert";
 
-export { findElement, slideName };
+export { findElement };
 export type { SlideRef };
-export { holdAll, holdPlan, holdSteps } from "./holdSizes";
+export { holdPlan, holdSteps } from "./holdSizes";
 
 /** Words, paragraphs, or a number as its words ("size": 96, "focus": 2). */
 const TextValue = z.union([z.string(), z.number().transform(String), z.array(ParagraphSchema)]);

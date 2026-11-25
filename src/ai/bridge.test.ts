@@ -514,6 +514,10 @@ describe("handleTool", () => {
       vi.mocked(invoke).mockImplementation(async (cmd, args) => cmd === "same_file" && (args as { a: string }).a === "/users/KIM/발표.colabo");
       expect((await handleTool("render", { slide: 0, deck: "/users/KIM/발표.colabo" })).ok).toBe(true);
       expect((await handleTool("render", { slide: 0, deck: "/Users/kim/other.colabo" })).ok).toBe(false);
+      // A network path is never looked up: that would reach out to its host.
+      vi.mocked(invoke).mockClear();
+      for (const deck of ["//host/share/a.colabo", String.raw`\host\share.colabo`]) expect((await handleTool("render", { slide: 0, deck })).ok).toBe(false);
+      expect(vi.mocked(invoke)).not.toHaveBeenCalled();
     });
 
     it("another document opened while the file system answered is not the one expected", async () => {

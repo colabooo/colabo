@@ -2100,6 +2100,11 @@ export function scrimStops(need: { y: number; a: number }[]): number[] {
 const ACCENT_READ = 5, ACCENT_LIT = 7;
 const FLIP_AT = 0.25, FLIP_GAIN = 0.15, FLIP_TIE = 0.1, ACCENT_COST = 0.1, SCRIM_MAX = 0.95;
 export const SCRIM_BEND = 0.1, SPREAD_MAX = 0.75;
+/** The cell of a photo's 8 × 8 grid (row by row) under slide point (x, y); `crop`: imageSourceRect. */
+function cellIndex(photo: ImageEl, crop: ReturnType<typeof imageSourceRect>, x: number, y: number): number {
+  const u = crop.l + ((x - photo.x) / (photo.w || 1)) * (1 - crop.l - crop.r), v = crop.t + ((y - photo.y) / (photo.h || 1)) * (1 - crop.t - crop.b);
+  return Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)));
+}
 /** The photo scrim (r1b, r2): a top-to-bottom gradient over the whole photo, its three stops (y 0, 360, 720) as light
  * as the words allow. Every text over the photo is sampled where lint text-on-image samples it (a 5 × 5 grid over its
  * box; under each point the photo's 8 × 8 cell: its mean and its spread's darkest and lightest pixels, so letters over
@@ -2122,8 +2127,7 @@ export function scrimFor(theme: Theme | undefined, texts: TextEl[], photo: Image
   // What lies under a point: the cell's mean, then its spread's ends (each over the slide background where translucent).
   const under = (x: number, y: number): string[] => {
     if (!asset?.grid || !crop) return ["#808080"];
-    const u = crop.l + ((x - photo.x) / (photo.w || 1)) * (1 - crop.l - crop.r), v = crop.t + ((y - photo.y) / (photo.h || 1)) * (1 - crop.t - crop.b);
-    return cellColours(asset, Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))).map((c) => overHex(c.slice(0, 7), parseInt(c.slice(7, 9) || "ff", 16) / 255, bg));
+    return cellColours(asset, cellIndex(photo, crop, x, y)).map((c) => overHex(c.slice(0, 7), parseInt(c.slice(7, 9) || "ff", 16) / 255, bg));
   };
   const runs = texts.flatMap((el) => el.paragraphs.flatMap((p) => p.runs).filter((r) => r.text.trim() && typeof r.color !== "object").map((r) => ({ el, r })));
   // The least alpha of `scrim` from which `fg` keeps `ratio` over `photo`, and every denser scrim too (an accent between
@@ -2216,9 +2220,7 @@ const busyAt = (asset: Asset) => kbNum(asset.texture ? "photo.busy.edge" : "phot
 function textureAt(asset: Asset, photo: ImageEl, x: number, y: number): number | undefined {
   const t = textures(asset);
   if (!t) return undefined;
-  const c = imageSourceRect(photo, asset);
-  const u = c.l + ((x - photo.x) / (photo.w || 1)) * (1 - c.l - c.r), v = c.t + ((y - photo.y) / (photo.h || 1)) * (1 - c.t - c.b);
-  return t[Math.min(7, Math.max(0, Math.floor(v * 8))) * 8 + Math.min(7, Math.max(0, Math.floor(u * 8)))];
+  return t[cellIndex(photo, imageSourceRect(photo, asset), x, y)];
 }
 /** The share of `texts`' sample points (9 × 5 over each box) where the photo's texture shows through the scrim (`alpha`
  * at a point) at the busy level (busyAt) or more; undefined when the photo's texture is unknown. */
@@ -2360,6 +2362,7 @@ function placeBlock(children: Element[], top: number, h: number, reach = 0, fixe
   const dy = Math.max(top, low) - y0;
   return dy ? children.map((e) => (parts.includes(e) ? { ...e, y: e.y + dy } : e)) : children;
 }
+const sizedRow = (row: TableEl["cells"][number], size: number) => row.map((c) => ({ ...c, paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, size })) })) }));
 /** A ruled table whose rows are lower than one line of their type with its padding (the app grows those on commit: round r7
  * B6, a table 2px over its share of a page, its words one line each, was told to shorten them): its header row gives up its
  * air first, then in a read deck the body type steps down from 22 inside its body role, so the rows drawn are the rows kept. */
@@ -2369,8 +2372,8 @@ export function tightTable(t: TableEl, room: number, scale: ScaleId): TableEl {
   const sizes = scale === "read" ? [22, ...LADDER.filter((z) => z < 22 && z >= face("body", "read", true).size[0])] : [22];
   const least = (z: number) => line(z < 22 ? 16 : 18) + n * line(z), z = sizes.find((s) => least(s) <= room) ?? sizes.at(-1)!;
   const head = Math.max(line(z < 22 ? 16 : 18), Math.min(t.rows[0], room - n * line(z))), body = Math.max(line(z), Math.min(Math.max(...t.rows.slice(1)), Math.floor((room - head) / n)));
-  const rows = [head, ...t.rows.slice(1).map(() => body)], sized = (row: TableEl["cells"][number], size: number) => row.map((c) => ({ ...c, paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, size })) })) }));
-  return { ...t, rows, ...(z < 22 && { cells: t.cells.map((row, r) => sized(row, r ? z : t.header ? 16 : z)) }), h: rows.reduce((a, b) => a + b, 0) };
+  const rows = [head, ...t.rows.slice(1).map(() => body)];
+  return { ...t, rows, ...(z < 22 && { cells: t.cells.map((row, r) => sizedRow(row, r ? z : t.header ? 16 : z)) }), h: rows.reduce((a, b) => a + b, 0) };
 }
 /** A ruled table filled into a box it cannot reach with its rows at their most (fillTable: 88px, four lines of air at
  * 22px): its body type steps up the body then lead role, the rows with it (four times the size at most), while every
@@ -2393,8 +2396,7 @@ export function growTable(t: TableEl, room: number, scale: ScaleId, theme?: Them
   while (hz !== undefined && hz > 18 && !headKeeps(hz)) hz -= 2;
   const top = hz ? head + Math.ceil((hz - 18) * 1.25) : head;
   const rowH = Math.min(4 * z, Math.floor((room - top) / (R - 1))), rows = [top, ...t.rows.slice(1).map(() => rowH)];
-  const sized = (row: TableEl["cells"][number], size: number) => row.map((c) => ({ ...c, paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, size })) })) }));
-  const cells = t.cells.map((row, r) => (r > 0 ? sized(row, z) : hz ? sized(row, hz) : row));
+  const cells = t.cells.map((row, r) => (r > 0 ? sizedRow(row, z) : hz ? sizedRow(row, hz) : row));
   return { ...t, rows, cells, h: rows.reduce((a, b) => a + b, 0) };
 }
 /** Slots a built-in sets as bullets when given several lines (finishInsert), after their type is fitted. */

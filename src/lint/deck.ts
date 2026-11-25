@@ -5,7 +5,7 @@ import { leaves, walk } from "../core/tree";
 import { hue } from "./color";
 import { arrangementOf, layoutIdOf, roleSizes, sizeRemedy } from "../core/components";
 import { KB_RECIPES, covers, flag, num, pair } from "../kb";
-import { type RuleId, paras, hasText, q, an, fmt, maxSize, fullSlide, furnitureBand, isSeq, textLeaves, isFigure, layoutOf, FURNITURE, sparseSlide } from "./common";
+import { type RuleId, paras, hasText, q, an, fmt, maxSize, fullSlide, furnitureBand, isSeq, textLeaves, isKeyFigure, layoutOf, FURNITURE, sparseSlide } from "./common";
 import { paintHexes } from "./paint";
 
 /** Openers, section and agenda slides and closings: no figure there is an exhibit that needs a source. */
@@ -210,7 +210,7 @@ function plainClaim(s: Slide): boolean {
   if (id !== undefined && id !== "statement" && id !== "statement-center") return false;
   const t = textLeaves(els);
   if (!t.length || t.length > 3 || !t.every((e) => paras(e).every((p) => p.align === "center"))) return false;
-  return !isFigure(t.reduce((a, b) => (maxSize(b) > maxSize(a) ? b : a)));
+  return !isKeyFigure(t.reduce((a, b) => (maxSize(b) > maxSize(a) ? b : a)));
 }
 /** The deck's plain claims on the ground most of them share (a step run once; not the cover or the last slide). */
 const PLAIN = new WeakMap<Deck, Slide[]>();

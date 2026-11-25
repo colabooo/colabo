@@ -7,7 +7,7 @@ import { RUN_SIZE } from "../core/textLayout";
 import { runType } from "../fonts/registry";
 import { QUALIFIER_LEAD, chartLook, inkOf } from "../core/components";
 import { covers, flag, koBand, num, rule as kbRule, scaleOf } from "../kb";
-import { type RuleId, paras, hasText, q, an, fmt, maxSize, wordCount, fullSlide, furnitureBand, isSeq, inkRight, textLeaves, mainText, isFigure, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, words, wordsBy, isRich, dimmedLeaves } from "./common";
+import { type RuleId, paras, hasText, q, an, fmt, maxSize, wordCount, fullSlide, furnitureBand, isSeq, inkRight, textLeaves, mainText, isKeyFigure, HANGUL, KEY_NUMBER, layoutOf, FURNITURE, words, wordsBy, isRich, dimmedLeaves } from "./common";
 
 /** Per-recipe slide checks of spec v3: focal size, the verdict line, the unit line, the chart's axis. */
 export function slideRules(deck: Deck, slide: Slide, els: Element[], push: (rule: RuleId, message: string | undefined, element?: string) => void) {
@@ -132,8 +132,8 @@ export function composition(els: Element[], recipe: string | undefined, theme: T
       out.push(["weak-hierarchy", `${q(focal)} is ${fmt(top)}px and the next text ${fmt(next)}px (${fmt(top / next)}×); ${an(recipe)} slide needs its focal text ${ratio}× the next: enlarge it, shrink the rest, or move the rest to notes`, focal.id]);
     // A figure on a shown slide is its focal element: one that comes within a quarter of the title's size without
     // out-sizing it competes with the title (bars count: a bar comparison's values are its point).
-    const head = texts.find((e) => e.y < 140 && maxSize(e) >= 36 && !isFigure(e));
-    const figs = texts.filter((e) => e !== head && isFigure(e) && !furnitureBand(e));
+    const head = texts.find((e) => e.y < 140 && maxSize(e) >= 36 && !isKeyFigure(e));
+    const figs = texts.filter((e) => e !== head && isKeyFigure(e) && !furnitureBand(e));
     const big = figs.reduce<Element | undefined>((a, b) => (!a || maxSize(b) > maxSize(a) ? b : a), undefined);
     if (scaleOf(recipe) !== "read" && head && big && maxSize(big) <= maxSize(head) && maxSize(big) >= 0.75 * maxSize(head))
       out.push(["weak-hierarchy", `the figure ${q(big)} is ${fmt(maxSize(big))}px, no larger than the title ${q(head)} (${fmt(maxSize(head))}px), so the two compete; make the number the focal element (at least ${num("type.focal.min", recipe)}px and clearly over the title) or set the title smaller`, big.id]);

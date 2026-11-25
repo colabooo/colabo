@@ -119,3 +119,26 @@ describe("r11 item 3: before-after keeps its title and fills the body area (C8, 
     for (const x of [panel(640, 400, 560, 232), panel(0, 0, 1280, 720), panel(640, 0, 640, 720), panel(640, 400, 440, 300)]) expect(lint(x, "text-overlap")).toEqual([]);
   });
 });
+
+describe("r11 item 3: a cell's words set with updateCell keep its type (C7)", () => {
+  const table = () => ok(deckFor("forest", "pitch"), [ins(0, "table-clean", { title: "세 방식의 접수 비교", table: "방식\t시간\t비용\n전화\t8시간\t월 120만 원\n앱\t2시간\t월 300만 원\n창구 단말\t10분\t월 90만 원" })]).deck;
+  const cells = (d: Deck) => (walk(d.slides[0].elements).map((n) => n.el).find((e) => e.type === "table") as Extract<Element, { type: "table" }>).cells;
+  const set = (d: Deck, more: object = {}, run: object = {}) => ok(d, [{ op: "updateCell", target: "table", row: 3, col: 0, props: { fill: "surface", paragraphs: [{ runs: [{ text: "창구 단말", weight: 700, ...run }] }] }, ...more }]).deck;
+
+  it("runs that name no size keep the cell's size, font and line height; a size given wins; the editor's are exact", () => {
+    const d = table(), was = cells(d)[3][0].paragraphs[0], now = cells(set(d))[3][0].paragraphs[0];
+    expect(now.runs[0]).toMatchObject({ text: "창구 단말", weight: 700, size: was.runs[0].size });
+    expect(now.lineHeight).toBe(was.lineHeight);
+    expect(cells(set(d))[3][0].fill).toBe("surface");
+    expect(cells(set(d, {}, { size: 20 }))[3][0].paragraphs[0].runs[0].size).toBe(20);
+    expect(cells(set(d, { exact: true }))[3][0].paragraphs[0].runs[0].size).toBeUndefined();
+    expect(lint(set(d), "sibling-size")).toEqual([]);
+  });
+
+  it("lint says which cell is off its row's size, and not for a column or a header of its own size", () => {
+    const d = table(), body = cells(d)[3][1].paragraphs[0].runs[0].size;
+    expect(lint(set(d, {}, { size: 18 }), "sibling-size").map((f) => f.message)).toEqual([expect.stringContaining(`cell 4,1 (18px) of "table" is not the ${body}px of the cells around`)]);
+    const column = ok(d, [1, 2, 3].map((row) => ({ op: "updateCell", target: "table", row, col: 2, props: { paragraphs: [{ runs: [{ text: "월 90만 원", size: 18 }] }] } }))).deck;
+    for (const x of [d, column]) expect(lint(x, "sibling-size")).toEqual([]);
+  });
+});

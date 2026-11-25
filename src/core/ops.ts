@@ -172,7 +172,7 @@ export const OpSchema = z.discriminatedUnion("op", [
   // bands "stay": a group moved or resized keeps its head- and foot-band furniture (a source, the slide number) where it
   // is (the agent's default, set by the bridge; the editor's drag moves the whole group).
   z.strictObject({ op: z.literal("update"), target: z.string(), slide: SlideRef.optional(), props: z.record(z.string(), z.unknown()), exact: z.literal(true).optional(), bands: z.enum(["stay", "move"]).optional() }),
-  z.strictObject({ op: z.literal("updateCell"), target: z.string(), slide: SlideRef.optional(), row: z.number().int().nonnegative(), col: z.number().int().nonnegative(), props: CellSchema.pick({ paragraphs: true, fill: true, verticalAlign: true }).partial().extend({ fill: Color.nullable().optional(), verticalAlign: z.enum(["top", "middle", "bottom"]).nullable().optional() }) }),
+  z.strictObject({ op: z.literal("updateCell"), target: z.string(), slide: SlideRef.optional(), row: z.number().int().nonnegative(), col: z.number().int().nonnegative(), props: CellSchema.pick({ paragraphs: true, fill: true, verticalAlign: true }).partial().extend({ fill: Color.nullable().optional(), verticalAlign: z.enum(["top", "middle", "bottom"]).nullable().optional() }), exact: z.literal(true).optional() }),
   z.strictObject({ op: z.literal("delete"), target: z.string(), slide: SlideRef.optional() }),
   z.strictObject({ op: z.literal("reorder"), target: z.string(), slide: SlideRef.optional(), index: z.number().int() }),
   z.strictObject({ op: z.literal("addSlide"), index: z.number().int().optional(), background: Paint.optional() }),
@@ -1324,6 +1324,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       cells[op.row] = cells[op.row].slice();
       // A prop set to null removes it (r4 C9: fill null was refused while update takes null to remove a prop).
       const cell: Record<string, unknown> = { ...cells[op.row][op.col], ...op.props };
+      // Runs that leave out the cell's size, colour… keep them, as update's do (round r7 C7: a bold word set in a row was
+      // drawn smaller than its neighbours); the editor's own commits are exact.
+      if (!op.exact && op.props.paragraphs) cell.paragraphs = inheritParagraphs(cells[op.row][op.col].paragraphs, op.props.paragraphs);
       for (const [k, v] of Object.entries(op.props)) if (v === null) delete cell[k];
       cells[op.row][op.col] = cell as Cell;
       const next = validateElement({ ...el, cells }, `table '${op.target}'`);

@@ -295,6 +295,20 @@ function siblingSizes(els: Element[], groupOf: (id: string) => string): [string,
   });
 }
 
+/** A table cell set larger or smaller than the rest of its row (round r7 C7: the row set apart was drawn smaller than its
+ * neighbours): off the size of the row's cells and of its own column's body cells, so a column of its own size is none. */
+function unevenCells(t: Extract<Element, { type: "table" }>): string | undefined {
+  const size = (c: { paragraphs: Paragraph[] }) => { const z = c.paragraphs.flatMap((p) => p.runs.filter((r) => r.text.trim()).map((r) => r.size ?? CELL_RUN_SIZE)); return z.length ? Math.max(...z) : undefined; };
+  const list = anchors(t).filter((a) => !(t.header && a.row === 0)).flatMap((a) => { const z = size(a.cell); return z === undefined ? [] : [{ ...a, z }]; });
+  const common = (zs: number[]) => { const n = new Map<number, number>(); for (const z of zs) n.set(z, (n.get(z) ?? 0) + 1); const [a, b] = [...n].sort((p, q) => q[1] - p[1]); return a && (!b || a[1] > b[1]) ? a[0] : undefined; };
+  const body = common(list.map((c) => c.z));
+  const odd = body === undefined ? [] : list.filter((c) => {
+    const row = common(list.filter((o) => o.row === c.row).map((o) => o.z)) ?? body, col = common(list.filter((o) => o.col === c.col).map((o) => o.z)) ?? body;
+    return Math.abs(c.z - row) >= 1 && Math.abs(c.z - col) >= 1;
+  });
+  return odd.length ? `${odd.slice(0, 4).map((c) => `cell ${c.row + 1},${c.col + 1} (${fmt(c.z)}px)`).join(", ")} of ${q(t)} ${odd.length === 1 ? "is" : "are"} not the ${fmt(body!)}px of the cells around; a row is one size: set ${odd.length === 1 ? "it" : "them"} at ${fmt(body!)}px (updateCell paragraphs with no size keep the cell's)` : undefined;
+}
+
 /** Where a text's ink ends on the right: its longest line (estimated from the font's advances), placed by its
  * alignment; a picture, chart, table or filled shape ends at its box. */
 function inkRight(e: Element, theme: Theme): number {
@@ -1126,6 +1140,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     for (const [element, message] of placeholders(els)) push("placeholder-text", message, element);
     for (const [element, message] of readingSize(deck.recipe, els, layoutAt)) push("small-text", message, element);
     for (const [element, message] of siblingSizes(els, (id) => (top.get(id) === id ? "" : top.get(id) ?? ""))) push("sibling-size", message, element);
+    for (const t of els) if (t.type === "table") push("sibling-size", unevenCells(t), t.id);
     push("accent-uses", accentUses(theme, els, (id) => (top.get(id) === id ? "" : top.get(id) ?? "")));
   }
   return out;

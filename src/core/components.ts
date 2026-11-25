@@ -2535,9 +2535,9 @@ export function litTable(t: TableEl, focus: string | undefined): TableEl {
   return at === undefined ? t : { ...t, cells: t.cells.map((row, r) => (r !== at ? row : row.map((c, k): Cell => ({ ...c, fill: c.fill ?? "surface", paragraphs: c.paragraphs.map((p) => ({ ...p, runs: p.runs.map((x) => ({ ...x, weight: Math.max(litWeight(k), x.weight ?? 0), ...(!k && x.color === undefined && { color: "accent1" }) })) })) })))) };
 }
 /** The row lit now: the one `focus` names where it looks lit, else the only row that does (its name was edited or a row put
- * over it by hand, W6 re-review n7), else the one named. */
+ * over it by hand, W6 re-review n7), else the one named. A row bold by hand with no fill under it is no lit one. */
 export function litRowNow(t: TableEl, focus: string | undefined): number | undefined {
-  const named = litRowOf(t, focus), looks = (row: Cell[]) => row.every((c, k) => c.paragraphs.every((p) => p.runs.every((x) => (x.weight ?? 0) >= litWeight(k) && (k > 0 || x.color === "accent1"))) && (k > 0 || c.paragraphs.some((p) => p.runs.some((x) => x.text.trim()))));
+  const named = litRowOf(t, focus), looks = (row: Cell[]) => row.every((c, k) => c.fill !== undefined && c.paragraphs.every((p) => p.runs.every((x) => (x.weight ?? 0) >= litWeight(k) && (k > 0 || x.color === "accent1"))) && (k > 0 || c.paragraphs.some((p) => p.runs.some((x) => x.text.trim()))));
   if (named !== undefined && looks(t.cells[named])) return named;
   const lit = t.cells.flatMap((row, r) => (r >= (t.header ? 1 : 0) && looks(row) ? [r] : []));
   return lit.length === 1 ? lit[0] : named;

@@ -51,37 +51,47 @@ function unrotateFrames(raw: any): unknown {
   return raw;
 }
 
-/** A deck with numbers no element has, as older builds wrote some (W6 re-review C1: the bullets of a full report page at a
- * height of -8, or of none, NaN), made one that opens: such a text is one line high, on the slide; a number that is none is
- * left out where the schema needs none; a group's box is its children's. In place; only a deck that does not parse. */
-function repairNumbers(raw: any): unknown {
-  const sound = (v: unknown) => typeof v === "number" && Number.isFinite(v);
-  const drop = (o: any, keep: string[] = []): void => {
-    if (!o || typeof o !== "object") return;
-    for (const [k, v] of Object.entries(o)) if (v === null && Array.isArray(o)) o[k as any] = 0; else if (v === null && !keep.includes(k)) delete o[k]; else if (k !== "children") drop(v);
-  };
-  const fix = (e: any): boolean => {
+/** What opening mended in a deck (decodeDeck), one line each: such a deck opens with unsaved changes. */
+const mended = new WeakMap<Deck, string[]>();
+export const mendedIn = (deck: Deck): string[] => mended.get(deck) ?? [];
+
+/** The numbers older builds wrote that no element has (W6 re-review C1: the bullets of a full report page at a height of
+ * -8, or of none: a NaN is a null in JSON), made ones that open: a text's box is a line high, on the slide; another
+ * element's is one to be seen; a group's is its children's. Only a null in a box, a table's tracks or a run's size and line
+ * height, and a text's negative size: anything else no Colabo wrote, and its file is refused as it ever was. In place,
+ * only in a deck that does not parse; the changes are listed. */
+function repairNumbers(raw: any): string[] {
+  const out: string[] = [], say = (e: any, slide: number, what: string) => out.push(`slide ${slide + 1} "${e.name}": ${what}`);
+  const none = (v: unknown) => v === null;
+  const fix = (e: any, slide: number): boolean => {
     if (!e || typeof e !== "object") return false;
-    const inner = Array.isArray(e.children) ? e.children.map(fix).some(Boolean) : false;
-    drop(e, ["x", "y", "w", "h"]);
-    const was = JSON.stringify([e.x, e.y, e.w, e.h, e.columns, e.rows]);
-    const line = Math.max(0, ...(Array.isArray(e.paragraphs) ? e.paragraphs : []).flatMap((p: any) => (p?.runs ?? []).map((r: any) => (r?.size ?? RUN_SIZE) * (p?.lineHeight ?? LINE_HEIGHT))));
-    if (!sound(e.x)) e.x = 0;
-    if (!sound(e.w) || e.w < 0) e.w = 400;
-    if (!sound(e.h) || e.h < 0) {
-      e.h = line ? Math.ceil(line) + 4 : 0;
-      if (sound(e.y)) e.y = Math.min(e.y, Math.max(0, SLIDE_H - e.h));
+    const inner = Array.isArray(e.children) ? e.children.map((c: any) => fix(c, slide)).some(Boolean) : false;
+    const text = e.type === "text", was = JSON.stringify([e.x, e.y, e.w, e.h]), ownBox = [e.x, e.y, e.w, e.h].some(none), tracks = e.type === "table" ? [...(Array.isArray(e.columns) ? e.columns : []), ...(Array.isArray(e.rows) ? e.rows : [])].some(none) : false;
+    if (text) for (const p of Array.isArray(e.paragraphs) ? e.paragraphs : []) {
+      if (none(p?.lineHeight)) { delete p.lineHeight; say(e, slide, "a line height that was none is the default"); }
+      for (const r of Array.isArray(p?.runs) ? p.runs : []) if (none(r?.size)) { delete r.size; say(e, slide, "a text size that was none is the default"); }
     }
-    if (!sound(e.y)) e.y = 0;
-    if (e.type === "table") for (const [tracks, size] of [["columns", "w"], ["rows", "h"]]) if (Array.isArray(e[tracks]) && (e[tracks].some((v: unknown) => !sound(v) || (v as number) <= 0) || e[size] !== JSON.parse(was)[size === "w" ? 2 : 3])) {
-      e[tracks] = e[tracks].map((v: unknown) => (sound(v) && (v as number) > 0 ? v : 40));
-      e[size] = e[tracks].reduce((a: number, b: number) => a + b, 0);
+    const line = text ? Math.ceil(Math.max(...(Array.isArray(e.paragraphs) ? e.paragraphs : []).flatMap((p: any) => (Array.isArray(p?.runs) ? p.runs : []).map((r: any) => (r?.size ?? RUN_SIZE) * (p?.lineHeight ?? LINE_HEIGHT))), 20)) + 4 : 0;
+    const rect = e.type === "image" || e.type === "chart" || e.type === "table";
+    const bad = (v: unknown) => none(v) || (text && typeof v === "number" && v < 0);
+    if (none(e.x)) e.x = 0;
+    if (bad(e.w)) e.w = text || rect ? 400 : 1;
+    if (bad(e.h)) {
+      e.h = text ? line : rect ? 300 : 1;
+      if (typeof e.y === "number") e.y = Math.min(e.y, Math.max(0, SLIDE_H - e.h));
     }
-    if (inner && e.type === "group") { const [g] = normalize([e as Element]); if (g) Object.assign(e, { x: g.x, y: g.y, w: g.w, h: g.h }); }
-    return inner || was !== JSON.stringify([e.x, e.y, e.w, e.h, e.columns, e.rows]);
+    if (none(e.y)) e.y = 0;
+    if (e.type === "table") for (const [list, size] of [["columns", "w"], ["rows", "h"]]) if (Array.isArray(e[list]) && (e[list].some(none) || JSON.parse(was)[size === "w" ? 2 : 3] === null)) {
+      e[list] = e[list].map((v: unknown) => (none(v) ? 40 : v));
+      e[size] = e[list].reduce((n: number, v: number) => n + v, 0);
+    }
+    if ((inner || ownBox) && e.type === "group") { const [g] = normalize([e as Element]); if (g) Object.assign(e, { x: g.x, y: g.y, w: g.w, h: g.h }); }
+    const changed = tracks || was !== JSON.stringify([e.x, e.y, e.w, e.h]);
+    if (changed && (e.type !== "group" || ownBox)) say(e, slide, `its box was ${was.slice(1, -1)} (x, y, w, h) and is ${[e.x, e.y, e.w, e.h].join(", ")}`);
+    return inner || changed;
   };
-  if (Array.isArray(raw?.slides)) raw.slides.forEach((s: any) => Array.isArray(s?.elements) && s.elements.forEach(fix));
-  return raw;
+  if (Array.isArray(raw?.slides)) raw.slides.forEach((s: any, i: number) => Array.isArray(s?.elements) && s.elements.forEach((e: any) => fix(e, i)));
+  return out;
 }
 
 /** Parse and check a .colabo archive. Its images come back unregistered: the caller publishes them with
@@ -98,7 +108,11 @@ export function decodeDeck(bytes: Uint8Array): { deck: Deck; assets: { id: strin
   if (!json) throw new Error("not a .colabo file: deck.json missing");
   const raw = JSON.parse(strFromU8(json));
   let r = DeckSchema.safeParse(unrotateFrames(raw));
-  if (!r.success) r = DeckSchema.safeParse(repairNumbers(raw));
+  if (!r.success) {
+    const changes = repairNumbers(raw);
+    r = DeckSchema.safeParse(raw);
+    if (r.success) mended.set(r.data, changes);
+  }
   if (!r.success) {
     const issue = r.error.issues[0];
     // Fields have been added under version 1 since it began, so a key this build does not know is most likely a later

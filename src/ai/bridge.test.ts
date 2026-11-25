@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { strToU8, zipSync } from "fflate";
 import { newDeck } from "../core/model";
+import { applyOps } from "../core/ops";
+import { decodeDeck } from "../core/file";
 import { DEFAULT_THEME, matchPreset, startingDeck } from "../core/themes";
 import { commit, getState, select, setAi, setDeck, beginInteraction, endInteraction, restoreDeck, setEditing, setPresenting, setSlide, undo } from "../editor/store";
 import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
@@ -251,6 +254,15 @@ describe("handleTool", () => {
     expect(getState().deck).not.toBe(before);
     expect(matchPreset(getState().deck.theme)).toBe(DEFAULT_THEME);
     expect(r.ok && r.text).toMatch(/^New deck created: document not saved yet \[d_\w+\]\.\nSlide 1 \[/);
+  });
+
+  it("deck_open says what it mended in the file, and the deck has unsaved changes", async () => {
+    const made = applyOps(newDeck(), [{ op: "add", slide: 0, element: { type: "text", name: "t", x: 80, y: 100, w: 400, h: 60, paragraphs: [{ runs: [{ text: "글" }] }] } }]);
+    const raw = structuredClone(made.ok && made.deck) as any;
+    raw.slides[0].elements[0].h = -48;
+    vi.mocked(readDeckFile).mockResolvedValue(decodeDeck(zipSync({ "deck.json": strToU8(JSON.stringify(raw)) })).deck);
+    const r = await handleTool("deck_open", { path: "/tmp/a.colabo" });
+    expect(r.ok && r.text).toMatch(/File: \/tmp\/a\.colabo; unsaved changes; .*\nThe file held numbers no element has, mended as it opened \(not saved yet; look at these\):\n- slide 1 "t": its box was 80,100,400,-48/);
   });
 
   it("deck_open reads the path and sets filePath", async () => {

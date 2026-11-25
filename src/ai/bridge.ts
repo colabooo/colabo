@@ -7,6 +7,7 @@ import { type Deck, type Slide } from "../core/model";
 import { matchPreset, startingDeck, themeName } from "../core/themes";
 import { mixLine, outline, styleLine, viewLine } from "../core/outline";
 import { walk } from "../core/tree";
+import { mendedIn } from "../core/file";
 import { applyOps } from "../core/ops";
 import { listComponents } from "../core/components";
 import { loadLibrary, saveComponent, unreadable } from "../editor/library";
@@ -306,7 +307,8 @@ export async function handleTool(tool: string, args: any, agent?: Agent): Promis
       if (getState().documentGeneration !== before.documentGeneration || getState().deck !== before.deck) return err("interrupted: the document changed while opening; retry");
       setDeck(deck, args.path);
       remember(getState().deck.slides);
-      return ok([outline(getState().deck), fileLine(getState())].join("\n"));
+      const mended = mendedIn(deck);
+      return ok([outline(getState().deck), fileLine(getState()), ...(mended.length ? [`The file held numbers no element has, mended as it opened (not saved yet; look at these):\n${mended.map((m) => `- ${m}`).join("\n")}`] : [])].join("\n"));
     }
     case "deck_save": {
       if (args.path != null && typeof args.path !== "string") return err("deck_save: path must be a string");

@@ -5,7 +5,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { DeckSchema, newDeck, slotOf, type ChartEl, type Deck, type Element, type GroupEl, type TableEl, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { walk } from "./tree";
-import { decodeDeck, encodeDeck } from "./file";
+import { decodeDeck, encodeDeck, mendedIn } from "./file";
 import { BUILTIN_COMPONENTS, getComponent, slotsOf } from "./components";
 import { getAsset, putAsset } from "./assets";
 import { touchingLabels } from "./chart";
@@ -131,7 +131,7 @@ describe("r13 C1: no accepted call leaves a deck that does not open again", () =
         expect(b.paragraphs).toEqual(body(d).paragraphs);
       }
     });
-    it("numbers that came out as none, in boxes, runs, tracks and a chart", () => {
+    it("numbers that came out as none, in boxes, runs and tracks", () => {
       const d = ok(page(), [ins(0, "table-clean", { table: rows(3) }), { op: "add", slide: 0, element: { type: "chart", kind: "bar", name: "c", categories: ["가"], series: [{ name: "s", values: [1] }] } }]).deck;
       const got = decodeDeck(file(d, (els) => {
         const [g] = els, b = g.children.find((e: Element) => e.name === "body"), t = walk(els).map((n) => n.el).find((e) => e.type === "table") as any, c = els.find((e) => e.name === "c");
@@ -139,16 +139,39 @@ describe("r13 C1: no accepted call leaves a deck that does not open again", () =
         Object.assign(b, { y: null, h: null });
         b.paragraphs[0].lineHeight = null; b.paragraphs[0].runs[0].size = null;
         Object.assign(t, { w: null, columns: t.columns.map(() => null) });
-        Object.assign(c, { max: null, opacity: null });
-        c.series[0].values[0] = null;
+        Object.assign(c, { h: null });
       })).deck;
       expect(opens(got)).toEqual(got);
+      const c = got.slides[0].elements.find((e) => e.name === "c")!;
+      expect(c.h).toBeGreaterThan(100); // to be seen
+      expect(mendedIn(got).join("\n")).toMatch(/slide 1 "body": its box was .*\n.*slide 1 "report-page"|"c": its box was/);
       const g = group(got, "report-page");
       expect([g.y, g.y + g.h]).toEqual([Math.min(...g.children.map((e) => e.y)), Math.max(...g.children.map((e) => e.y + e.h))]);
     });
     it("a recovery draft too", async () => {
       const bytes = zipSync({ "recovery.json": strToU8(JSON.stringify({ version: 1, filePath: null })), "document.colabo": file(page(), ([g]) => { g.children.find((e: Element) => e.name === "body").h = -48; }) });
       expect(body((await decodeRecovery(bytes)).deck).h).toBeGreaterThan(20);
+    });
+    it("opens with unsaved changes; a sound file does not", () => {
+      const bad = decodeDeck(file(page(), ([g]) => { g.children.find((e: Element) => e.name === "body").h = -48; })).deck;
+      expect(mendedIn(bad)).toEqual([expect.stringMatching(/^slide 1 "body": its box was 80,\d+,\d+,-48 \(x, y, w, h\) and is /)]);
+      setDeck(bad, "/tmp/a.colabo");
+      expect(getState().dirty).toBe(true);
+      const good = decodeDeck(encodeDeck(page(), getAsset)).deck;
+      setDeck(good, "/tmp/a.colabo");
+      expect([getState().dirty, mendedIn(good)]).toEqual([false, []]);
+    });
+    it.each<[string, (els: any[]) => void]>([
+      ["a figure that is none", (els) => { els.find((e) => e.name === "c").series[0].values[0] = null; }],
+      ["a number written as text", (els) => { els.find((e) => e.name === "c").x = "300"; }],
+      ["a chart of a negative height", (els) => { els.find((e) => e.name === "c").h = -300; }],
+      ["a text of a height in words", (els) => { els[0].children.find((e: Element) => e.name === "body").h = "300"; }],
+      ["rows written as text", (els) => { els.find((e) => e.name === "table-clean").children.find((e: Element) => e.type === "table").rows = ["48", "88", "88", "88"]; }],
+      ["an option that is none", (els) => { els.find((e) => e.name === "c").opacity = null; }],
+      ["an unknown key that is none", (els) => { els.find((e) => e.name === "c").glow = null; }],
+    ])("what no Colabo wrote is refused, not guessed: %s", (_, change) => {
+      const d = ok(page(), [ins(0, "table-clean", { table: rows(3) }), { op: "add", slide: 0, element: { type: "chart", kind: "bar", name: "c", categories: ["가"], series: [{ name: "s", values: [1] }] } }]).deck;
+      expect(() => decodeDeck(file(d, change))).toThrow(/^invalid deck: slides\.0/);
     });
     it("what no repair mends is refused as before", () => {
       expect(() => decodeDeck(file(page(), ([g]) => { g.type = "blob"; }))).toThrow(/invalid deck/);
@@ -291,6 +314,12 @@ describe("r13 n7: the lit row of a table is the one that looks lit", () => {
     expect(lit(more)).toEqual(["중앙"]);
     expect(lit(ok(more, [ins(0, "table-clean", { focus: "북부" }, { replace: "table-clean" })]).deck)).toEqual(["북부"]);
     expect(lit(ok(more, [ins(0, "table-clean", {}, { replace: "table-clean" })]).deck)).toEqual(["중앙"]);
+  });
+  it("a row made bold by hand, with no fill, is not taken for it when the lit one was set plain", () => {
+    const d = at("1"), cell = (row: number, col: number, text: string, run: object) => ({ op: "updateCell", target: "table", row, col, props: { paragraphs: [{ runs: [{ text, ...run }] }] } });
+    const hand = ok(d, [cell(1, 0, "강변", { weight: 400, color: "text" }), cell(1, 1, "1", { weight: 400 }), cell(3, 0, "북부", { weight: 700, color: "accent1" }), cell(3, 1, "3", { weight: 700 })]).deck;
+    const row = part<TableEl>(group(ok(hand, [ins(0, "table-clean", { focus: "2" }, { replace: "table-clean" })]).deck, "table-clean"), "table").cells[3];
+    expect([row[0].paragraphs[0].runs[0].weight, row[0].paragraphs[0].runs[0].color, row[1].paragraphs[0].runs[0].weight]).toEqual([700, "accent1", 700]);
   });
 });
 

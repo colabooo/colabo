@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { newId, type Deck } from "../core/model";
 import { startingDeck } from "../core/themes";
+import { mendedIn } from "../core/file";
 import { applyOps, type ApplyResult } from "../core/ops";
 import * as H from "../core/history";
 import { anchorAt } from "../core/table";
@@ -175,7 +176,8 @@ function replaceDeck(deck: Deck, filePath: string | null, dirty: boolean) {
   saved = dirty ? null : deck;
   set({ deck, documentGeneration: state.documentGeneration + 1, documentId: newId("d"), filePath, history: H.emptyHistory(), dirty, slide: 0, selection: [], scope: null, editing: null, tableCell: null, interaction: null, preview: null, previewing: false });
 }
-export const setDeck = (deck: Deck, filePath: string | null) => replaceDeck(deck, filePath, false);
+/** A deck opened or made; one its file had to be mended for (core/file mendedIn) has unsaved changes. */
+export const setDeck = (deck: Deck, filePath: string | null) => replaceDeck(deck, filePath, mendedIn(deck).length > 0);
 export const restoreDeck = (deck: Deck, filePath: string | null) => replaceDeck(deck, filePath, true);
 // A live Inspector scrub is abandoned with its preview.
 export const setSlide = (slide: number) =>

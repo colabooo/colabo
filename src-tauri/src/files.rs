@@ -262,7 +262,15 @@ pub fn check_writable(path: String) -> Result<(), String> {
     let target = checked_path(&path, &WRITE_EXTENSIONS)?;
     let fail = |e: io::Error| format!("{path}: {e}");
     if target.exists() {
-        fs::OpenOptions::new().write(true).open(target).map_err(fail)?;
+        let mut open = fs::OpenOptions::new();
+        open.write(true);
+        // Replacing it at the end needs delete access too, and fails while any program has it open, however it shares it.
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            open.access_mode(0x4000_0000 | 0x0001_0000).share_mode(0); // GENERIC_WRITE | DELETE
+        }
+        open.open(target).map_err(fail)?;
     }
     let probe = target.with_file_name(format!(".colabo-{}.tmp", uuid::Uuid::new_v4().simple()));
     fs::OpenOptions::new().write(true).create_new(true).open(&probe).map_err(fail)?;
@@ -357,10 +365,15 @@ mod tests {
         read_only(false);
         #[cfg(windows)]
         {
-            // Open in a program that shares it for reading only, as a player does.
+            // Open in a program that shares it for reading only, as a player does, for reading and writing (3, Python's
+            // open), or for everything (7): the replace at the end would fail.
             use std::os::windows::fs::OpenOptionsExt;
-            let _player = fs::OpenOptions::new().read(true).share_mode(1).open(dir.join("old.mp4")).unwrap();
-            assert!(at("old.mp4").is_err());
+            for share in 0..8 {
+                let _player = fs::OpenOptions::new().read(true).share_mode(share).open(dir.join("old.mp4")).unwrap();
+                assert!(write_atomic(&dir.join("old.mp4"), b"new").is_err(), "{share}");
+                assert!(at("old.mp4").is_err(), "{share}");
+            }
+            at("old.mp4").unwrap();
         }
         fs::create_dir(dir.join("folder.mp4")).unwrap();
         assert!(at("folder.mp4").is_err());

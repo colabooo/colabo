@@ -250,7 +250,8 @@ function count(f: Fill, re: RegExp, min: number, max: number): number {
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 /** The `size` value slot: the most px a layout's main text (its numbers, its claim) may take, so one role keeps one size
  * across slides when the agent holds it at the tightest slide's (r3 B12); undefined when not a size. */
-const capOf = (f: Fill) => { const n = Number(f.size?.trim()); return Number.isFinite(n) && n >= 12 ? n : undefined; };
+/** Whole px: a cap of 96.5 was drawn at 96.5px and said to be 97 (W5 re-review n3). */
+const capOf = (f: Fill) => { const n = Math.floor(Number(f.size?.trim())); return Number.isFinite(n) && n >= 12 ? n : undefined; };
 /** Air a row of text may take above and below its lines, as a multiple of the text size: past its own size on each side
  * a ruled row reads as an empty form field, not a row (r2: 1.5 × looked like one in the app's renders of tester B's
  * spec-list and comparison; 1 × still reads as a list). */

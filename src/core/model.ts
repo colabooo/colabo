@@ -65,7 +65,7 @@ const base = {
   /** A component part whose name was taken when it was placed or copied (names are unique on a slide): the slot it is
    * ("metric-1" drawn as "metric-4"). Unset, its name is its slot. The app's own; slotOf reads it. A hint, not data the
    * deck needs (as a component record is, recordOf): a value that is no name is dropped, never a deck that does not open. */
-  slot: z.preprocess((v) => (typeof v === "string" && v.trim() ? v : undefined), z.string().optional()).optional(),
+  slot: z.preprocess((v) => (typeof v === "string" && v.trim() ? v.trim() : undefined), z.string().optional()).optional(),
 };
 
 export const TextElSchema = z.strictObject({

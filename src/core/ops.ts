@@ -57,7 +57,8 @@ const unitRuns = (ps: Paragraph[], size: number | undefined): Paragraph[] => ps.
   })) };
 });
 /** update text: lines, or paragraphs whose runs set only what they change. */
-const TextValue = z.union([z.string(), z.array(ParagraphSchema)]);
+/** Words, paragraphs, or a number as its words ("size": 96, "focus": 2). */
+const TextValue = z.union([z.string(), z.number().transform(String), z.array(ParagraphSchema)]);
 /** update style: run fields laid over every run, and the paragraph's alignment, line height and list (null: none). */
 const StylePatch = RunSchema.omit({ text: true, field: true }).extend({
   align: ParagraphSchema.shape.align, lineHeight: ParagraphSchema.shape.lineHeight, list: ParagraphSchema.shape.list.unwrap().nullable().optional(),
@@ -150,7 +151,7 @@ export const OpSchema = z.discriminatedUnion("op", [
     h: z.number().positive().optional(), // a row layout's block fills this height from y (components FILLABLE)
     name: z.string().min(1).optional(),
     // slot (child name) → its new text (lines are paragraphs), or paragraphs whose runs override the slot's style
-    text: z.record(z.string(), z.union([z.string(), z.array(ParagraphSchema)])).optional(),
+    text: z.record(z.string(), TextValue).optional(),
     images: z.record(z.string(), z.string()).optional(), // image slot (image child name) → an asset id (the bridge imports paths)
     index: z.number().int().optional(),
     // slot family ("step-#") → steps its text is taken down by (components Squeeze); the app's measuring pass sets it
@@ -584,6 +585,31 @@ const STACKS = new Set(["process", "timeline-years", "metric-grid", "metric-grid
 const layoutOfGroup = (e: Element) => e.type !== "group" ? undefined : e.component && BUILTIN_IDS.has(e.component.id) ? e.component.id : componentIdOf(e.name);
 /** The type role whose largest size bounds a layout's `size` (its main text). */
 const SIZE_ROLE: Record<string, import("./components").Role> = { "hero-stat": "hero", "metric-grid": "hero", "metric-grid-2": "hero", "metric-grid-4": "hero", statement: "statement", "statement-center": "statement", "before-after": "display", pricing: "display" };
+/** Recorded slots that cannot be (W5 re-review n2: a file edited by hand, its group's replace failed): one the layout has not,
+ * one two parts claim, or another family's than a part's own name. Such a part is read by its name's number, off by as much as
+ * the group's other parts are; where nothing says by how much its slot is dropped and the group is read by rank. Returns how
+ * they were read. */
+function cleanSlots(parts: Element[], slots: string[]): string | undefined {
+  const known = new Set(slots), fams = new Set(slots.map(family)), count = new Map<string, number>();
+  for (const e of parts) count.set(slotOf(e), (count.get(slotOf(e)) ?? 0) + 1);
+  const bad = parts.filter((e) => e.slot !== undefined && (!known.has(e.slot) ? fams.has(family(e.slot)) || fams.has(family(e.name)) || known.has(e.name.replace(/-\d+$/, ""))
+    : count.get(e.slot)! > 1 || (family(e.name) !== family(e.slot) && e.name.replace(/-\d+$/, "") !== e.slot && fams.has(family(e.name)))));
+  if (!bad.length) return undefined;
+  const num = (t: string) => Number(/\d+/.exec(t)?.[0] ?? NaN), off = new Map<number, number>();
+  for (const e of parts) if (e.slot !== undefined && !bad.includes(e) && /\d/.test(e.slot) && family(e.name) === family(e.slot)) { const d = num(e.name) - num(e.slot); off.set(d, (off.get(d) ?? 0) + 1); }
+  const by = [...off].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const said: string[] = [];
+  for (const e of bad) delete e.slot;
+  const used = new Set(parts.filter((e) => e.slot !== undefined).map(slotOf));
+  if (by !== undefined) for (const e of bad) {
+    const bare = e.name.replace(/-\d+$/, ""), s = fams.has(family(e.name)) && /\d/.test(e.name) ? e.name.replace(/\d+/, (n) => String(Number(n) - by)) : known.has(bare) ? bare : undefined;
+    if (!s || !known.has(s) || used.has(s)) continue;
+    e.slot = s;
+    used.add(s);
+    said.push(`"${e.name}" is "${s}"`);
+  }
+  return said.length ? `a recorded slot of its parts was none the layout could have; they are read as ${said.slice(0, 4).join(", ")}` : undefined;
+}
 /** The slots of a component group's parts renamed by a build that did not record them (a second group or a pasted copy in an
  * older deck), where a slot the layout needs is missing by name: a name that is a slot and a number ("title-2") is that slot;
  * a numbered family (its figures, "metric-4" to "metric-6") is counted from one by its main part, and every other numbered
@@ -592,8 +618,9 @@ const SIZE_ROLE: Record<string, import("./components").Role> = { "hero-stat": "h
  * rest out of step (W5 review: "metric-1" deleted, the other figures slipped one label along), so nothing is read and the
  * replace says what it needs. Returns how the parts were read. */
 function inferSlots(g: GroupEl, c: Component, slots: string[], taken: Set<string>): string | undefined {
-  const parts = walk(g.children).map((n) => n.el).filter((e) => e.type !== "group"), names = new Set(parts.map(slotOf));
+  const parts = walk(g.children).map((n) => n.el).filter((e) => e.type !== "group"), wrong = cleanSlots(parts, slots), names = new Set(parts.map(slotOf));
   const missing = (c.required ?? []).filter((s) => !names.has(s));
+  if (wrong) return wrong;
   // A build that records slots recorded them all: what is missing was deleted.
   if (!missing.length || parts.some((e) => e.slot !== undefined)) return undefined;
   if (!missing.some((s) => taken.has(s)) && !(g.name.startsWith(`${c.id}-`) && /^\d+$/.test(g.name.slice(c.id.length + 1)))) return undefined;

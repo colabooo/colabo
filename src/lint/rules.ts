@@ -575,14 +575,16 @@ function roleSizes(deck: Deck) {
   }
   // Steps or dates down their area on one slide and side by side on another (W5 review: numerals at 72 and 120px in one deck):
   // the layout's own choice by the room under each title, the same one everywhere once `variant` says so.
-  const laid = new Map<string, { slide: number; group: string; as: "columns" | "rows"; z: number }[]>();
+  const laid = new Map<string, { slide: number; group: string; as: "columns" | "rows"; z: number; down: boolean }[]>();
   deck.slides.forEach((s, k) => {
     if (s.stepOf) return;
     for (const g of s.elements) {
       const id = layoutIdOf(g), as = id === "process" || id === "timeline-years" ? arrangementOf(g) : undefined;
       if (!id || !as || g.type !== "group" || (g.component?.scale !== undefined && Math.abs(g.component.scale - 1) > 0.01)) continue;
       const z = Math.max(0, ...walk(g.children).filter(({ el }) => /^(num|year)-\d+$/.test(slotOf(el))).map(({ el }) => maxSize(el)));
-      laid.set(id, [...(laid.get(id) ?? []), { slide: k, group: g.id, as, z }]);
+      // Whether it could go down its area: not with a now marker between two columns, nor with no area (W5 re-review n1).
+      const has = (n: string) => walk(g.children).some(({ el }) => slotOf(el) === n), down = !has("now") && (has("title") || g.component?.box?.h !== undefined || s.elements.some((e) => /^report-page(-\d+)?$/.test(e.name)));
+      laid.set(id, [...(laid.get(id) ?? []), { slide: k, group: g.id, as, z, down }]);
     }
   });
   const laidAs = (id: string, as: "columns" | "rows") => (as === "columns" ? "side by side" : id === "process" ? "down the area in rows" : 'over and under its axis ("rows")'), of = { process: "numerals", "timeline-years": "dates" } as Record<string, string>;
@@ -592,7 +594,11 @@ function roleSizes(deck: Deck) {
     // Said on the fewer (on a tie, the later ones).
     const odd = cols.length < rows.length || (cols.length === rows.length && cols[0].slide > rows[0].slide) ? cols : rows, rest = odd === cols ? rows : cols;
     const where = (xs: typeof all) => `slide${xs.length > 1 ? "s" : ""} ${xs.map((x) => x.slide + 1).join(", ")} (${of[id]} ${[...new Set(xs.map((x) => fmt(x.z)))].join(", ")}px)`;
-    for (const x of odd) out.push({ slide: x.slide, group: x.group, message: `${id} is set ${laidAs(id, x.as)} here (${of[id]} ${fmt(x.z)}px) and ${laidAs(id, rest[0].as)} on ${where(rest)}; one layout reads as one across the deck: re-run this one with "variant":"${rest[0].as}" in text, or the other${rest.length > 1 ? "s" : ""} with "variant":"${x.as}" (insertComponent with replace)` });
+    for (const x of odd) {
+      const can = (ys: typeof all, as: string) => as === "columns" || ys.every((y) => y.down);
+      const ways = [can([x], rest[0].as) && `re-run this one with "variant":"${rest[0].as}" in text`, can(rest, x.as) && `re-run the other${rest.length > 1 ? "s" : ""} with "variant":"${x.as}"${can([x], rest[0].as) ? "" : " in text"}`].filter(Boolean).join(", or ").replace(", or re-run the", ", or the");
+      if (ways) out.push({ slide: x.slide, group: x.group, message: `${id} is set ${laidAs(id, x.as)} here (${of[id]} ${fmt(x.z)}px) and ${laidAs(id, rest[0].as)} on ${where(rest)}; one layout reads as one across the deck: ${ways} (insertComponent with replace)` });
+    }
   }
   ROLE_SIZES.set(deck, out);
   return out;

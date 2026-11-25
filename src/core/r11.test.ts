@@ -425,3 +425,47 @@ describe("r11 item 6: monotony and focus", () => {
     expect([six.fontSize, six.max]).toEqual([22, undefined]);
   });
 });
+
+describe("r11 item 8: left from the W5 re-review", () => {
+  const YEARS = { title: "항로가 열린 해", "year-1": "1998", "event-1": "첫 구간", "year-2": "2007", "event-2": "둘째 구간", "year-3": "2016", "event-3": "셋째 구간" };
+  const arranged = (a: Record<string, string>, b: Record<string, string>) => lint(ok(deckFor("forest", "pitch"), [ins(0, "timeline-years", a), { op: "addSlide" }, ins(1, "timeline-years", b)]).deck, "role-size").filter((f) => f.message.includes("is set")).map((f) => f.message);
+
+  it("the arrangement lint offers only a variant that can be drawn (n1)", () => {
+    const [m, ...rest] = arranged({ ...YEARS, variant: "rows" }, { ...YEARS, now: "지금", "now-at": "2" });
+    expect(rest).toEqual([]);
+    expect(m).toContain('"variant":"columns"');
+    expect(m).not.toContain('"variant":"rows"');
+    // Neither has a marker: both ways are offered.
+    const [both] = arranged({ ...YEARS, variant: "rows" }, { ...YEARS, variant: "columns" });
+    expect(both).toContain('"variant":"columns"');
+    expect(both).toContain('"variant":"rows"');
+  });
+
+  const G = { "metric-1": "14년", "label-1": "운영", "metric-2": "62곳", "label-2": "병원", "metric-3": "9명", "label-3": "인력" };
+  const second = () => ok(deckFor("forest", "pitch"), [ins(0, "metric-grid", G, { y: 120, h: 200 }), ins(0, "metric-grid", G, { y: 400, h: 200 })]).deck;
+  for (const [what, slot] of [["padded", " metric-1 "], ["unknown", "bogus"], ["a duplicate", "metric-2"], ["another part's", "title"], ["an item it has not", "metric-9"]])
+    it(`a slot that is ${what} in a file: the group's replace reads the part by its place (n2)`, () => {
+      const raw = structuredClone(second()) as Deck, g = raw.slides[0].elements[1] as GroupEl, names = g.children.map(slotOf);
+      (g.children.find((e) => slotOf(e) === "metric-1") as Element).slot = slot;
+      const d = decodeDeck(encodeDeck(raw, getAsset)).deck, r = ok(d, [ins(0, "metric-grid", { "label-1": "운영 햇수" }, { replace: "metric-grid-2" })]), done = group(r.deck, "metric-grid-2");
+      expect(done.children.map(slotOf).sort()).toEqual([...names].sort());
+      const words = (n: string) => part(done, n).paragraphs.map((p) => p.runs.map((x) => x.text).join("")).join("\n");
+      expect([1, 2, 3].map((k) => words(`metric-${k}`))).toEqual(["14년", "62곳", "9명"]);
+      expect([1, 2, 3].map((k) => words(`label-${k}`))).toEqual(["운영 햇수", "병원", "인력"]);
+    });
+  it("a part renamed by hand keeps its recorded slot", () => {
+    const d = ok(second(), [{ op: "update", target: "metric-4", props: { name: "햇수" } }]).deck;
+    const r = ok(d, [ins(0, "metric-grid", undefined, { replace: "metric-grid-2" })]);
+    expect(part(group(r.deck, "metric-grid-2"), "metric-1").paragraphs[0].runs.map((x) => x.text).join("")).toBe("14년");
+  });
+
+  it("a size is whole px, drawn and said alike, and may be a number (n3)", () => {
+    for (const size of ["96.5", 96.5, 96]) {
+      const r = ok(deckFor("forest", "pitch"), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { ...G, size } }]);
+      expect(Math.max(...part(group(r.deck, "metric-grid"), "metric-1").paragraphs[0].runs.map((x) => x.size!))).toBe(96);
+      expect(notes(r)).not.toContain("97px");
+    }
+    const r = applyOps(deckFor("forest", "pitch"), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { ...G, size: 5 } }]);
+    expect(!r.ok && r.message).toContain('"size" is a number of px, 12 or more');
+  });
+});

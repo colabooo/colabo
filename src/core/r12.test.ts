@@ -437,3 +437,21 @@ describe("r12 items 3, 4: the words' colours come back with another photo, or no
     expect(colours(again(hand, {}), "support")).toEqual(["#ffd400"]);
   });
 });
+
+describe("r12: a chart whose categories are numbers (years) keeps its lit bar", () => {
+  const made = (focus?: string) => ok(deckFor("ink", "pitch"), [ins(0, "chart-focus", { takeaway: "늘었다", chart: "해\t건\n2024\t12\n2025\t19", ...(focus && { focus }) })]).deck;
+  const lit = (d: Deck) => part<ChartEl>(group(d, "chart-focus"), "chart").highlight;
+  const again = (d: Deck, text: Record<string, string> = {}) => ok(d, [ins(0, "chart-focus", text, { replace: "chart-focus" })]).deck;
+  it.each([[undefined, "2025"], ["2024", "2024"], ["1", "2024"], ["2", "2025"]])("focus %s lights %s, through an empty replace and new rows", (focus, want) => {
+    const d = made(focus);
+    for (const x of [d, again(d), again(again(d)), again(d, { chart: "해\t건\n2024\t13\n2025\t20" })]) expect(lit(x)).toEqual([want]);
+  });
+  it("a number past the rows lights none, as before", () => expect(lit(made("7"))).toEqual([]));
+  it("a photo in its own words' side removed: muted words are muted again", async () => {
+    const T = { claim: "천천히 걸으면\n더 많이 보인다", support: "강변길은 물때를 따라 바뀝니다" };
+    const d = ok(deckFor("daylight", "keynote"), [{ ...ins(0, "statement-center", T), images: { image: await photo(() => "#f2f2f2ff", 9) } }]).deck;
+    const support = (x: Deck) => part(group(x, "statement-center"), "support").paragraphs[0].runs[0].color;
+    expect(support(d)).toBe("text");
+    expect(support(ok(d, [{ ...ins(0, "statement-center", {}, { replace: "statement-center" }), images: { image: "none" } }]).deck)).toBe("muted");
+  });
+});

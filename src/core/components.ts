@@ -1381,7 +1381,8 @@ export function chartData(f: Fill, placeholder: { categories: string[]; series: 
   const names = head.slice(1).map((name, j) => name || `Series ${j + 1}`), k = f.focus?.trim();
   const off = /^(0|none)$/i.test(k ?? ""), bySeries = names.length > 1 && !off && (k ? names.includes(k) : true), lit = bySeries ? (k && names.includes(k) ? k : names.at(-1)!) : undefined;
   const series = names.map((name, j) => ({ name, values: body.map((r) => value(r[j + 1])), ...((lit ? name === lit : j === 0) && { color: "accent1" }) }));
-  const i = k && /^\d+$/.test(k) ? Number(k) - 1 : k ? categories.indexOf(k) : categories.length - 1;
+  // Its name first: a year is a name, not a row's number ("2025" lit nothing, and a re-run of the layout lost its lit bar).
+  const named = k ? categories.indexOf(k) : -1, i = named >= 0 || !k ? (k ? named : categories.length - 1) : /^\d+$/.test(k) ? Number(k) - 1 : -1;
   // Labels written as the figures were typed: their most decimals ("118.0" beside "104.5"), "%" when every figure has it.
   const cells = body.flatMap((r) => r.slice(1, head.length)).filter(Boolean), decimals = Math.max(0, ...cells.map((c) => /\.(\d+)/.exec(c.replace(/[^\d.]/g, ""))?.[1].length ?? 0));
   const pct = cells.length > 0 && cells.every((c) => /%\s*$/.test(c)), format = { ...(decimals && { decimals: Math.min(6, decimals) }), ...(pct && { suffix: "%" }) };

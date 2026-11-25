@@ -169,7 +169,7 @@ investor and sales decks presented live (and sent afterwards). Scale talk; theme
 - `market` 1–1: `metric-grid-2`, `chart-focus`, `hero-stat`
 - `competition` 1–1: `matrix-2x2`, `feature-matrix`
 - `model` 1–1: `pricing`, `spec-list`, `process`
-- `team` 1–1: `team`
+- `team` 1–1: `team`, `team-list`, `metric-grid` — photos, names without photos, or facts only: the metric-grid with its variant lead when the deck has one already
 - `plan` 0–1: `timeline-years`, `metric-grid`
 - `close` 1–1: `closing` — the ask (amount, use) and the next step with dates
 - Length: aim 1 slide a minute of talk (0.7 for an audience that needs a slower pace, 2 at most), a step run once; `outline` says the count for your `minutes` once they are set.

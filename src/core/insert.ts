@@ -5,7 +5,7 @@ import { getAsset } from "./assets";
 import { headerUnit } from "./units";
 import { uniqueName } from "./names";
 import { flatLine, paragraphsToText } from "./text";
-import { BUILTIN_COMPONENTS, BUILTIN_IDS, bulleted, FILLABLE, FILL_SHARE, inBand, reachOf, family, componentIds, clearOfImages, designOf, finishInsert, fitSlot, isFigure, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleSizes, mainRoleSize, scrimOf, type WordColours, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowNow, litRowOf, litTable, rowStyle, rowWords, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component, unitRuns } from "./components";
+import { BUILTIN_COMPONENTS, BUILTIN_IDS, bulleted, FILLABLE, FILL_SHARE, inBand, reachOf, family, componentIds, clearOfImages, designOf, finishInsert, fitSlot, isFigure, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleSizes, mainRoleSize, scrimOf, type WordColours, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowNow, litRowOf, litTable, rowStyle, rowWords, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component, type Role, unitRuns } from "./components";
 import { face, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { normalize, scale, translate, walk } from "./tree";
 import { fail, slideName, slideIndex, checkIndex, locate, namesOn, build, own, type Draft } from "./draft";
@@ -67,7 +67,7 @@ function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined 
 /** The row layouts that may go over their area instead of side by side (components stacks). */
 const STACKS = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2"]);
 /** The type role whose largest size bounds a layout's `size` (its main text). */
-export const SIZE_ROLE: Record<string, import("./components").Role> = { "hero-stat": "hero", "metric-grid": "hero", "metric-grid-2": "hero", "metric-grid-4": "hero", statement: "statement", "statement-center": "statement", "before-after": "display", pricing: "display" };
+export const SIZE_ROLE: Record<string, Role> = { "hero-stat": "hero", "metric-grid": "hero", "metric-grid-2": "hero", "metric-grid-4": "hero", statement: "statement", "statement-center": "statement", "before-after": "display", pricing: "display" };
 /** A report page's bullets (its body) and a figures block (a body layout, or a chart) on one page share the body area
  * (r3 B1, B14, B17: tester B's summary, a head message, three figures and three bullets, took four tries by hand): the
  * block on top, re-laid into the share the bullets leave, the bullets under it with their spacing opened to fill the

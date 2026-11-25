@@ -1,11 +1,11 @@
 // The draft an op works on: its slides and elements found and checked, and the error an op stops with.
 import { z } from "zod";
-import { Paint, GroupElSchema, ImageElSchema, HexColor, ShapeElSchema, TextElSchema, TableElSchema, ChartElSchema, newId, type Deck, type Element, type Paragraph, type Slide } from "./model";
+import { Paint, GroupElSchema, ImageElSchema, HexColor, ShapeElSchema, TextElSchema, TableElSchema, ChartElSchema, newId, type Deck, type Element, type Paragraph, type Slide, type TableEl } from "./model";
 import { cleanTable, newTable, tableSize } from "./table";
 import { newChart } from "./chart";
 import { getAsset } from "./assets";
 import { uniqueName } from "./names";
-import { chartDefaults, chartLook, roleStyle } from "./components";
+import { chartDefaults, chartLook, roleStyle, type Role } from "./components";
 import { scaleOf } from "../kb";
 import { walk, type Path } from "./tree";
 
@@ -176,7 +176,7 @@ export function build(deck: Deck, given: unknown, names: Set<string>, top: boole
     type === "table" ? newTable(3,3,720,240) : type === "chart" ? newChart() : type === "text" ? { paragraphs: [{ runs: [{ text: "" }] }] } : type === "image" ? { fit: "cover" } : type === "shape" ? { geometry: "rect", ...(g.stroke === undefined && { fill: "accent1" }) } : {}; // stroke, no fill: an outline
   if (type === "group" && !Array.isArray(g.children)) fail(`${label}: children must be an array of elements`);
   const children = type === "group" && { children: (g.children as unknown[]).map((c) => build(deck, c, names, false, part || !!g.component)) };
-  if (type === "table") Object.assign(g, tableSize(defaults as import("./model").TableEl, g));
+  if (type === "table") Object.assign(g, tableSize(defaults as TableEl, g));
   // A new chart in a deck with a recipe takes the recipe's axis and value labels (rules.json chart.axis, chart.valueLabels).
   if (type === "chart" && deck.recipe) {
     // Chart text at the scale's data size (shown decks read it from the back of the room; read decks at a table's body size).
@@ -199,7 +199,7 @@ export function build(deck: Deck, given: unknown, names: Set<string>, top: boole
   }
   // A new table takes the ruled look unless it says how its lines go (a copy of a grid table carries its stroke).
   if (type === "table" && g.rules === undefined && g.stroke === undefined) {
-    const t = { ...defaults, ...g } as import("./model").TableEl;
+    const t = { ...defaults, ...g } as TableEl;
     if (Array.isArray(t.cells) && Array.isArray(t.rows)) for (const [k, v] of Object.entries(cleanTable(t))) if (g[k] === undefined) g[k] = v;
   }
   const el = validateElement({ x: 64, y: 64, w: 400, h: 100, ...defaults, ...imageSize, ...g, ...children, id: newId("e"), name }, label);
@@ -228,7 +228,7 @@ export function numberSlides(d: Draft) {
 }
 /** Roles a hand-added text may take (add {"type":"text","role":…}): the type roles of the deck's scale, and the parts a
  * page is built of. */
-const TEXT_ROLES: Record<string, { role: import("./components").Role; more?: Record<string, unknown>; lh?: number }> = {
+const TEXT_ROLES: Record<string, { role: Role; more?: Record<string, unknown>; lh?: number }> = {
   title: { role: "title" }, lead: { role: "lead" }, body: { role: "body" }, caption: { role: "caption", more: { color: "muted" } }, label: { role: "label", more: { color: "muted" } },
   statement: { role: "statement" }, "chart-title": { role: "lead", more: { weight: 700 } }, note: { role: "body", more: { color: "muted" } },
   source: { role: "caption", more: { color: "muted" }, lh: 1.45 }, bullets: { role: "body", lh: 1.6 },

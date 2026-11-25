@@ -7,6 +7,7 @@ import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { saveMp4 } from "../export/video";
 import { getState } from "../editor/store";
+import { errorMessage } from "../i18n";
 import { stepCount } from "../motion/timeline";
 import { toBytes } from "../render/capture";
 import { type ToolResult, ok, err } from "./result";
@@ -73,7 +74,7 @@ export async function exportTool({ format, path, steps, slide: ref, overwrite, f
         + (saved.missing.length ? `\nColabo has no installable file for: ${saved.missing.join(", ")} (get them from the font's own site).` : "");
     }
   } catch (e) {
-    return err(`export_failed: ${e instanceof Error ? e.message : e}`);
+    return err(`export_failed: ${errorMessage(e)}`);
   }
   const n = format === "png" ? 1 : deck.slides.length;
   const pages = pdfSteps ? ` (${deck.slides.reduce((t, x) => t + stepCount(x) + 1, 0)} pages)` : "";

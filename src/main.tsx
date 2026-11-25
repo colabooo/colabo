@@ -8,7 +8,7 @@ import { initTheme } from "./editor/theme";
 import { setTextHeight } from "./editor/store";
 import { cellTextHeight } from "./lint/measure";
 import { inTauri, keepAltRelease } from "./env";
-import { lang, t } from "./i18n";
+import { errorMessage, lang, t } from "./i18n";
 import { fontFaceCss } from "./fonts/registry";
 
 document.documentElement.lang = lang;
@@ -28,7 +28,7 @@ async function start() {
     if (resume instanceof ArrayBuffer) await decodeCarried(new Uint8Array(resume));
     else await initializeRecovery(resume !== "crashed");
   } catch (e) {
-    root.render(<div role="alert">{t("recoveryFailed", { error: String(e instanceof Error ? e.message : e) })} <button onClick={() => void start()}>{t("retry")}</button></div>);
+    root.render(<div role="alert">{t("recoveryFailed", { error: errorMessage(e) })} <button onClick={() => void start()}>{t("retry")}</button></div>);
     return;
   }
   root.render(<App />);

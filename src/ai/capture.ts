@@ -1,5 +1,6 @@
 import { nextFrame, withTimeout, loadFonts } from "../render/offscreen";
 import { rasterize } from "../render/capture";
+import { errorMessage } from "../i18n";
 
 /** How long a viewport capture may take before it is called hung (r4 D: at 10 s it cut off captures that were only
  * slow: the drawing checks in render/capture's rasterize wait up to 3 + 2 + 1.5 s, twice, for an image-heavy page, and
@@ -16,7 +17,7 @@ export function captureViewport({ chrome = true } = {}): Promise<{ image: string
   document.body.append(holder);
   const stage = { at: "loading fonts", t0: Date.now(), marks: [] as string[] };
   return withTimeout(captureApplication(holder, chrome, stage), VIEWPORT_TIMEOUT, "viewport capture timed out")
-    .catch(error => { throw Error(`viewport capture failed: ${String(error instanceof Error ? error.message : error)}${/timed out/.test(String(error)) ? ` while ${stage.at} (${stage.marks.join(", ")})` : ""}`); })
+    .catch(error => { throw Error(`viewport capture failed: ${errorMessage(error)}${/timed out/.test(String(error)) ? ` while ${stage.at} (${stage.marks.join(", ")})` : ""}`); })
     .finally(() => holder.remove());
 }
 

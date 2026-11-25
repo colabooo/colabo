@@ -11,6 +11,7 @@ import { videoJob } from "../export/video";
 import { flushRecovery } from "../editor/recovery-lifecycle";
 import { encodeCarried } from "../editor/carry";
 import { getState, markSaved, savedDeck, setAgent, setAi, setDeck, undo, type State } from "../editor/store";
+import { errorMessage } from "../i18n";
 import { prefersReducedMotion } from "../motion/play";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { pointer } from "./pointer";
@@ -118,7 +119,7 @@ export async function handleTool(tool: string, args: any, agent?: Agent, free?: 
       if (args.components !== undefined && typeof args.components !== "boolean") return err("invalid_request: outline: components must be a boolean");
       if (args.components) {
         try { await loadLibrary(); }
-        catch (e) { return err(`component_library_failed: ${e instanceof Error ? e.message : e}`); }
+        catch (e) { return err(`component_library_failed: ${errorMessage(e)}`); }
         return ok(listComponents(unreadable));
       }
       const s = getState();
@@ -159,7 +160,7 @@ export async function handleTool(tool: string, args: any, agent?: Agent, free?: 
         const lines = await lintLines(deck, slides as Slide[]);
         return ok(lines.length ? lines.join("\n") : NO_ISSUES);
       } catch (e) {
-        return err(`lint_failed: ${e instanceof Error ? e.message : e}`);
+        return err(`lint_failed: ${errorMessage(e)}`);
       }
     }
     case "render": {
@@ -190,7 +191,7 @@ export async function handleTool(tool: string, args: any, agent?: Agent, free?: 
           return { ok: true, text, image };
         });
       } catch (e) {
-        return err(`render_failed: ${e instanceof Error ? e.message : e}`);
+        return err(`render_failed: ${errorMessage(e)}`);
       }
     }
     case "pointer": {
@@ -200,7 +201,7 @@ export async function handleTool(tool: string, args: any, agent?: Agent, free?: 
         if (getState().deck !== deck) { own(deck); wrote(agent, deck, getState().deck); }
         return ok("Pointer action completed.");
       } catch (e) {
-        return err(e instanceof Error ? e.message : String(e));
+        return err(errorMessage(e));
       }
     }
     case "screenshot": {
@@ -213,7 +214,7 @@ export async function handleTool(tool: string, args: any, agent?: Agent, free?: 
           return { ok: true, image, text: `Viewport ${width}×${height} CSS px; origin top-left; native title bar excluded` };
         });
       } catch (e) {
-        return err(e instanceof Error ? e.message : String(e));
+        return err(errorMessage(e));
       }
     }
     case "export":
@@ -246,7 +247,7 @@ function callStatus(by = ""): string[] {
 const run = (tool: string, args: unknown, start: () => Promise<boolean>, agent?: Agent, free?: () => void): Promise<ToolResult | null> =>
   start()
     .then((go) => (go ? handleTool(tool, args, agent, free) : null))
-    .catch((e): ToolResult => err(String(e instanceof Error ? e.message : e)));
+    .catch((e): ToolResult => err(errorMessage(e)));
 
 /** Other calls run one at a time (an MP4 export until it has its deck): a render waits for visible apply/pointer work
  * and its commit. `start` says whether the bridge still waits for the call; one it gave up on before its turn is dropped (null). */

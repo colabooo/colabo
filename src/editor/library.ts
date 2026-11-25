@@ -5,13 +5,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { getAsset, putAssets } from "../core/assets";
 import { decodeComponent, dropUserComponent, encodeComponent, getComponent, putUserComponent, reserveComponentId, userComponents, type Component } from "../core/components";
 import { inTauri } from "../env";
-import { NoticeError, t, type Key } from "../i18n";
+import { errorMessage, NoticeError, t, type Key } from "../i18n";
 
 /** Why a library file action failed. The Rust side starts its errors with the OS cause (components.rs `cause`); the
  * rest are what decoding found. */
 type Cause = "denied" | "full" | "too_large" | "exists" | "missing" | "io" | "corrupt" | "mismatch" | "newer";
 function causeOf(e: unknown): Cause {
-  const m = message(e);
+  const m = errorMessage(e);
   const os = /^(denied|full|too_large|exists|missing|io): /.exec(m)?.[1] as Cause | undefined;
   if (os) return os;
   if (m.includes("does not match the file name")) return "mismatch";
@@ -22,7 +22,7 @@ function causeOf(e: unknown): Cause {
 export const causeText = (c: Cause) => t(`library.why.${c}` as Key);
 /** A library error the UI words as what failed and why; its message stays the raw one for the agent and the log. */
 const failure = (e: unknown, action: "save" | "rename" | "delete" | "load" | "reveal", name = "") =>
-  new NoticeError(message(e), `library.${action}` as Key, () => ({ name, why: causeText(causeOf(e)) }));
+  new NoticeError(errorMessage(e), `library.${action}` as Key, () => ({ name, why: causeText(causeOf(e)) }));
 
 let loading: Promise<void> | null = null;
 /** Files that could not be read; they stay on disk untouched. */
@@ -30,7 +30,6 @@ export let unreadable: { id: string; error: string; cause: Cause }[] = [];
 let version = 0;
 const listeners = new Set<() => void>();
 const changed = () => { version++; for (const f of listeners) f(); };
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Reads every component file once; later calls wait for that. A failed listing is retried on the next call. */
 export function loadLibrary(): Promise<void> {
@@ -45,7 +44,7 @@ export function loadLibrary(): Promise<void> {
         await putAssets(assets);
         putUserComponent(component);
       } catch (e) {
-        bad.push({ id, error: message(e), cause: causeOf(e) });
+        bad.push({ id, error: errorMessage(e), cause: causeOf(e) });
         reserveComponentId(id);
       }
     }

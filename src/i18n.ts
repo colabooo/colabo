@@ -924,8 +924,10 @@ export class NoticeError extends Error {
   constructor(message: string, readonly key: Key, readonly vars?: Record<string, string> | (() => Record<string, string>)) { super(message); }
 }
 
+/** A caught error's own message, as agents and the log read it: a notice's stays in English. */
+export const errorMessage = (e: unknown) => String(e instanceof Error ? e.message : e);
 /** What the UI shows for a caught error: its notice in the UI language, else its message as is. */
-export const errorText = (e: unknown) => (e instanceof NoticeError ? t(e.key, typeof e.vars === "function" ? e.vars() : e.vars) : String(e instanceof Error ? e.message : e));
+export const errorText = (e: unknown) => (e instanceof NoticeError ? t(e.key, typeof e.vars === "function" ? e.vars() : e.vars) : errorMessage(e));
 
 /** Display name of a theme colour token; the stored value stays the token. */
 export function tokenName(token: string): string {

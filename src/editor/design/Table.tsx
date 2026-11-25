@@ -1,4 +1,4 @@
-import { t } from "../../i18n";
+import { errorMessage, t } from "../../i18n";
 import { SectionHead } from "../SectionHead";
 import { useState } from "react";
 import type { Cell, Element, TableEl, Theme } from "../../core/model";
@@ -29,7 +29,7 @@ export function Table({els,theme}:{els:Element[];theme:Theme}) {
   const r1=start&&end?Math.max(start.row+(start.cell.rowSpan??1),end.row+(end.cell.rowSpan??1))-1:0;
   const c1=start&&end?Math.max(start.col+(start.cell.colSpan??1),end.col+(end.cell.colSpan??1))-1:0;
   const action=(f:(table:TableEl)=>TableEl)=>{
-    try {setError("");updateEach([table],(e)=>e.type==="table"?tableProps(f(e)):null);} catch(e) {setError(e instanceof Error?e.message:String(e));}
+    try {setError("");updateEach([table],(e)=>e.type==="table"?tableProps(f(e)):null);} catch(e) {setError(errorMessage(e));}
   };
   const picked=anchors(table).filter((a)=>a.row>=r0&&a.row<=r1&&a.col>=c0&&a.col<=c1);
   return <>

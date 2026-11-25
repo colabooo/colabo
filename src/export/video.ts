@@ -7,7 +7,7 @@ import { getState } from "../editor/store";
 import { buildSteps } from "../motion/timeline";
 import { drawFrame, type Frame } from "../render/capture";
 import { withTimeout } from "../render/offscreen";
-import { NoticeError } from "../i18n";
+import { errorMessage, NoticeError } from "../i18n";
 
 export const FPS = 30;
 const VIDEO = { width: 1920, height: 1080 }; // 1280×720 slides at 1.5×
@@ -139,7 +139,7 @@ async function encodeWebCodecs(shots: Shot[], draw: (s: Shot) => Promise<HTMLCan
       if (failed) throw failed;
     } catch (e) {
       const cause = failed ?? e; // the encoder's own error says more than "closed"
-      throw new Error(`mp4_failed: the video encoder failed: ${cause instanceof Error ? cause.message : cause}`);
+      throw new Error(`mp4_failed: the video encoder failed: ${errorMessage(cause)}`);
     }
   };
   let n = 0;

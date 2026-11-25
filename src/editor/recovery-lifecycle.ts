@@ -1,4 +1,4 @@
-import { t } from "../i18n";
+import { errorMessage, t } from "../i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { ask, message as tell } from "@tauri-apps/plugin-dialog";
 import { inTauri } from "../env";
@@ -18,8 +18,7 @@ let storage: Promise<unknown> = Promise.resolve();
 let paused: string | null = null;
 export const isRecoveryPaused = () => paused !== null;
 const cancelTimer = () => { clearTimeout(timer); timer = undefined; };
-const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
-const message = (e: unknown) => t("recoveryError", { error: errorText(e) });
+const message = (e: unknown) => t("recoveryError", { error: errorMessage(e) });
 
 // Native storage is serialized too; this queue orders clear against already-started writes.
 function store<T>(operation: () => Promise<T>) {
@@ -81,7 +80,7 @@ export async function initializeRecovery(ask = true): Promise<void> {
       if (await askUser(`${paused}\n\n${t("discardStoredRecoveryAsk")}`)) await clearRecovery();
       return;
     }
-    if (kept) await waitOnUser(() => tell(t("recoveryUnreadableKept", { error: errorText(e), name: kept }), { title: "Colabo", kind: "warning" }));
+    if (kept) await waitOnUser(() => tell(t("recoveryUnreadableKept", { error: errorMessage(e), name: kept }), { title: "Colabo", kind: "warning" }));
     else console.error(e);
     return;
   }

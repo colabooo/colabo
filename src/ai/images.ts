@@ -2,6 +2,7 @@ import type { Deck } from "../core/model";
 import { findElement } from "../core/ops";
 import { getAt } from "../core/tree";
 import { importImage, isNetworkPath, readImagePath } from "../editor/images";
+import { errorMessage } from "../i18n";
 import { prepareBatch, type Step } from "./batch";
 
 const imagePaths = (value: any): boolean =>
@@ -56,7 +57,7 @@ export async function prepareImageOps(deck: Deck, batch: Step[]): Promise<Step[]
       if (r.steps[0].error !== undefined) throw new Error(r.steps[0].error);
       steps.push(r.steps[0]);
       draft = r.deck;
-    } catch (e) { throw new Error(`op[${index}]: ${e instanceof Error ? e.message : e}`); }
+    } catch (e) { throw new Error(`op[${index}]: ${errorMessage(e)}`); }
   }
   return steps;
 }

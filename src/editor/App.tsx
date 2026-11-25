@@ -21,7 +21,7 @@ import { lockedIn, lockOps, nextSlot, scopeList, selectSlot, textSlots } from ".
 import { commit, focusCanvas, getState, markSaved, redo, select, setAi, setDeck, setEditing, setScope, setTool, undo, useStore, type State, type Tool } from "./store";
 import { chainOf, walk } from "../core/tree";
 import type { GroupEl } from "../core/model";
-import { errorText, t } from "../i18n";
+import { errorMessage, errorText, t } from "../i18n";
 import "./app.css";
 
 const filters = [{ name: "Colabo", extensions: ["colabo"] }];
@@ -315,7 +315,7 @@ export function App() {
         await releaseRecovery(decided, () => { discarded = true; return invoke("finish_close"); });
       } catch (e) {
         discarded = false;
-        const message = String(e instanceof Error ? e.message : e);
+        const message = errorMessage(e);
         setRecoveryError(message);
         try { await flushRecovery(); }
         catch (recoveryError) { setRecoveryError(t("closeRecoveryFailed", { message, error: String(recoveryError) })); }

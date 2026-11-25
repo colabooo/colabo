@@ -8,6 +8,7 @@ import { walk } from "../core/tree";
 import { applyOps } from "../core/ops";
 import { loadLibrary, saveComponent } from "../editor/library";
 import { getState } from "../editor/store";
+import { errorMessage } from "../i18n";
 import { measureText } from "../lint/measure";
 import { lintDeck, textDensity } from "../lint/rules";
 import { busyError, lockError, PAUSED, PRESENTING, play } from "./player";
@@ -22,7 +23,7 @@ export async function lintLines(deck: Deck, slides: Slide[]): Promise<string[]> 
   try {
     for (const s of slides) measured.set(s.id, await measureText(s, deck.theme));
   } catch (e) {
-    unmeasured = e instanceof Error ? e.message : String(e);
+    unmeasured = errorMessage(e);
     measured.clear();
   }
   const lines = lintDeck(deck, { slides: slides.map((s) => s.id), overflow: (id) => measured.get(id)?.overflow ?? [], orphans: (id) => measured.get(id)?.orphans ?? [] }).map((w) => {
@@ -70,7 +71,7 @@ export async function apply(ops: unknown[], label: string, agent?: Agent): Promi
   // User component ids must be known before validation; a library that cannot be read leaves the built-ins.
   const components = ops.some((op: any) => op?.op === "insertComponent" || op?.op === "saveComponent");
   let library = "";
-  if (components) await loadLibrary().catch((e) => (library = `\n\nComponent library unavailable: ${e instanceof Error ? e.message : e}`));
+  if (components) await loadLibrary().catch((e) => (library = `\n\nComponent library unavailable: ${errorMessage(e)}`));
   if (getState().deck !== s.deck) return err("op[0]: interrupted: the user changed the deck while the component library was read; read the outline and retry");
   const prev = s.deck;
   // An agent's move or resize of a group keeps its page furniture in the bands (r3 C8) unless the op says otherwise.
@@ -81,12 +82,12 @@ export async function apply(ops: unknown[], label: string, agent?: Agent): Promi
   const stale = staleError(steps, agent?.key);
   if (stale) return err(`op[${stale.index}]: ${stale.message}`);
   try { steps = await prepareImageOps(prev, steps); }
-  catch (e) { return err(e instanceof Error ? e.message : String(e)); }
+  catch (e) { return err(errorMessage(e)); }
   if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck during image import; read the outline and retry");
   // Built-in inserts are laid out and measured first, and step down until their text fits (one undo step, as given).
   let fitNotes: string[];
   try { ({ steps, notes: fitNotes } = await prepareFitOps(prev, steps)); }
-  catch (e) { return err(e instanceof Error ? e.message : String(e)); }
+  catch (e) { return err(errorMessage(e)); }
   if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck while the text was measured; read the outline and retry");
   // holdSizes is now the re-runs it stands for, with targets of their own.
   const held = staleError(steps, agent?.key);
@@ -133,7 +134,7 @@ export async function apply(ops: unknown[], label: string, agent?: Agent): Promi
     const lines = await lintLines(deck, all ? deck.slides : changed);
     if (lines.length) text += `\n\nLint:\n${lines.join("\n")}`;
   } catch (e) {
-    text += `\n\nLint: unavailable (${e instanceof Error ? e.message : e})`;
+    text += `\n\nLint: unavailable (${errorMessage(e)})`;
   }
   return ok(text);
 }
@@ -147,7 +148,7 @@ async function writeComponents(prev: Deck, ops: unknown[]): Promise<string> {
       await saveComponent(c);
       lines.push(`saved component ${c.id} ("${c.name}")`);
     } catch (e) {
-      lines.push(`component "${c.name}" not saved: ${e instanceof Error ? e.message : e}`);
+      lines.push(`component "${c.name}" not saved: ${errorMessage(e)}`);
     }
   }
   return lines.length ? `\n${lines.join("\n")}` : "";

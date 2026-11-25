@@ -13,7 +13,8 @@ import { barFill, cartesianLayout, chartColors, receded, sliceLabelColor, touchi
 import { presetTheme, THEME_IDS, themeName } from "./themes";
 import { chartXml } from "../export/pptx/chart";
 import { linePx } from "./textLayout";
-import { fitInsert } from "../ai/fit";
+import { fitInsert, prepareFitOps } from "../ai/fit";
+import { prepareBatch } from "../ai/batch";
 
 const ok = (d: Deck, ops: unknown[]) => { const r = applyOps(d, ops); if (!r.ok) throw new Error(r.message); return r; };
 const deckFor = (preset: string, recipe: string, more: object = {}) => ok(newDeck(), [{ op: "setTheme", preset, recipe, ...more }]).deck;
@@ -467,5 +468,50 @@ describe("r11 item 8: left from the W5 re-review", () => {
     }
     const r = applyOps(deckFor("forest", "pitch"), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { ...G, size: 5 } }]);
     expect(!r.ok && r.message).toContain('"size" is a number of px, 12 or more');
+  });
+});
+
+describe("r11 item 7: every role at its smallest in one op (A9, C11)", () => {
+  const claims = ["접수는 짧게\n진료는 길게", "창구에서 환자가 기다리는 시간을\n열 명이 다시 나눠 씁니다"];
+  // Larger first, so nothing holds the first at the second's size.
+  const deck = () => ok(deckFor("forest", "pitch"), [
+    ins(0, "statement-center", { claim: claims[0] }), { op: "addSlide" }, ins(1, "hero-stat", { number: "8시간", caption: "접수에 쓰는 하루" }), { op: "addSlide" }, ins(2, "statement-center", { claim: claims[1], size: "64" }), { op: "addSlide" }, ins(3, "hero-stat", { number: "1,240억 원", caption: "한 해 진료비", size: "128" }),
+  ]).deck;
+
+  it("re-runs what is larger at the smallest, and lint role-size has nothing left to say; the result names them", () => {
+    const d = deck();
+    expect(lint(d, "role-size").length).toBeGreaterThanOrEqual(2);
+    const r = ok(d, [{ op: "holdSizes" }]);
+    expect(lint(r.deck, "role-size")).toEqual([]);
+    expect(notes(r)).toMatch(/holdSizes: held statement "claim" at 64px on slide 1 \(its size on slide 3\); hero-stat "number" at \d+px on slide 2 \(its size on slide 4\)/);
+    // Untouched: the tightest slides, and the words of those re-run.
+    for (const i of [2, 3]) expect(JSON.stringify(r.deck.slides[i])).toBe(JSON.stringify(d.slides[i]));
+    expect(part(group(r.deck, "statement-center"), "claim").paragraphs.map((p) => p.runs.map((x) => x.text).join(""))).toEqual(claims[0].split("\n"));
+    // Once even, it changes nothing and says so.
+    const again = ok(r.deck, [{ op: "holdSizes" }]);
+    expect(JSON.stringify(again.deck.slides)).toBe(JSON.stringify(r.deck.slides));
+    expect(notes(again)).toContain("one size already");
+  });
+
+  it("components limits it; an unknown one fails; a step run's slide is named, not changed", () => {
+    const d = deck(), r = ok(d, [{ op: "holdSizes", components: ["hero-stat"] }]);
+    expect(JSON.stringify(r.deck.slides[0])).toBe(JSON.stringify(d.slides[0]));
+    expect(JSON.stringify(r.deck.slides[1])).not.toBe(JSON.stringify(d.slides[1]));
+    expect(applyOps(d, [{ op: "holdSizes", components: ["hero"] }]).ok).toBe(false);
+    const M = (n: string) => ({ "metric-1": n, "label-1": "환자", "metric-2": "62곳", "label-2": "병원" });
+    const run = ok(deckFor("forest", "pitch"), [ins(0, "metric-grid", M("14년")), { op: "stepRun", slide: 0, steps: [{ focus: ["metric-1"] }, { focus: ["metric-2"] }] }, { op: "addSlide" }, ins(2, "metric-grid", { ...M("1,240억 원"), size: "72" })]).deck;
+    const s = ok(run, [{ op: "holdSizes" }]);
+    expect(JSON.stringify(s.deck.slides)).toBe(JSON.stringify(run.slides));
+    expect(notes(s)).toContain("a step run's first slide");
+  });
+
+  it("through the app each re-run is measured as an insert is, and the plan is one line of the result", async () => {
+    const d = deck(), seen: string[] = [];
+    const r = await prepareFitOps(d, prepareBatch(d, [{ op: "holdSizes" }]).steps, async (_s, _t, ids) => { seen.push(...ids); return { overflow: new Set(), lines: new Map() }; });
+    expect(r.steps.map((s) => (s.op as { op: string }).op)).toEqual(["insertComponent", "insertComponent"]);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(r.steps[0].notes![0]).toMatch(/^holdSizes: held/);
+    const done = ok(d, r.steps.map((s) => s.op)).deck;
+    expect(lint(done, "role-size")).toEqual([]);
   });
 });

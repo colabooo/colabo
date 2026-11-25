@@ -1,6 +1,6 @@
 import { slotOf, type Deck, type Element, type Slide, type Theme } from "../core/model";
 import { LINE_HEIGHT, RUN_SIZE } from "../core/textLayout";
-import { applyOps } from "../core/ops";
+import { applyOps, holdPlan } from "../core/ops";
 import { family, getComponent, isUserComponentId, SQUEEZE_MAX, type Squeeze } from "../core/components";
 import { paragraphsToText } from "../core/text";
 import { walk } from "../core/tree";
@@ -110,11 +110,22 @@ export async function fitInsert(deck: Deck, op: any, measure: Measure = measureF
 /** A prepared batch with each built-in insert's text fitted by measuring it (fitInsert), on a private op copy, each op
  * re-prepared against the deck the ops before it leave. Notes are "op[i] …" lines for the apply result. */
 export async function prepareFitOps(deck: Deck, batch: Step[], measure: Measure = measureFit): Promise<{ steps: Step[]; notes: string[] }> {
-  if (!batch.some((s) => fittable(s.op))) return { steps: batch, notes: [] };
+  const holds = (op: any): op is { components?: string[] } => op?.op === "holdSizes";
+  if (!batch.some((s) => fittable(s.op) || holds(s.op))) return { steps: batch, notes: [] };
   const steps: Step[] = [], notes: string[] = [];
   let draft = deck;
   for (const [index, step] of batch.entries()) {
     let op = step.op;
+    // holdSizes is the re-runs it stands for, each fitted as one the agent sends; its own line goes with the first.
+    const plan = holds(op) ? holdPlan(draft, op.components) : undefined;
+    if (plan?.ops.length) {
+      const r = await prepareFitOps(draft, prepareBatch(draft, plan.ops).steps, measure), before = steps.length;
+      steps.push(...r.steps);
+      if (steps[before]) steps[before] = { ...steps[before], notes: [plan.note, ...(steps[before].notes ?? [])] };
+      notes.push(...r.notes);
+      draft = prepareBatch(draft, r.steps.map((s) => s.op)).deck;
+      continue;
+    }
     if (fittable(op)) {
       const r = await fitInsert(draft, op, measure);
       op = r.op;

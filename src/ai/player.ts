@@ -89,6 +89,7 @@ function slideOf(op: Op): number {
     case "addSlide":
       return op.index ?? getState().deck.slides.length;
     case "setTheme":
+    case "holdSizes":
       return getState().slide;
   }
 }

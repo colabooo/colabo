@@ -2004,7 +2004,7 @@ export function sizeRemedy(key: string, size: number, at: number, here = false):
   if (slot === '"title"') return size < at
     ? `the title steps down to fit its words (it has no size option): shorten it until it fits at ${at}px`
     : `the titles set smaller are longer and stepped down to fit (a title has no size option): shorten them, or step this one down with "fit":{"title":1} (insertComponent with replace)`;
-  if (c && slotsOf(c).includes("size")) return size > at ? here ? `pass "size":"${at}" here` : `re-run it with "size":"${at}" in text (insertComponent with replace; it caps the ${/metric|price|number|before/.test(slot) ? "numbers" : "text"})` : `re-run the others with "size":"${size}" in text (insertComponent with replace)`;
+  if (c && slotsOf(c).includes("size")) return size > at ? here ? `pass "size":"${at}" here` : `re-run it with "size":"${at}" in text (insertComponent with replace, or {"op":"holdSizes"} for every role at once; it caps the ${/metric|price|number|before/.test(slot) ? "numbers" : "text"})` : `re-run the others with "size":"${size}" in text (insertComponent with replace)`;
   return size > at ? `shorten the longest so all can be set at one size (this layout has no size option)` : `shorten this one so it can be set larger (this layout has no size option)`;
 }
 /** The size of a placed layout's main display slot (its numbers, its claim: what its `size` option caps), its own

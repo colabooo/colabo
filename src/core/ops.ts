@@ -187,6 +187,8 @@ export const OpSchema = z.discriminatedUnion("op", [
     dim: z.number().min(0).max(1).optional(),
     transition: z.enum(["none", "morph"]).optional(),
   }),
+  // Every display role at its smallest size in the deck, by re-running the layouts that set it larger (holdPlan).
+  z.strictObject({ op: z.literal("holdSizes"), components: z.array(z.string()).min(1).optional() }),
   z.strictObject({
     op: z.literal("updateSlide"),
     slide: SlideRef,
@@ -549,7 +551,7 @@ function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined 
     const slot = key.slice(key.indexOf(" ") + 1);
     if (!other.size) return `${slot} ${size}px`;
     const least = Math.min(size, ...other.keys());
-    return `${slot} ${size}px, but ${[...other].map(([z, ss]) => `${z}px on slide${ss.length > 1 ? "s" : ""} ${ss.join(", ")}`).join(" and ")}: one role, one size — ${sizeRemedy(key, size, least < size ? least : Math.max(...other.keys()), true)} (lint role-size)`;
+    return `${slot} ${size}px, but ${[...other].map(([z, ss]) => `${z}px on slide${ss.length > 1 ? "s" : ""} ${ss.join(", ")}`).join(" and ")}: one role, one size — ${sizeRemedy(key, size, least < size ? least : Math.max(...other.keys()), true)} (lint role-size; {"op":"holdSizes"} holds every role at its smallest in one op)`;
   });
   return `insertComponent "${layoutIdOf(g)}": ${parts.join("; ")}`;
 }
@@ -578,6 +580,32 @@ function keepIds(g: GroupEl, old: GroupEl): GroupEl {
   for (const { el } of walk(old.children)) ids.set(key(el), [...(ids.get(key(el)) ?? []), el.id]);
   const take = (e: Element): Element => { const id = ids.get(key(e))?.shift() ?? e.id; return e.type === "group" ? { ...e, id, children: e.children.map(take) } : { ...e, id }; };
   return { ...g, children: g.children.map(take) };
+}
+/** What holdSizes re-runs (round r7 A9, C11: "insert the tightest slide first" cannot be known before its words are): each
+ * placed layout whose numbers, claim or prices are larger than the same role's smallest in the deck, with that size, as the
+ * insertComponent replace calls an agent would have made one by one; and a line on what was held and what could not be. */
+export function holdPlan(deck: Deck, components?: string[]): { ops: unknown[]; note: string } {
+  const at = new Map<string, { size: number; slide: number; g: GroupEl; id: string }[]>();
+  deck.slides.forEach((s, i) => {
+    if (s.stepOf) return;
+    for (const g of s.elements) {
+      const id = layoutIdOf(g);
+      if (!id || g.type !== "group" || (components && !components.includes(id))) continue;
+      for (const [key, size] of roleSizes(g)) if (!/ "title"$/.test(key)) at.set(key, [...(at.get(key) ?? []), { size, slide: i, g, id }]);
+    }
+  });
+  const ops = new Map<string, unknown>(), held: string[] = [], left: string[] = [];
+  for (const [key, all] of at) {
+    const least = Math.min(...all.map((x) => x.size)), over = all.filter((x) => x.size > least);
+    if (!over.length) continue;
+    const c = getComponent(over[0].id), on = (xs: typeof all) => `slide${xs.length > 1 ? "s" : ""} ${xs.map((x) => x.slide + 1).join(", ")}`;
+    if (!c || !slotsOf(c, scaleOf(deck.recipe)).includes("size")) { left.push(`${key} is ${least}px on ${on(all.filter((x) => x.size === least))} and larger on ${on(over)}: it has no size option (shorten the longest)`); continue; }
+    const steps = over.filter((x) => deck.slides.some((s) => s.stepOf === deck.slides[x.slide].id)), run = over.filter((x) => !steps.includes(x));
+    if (steps.length) left.push(`${key} on ${on(steps)}: a step run's first slide (replace it with "size":"${least}" and run stepRun again)`);
+    for (const x of run) ops.set(x.g.id, { op: "insertComponent", slide: deck.slides[x.slide].id, component: x.id, replace: x.g.id, text: { size: String(least) } });
+    if (run.length) held.push(`${key} at ${least}px on ${on(run)} (its size on ${on(all.filter((x) => x.size === least))})`);
+  }
+  return { ops: [...ops.values()], note: `holdSizes: ${held.length ? `held ${held.join("; ")}` : "every role with a size option is one size already"}${left.length ? `. Not held: ${left.join("; ")}` : ""}` };
 }
 /** The row layouts that may go over their area instead of side by side (components stacks). */
 const STACKS = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2"]);
@@ -1461,6 +1489,14 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[], nested =
       deck.slides.splice(index, 0, copy);
       d.owned.add(copy);
       created.push(copy.id);
+      break;
+    }
+    case "holdSizes": {
+      const bad = op.components?.find((c) => !BUILTIN_IDS.has(c));
+      if (bad !== undefined) fail(`holdSizes: components names layouts (${Object.keys(SIZE_ROLE).join(", ")}), not '${bad}'`);
+      const plan = holdPlan(deck, op.components);
+      d.notes.push(plan.note);
+      for (const one of plan.ops) apply(d, one as Op, created, saved);
       break;
     }
     case "stepRun": {

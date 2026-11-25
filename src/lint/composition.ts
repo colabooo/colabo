@@ -50,7 +50,6 @@ const peers = (texts: Element[]) => {
   return new Set([...n.values()].filter((row) => row.length >= 3).flat());
 };
 const listed = (texts: Element[]) => peers(texts).size > 0;
-/** Words that name a unit (rules.json chart.unitLine). */
 
 // Layouts that centre a block on the slide on purpose (vertical-balance does not apply).
 export const CENTRED = new Set(["hero-stat", "statement-center", "feature-name", "closing-line", "availability", "focus-list", "recap-grid", "agenda-progress"]);

@@ -47,6 +47,9 @@ function axis(t: TableEl, at: number, row: boolean, insert: boolean): TableEl {
   ns.splice(at,insert?0:1,...(insert?[sizes[Math.min(at,sizes.length-1)]]:[]));
   next.w=sum(next.columns); next.h=sum(next.rows);
   if(!row && next.columnAlign) next.columnAlign.splice(at,insert?0:1,...(insert?[next.columnAlign[Math.min(at,next.columnAlign.length-1)]]:[]));
+  // The framed column moves with its column; deleting it drops the frame.
+  const e=next.emphasisColumn;
+  if(!row && e && e.index>=at) { if(insert) e.index++; else if(e.index===at) delete next.emphasisColumn; else e.index--; }
   next.cells=next.rows.map(() => next.columns.map(empty));
   for (const a of anchors(t)) {
     let start=row?a.row:a.col, count=row?(a.cell.rowSpan??1):(a.cell.colSpan??1);
@@ -87,7 +90,8 @@ export function tableSize(t: TableEl, props: Record<string,unknown>): Record<str
   }
   return next;
 }
-export const tableProps = (t:TableEl) => ({columns:t.columns,rows:t.rows,cells:t.cells});
+// What insert/delete row or column changes (null removes the prop).
+export const tableProps = (t:TableEl) => ({columns:t.columns,rows:t.rows,cells:t.cells,columnAlign:t.columnAlign??null,emphasisColumn:t.emphasisColumn??null});
 
 // ---- ruled tables: lines by role, header and total rows, column alignment, padding ----
 type Stroke = { color: string; width: number };

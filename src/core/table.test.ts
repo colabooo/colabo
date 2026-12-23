@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { TableElSchema, newDeck } from "./model";
+import { TableElSchema, newDeck, type TableEl } from "./model";
 import { applyOps } from "./ops";
 import { listComponents } from "./components";
-import { cellParagraphs, cellStyle, cleanTable, deleteCol, fillTable, deleteRow, hRule, insertCol, insertRow, isFigure, keepGrid, merge, newTable, styledTable, unmerge, vRule } from "./table";
+import { cellParagraphs, cellStyle, cleanTable, deleteCol, fillTable, deleteRow, hRule, insertCol, insertRow, isFigure, keepGrid, merge, newTable, styledTable, tableProps, unmerge, vRule } from "./table";
 import { outline } from "./outline";
 
 const text = (s: string) => [{ runs: [{ text: s }] }];
@@ -128,6 +128,18 @@ describe("ruled tables", () => {
     expect(insertCol(t, 1).columnAlign).toEqual(["left", "right", "right", "center"]);
     expect(deleteCol(t, 0).columnAlign).toEqual(["right", "center"]);
     expect(TableElSchema.safeParse({ ...t, columnAlign: ["left"] }).error?.issues[0].message).toBe("columnAlign has 1 entries for 3 columns");
+  });
+  it("inserts and deletes a column through an update, alignment and the framed column moving with it", () => {
+    const deck = newDeck();
+    deck.slides[0].elements.push({ ...newTable(1, 3, 300, 40), id: "t", columnAlign: ["left", "right", "right"], emphasisColumn: { index: 2 } });
+    const edit = (f: (t: TableEl) => TableEl) => {
+      const t = deck.slides[0].elements[0] as TableEl, r = applyOps(deck, [{ op: "update", target: "t", props: tableProps(f(t)) }]);
+      if (!r.ok) throw new Error(r.message);
+      return r.deck.slides[0].elements[0] as TableEl;
+    };
+    expect(edit((t) => insertCol(t, 1))).toMatchObject({ columns: [100, 100, 100, 100], columnAlign: ["left", "right", "right", "right"], emphasisColumn: { index: 3 } });
+    expect(edit((t) => deleteCol(t, 0))).toMatchObject({ columns: [100, 100], columnAlign: ["right", "right"], emphasisColumn: { index: 1 } });
+    expect(edit((t) => deleteCol(t, 2))).not.toHaveProperty("emphasisColumn");
   });
 });
 

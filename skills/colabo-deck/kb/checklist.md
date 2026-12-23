@@ -22,7 +22,7 @@ Run these first on a deck in recipe `plain`. The lists after them still apply wh
 | P8 | Every slide's sources are in its notes as "출처: …", and a `plain-sources` slide ends the deck if it needs a list? | — |
 | P9 | Every content slide has one explaining sentence (`explain`), from the user or their material? | — |
 | P10 | One idea a slide, and nothing was shrunk to fit: a slot that did not fit was split onto another slide? | `text-density` |
-| P11 | Every title is a short label, at most three lines, broken by meaning, at the same place and size on every slide? | — |
+| P11 | Every title is a short label, at most three lines, broken by meaning, at x 80 in the same size and weight on every slide? Its y differs, because the title block is centred on the middle of the slide. | — |
 | P12 | At most one accent colour, meaning the same thing on every slide? | `accent-uses`, `accent-hues` |
 
 ## Deck level

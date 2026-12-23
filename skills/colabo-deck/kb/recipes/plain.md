@@ -39,7 +39,7 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `plain`.
 
 ## Open and close
 - **Open.** The cover, then straight to the first content slide.
-- **Close.** A `plain-statement` with the one thing to remember or the next step, then `plain-sources` if the deck has one. No thank-you or Q&A slide unless the user asks.
+- **Close.** A `plain-statement` with the one thing to remember or the next step, then one `plain-sources` slide if the deck cites anything (a PDF carries no notes). No thank-you or Q&A slide unless the user asks.
 
 ## Motion
 - **Transitions.** None.

@@ -34,11 +34,15 @@ New decks are theme `plain`, recipe `plain` (`setTheme` with `"preset":"plain","
 - and no shadows, gradients, icons or emoji.
 
 **Where things go instead.**
-- A source: in the slide's notes as "출처: …" (`updateSlide` notes); if the deck needs a list, one `plain-sources` slide at the end.
+- A source: in the slide's notes as "출처: …" (`updateSlide` notes). A deck that cites anything also ends with one `plain-sources` slide, because a PDF carries no notes.
+- On `plain-sources`, each source reads `author. (year). title. site. URL`. If the list does not fit its 10 lines, continue on a second `plain-sources` slide; do not drop the URL to make it fit.
+- Parts of a whole: plain has no stacked bars, so give each part a `plain-bars` row with its share in the row's note.
 - A date or a unit: the grey `note` under the title.
 - Emphasis: size and weight. At most one accent colour (set `accent1`), only when the subject needs one, meaning the same thing on every slide (`focus` on `plain-numbers`, `highlight` on `plain-bars`).
 
-**How much.** One idea a slide. When an insert says a slot does not fit, split the slide; never shrink the type. Every content slide keeps one explaining sentence (`explain`), written by the user or taken from their material, never invented facts. Titles are short labels broken by meaning with `\n`, two or three lines at most.
+**How much.** One idea a slide. When an insert says a slot does not fit, split the slide; never shrink the type. Every content slide keeps one explaining sentence (`explain`), written by the user or taken from their material, never invented facts. Titles are short labels broken by meaning with `\n`, two or three lines at most. The left column (`note`, `explain`) holds about 17 to 19 Korean characters a line; when `ko-orphan` fires, break the line with `\n`.
+
+A slot the user will write themselves gets `[직접 작성]` followed by what belongs there. Lint reports it (`placeholder-text`) until it is filled, so tell the user which slides still have it.
 
 **Before you call a slide done:** lint clean, then `render` it and compare it with the rest of the deck: the same left edge, the same title size.
 

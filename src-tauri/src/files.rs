@@ -211,7 +211,7 @@ pub(crate) fn write_atomic(target: &Path, data: &[u8]) -> Result<(), String> {
 }
 
 /// Renames `from` over `to` and makes the rename itself durable before returning, so a caller
-/// may then delete its recovery copy.
+/// may then delete its recovery copy. Once the rename is done, a failure to make it durable is logged, not returned.
 pub(crate) fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
     #[cfg(windows)]
     {
@@ -234,7 +234,10 @@ pub(crate) fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
         #[cfg(unix)]
         {
             let parent = to.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-            fs::File::open(parent)?.sync_all()?;
+            // The file is already replaced, so a failed sync of its folder is no failed save.
+            if let Err(e) = fs::File::open(parent).and_then(|dir| dir.sync_all()) {
+                eprintln!("colabo: {}: could not sync the folder after saving: {e}", to.display());
+            }
         }
         Ok(())
     }
@@ -537,6 +540,21 @@ mod tests {
         assert!(write_atomic(&deck, b"newer").unwrap_err().contains("read-only"));
         assert_eq!((fs::read(&deck).unwrap(), mode()), (b"new".to_vec(), 0o400));
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_folder_sync_after_the_rename_still_reports_the_save() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("colabo-sync-{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir_all(&dir).unwrap();
+        // Writable and searchable but not readable: the rename works, opening the folder to sync it does not.
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o300)).unwrap();
+        let saved = write_atomic(&dir.join("deck.colabo"), b"deck");
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        saved.unwrap();
+        assert_eq!(fs::read(dir.join("deck.colabo")).unwrap(), b"deck");
         fs::remove_dir_all(&dir).unwrap();
     }
 

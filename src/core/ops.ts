@@ -468,7 +468,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       break;
     }
     case "stepRun": {
-      if (deck.slides[slideIndex(deck, op.slide)].stepOf) fail(`stepRun: ${slideName(deck, slideIndex(deck, op.slide))} is a step of the run from ${((i) => (i < 0 ? `[${deck.slides[slideIndex(deck, op.slide)].stepOf}]` : slideName(deck, i)))(deck.slides.findIndex((s) => s.id === deck.slides[slideIndex(deck, op.slide)].stepOf))}; run stepRun on that first slide`);
+      // A step of a run whose first slide is gone may start a run of its own.
+      const step = slideIndex(deck, op.slide), from = deck.slides.findIndex((s) => s.id === deck.slides[step].stepOf);
+      if (from >= 0) fail(`stepRun: ${slideName(deck, step)} is a step of the run from ${slideName(deck, from)}; run stepRun on that first slide`);
       // Run again on its first slide, a step run replaces the copies it made before: they are rebuilt from the first
       // slide as it is now (r3 B16: copies kept the title the first slide had when the run was made).
       const copies = deck.slides.filter((s) => s.stepOf === deck.slides[slideIndex(deck, op.slide)].id);

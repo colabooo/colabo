@@ -848,6 +848,14 @@ describe("stepRun (spec v3 M4)", () => {
     const f = applyOps(base(), [{ op: "stepRun", slide: 0, steps: [{ focus: ["step-9"] }] }]);
     expect(!f.ok && f.message).toMatch(/no element 'step-9' on slide 1 .* index 0; names: title, steps, step-1/);
   });
+  it("a step whose first slide was deleted can be run again; one whose first slide is there is refused", () => {
+    const r = ok(base(), [{ op: "stepRun", slide: 0, steps: [{ focus: ["step-1"] }, { focus: ["step-2"] }, { focus: ["step-3"] }] }]);
+    const f = applyOps(r.deck, [{ op: "stepRun", slide: 1, steps: [{ focus: ["step-2"] }] }]);
+    expect(!f.ok && f.message).toMatch(/is a step of the run from slide 1 .*; run stepRun on that first slide/);
+    const again = ok(r.deck, [{ op: "deleteSlide", slide: 0 }, { op: "stepRun", slide: 0, steps: [{ focus: ["step-2"] }, { focus: ["step-3"] }] }]);
+    expect(again.deck.slides).toHaveLength(3); // the new copy, and the old run's other copy
+    expect(again.deck.slides[1].stepOf).toBe(again.deck.slides[0].id);
+  });
   it("a duplicate of a step starts its own run", () => {
     const r = ok(base(), [{ op: "stepRun", slide: 0, steps: [{ focus: ["step-1"] }, { focus: ["step-2"] }] }, { op: "duplicateSlide", slide: 1 }]);
     expect(r.deck.slides[2].stepOf).toBeUndefined();

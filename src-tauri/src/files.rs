@@ -190,6 +190,15 @@ pub(crate) fn write_atomic(target: &Path, data: &[u8]) -> Result<(), String> {
         .open(&tmp)
         .map_err(|e| format!("{path}: {e}"))?;
     let result = (|| -> io::Result<()> {
+        // The new file takes the old one's permissions, and a file its owner made read-only is not replaced.
+        #[cfg(unix)]
+        if let Ok(old) = fs::metadata(target) {
+            use std::os::unix::fs::PermissionsExt;
+            if old.permissions().mode() & 0o200 == 0 {
+                return Err(io::Error::new(io::ErrorKind::PermissionDenied, "the file is read-only"));
+            }
+            file.set_permissions(old.permissions())?;
+        }
         file.write_all(data)?;
         file.sync_all()?;
         drop(file);
@@ -510,6 +519,25 @@ mod tests {
         assert_eq!(std::fs::read(&foreign).unwrap(), b"not ours");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_keeps_the_file_s_permissions_and_refuses_a_read_only_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("colabo-mode-{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir_all(&dir).unwrap();
+        let deck = dir.join("deck.colabo");
+        let mode = || fs::metadata(&deck).unwrap().permissions().mode() & 0o777;
+        fs::write(&deck, b"old").unwrap();
+        fs::set_permissions(&deck, fs::Permissions::from_mode(0o600)).unwrap();
+        write_atomic(&deck, b"new").unwrap();
+        assert_eq!((fs::read(&deck).unwrap(), mode()), (b"new".to_vec(), 0o600));
+        fs::set_permissions(&deck, fs::Permissions::from_mode(0o400)).unwrap();
+        assert!(write_atomic(&deck, b"newer").unwrap_err().contains("read-only"));
+        assert_eq!((fs::read(&deck).unwrap(), mode()), (b"new".to_vec(), 0o400));
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

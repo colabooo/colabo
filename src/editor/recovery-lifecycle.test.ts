@@ -48,6 +48,11 @@ it("debounces only committed deck/path/dirty changes for 500 ms", async () => {
   expect((await latest()).filePath).toBeNull();
 });
 
+it("writes a draft during a long run of changes (an agent's ops every 250 ms), not only after it", async () => {
+  for (let i = 0; i < 4; i++) { add(); await vi.advanceTimersByTimeAsync(250); }
+  expect(calls("recovery_write").length).toBeGreaterThan(0);
+});
+
 it("writes edits of a saved document and clears after undo to clean", async () => {
   setDeck(newDeck(), "/saved.colabo"); add();
   await vi.advanceTimersByTimeAsync(500);

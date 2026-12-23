@@ -136,11 +136,12 @@ export function startRecovery(onError: (message: string | null) => void): () => 
     if (!paused && completed === revision) onError(null);
   }, e => onError(message(e)));
   const schedule = () => {
-    ++revision; pending = true; cancelTimer();
-    if (paused) return;
-    // A crash can lose the last 500 ms of edits, plus an in-flight encode/write.
-    if (getState().dirty) timer = setTimeout(persist, 500);
-    else persist();
+    ++revision; pending = true;
+    if (paused) return cancelTimer();
+    // A crash can lose the last 500 ms of edits, plus an in-flight encode/write. A running delay is kept, not restarted,
+    // so changes that keep coming (an agent's batch) are still snapshotted.
+    if (!getState().dirty) { cancelTimer(); persist(); }
+    else if (!timer) timer = setTimeout(persist, 500);
   };
   const off = subscribe(() => {
     const next = getState();

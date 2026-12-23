@@ -418,10 +418,12 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   const unswap = unswapper(old?.el, op.images);
   // Words of the replaced group in slots this call leaves out, in their colours and weights (sizes are set again).
   const carried: Record<string, string | Paragraph[]> = {};
+  // Cells drawn from a data slot (plain-bars' bars) come from the rows given: the old cells are not carried.
+  if (old && c.data && !(c.data in text)) fail(`insertComponent "${c.id}": a replace draws its cells from "${c.data}" and this call gives none; give "${c.data}" again (all of it), or change single cells with update`);
   const { lit, litNotes } = carryLit(c, slots, old?.el, text, kept, carried);
   if (old) for (const { el } of walk(old.el.children)) {
     const slot = slotOf(el);
-    if (!slots.includes(slot) || slot in text) continue;
+    if (!slots.includes(slot) || slot in text || (c.data && c.keep?.test(slot))) continue;
     // A table or a chart carries its data as the tab-separated rows the slot takes (r4: a replace of a table or a
     // chart layout failed for its data); a chart its lit category as the focus, when the call names none.
     if (el.type === "table") carried[slot] = el.cells.map((row) => row.map((c) => flatLine(c.paragraphs)).join("\t")).join("\n");

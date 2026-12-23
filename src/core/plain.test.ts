@@ -6,7 +6,7 @@ import { crc32, deflateSync } from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { lintDeck } from "../lint/rules";
 import { putAsset } from "./assets";
-import { DeckSchema, type Deck, type Element, type Slide, type TextEl } from "./model";
+import { DeckSchema, type Deck, type Element, type ShapeEl, type Slide, type TextEl } from "./model";
 import { applyOps } from "./ops";
 import { DEFAULT_THEME, startingDeck } from "./themes";
 import { leaves } from "./tree";
@@ -155,5 +155,52 @@ describe("house style (plain)", () => {
     const r = applyOps(startingDeck(), [insert(0, "plain-list", { title: "목록", "item-1": "짧은 항목", "item-2": `두 번째\n${"아주 긴 설명이 계속 이어집니다 ".repeat(8)}` })]);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.message).toMatch(/"item-2-desc" takes \d+ lines at 26px in its 712px column and holds 2 \(about \d+ characters.*shorten it or split the slide/);
+  });
+});
+
+describe("replacing a plain layout's data", () => {
+  const words = (s: Slide, re: RegExp) => leaves(s).filter((e) => re.test(e.name)).map((e) => `${e.name}=${(e as TextEl).paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join("\n")}`);
+  const place = (component: string, text: Record<string, string>) => {
+    const a = applyOps(startingDeck(), [insert(0, component, text)]);
+    if (!a.ok) throw new Error(a.message);
+    return { deck: a.deck, id: a.deck.slides[0].elements.at(-1)!.id };
+  };
+  const again = (deck: Deck, id: string, component: string, text: Record<string, string>) => applyOps(deck, [{ ...insert(0, component, text), replace: id }]);
+
+  it("draws bars from the new rows alone: names, values, notes, lengths and the lit bar", () => {
+    const { deck, id } = place("plain-bars", { title: "비용", bars: "가\t10\t옛 메모\n나\t20\n다\t30", highlight: "3" });
+    const r = again(deck, id, "plain-bars", { bars: "라\t5\n마\t40\t새 메모", highlight: "1" });
+    if (!r.ok) throw new Error(r.message);
+    const s = r.deck.slides[0];
+    expect(words(s, /^(name|value|note)-\d+$/)).toEqual(["name-1=라", "value-1=5", "name-2=마", "value-2=40", "note-2=새 메모"]);
+    const fills = leaves(s).filter((e) => /^fill-\d+$/.test(e.name)) as ShapeEl[];
+    expect(fills.map((e) => e.fill)).toEqual(["accent1", "accent2"]);
+    expect(fills[1].w / fills[0].w).toBeCloseTo(8, 0);
+    expect((r.notes ?? []).join(" ")).not.toMatch(/keeping[^;]*"(name|value|note)-\d+"/);
+  });
+  it("draws a table from the new rows alone", () => {
+    const { deck, id } = place("plain-table", { title: "표", table: "항목\t옛1\t옛2\n가\t1\t2\n나\t3\t4\n다\t5\t6" });
+    const r = again(deck, id, "plain-table", { table: "구분\t새\n라\t7\n마\t8" });
+    if (!r.ok) throw new Error(r.message);
+    expect(words(r.deck.slides[0], /^(head-\d+|cell-\d+-\d+)$/)).toEqual(["head-1=구분", "head-2=새", "cell-1-1=라", "cell-1-2=7", "cell-2-1=마", "cell-2-2=8"]);
+    expect((r.notes ?? []).join(" ")).not.toMatch(/keeping[^;]*"(head|cell)-/);
+  });
+  it("draws sources from the new lines alone", () => {
+    const { deck, id } = place("plain-sources", { title: "출처", sources: "옛 출처 하나\n옛 출처 둘\n옛 출처 셋" });
+    const r = again(deck, id, "plain-sources", { sources: "새 출처 하나\n새 출처 둘" });
+    if (!r.ok) throw new Error(r.message);
+    expect(words(r.deck.slides[0], /^sources-\d+$/)).toEqual(["sources-1=새 출처 하나", "sources-2=새 출처 둘"]);
+    expect((r.notes ?? []).join(" ")).not.toMatch(/keeping[^;]*"sources-/);
+  });
+  it("a replace without the data fails and says to give it again or update single cells", () => {
+    for (const [component, data, text] of [["plain-bars", "bars", { title: "비용", bars: "가\t1\n나\t2" }], ["plain-table", "table", { title: "표", table: "a\tb\n1\t2\n3\t4" }], ["plain-sources", "sources", { title: "출처", sources: "하나" }]] as const) {
+      const { deck, id } = place(component, text);
+      const r = again(deck, id, component, { title: "새 제목" });
+      expect(r.ok, component).toBe(false);
+      if (r.ok) continue;
+      expect(r.message).toContain(`"${data}"`);
+      expect(r.message).toMatch(/update/);
+      expect(r.message).not.toMatch(/0 given|Infinity/);
+    }
   });
 });

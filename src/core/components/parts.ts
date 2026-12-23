@@ -33,6 +33,9 @@ export type Component = { id: string; name: string; x: number; y: number; w: num
    * design rather than the agent's words, kept when not filled (step numbers, the slide number); every other text
    * slot left unfilled is not drawn. */
   required?: string[]; keep?: RegExp;
+  /** Built-ins: the slot whose rows the `keep` cells are drawn from (plain-bars' bars): a replace draws them from the rows
+   * it is given and never carries the old cells, and fails without the rows. */
+  data?: string;
   /** Built-ins: the content block is centred in the slide's content area (y 64–656) or a body's (under a title, y
    * 176–624), below `heads` (slots that head the page and stay where they are). */
   centre?: "slide" | "body"; heads?: string[];
@@ -146,7 +149,7 @@ export function centredBlock(f: Fill, rows: Line[], scale: ScaleId, theme: Theme
   });
 }
 
-export type DefOpts = Pick<Component, "aliases" | "kind" | "fit" | "slots" | "roles" | "variants" | "limits" | "required" | "keep" | "centre" | "heads" | "imageSlots" | "twoTone" | "ties" | "foot" | "leading">;
+export type DefOpts = Pick<Component, "aliases" | "kind" | "fit" | "slots" | "roles" | "variants" | "limits" | "required" | "keep" | "data" | "centre" | "heads" | "imageSlots" | "twoTone" | "ties" | "foot" | "leading">;
 export const def = (id: string, name: string, use: string, elements: Element[], opts: DefOpts = {}): Component =>
   ({ id, name, use, ...box(elements), elements, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined)) });
 /** A built-in drawn from what is filled in (see Component.build). */

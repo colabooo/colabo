@@ -18,7 +18,7 @@ New decks are theme `plain`, recipe `plain` (`setTheme` with `"preset":"plain","
 | The opening slide | `plain-cover` | a title (2 lines), a subtitle, one grey line (date, name) |
 | Points, steps, options | `plain-list` | 2 to 5 items, each a head and up to two lines under it |
 | One to four figures (three numbers) | `plain-numbers` | 1 to 4 numbers, each with its label |
-| One sentence, a quotation, the close | `plain-statement` | up to 3 lines; `by` says who said it |
+| One sentence, a quotation, the close | `plain-statement` | up to 3 lines; `by` says who said it and where. A quotation in another language: the translation in `claim`, the original in `explain` |
 | Values to compare (five values) | `plain-bars` | 2 to 8 rows: label, value, a short note |
 | A grid of facts | `plain-table` | a header and 2 to 6 rows of 2 to 5 cells |
 | A picture or a screen | `plain-image` | one image, whole, and a caption |

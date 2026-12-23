@@ -21,11 +21,11 @@ A new deck is theme `plain`, recipe `plain`, built only from the ten `plain-*` l
 
 ## Every session
 
-- Pass `deck` (the path, or the id `deck_new` and outline's File line give) on every `apply`, `render`, `deck_save` and `export` except an `apply` sent with `deck_new` (its id is not known yet), and read each answer before the next call; `wrong_deck` means yours is not the open one and nothing was done.
+- Pass `deck` (the path, or the id `deck_new` and outline's File line give) on every `apply`, `render`, `deck_save` and `export` except an `apply` sent with `deck_new`, and read each answer before the next call; `wrong_deck` means yours is not the open one and nothing was done.
 - Results count slides from 1 and show the 0-based index beside it ("slide 5 [s_x] index 4"); ops, `render` and `lint` take that index or the id.
-- `user_editing`: the user is working on that element; do something else and come back. `paused_by_user`: stop and wait. `interrupted`: read `outline` again before continuing. `stale`: the user changed that element (or slide) after you last read it; read it again (`outline` or `slide_get`), keep their change and redo your edit on top.
-- `app_timeout` says what happened: `not run`: it will never run; retry it. `still running`: Colabo may still finish it; do not resend. Read `outline`'s `Running:` line, or its `Finished after app_timeout:` line once it ended.
-- `render_incomplete`: something did not paint in time; the deck is fine. Render again; if it keeps failing, save and ask the user to restart Colabo.
+- `user_editing`: the user is working on that element; do something else and come back. `paused_by_user`: stop and wait. `interrupted`: read `outline` again before continuing. `stale`: the user changed that element (or slide) after you last read it; read it again (`outline` or `slide_get`), keep their change, redo your edit.
+- `app_timeout`, `not run`: it never ran; retry it. `still running`: Colabo may still finish it; do not resend. Read `outline`'s `Running:` line, or its `Finished after app_timeout:` line once it ended.
+- `render_incomplete`: not painted in time; the deck is fine. Render again; if it keeps failing, save and ask the user to restart Colabo.
 - No invented facts: every figure, name, date and quote comes from the user or their material. A figure they cite without a source gets "출처: 발표자 제공 수치(…)" in its notes, never a document you did not see, and goes in the hand-over as a figure to source; their own figures take "출처: 회사 내부 집계" (in English in an English deck).
 - A slot the user will write themselves gets `[직접 작성]` and what belongs there. Lint reports them in one `placeholder-text` line until the user fills them.
 

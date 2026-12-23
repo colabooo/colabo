@@ -322,8 +322,8 @@ export function designOf(c: Component, scale: ScaleId = "talk"): Variant & { ele
 export const slotsOf = (c: Component, scale?: ScaleId) => {
   const d = designOf(c, scale);
   // A layout that takes a photo takes its credit (r3 A3, C8) and, for its main photo, an anchor (the side a cover crop keeps).
-  // Screens and product cut-outs (screenshot, screen-zoom, product-stage, availability, spec-callout) are the product's own.
-  const photos = isUserComponentId(c.id) || /^(screenshot|screen-zoom|product-stage|availability|spec-callout)$/.test(c.id) ? [] : imageSlotsOf(c, scale);
+  // Screens and product cut-outs (screenshot, screen-zoom, product-stage, availability, spec-callout) are the product's own, and plain-list's logos are no photos.
+  const photos = isUserComponentId(c.id) || /^(screenshot|screen-zoom|product-stage|availability|spec-callout|plain-list)$/.test(c.id) ? [] : imageSlotsOf(c, scale);
   return [...new Set([...walk(d.elements).flatMap(({ el }) => (el.type === "text" || el.type === "table" || (el.type === "shape" && el.paragraphs?.length) ? [el.name] : [])), ...(d.slots ?? []), ...(c.foot ? ["source"] : []),
     ...(photos.length && !c.aliases?.credit ? ["credit"] : []), ...(photos.includes("image") ? ["anchor"] : []), ...(takesTitle(c, scale) ? ["title"] : [])])];
 };

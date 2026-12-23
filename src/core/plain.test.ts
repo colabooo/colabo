@@ -11,7 +11,7 @@ import { applyOps } from "./ops";
 import { DEFAULT_THEME, startingDeck } from "./themes";
 import { leaves } from "./tree";
 import { orphaned } from "./components/plain";
-import { faceOf, textLines, wrapWords } from "./components/type";
+import { faceOf, textLines, width, wrapWords } from "./components/type";
 
 const house = JSON.parse(readFileSync(new URL("../lint/fixtures/house-good.json", import.meta.url), "utf8")) as Deck;
 const ref = (n: number) => leaves(house.slides[n - 1]);
@@ -483,5 +483,24 @@ describe("sources, code, a free right column and a table that steps down", () =>
     const wide = put("plain-table", { title: "표", table: `구분\t첫째\t둘째\t셋째\n가\t${"가나다라마바사아자차카"}\t${"가나다라마바사아자차카"}\t${"가나다라마바사아자차카"}\n나\t3\t4\t5` });
     expect(wide.ok).toBe(false);
     if (!wide.ok) expect(wide.message).toMatch(/its cells need \d+px across at 22px and the column holds 712px, one line each; shorten the widest cells \(column 1 \d+px, .*\) or split the table/);
+  });
+
+  const LOGO_LIST = { title: "세 서비스", explain: "세 회사가 같은 일을 한다.", "item-1": "에이닷\n통화 요약과 일정", "item-2": "카카오 톡비서\n대화 속 할 일", "item-3": "익시오\n전화 비서" };
+  it("plain-list without logos draws as it did before logos", () => {
+    const r = put("plain-list", LOGO_LIST);
+    if (!r.ok) throw new Error(r.message);
+    expect(parts(r.deck).map(({ name, type, x, y, w, h }) => ({ name, type, x, y, w, h, text: type === "text" ? part(r.deck, name).paragraphs.map((q) => q.runs.map((u) => u.text).join("")).join("\n") : "" }))).toMatchSnapshot();
+  });
+
+  it("plain-list draws logo-2 on item 2's head line, 12px after its text, 45px tall, and no other image", async () => {
+    const logo = await putAsset(png(300, 100));
+    const r = applyOps(startingDeck(), [insert(0, "plain-list", LOGO_LIST, { "logo-2": logo })]);
+    if (!r.ok) throw new Error(r.message);
+    const images = parts(r.deck).filter((e) => e.type === "image"), head = part(r.deck, "item-2");
+    expect(images).toHaveLength(1);
+    const fc = faceOf(r.deck.theme, { lh: 1.4, weight: r.deck.theme.fonts.headingWeight ?? 600 });
+    expect(images[0]).toMatchObject({ name: "logo-2", assetId: logo, fit: "contain", y: head.y, h: 45, w: 135, x: head.x + Math.ceil(width("카카오 톡비서", 32, fc)) + 12 });
+    // Lint takes the head and its logo for one line, not two parts on top of each other.
+    expect(lintDeck(r.deck).filter((w) => w.element === images[0].id || w.element === head.id)).toEqual([]);
   });
 });

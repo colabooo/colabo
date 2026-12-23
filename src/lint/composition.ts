@@ -60,7 +60,7 @@ const STATEMENT_SLOTS = new Set(["claim", "line", "name"]);
 // Slide composition: where the content sits, whether type has a middle level, how big the main text is.
 // The title is the text with the largest type (topmost on a tie). Boxes, not laid-out text, mark where content ends.
 // ponytail: a tall text box with short text counts as reaching its box bottom; measure text height if that misleads.
-export function composition(els: Element[], recipe: string | undefined, theme: Theme, centred = false, drawn = els, floorOf: (e: Element) => number = () => 0, opener = false): [RuleId, string, string?][] {
+export function composition(els: Element[], recipe: string | undefined, theme: Theme, centred = false, drawn = els, floorOf: (e: Element) => number = () => 0, opener = false, metrics = new Set<string>()): [RuleId, string, string?][] {
   const texts = textLeaves(els);
   if (!texts.length) return [];
   const title = mainText(texts);
@@ -134,7 +134,8 @@ export function composition(els: Element[], recipe: string | undefined, theme: T
       out.push(["weak-hierarchy", `${q(focal)} is ${fmt(top)}px and the next text ${fmt(next)}px (${fmt(top / next)}×); ${an(recipe)} slide needs its focal text ${ratio}× the next: enlarge it, shrink the rest, or move the rest to notes`, focal.id]);
     // A figure on a shown slide is its focal element: one that comes within a quarter of the title's size without
     // out-sizing it competes with the title (bars count: a bar comparison's values are its point).
-    const head = texts.find((e) => e.y < 140 && maxSize(e) >= 36 && !isKeyFigure(e));
+    // A plain-numbers metric (`metrics`) is a figure however it is written ("12~24%", "2/3"), never the title.
+    const head = texts.find((e) => e.y < 140 && maxSize(e) >= 36 && !isKeyFigure(e) && !metrics.has(e.id));
     const figs = texts.filter((e) => e !== head && isKeyFigure(e) && !furnitureBand(e));
     const big = figs.reduce<Element | undefined>((a, b) => (!a || maxSize(b) > maxSize(a) ? b : a), undefined);
     if (scaleOf(recipe) !== "read" && head && big && maxSize(big) <= maxSize(head) && maxSize(big) >= 0.75 * maxSize(head))
@@ -159,13 +160,14 @@ export function composition(els: Element[], recipe: string | undefined, theme: T
  * highlight, an accent series, a pie's first slice), a table with accent cells. The items of one row (value-2 and its
  * bar fill-2) are one place, as are the parts of one mark (now, now-line); a chart's highlight and a text that names it are one, as two charts highlighting the same
  * names are. More than color.accentUsesPerSlide.max is a warning. */
-export function accentUses(theme: Theme, els: Element[], groupOf: (id: string) => string): string | undefined {
+export function accentUses(theme: Theme, els: Element[], groupOf: (id: string) => string, bars = new Set<string>()): string | undefined {
   const accent = resolveColor(theme, "accent1").toLowerCase();
   const is = (c: Paint | undefined) => typeof c === "string" && (c === "accent1" || c.toLowerCase() === accent);
   const charts = els.filter((e): e is ChartEl => e.type === "chart" && chartColors(e, theme).some(is));
   const chartKey = (c: ChartEl) => (c.highlight?.length ? `chart:${[...c.highlight].sort().join("|")}` : `chart:${c.id}`);
   // One mark of one item: the same item number in one group (value-2, fill-2), else the same name stem (now, now-line).
-  const row = (e: Element) => `${groupOf(e.id) || e.id}|${/\d/.test(e.name) ? e.name.match(/\d+/g)!.join("-") : e.name.split("-")[0]}`;
+  // The lit rows of one plain-bars (`bars`: their fills and values) are one group set apart: one place.
+  const row = (e: Element) => bars.has(e.id) ? `${groupOf(e.id)}|bars` : `${groupOf(e.id) || e.id}|${/\d/.test(e.name) ? e.name.match(/\d+/g)!.join("-") : e.name.split("-")[0]}`;
   const places = new Map<string, string[]>();
   const add = (k: string, e: Element) => places.set(k, [...(places.get(k) ?? []), q(e)]);
   for (const c of charts) add(chartKey(c), c);

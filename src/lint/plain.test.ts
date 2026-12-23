@@ -170,3 +170,48 @@ describe("heavy-type and label styling", () => {
     expect(hits("shouty-copy", [text("t", 80, 200, 600, 40, [p("KEY FINDINGS", 20)])], "pitch")).toEqual([]);
   });
 });
+
+describe("a plain layout's own data and drawing (two blind trial builds)", () => {
+  /** Lint of a plain deck whose slide 0 is `component` filled with `text`, then `more` placed beside it. */
+  const built = (component: string, text: Record<string, string>, more: Element[] = [], edit: (d: Deck) => void = () => {}) => {
+    const r = applyOps(startingDeck(), [{ op: "insertComponent", slide: 0, component, text }]);
+    if (!r.ok) throw new Error(r.message);
+    r.deck.slides[0].elements.push(...more);
+    edit(r.deck);
+    return lintDeck(r.deck);
+  };
+  const rules = (ws: { rule: string }[], rule: string) => ws.filter((w) => w.rule === rule);
+  const SCORES = "Kakao\t66\nNaver\t14\nKT\t11\nSKT\t9\nLG\t8";
+
+  it("index-mark: a plain-bars value and a plain-table cell are quantities, not counters", () => {
+    expect(rules(built("plain-bars", { title: "점수", bars: SCORES, highlight: "4,5" }), "index-mark")).toEqual([]);
+    // A table cell "3" lit in the accent by hand.
+    const lit = (d: Deck) => { for (const e of leaves(d.slides[0])) if (e.name === "cell-1-2" && e.type === "text") e.paragraphs[0].runs[0].color = "accent1"; };
+    expect(rules(built("plain-table", { title: "횟수", table: "과제\t횟수\n예약\t3\n결제\t12" }, [], lit), "index-mark")).toEqual([]);
+    // The same numeral, lit, outside a layout's data slot is still a counter.
+    expect(hits("index-mark", [text("value-4", 600, 200, 100, 40, [p("9", 26, { color: "accent1" })])])).toHaveLength(1);
+  });
+
+  it("weak-hierarchy: plain-numbers' metrics are peers, none of them a title, however written", () => {
+    const ws = built("plain-numbers", { title: "효과", "metric-1": "12~24%", "label-1": "시간 절감", "metric-2": "40%", "label-2": "응답률", "metric-3": "2/3", "label-3": "만족한 사람" });
+    expect(rules(ws, "weak-hierarchy")).toEqual([]);
+    // A title text at the top that a figure as large competes with still is one.
+    expect(hits("weak-hierarchy", [text("title", 80, 64, 600, 116, [p("지금 상태", 96)]), text("figure", 80, 300, 600, 116, [p("40%", 96)])])).toHaveLength(1);
+  });
+
+  it("accent-uses: the lit rows of one plain-bars are one use of the accent", () => {
+    const red = (d: Deck) => { d.theme.colors.accent1 = "#e5484d"; };
+    expect(rules(built("plain-bars", { title: "점수", bars: SCORES, highlight: "2,3,4" }, [], red), "accent-uses")).toEqual([]);
+    const other = text("aside", 488, 600, 400, 40, [p("다른 강조", 24, { color: "accent1" })]);
+    expect(rules(built("plain-bars", { title: "점수", bars: SCORES, highlight: "2" }, [other], red), "accent-uses")).toHaveLength(1);
+  });
+
+  it("decor-line and boxed-text leave plain-free's own diagram alone, and still warn on a plain-list", () => {
+    const diagram = () => [shape("line-api", 600, 300, 200, 2, { geometry: "line" }), shape("line-db", 600, 360, 200, 2), shape("node", 600, 420, 300, 96, { stroke: { color: "text", width: 2 }, fill: "bg" }), text("node-label", 620, 440, 260, 40, [p("API 서버", 24)])];
+    const free = built("plain-free", { title: "구조" }, diagram());
+    expect([...rules(free, "decor-line"), ...rules(free, "boxed-text")]).toEqual([]);
+    const list = built("plain-list", { title: "구조", "item-1": "하나", "item-2": "둘" }, diagram());
+    expect(rules(list, "decor-line")).toHaveLength(1);
+    expect(rules(list, "boxed-text")).toHaveLength(1);
+  });
+});

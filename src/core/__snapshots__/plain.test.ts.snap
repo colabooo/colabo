@@ -1,0 +1,78 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`sources, code, a free right column and a table that steps down > plain-list without logos draws as it did before logos 1`] = `
+[
+  {
+    "h": 52,
+    "name": "title",
+    "text": "세 서비스",
+    "type": "text",
+    "w": 368,
+    "x": 80,
+    "y": 307,
+  },
+  {
+    "h": 34,
+    "name": "explain",
+    "text": "세 회사가 같은 일을 한다.",
+    "type": "text",
+    "w": 368,
+    "x": 80,
+    "y": 379,
+  },
+  {
+    "h": 45,
+    "name": "item-1",
+    "text": "에이닷",
+    "type": "text",
+    "w": 712,
+    "x": 488,
+    "y": 174,
+  },
+  {
+    "h": 39,
+    "name": "item-1-desc",
+    "text": "통화 요약과 일정",
+    "type": "text",
+    "w": 712,
+    "x": 488,
+    "y": 227,
+  },
+  {
+    "h": 45,
+    "name": "item-2",
+    "text": "카카오 톡비서",
+    "type": "text",
+    "w": 712,
+    "x": 488,
+    "y": 314,
+  },
+  {
+    "h": 39,
+    "name": "item-2-desc",
+    "text": "대화 속 할 일",
+    "type": "text",
+    "w": 712,
+    "x": 488,
+    "y": 367,
+  },
+  {
+    "h": 45,
+    "name": "item-3",
+    "text": "익시오",
+    "type": "text",
+    "w": 712,
+    "x": 488,
+    "y": 454,
+  },
+  {
+    "h": 39,
+    "name": "item-3-desc",
+    "text": "전화 비서",
+    "type": "text",
+    "w": 712,
+    "x": 488,
+    "y": 507,
+  },
+]
+`;

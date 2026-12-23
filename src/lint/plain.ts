@@ -21,12 +21,13 @@ export const isPlain = (recipe: string | undefined) => covers("plain.smallPrint.
 
 const SOURCES_TITLE = new Set(["출처", "참고 자료", "Sources", "References"]);
 /** The sources slide: inserted from plain-sources, or (built by hand) titled as one. */
-export const sourcesSlide = (slide: Slide, els: Element[]) =>
-  slide.elements.some((g) => g.type === "group" && (g.component?.id === "plain-sources" || g.name.replace(/-\d+$/, "") === "plain-sources"))
-  || els.some((e) => e.type === "text" && SOURCES_TITLE.has(text(e)));
+export const sourcesSlide = (slide: Slide, els: Element[]) => madeBy(slide, "plain-sources") || els.some((e) => e.type === "text" && SOURCES_TITLE.has(text(e)));
 
+const ofLayout = (g: Element, layout: string) => g.type === "group" && (g.component?.id === layout || g.name.replace(/-\d+$/, "") === layout);
+/** Whether the slide has a group inserted from `layout`. */
+const madeBy = (slide: Slide, layout: string) => slide.elements.some((g) => ofLayout(g, layout));
 /** The ids of the slots `name` matches in the slide's `layout` groups. */
-const slotsIn = (slide: Slide, layout: string, name: RegExp) => new Set(slide.elements.flatMap((g) => g.type === "group" && (g.component?.id === layout || g.name.replace(/-\d+$/, "") === layout)
+export const slotsIn = (slide: Slide, layout: string, name: RegExp) => new Set(slide.elements.flatMap((g) => g.type === "group" && ofLayout(g, layout)
   ? g.children.filter((e) => name.test(e.name)).map((e) => e.id) : []));
 /** The ids of the code a plain-code slide sets in the mono face: not label styling, and not words to read. */
 export const codeOf = (slide: Slide) => slotsIn(slide, "plain-code", /^code$/);
@@ -74,16 +75,18 @@ function pageMeta(els: Element[], sources: boolean, theme: Theme, recipe: string
 const ENCLOSED = /[\u2460-\u24FF\u2776-\u2793\u3251-\u32BF]/u;
 /** A counter alone: "01", "3", "1.", "2)", "03 /" (not "0", and not a bare two-digit figure such as "38", which is content). */
 const COUNTER = /^(0\d|[1-9]|\d{1,2}\s*[.)/])$/;
-/** index-mark: circled or enclosed numerals, and a numeral alone set as a counter (large or in an accent); a plain-numbers
- * metric (`metrics`) is a quantity, never a counter. */
-function indexMarks(els: Element[], theme: Theme, recipe: string, metrics: Set<string>): Hit[] {
+/** The ids of plain-numbers' metrics: peers, each a quantity. */
+export const metricsOf = (slide: Slide) => slotsIn(slide, "plain-numbers", /^metric-\d+$/);
+/** index-mark: circled or enclosed numerals, and a numeral alone set as a counter (large or in an accent); a plain
+ * layout's data slot (`data`: a metric, a bar's value, a table cell) is a quantity, never a counter. */
+function indexMarks(els: Element[], theme: Theme, recipe: string, data: Set<string>): Hit[] {
   const big = num("plain.indexMark.size.min", recipe), accent = theme.colors.accent1?.toLowerCase();
   const accented = (c: unknown) => typeof c === "string" && (c.startsWith("accent") || (!!accent && hexOf(theme, c)?.slice(0, 7).toLowerCase() === accent));
   return els.flatMap((e): Hit[] => {
     const t = text(e), m = ENCLOSED.exec(t);
     if (m) return [["index-mark", `${q(e)} numbers its item with "${m[0]}"; remove the numeral: the order is the order of the items`, e.id]];
     const runs = paras(e).flatMap((p) => p.runs).filter((r) => r.text.trim());
-    return e.type !== "table" && !metrics.has(e.id) && COUNTER.test(t) && (maxSize(e) >= big || runs.some((r) => accented(r.color))) ? [["index-mark", `${q(e)} is a counter ("${t}"); remove the numeral: the order is the order of the items`, e.id]] : [];
+    return e.type !== "table" && !data.has(e.id) && COUNTER.test(t) && (maxSize(e) >= big || runs.some((r) => accented(r.color))) ? [["index-mark", `${q(e)} is a counter ("${t}"); remove the numeral: the order is the order of the items`, e.id]] : [];
   });
 }
 
@@ -130,6 +133,7 @@ function plainType(els: Element[], theme: Theme, recipe: string, code: Set<strin
 /** Every plain rule on one slide; [] for a deck of another recipe or none. */
 export function plainRules(recipe: string | undefined, slide: Slide, els: Element[], theme: Theme): Hit[] {
   if (!recipe || !isPlain(recipe)) return [];
-  const sources = sourcesSlide(slide, els);
-  return [...decorLines(els, recipe), ...smallPrint(els, recipe), ...pageMeta(els, sources, theme, recipe), ...indexMarks(els, theme, recipe, slotsIn(slide, "plain-numbers", /^metric-\d+$/)), ...boxedText(slide, els, theme, recipe), ...plainType(els, theme, recipe, codeOf(slide))];
+  const sources = sourcesSlide(slide, els), free = madeBy(slide, "plain-free"); // plain-free's right column is the agent's diagram
+  const data = new Set([...metricsOf(slide), ...slotsIn(slide, "plain-bars", /^value-\d+$/), ...slotsIn(slide, "plain-table", /^cell-\d+-\d+$/)]);
+  return [...(free ? [] : decorLines(els, recipe)), ...smallPrint(els, recipe), ...pageMeta(els, sources, theme, recipe), ...indexMarks(els, theme, recipe, data), ...(free ? [] : boxedText(slide, els, theme, recipe)), ...plainType(els, theme, recipe, codeOf(slide))];
 }

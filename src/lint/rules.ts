@@ -18,7 +18,7 @@ import { placeholders, readingRole, readingSize, siblingSizes, unevenCells } fro
 import { slideRules, CENTRED, composition, accentUses, textDensity, doubleRules, heavyRows, chartScales, displayLeading } from "./composition";
 import { NOT_EXHIBITS, deckRules, OPENERS, furnitureMismatch } from "./deck";
 import { effectSlop, shoutyCopy, sideMargins, motionDuration, unevenGaps } from "./slop";
-import { isPlain, plainRules } from "./plain";
+import { isPlain, metricsOf, plainRules, slotsIn } from "./plain";
 
 export { RULE_IDS, wordCount } from "./common";
 export { textDensity } from "./composition";
@@ -245,7 +245,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     const layoutAt = (id: string) => { const g = slide.elements.find((e) => e.id === top.get(id)); return g?.type === "group" ? componentId(g.name) : undefined; };
     const behind = new Set(slide.elements.filter((e) => e.type === "group" && /^previous(-\d+)?$/.test(e.name)).flatMap((g) => leaves({ elements: [g] }).map((l) => l.id)));
     const floorOf = (e: Element) => { const r = readingRole(e, layoutAt(e.id), scaleOf(deck.recipe)); return readingFloor(deck.recipe, r === "caption" ? "read" : r); };
-    for (const [rule, message, element] of composition(els, deck.recipe, theme, centred, leaves(slide).filter((e) => !behind.has(e.id)), floorOf, OPENERS.has(layoutOf(slide) ?? ""))) push(rule, message, element);
+    for (const [rule, message, element] of composition(els, deck.recipe, theme, centred, leaves(slide).filter((e) => !behind.has(e.id)), floorOf, OPENERS.has(layoutOf(slide) ?? ""), metricsOf(slide))) push(rule, message, element);
     push("furniture-mismatch", furnitureMismatch(deck, slide));
     for (const [element, message] of doubleRules(els)) push("double-rule", message, element);
     for (const [element, message] of chartScales(els)) push("chart-scale", message, element);
@@ -256,7 +256,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     const leads = new Set(slide.elements.filter((g) => g.type === "group" && isLead(g.component?.id, g.component?.options.variant)).map((g) => g.id));
     for (const [element, message] of siblingSizes(els.filter((e) => !leads.has(top.get(e.id)!)), (id) => (top.get(id) === id ? "" : top.get(id) ?? ""))) push("sibling-size", message, element);
     for (const t of els) if (t.type === "table") push("sibling-size", unevenCells(t), t.id);
-    push("accent-uses", accentUses(theme, els, (id) => (top.get(id) === id ? "" : top.get(id) ?? "")));
+    push("accent-uses", accentUses(theme, els, (id) => (top.get(id) === id ? "" : top.get(id) ?? ""), slotsIn(slide, "plain-bars", /^(fill|value)-\d+$/)));
     // What the user locked is as they want it; nobody else can change it.
     const locked = new Set(walk(slide.elements).filter((n) => n.el.locked).flatMap((n) => leaves({ elements: [n.el] }).map((l) => l.id).concat(n.el.id))), free = els.filter((e) => !locked.has(e.id));
     for (const [element, message] of effectSlop(free)) push("effect-slop", message, element);

@@ -18,10 +18,10 @@ New decks are theme `plain`, recipe `plain`. Stay there unless the user names an
 | Content | Layout | Its other slots |
 |---|---|---|
 | The opening slide | `plain-cover` | `title` (required) 38 / 66, 2 · `subtitle` 78 / 134, 2 · `meta` 54 / 94, 1 (one grey line: date, name). No left column |
-| 2 to 5 points, steps, options | `plain-list` | `item-1..5` (`item-1` required) 42 / 74, 2: the SemiBold head · `item-1..5-desc` 52 / 90, 2: the line under it (or a second line in `item-n` after `\n`) · `conclusion` 42 / 74, 2 |
+| 2 to 5 points, steps, options | `plain-list` | `item-1..5` (`item-1` required) 42 / 74, 2: the SemiBold head · `item-1..5-desc` 52 / 90, 2: the line under it (or a second line in `item-n` after `\n`) · `conclusion` 42 / 74, 2 · images `logo-1..5`: a logo after the head |
 | 1 to 4 figures | `plain-numbers` | `metric-1..4` (`metric-1` required) 9 / 13, 1, the unit written in it ("203.3만", "31.0%") · `label-1..4` 52 / 90, 2 (a second line goes grey, as `sub-n`) · `focus`: the number in the accent (1 = first; none by default). Three numbers: one line per label (one second line in all fits) |
 | One sentence, a quotation, the close | `plain-statement` | `claim` (required) 66 / 117, 3, and at most 9 words Korean, 12 Latin (`words.statement.max`) · `by` 78 / 134, 2: who said it, and where · `explain` 176 / 300, 4. No title. A quotation in another language: the translation in `claim`, the original in `explain` |
-| Values to compare, on one unit | `plain-bars` | `bars` (required): 2 to 8 rows of label, tab, value, and a short note after a second tab; bars from zero · `highlight`: the one row to set apart ("3") · `caption` 58 / 98, 2, drawn above the bars |
+| Values to compare, on one unit | `plain-bars` | `bars` (required): 2 to 8 rows of label, tab, value, and a short note after a second tab; bars from zero · `highlight`: the row or rows to set apart ("3", or "2,3" for a group) · `caption` 58 / 98, 2, drawn above the bars |
 | Facts in rows and columns | `plain-table` | `table` (required): a header and 2 to 6 rows of 2 to 5 tab-separated cells, one line each across 712px (26px, down to 22): five columns hold short cells only. Name every header cell, the first too |
 | A picture or a screen | `plain-image` | `images: {"image": "<absolute path>"}`, shown whole, 712 × 480 at most · `caption` 62 / 106, 2 · `credit`: who took it and its licence. Never a decorative stock picture |
 | Code | `plain-code` | `code` (required): as given, indents kept, never wrapped; at 20px 55 characters a line, 19 lines |
@@ -38,8 +38,8 @@ New decks are theme `plain`, recipe `plain`. Stay there unless the user names an
 - and no shadows, gradients, icons or emoji.
 
 **Where things go instead.**
-- A source: in full with its URL in the notes of the slide that uses it, in the deck's language ("출처: …", "Source: …"); on the closing `plain-sources` slide one line, `author. (year). title. site.`, no URL. More go on a second one.
-- Cards, bands, step numbers, rules, a source line on every slide, even if the material asks: keep the content in the house form; source lines go to the notes.
+- A source: who and when in the notes of the slide that uses it, in the deck's language ("출처: 한겨레 2026.12.01"); in full with URLs once, in the first `plain-sources` slide's notes; on that slide one a line, `author. (year). title. site.`, no URL. More go on a second one.
+- Cards, bands, step numbers, rules, a source line on every slide, even if the material asks: keep the content in the house form.
 - A screenshot: one a slide in `plain-image`, cropped to the part that matters, never a grid of small ones.
 - Parts of a whole: a `plain-bars` row each, its share in the row's note (no stacked bars).
 - A date or a unit: the grey `note` under the title.

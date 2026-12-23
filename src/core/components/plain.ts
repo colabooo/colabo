@@ -85,7 +85,12 @@ const list: Build = (f, theme) => {
   const items = range(n).map((i) => {
     const s = LIST_SAMPLE[i] ?? LIST_SAMPLE[0], head = word(f, `item-${i + 1}`, s[0]), desc = word(f, `item-${i + 1}-desc`, s[1]);
     if (!head) fail(`insertComponent "${id}": item-${i + 1} is empty; give items 1 to ${n} in order`);
-    const h = line(id, `item-${i + 1}`, head, RX, RW, [32], 2, regular(1.4, { weight: sw }), theme);
+    // A logo (images logo-N) on the head's line, 12px after its text, as tall as the line and up to 200px wide, whole.
+    const aspect = Number(f[`logo-${i + 1}`]), lw = aspect > 0 ? Math.min(200, Math.round(45 * aspect)) : 0, st = regular(1.4, { weight: sw });
+    const hw = lw ? RW - 12 - lw : RW, t = line(id, `item-${i + 1}`, head, RX, hw, [32], 2, st, theme);
+    // shortcut: a head that wraps puts its logo after the column's end of its first line, not its measured first line.
+    const lx = RX + Math.min(hw, Math.ceil(width(head, 32, faceOf(theme, st)))) + 12;
+    const h: Block = lw ? { h: t.h, make: (y) => [...t.make(y), image(`logo-${i + 1}`, lx, y, lw, 45, { fit: "contain", radius: 0 })] } : t;
     return desc ? stack([h, 8, line(id, `item-${i + 1}-desc`, desc, RX, RW, [26], 2, regular(1.5), theme)]) : h;
   });
   const end = word(f, "conclusion", "");
@@ -245,8 +250,8 @@ const own = (c: Component, colors: Record<string, string> = {}): Component => ({
 export const PLAIN_COMPONENTS: Component[] = [
   own(adaptive("plain-cover", "Plain cover", "the house style's cover: the title large on the left, a subtitle under it, one grey meta line (a date and a name); nothing else", cover,
     { kind: "slide", required: ["title"], leading: ALL, limits: { title: [38, 66, 2], subtitle: [78, 134, 2], meta: [54, 94, 1] } })),
-  own(adaptive("plain-list", "Plain list", "the house style's list: the title, a grey note and the explaining text on the left; two to five items on the right, item-N's first line its head (SemiBold) and its next lines (or item-N-desc) the description, up to two lines; conclusion optional under them", list,
-    { kind: "slide", required: ["title", "item-1"], leading: ALL, slots: ["note", "conclusion", ...items(4, 5)], aliases: Object.fromEntries(range(5).map((i) => [`item-${i + 1}`, [`item-${i + 1}`, `item-${i + 1}-desc`]])),
+  own(adaptive("plain-list", "Plain list", "the house style's list: the title, a grey note and the explaining text on the left; two to five items on the right, item-N's first line its head (SemiBold) and its next lines (or item-N-desc) the description, up to two lines; conclusion optional under them; images logo-N put a logo after item-N's head", list,
+    { kind: "slide", required: ["title", "item-1"], leading: ALL, imageSlots: range(5).map((i) => `logo-${i + 1}`), slots: ["note", "conclusion", ...items(4, 5)], aliases: Object.fromEntries(range(5).map((i) => [`item-${i + 1}`, [`item-${i + 1}`, `item-${i + 1}-desc`]])),
       limits: { ...LEFT_LIMITS, "item-1..5": [42, 74, 2], "item-1..5-desc": [52, 90, 2], conclusion: [42, 74, 2] } })),
   own(adaptive("plain-numbers", "Plain numbers", "the house style's numbers: the title block on the left; one to four numbers on the right, each with label-N under it (a second line, or sub-N, in grey): one at 200px, two or three stacked at 96, four 2 × 2 at 72; write the unit as part of the number (\"203.3만\", \"31.0%\"), set at its size; focus (1 = first) sets that number apart, none by default", numbers,
     { kind: "slide", required: ["title", "metric-1"], leading: ALL, slots: ["note", "metric-4", "label-4", ...range(4).map((i) => `sub-${i + 1}`), "focus"], aliases: Object.fromEntries(range(4).map((i) => [`label-${i + 1}`, [`label-${i + 1}`, `sub-${i + 1}`]])),
@@ -259,7 +264,7 @@ export const PLAIN_COMPONENTS: Component[] = [
     { kind: "slide", required: ["title", "table"], leading: ALL, slots: ["note", "table"], keep: /^(head-\d+|cell-\d+-\d+)$/, data: "table", limits: LEFT_LIMITS })),
   own(adaptive("plain-image", "Plain image", "the house style's picture: the title block on the left; the image in the right column (up to 480px tall, whole, not cropped); caption optional under it", picture,
     { kind: "slide", required: ["title"], leading: ALL, slots: ["note", "caption"], limits: { ...LEFT_LIMITS, caption: [62, 106, 2] } })),
-  own(adaptive("plain-sources", "Plain sources", "the house style's last slide: a title (\"출처\") on the left, every source on the right at 20px, one a line as author. (year). title. site. without the URL (the full reference with its URL goes in the notes of the slide that uses it); about 14 one-line sources fit, the rest on a second sources slide. The lines draw sources-N", sources,
+  own(adaptive("plain-sources", "Plain sources", "the house style's last slide: a title (\"출처\") on the left, every source on the right at 20px, one a line as author. (year). title. site. without the URL (the full references with URLs go once in the first sources slide's notes; a slide's notes name its sources briefly); about 14 one-line sources fit, the rest on a second sources slide. The lines draw sources-N", sources,
     { kind: "slide", required: ["title", "sources"], leading: ALL, slots: ["note", "explain", "sources"], keep: /^sources-\d+$/, data: "sources", limits: { title: [27, 45, 3], sources: [476, 826, 14] } })),
   own(adaptive("plain-code", "Plain code", "the house style's code: the title block on the left; \"code\" on the right, the snippet as given (one line a \\n, leading spaces kept, never wrapped) in the theme's mono face at 24, 22 or 20px, the largest at which its longest line fits 712px; no syntax colours", code,
     { kind: "slide", required: ["title", "code"], leading: ALL, slots: ["note", "code"], limits: LEFT_LIMITS })),

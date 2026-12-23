@@ -171,6 +171,25 @@ describe("design knowledge base", () => {
     expect(n).toBeLessThanOrEqual(13_000);
   });
 
+  it("colabo-design's plain layout table states each layout's limits as the code holds them, and the statement's word budget", () => {
+    const md = read("skills/colabo-design/SKILL.md");
+    const cite = (text: string) => Object.fromEntries(text.split(" · ").flatMap((piece) => {
+      const m = /`([a-z0-9.-]+)`[^·]*?(\d+) \/ (\d+), (\d+)/.exec(piece);
+      return m ? [[m[1], [Number(m[2]), Number(m[3]), Number(m[4])]]] : [];
+    }));
+    const left = cite(md.split("\n").find((l) => l.includes("has the left column:"))!.split("has the left column:")[1]);
+    for (const c of BUILTIN_COMPONENTS.filter((c) => c.id.startsWith("plain-"))) {
+      const row = md.split("\n").find((l) => l.startsWith("| ") && l.split(" | ")[1] === `\`${c.id}\``);
+      expect(row, `no row for ${c.id}`).toBeDefined();
+      const own = cite(row!.split(" | ")[2]);
+      for (const [slot, lim] of Object.entries(c.limits ?? {})) expect(own[slot] ?? left[slot], `${c.id} ${slot}`).toEqual(lim);
+      for (const [slot, lim] of Object.entries(own)) expect(lim, `${c.id} ${slot}`).toEqual(c.limits?.[slot]);
+    }
+    for (const [slot, lim] of Object.entries(left)) expect(lim, `left column ${slot}`).toEqual(BUILTIN_COMPONENTS.find((c) => c.id === "plain-list")!.limits![slot]);
+    const { hangul, latin } = RULES["words.statement.max"].value as { hangul: number; latin: number };
+    expect(md).toContain(`at most ${hangul} words Korean, ${latin} Latin (\`words.statement.max\`)`);
+  });
+
   it("every skill file ships: install.rs compiles in each one under skills/", () => {
     const install = read("src-tauri/src/install.rs");
     const files = (dir: string): string[] => readdirSync(new URL(dir, root), { withFileTypes: true })

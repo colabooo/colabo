@@ -209,7 +209,10 @@ const table: Build = (f, theme) => {
 
 const picture: Build = (f, theme) => {
   const id = "plain-image", caption = word(f, "caption", "");
-  const pic: Block = { h: 480, make: (y) => [image("image", RX, y, RW, 480, { fit: "contain", radius: 0 })] };
+  // The picture's shape (`image`: its width / height, when known) at its largest inside 712 × 480, at the column's left,
+  // so its left edge is the caption's.
+  const k = Number(f.image), w = k > 0 ? Math.min(RW, Math.round(480 * k)) : RW, h = k > 0 ? Math.min(480, Math.round(RW / k)) : 480;
+  const pic: Block = { h, make: (y) => [image("image", RX, y, w, h, { fit: "contain", radius: 0 })] };
   return beside(left(id, f, theme), centre(id, stack([pic, ...(caption ? [12, line(id, "caption", caption, RX, RW, [22], 2, regular(1.5, { color: "muted" }), theme)] : [])]), "the picture and its caption"));
 };
 

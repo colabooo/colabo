@@ -1,5 +1,42 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`sources, code, a free right column and a table that steps down > plain-image without a known picture draws the 712 × 480 box as before 1`] = `
+[
+  {
+    "h": 52,
+    "name": "title",
+    "type": "text",
+    "w": 368,
+    "x": 80,
+    "y": 307,
+  },
+  {
+    "h": 34,
+    "name": "explain",
+    "type": "text",
+    "w": 368,
+    "x": 80,
+    "y": 379,
+  },
+  {
+    "h": 480,
+    "name": "image",
+    "type": "image",
+    "w": 712,
+    "x": 488,
+    "y": 98,
+  },
+  {
+    "h": 33,
+    "name": "caption",
+    "type": "text",
+    "w": 712,
+    "x": 488,
+    "y": 590,
+  },
+]
+`;
+
 exports[`sources, code, a free right column and a table that steps down > plain-list without logos draws as it did before logos 1`] = `
 [
   {

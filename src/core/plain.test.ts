@@ -503,4 +503,31 @@ describe("sources, code, a free right column and a table that steps down", () =>
     // Lint takes the head and its logo for one line, not two parts on top of each other.
     expect(lintDeck(r.deck).filter((w) => w.element === images[0].id || w.element === head.id)).toEqual([]);
   });
+
+  const PIC = { title: "새 접수 화면", explain: "한 화면에서 모두 접수한다.", caption: "접수 화면" };
+  const geometry = (d: Deck) => parts(d).map(({ name, type, x, y, w, h }) => ({ name, type, x, y, w, h }));
+  it("plain-image without a known picture draws the 712 × 480 box as before", () => {
+    const r = put("plain-image", PIC);
+    if (!r.ok) throw new Error(r.message);
+    expect(geometry(r.deck)).toMatchSnapshot();
+  });
+
+  it("plain-image sets its box to the picture's shape, at the column's left, the caption 12px under it", async () => {
+    const box = async (w: number, h: number) => {
+      const r = applyOps(startingDeck(), [insert(0, "plain-image", PIC, { image: await putAsset(png(w, h)) })]);
+      if (!r.ok) throw new Error(r.message);
+      const img = parts(r.deck).find((e) => e.type === "image")!, cap = part(r.deck, "caption");
+      expect(cap.y).toBe(img.y + img.h + 12);
+      expect(cap.x).toBe(488);
+      return { x: img.x, w: img.w, h: img.h, deck: r.deck };
+    };
+    expect(await box(400, 300)).toMatchObject({ x: 488, w: 640, h: 480 });
+    const wide = await box(900, 300);
+    expect(wide).toMatchObject({ x: 488, w: 712, h: 237 });
+    // A replace with a new caption keeps the picture and its shape.
+    const r = applyOps(wide.deck, [{ op: "insertComponent", slide: 0, component: "plain-image", replace: "plain-image", text: { caption: "새 캡션" } }]);
+    if (!r.ok) throw new Error(r.message);
+    const img = parts(r.deck).find((e) => e.type === "image")!;
+    expect({ w: img.w, h: img.h, caption: part(r.deck, "caption").y - img.y - img.h }).toEqual({ w: 712, h: 237, caption: 12 });
+  });
 });

@@ -488,8 +488,9 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   // A built-in that adapts draws itself for what is filled in: items left out go, short text sets larger.
   const given = Object.fromEntries(fills.map(([slot, v]) => [slot, asText(v)]));
   if (left.has("unit")) given.unit = ""; // no line, and no room kept for one
-  // A logo slot (plain-list's logo-N) reaches the build as its picture's width / height, which sizes the logo's box.
-  const logos = Object.fromEntries(Object.entries(imagesIn).flatMap(([k, id]) => { const a = /^logo-\d+$/.test(k) && getAsset(id); return a ? [[k, String(a.width / a.height)]] : []; }));
+  // plain-list's logo-N and plain-image's image reach the build as their picture's width / height, which sizes the box;
+  // an insert without words stays the preview.
+  const logos = !Object.values(given).some((v) => v.trim()) ? {} : Object.fromEntries(Object.entries(imagesIn).flatMap(([k, id]) => { const a = (/^logo-\d+$/.test(k) || (c.id === "plain-image" && k === "image")) && getAsset(id); return a ? [[k, String(a.width / a.height)]] : []; }));
   let children = structuredClone(design.build ? design.build({ ...given, ...logos }, deck.theme, op.fit, ts, deck.recipe, room) : design.elements);
   // A body layout given a title draws the recipe's content title over itself (r3 C3), its block laid out under it.
   const titled = takesTitle(c, ts) && !!given.title?.trim();

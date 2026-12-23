@@ -3,6 +3,7 @@
   "rules": {
     "words.max": {
       "value": {
+        "plain": 30,
         "keynote": 12,
         "launch": 12,
         "pitch": 30,
@@ -25,6 +26,7 @@
     },
     "words.target": {
       "value": {
+        "plain": 20,
         "keynote": 6,
         "launch": 6,
         "pitch": 20,
@@ -102,6 +104,7 @@
     },
     "type.focal.min": {
       "value": {
+        "plain": 40,
         "keynote": 64,
         "launch": 64,
         "pitch": 56,
@@ -118,10 +121,11 @@
       "status": "existing",
       "source": "study §3.1 (feature names ≈100px = 14% of height), §4.2 H2 (statement ink 55–73px), §5.5 item 2 (IR titles 22–43px)",
       "confidence": "estimated",
-      "note": "The largest text on a slide that has no chart, table or image. Covers, sections, statements and numbers."
+      "note": "The largest text on a slide that has no chart, table or image. Covers, sections, statements and numbers. plain 40: its titles are the focal size and its content is not set larger than they are (the owner: 제목이 아닌 내용은 글자 너무 많이 키우진 마)."
     },
     "type.focalRatio.min": {
       "value": {
+        "plain": 1.0,
         "keynote": 2.5,
         "launch": 2.5,
         "pitch": 2.0,
@@ -138,10 +142,11 @@
       "status": "existing",
       "source": "study §3.1 K2 (number : caption 6.4 : 1), §4.2 H2 (7 : 1), §5.5 item 1 (verdict : body 1.3–1.5)",
       "confidence": "measured",
-      "note": "Focal text size / next-largest text size, on slides without a chart, table or image (lint weak-hierarchy). A next text already at its own reading floor (type.body.min, type.support.min for a supporting line, type.kicker.min for a kicker) passes whatever the ratio: the floor wins, and type.focal.min keeps the focal text large. So a title over body text, or a statement over its 36px line, can meet it. A deck without a recipe keeps the old check: a 48–71px title over only 24px-or-smaller text."
+      "note": "Focal text size / next-largest text size, on slides without a chart, table or image (lint weak-hierarchy). A next text already at its own reading floor (type.body.min, type.support.min for a supporting line, type.kicker.min for a kicker) passes whatever the ratio: the floor wins, and type.focal.min keeps the focal text large. So a title over body text, or a statement over its 36px line, can meet it. A deck without a recipe keeps the old check: a 48–71px title over only 24px-or-smaller text. plain 1: content beside a 40px title is not enlarged to out-size it."
     },
     "type.body.min": {
       "value": {
+        "plain": 24,
         "keynote": 28,
         "launch": 28,
         "pitch": 22,
@@ -163,6 +168,7 @@
     },
     "type.support.min": {
       "value": {
+        "plain": 24,
         "keynote": 36,
         "launch": 36,
         "pitch": 28,
@@ -180,6 +186,7 @@
     },
     "type.kicker.min": {
       "value": {
+        "plain": 24,
         "keynote": 28,
         "launch": 28,
         "pitch": 22,
@@ -196,7 +203,10 @@
       "note": "A kicker over a heading, a cover's label, a closing URL, a small name under a bar or a spec over its name: words the audience reads, at the body minimum (the label role of the deck's scale). Furniture, credits, sources, units and axis text stay at type.caption.min. Read decks keep their label size."
     },
     "type.caption.min": {
-      "value": 14,
+      "value": {
+        "plain": 20,
+        "none": 14
+      },
       "unit": "px",
       "enforcedBy": [
         "lint:small-text"
@@ -204,7 +214,7 @@
       "status": "existing",
       "source": "study §5.5 item 4 (sources 10–12px measured; kept at 14 for screen and PPTX legibility)",
       "confidence": "convention",
-      "note": "Source, note, axis and furniture text; lint small-text warns below it anywhere."
+      "note": "Source, note, axis and furniture text; lint small-text warns below it anywhere. plain: 20 (nothing small on its slides, its sources slide included)."
     },
     "ko.tracking": {
       "value": {
@@ -275,6 +285,7 @@
     },
     "color.accentHues.max": {
       "value": {
+        "plain": 1,
         "keynote": 1,
         "launch": 1,
         "pitch": 1,
@@ -347,7 +358,10 @@
       "note": "Distinct slide backgrounds in a deck (bg, surface, inverted or accent panel, a gradient counts as one)."
     },
     "deck.layoutRepeat.max": {
-      "value": 1,
+      "value": {
+        "plain": 0,
+        "none": 1
+      },
       "unit": "count",
       "enforcedBy": [
         "lint:layout-repeat"
@@ -355,7 +369,7 @@
       "status": "existing",
       "source": "first study §3.5; study §4.2 H2 (step builds repeat one slide 3–6 times)",
       "confidence": "convention",
-      "note": "No layout twice in a row — except a step run (deck.stepRun.max), which counts as one slide. Report and IR pages are exempt as today."
+      "note": "No layout twice in a row — except a step run (deck.stepRun.max), which counts as one slide. Report and IR pages are exempt as today. plain 0: no limit (one composition repeated is the house style)."
     },
     "deck.stepRun.max": {
       "value": 6,
@@ -370,6 +384,7 @@
     },
     "deck.compositionRun.max": {
       "value": {
+        "plain": 0,
         "keynote": 3,
         "launch": 3,
         "pitch": 3,
@@ -383,13 +398,19 @@
       "status": "existing",
       "source": "plan repo specs/design-system.md 2 (keynote-noir: 7 of 10 slides share title-top-left + body); study §7.1",
       "confidence": "estimated",
-      "note": "Consecutive slides whose biggest text sits top-left at title size over a body block. Recipes not listed are exempt (report, ir, review pages are meant to repeat)."
+      "note": "Consecutive slides whose biggest text sits top-left at title size over a body block. Recipes not listed are exempt (report, ir, review pages are meant to repeat). plain 0: no limit (its one composition repeated is the point)."
     },
     "deck.sectionEvery": {
-      "value": [
-        4,
-        8
-      ],
+      "value": {
+        "plain": [
+          0,
+          0
+        ],
+        "none": [
+          4,
+          8
+        ]
+      },
       "unit": "count",
       "enforcedBy": [
         "lint:deck-rhythm"
@@ -397,10 +418,25 @@
       "status": "existing",
       "source": "first study §3.5; study §4.2 H1–H2 (agenda returns before every section)",
       "confidence": "convention",
-      "note": "Content slides between section openers. Step runs count once."
+      "note": "Content slides between section openers. Step runs count once. plain [0, 0]: no section breaks asked for (the reference decks have none)."
+    },
+    "title.labelWarn": {
+      "value": {
+        "plain": false,
+        "none": true
+      },
+      "unit": "flag",
+      "enforcedBy": [
+        "lint:label-title"
+      ],
+      "status": "existing",
+      "source": "house style (plain titles are short labels: 지금 상태: 출시 3일)",
+      "confidence": "convention",
+      "note": "Whether a label title (a noun phrase, no number or verb) is flagged; plain's titles are labels on purpose, its explaining text says the point."
     },
     "layout.balance.min": {
       "value": {
+        "plain": 70,
         "none": 70,
         "keynote": 70,
         "launch": 70,
@@ -421,7 +457,10 @@
       "note": "Where the lowest content box should reach on a content slide, in every recipe (r3 C9: the table said pitch was exempt while lint held it to 70%); in a read deck text counts by its estimated lines, not its box, and its openers and closings keep the plain 70. Covers, centred statements and layouts, and full images are exempt. Read decks: 77% of the height (y 554) is 80% of a report page's body area (y 244–632)."
     },
     "layout.reach.min": {
-      "value": 55,
+      "value": {
+        "plain": 0,
+        "none": 55
+      },
       "unit": "percent-of-width",
       "enforcedBy": [
         "lint:vertical-balance"
@@ -429,7 +468,7 @@
       "status": "existing",
       "source": "round r1 blind test (a list block on the left with the right 60% empty read as unfinished)",
       "confidence": "convention",
-      "note": "How far right the content of a left-aligned text slide (three texts or more, no picture, chart or table) should reach; centred blocks, covers and sections are exempt."
+      "note": "How far right the content of a left-aligned text slide (three texts or more, no picture, chart or table) should reach; centred blocks, covers and sections are exempt. plain 0: its content sits in the right two thirds from x 488 and is as long as its words; a short list there is the house style, not an empty right side."
     },
     "layout.doubleRule.gap": {
       "value": 32,
@@ -444,6 +483,10 @@
     },
     "pace.secondsPerSlide": {
       "value": {
+        "plain": [
+          30,
+          90
+        ],
         "keynote": [
           15,
           30
@@ -488,6 +531,7 @@
     },
     "pace.aim": {
       "value": {
+        "plain": 60,
         "keynote": 24,
         "launch": 24,
         "pitch": 60,
@@ -508,6 +552,7 @@
     },
     "chart.axis": {
       "value": {
+        "plain": "minimal",
         "keynote": "none",
         "launch": "none",
         "pitch": "minimal",
@@ -529,6 +574,7 @@
     },
     "chart.valueLabels": {
       "value": {
+        "plain": "all",
         "keynote": "focus",
         "launch": "focus",
         "pitch": "all",
@@ -549,6 +595,7 @@
     },
     "chart.labelAll.max": {
       "value": {
+        "plain": 5,
         "keynote": 5,
         "launch": 5,
         "pitch": 5,
@@ -566,6 +613,7 @@
     },
     "chart.categories.max": {
       "value": {
+        "plain": 8,
         "keynote": 5,
         "launch": 5,
         "pitch": 8,
@@ -608,6 +656,7 @@
     },
     "chart.unitLine": {
       "value": {
+        "plain": true,
         "keynote": false,
         "launch": false,
         "pitch": true,
@@ -838,6 +887,7 @@
     },
     "verdict.required": {
       "value": {
+        "plain": false,
         "keynote": false,
         "launch": false,
         "pitch": false,
@@ -858,6 +908,7 @@
     },
     "closing.thanksOnly": {
       "value": {
+        "plain": false,
         "ir": true
       },
       "unit": "flag",

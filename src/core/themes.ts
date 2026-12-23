@@ -15,6 +15,9 @@ type Fonts = Theme["fonts"];
 const sans: Fonts = { heading: "Pretendard", body: "Pretendard" }; // headings 700 unless a theme says otherwise
 const mono = "JetBrains Mono";
 export const THEMES = [
+  { id: "plain", mood: "white with black type and one grey, no accent colour until the subject needs one; Pretendard SemiBold headings; the default for any deck",
+    colors: { bg: "#ffffff", surface: "#f2f2f2", text: "#000000", muted: "#757575", accent1: "#1e1e1e", accent2: "#757575", accent3: "#e6e6e6", receded: "#e6e6e6" },
+    fonts: { ...sans, headingWeight: 600 } },
   { id: "ink", mood: "light, warm paper with ink-black text and a vermilion accent; Pretendard Bold headings; editorial, culture, essays, reports",
     colors: { bg: "#fbf9f6", surface: "#f1ede6", text: "#1a1a1a", muted: "#5e5a54", accent1: "#c2321b", accent2: "#2f2f2f", accent3: "#9a8f80" },
     fonts: sans },
@@ -66,7 +69,7 @@ export const THEMES = [
 ] as const satisfies readonly { id: string; mood: string; colors: Record<string, string>; fonts: Fonts; gradients?: Theme["gradients"] }[];
 export type ThemeId = (typeof THEMES)[number]["id"];
 export const THEME_IDS = THEMES.map((p) => p.id);
-export const DEFAULT_THEME: ThemeId = "ink";
+export const DEFAULT_THEME: ThemeId = "plain";
 
 export function presetTheme(id: ThemeId): Theme {
   const p = THEMES.find((p) => p.id === id)!;
@@ -98,4 +101,4 @@ export function themeName(theme: Theme): string | undefined {
 
 /** The deck the app opens with and deck_new makes. newDeck() keeps the plain palette that tests, golden exports and
  * PPTX token fallbacks are written against. */
-export const startingDeck = (): Deck => ({ ...newDeck(), theme: presetTheme(DEFAULT_THEME) });
+export const startingDeck = (): Deck => ({ ...newDeck(), theme: presetTheme(DEFAULT_THEME), recipe: "plain" });

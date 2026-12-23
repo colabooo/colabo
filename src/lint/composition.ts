@@ -98,7 +98,7 @@ export function composition(els: Element[], recipe: string | undefined, theme: T
   // Dimmed items of a list in focus take their place too (`drawn`: every leaf but a dimmed copy of the slide before).
   const block = textLeaves(drawn).filter((e) => !furnitureBand(e) && !FURNITURE.has(e.name) && !isSeq(e));
   if (!rich && block.length >= 3 && !block.every((e) => paras(e).every((p) => p.align === "center"))) {
-    const right = Math.max(...drawn.filter((e) => !fullSlide(e) && !furnitureBand(e) && !FURNITURE.has(e.name)).map((e) => inkRight(e, theme))), reach = num("layout.reach.min");
+    const right = Math.max(...drawn.filter((e) => !fullSlide(e) && !furnitureBand(e) && !FURNITURE.has(e.name)).map((e) => inkRight(e, theme))), reach = num("layout.reach.min", recipe);
     if (right < (reach / 100) * SLIDE_W)
       out.push(["vertical-balance", `the text ends at about x=${Math.round(right)} (${Math.round((right / SLIDE_W) * 100)}% of the width; the content should reach ${reach}%), leaving the right ${Math.round(SLIDE_W - right)}px empty; set the block larger, give it a figure or a second column, or centre it`]);
   }
@@ -149,8 +149,9 @@ export function composition(els: Element[], recipe: string | undefined, theme: T
   if (total >= 10 && small * 2 > total && (!rich || small > 20) && !(recipe && scaleOf(recipe) !== "read"))
     out.push(["small-text", recipe ? `${small} of ${total} words outside the title are under ${min}px; set main text at ${min}px or more (${recipe}) and keep smaller sizes for captions and sources`
       : `${small} of ${total} words outside the title are ${min - 1}px or smaller; set main text at 24px or more and keep ${min - 1}px for captions and sources`]);
-  const tiny = texts.filter((e) => paras(e).some((p) => p.runs.some((r) => r.text.trim() && (r.size ?? RUN_SIZE) < num("type.caption.min"))));
-  for (const e of tiny) out.push(["small-text", `${q(e)} has text under ${num("type.caption.min")}px; nothing on a slide reads smaller than that, sources and furniture included`, e.id]);
+  const least = (_e: Element) => num("type.caption.min", recipe);
+  const tiny = texts.filter((e) => paras(e).some((p) => p.runs.some((r) => r.text.trim() && (r.size ?? RUN_SIZE) < least(e))));
+  for (const e of tiny) out.push(["small-text", `${q(e)} has text under ${least(e)}px; nothing on a slide reads smaller than that, sources and furniture included`, e.id]);
   return out;
 }
 /** The places a slide shows accent1: a text with an accent run, an accent shape, a chart that shows the accent (its
@@ -187,7 +188,7 @@ export function accentUses(theme: Theme, els: Element[], groupOf: (id: string) =
 export function textDensity(deck: Deck, slide: Slide, els = (() => { const dimmed = dimmedLeaves(slide); return leaves(slide).filter((e) => !dimmed.has(e.id)); })()) {
   const body = els.filter((e) => !furnitureBand(e)), recipe = deck.recipe;
   const statements = els.filter((e) => STATEMENT_SLOTS.has(e.name)).map((e) => { const t = paragraphsToText(paras(e)); return { el: e, words: wordCount(t), max: num("words.statement.max", HANGUL.test(t) ? "hangul" : "latin") }; }).filter((x) => x.words > 0);
-  return { words: words(body), max: num("words.max", recipe), target: num("words.target", recipe), by: wordsBy(body), exempt: layoutOf(slide) === "recap-grid" ? "a recap grid names everything: no word budget" : undefined, statements };
+  return { words: words(body), max: num("words.max", recipe), target: num("words.target", recipe), by: wordsBy(body), exempt: layoutOf(slide) === "recap-grid" ? "a recap grid names everything: no word budget" : layoutOf(slide) === "plain-sources" ? "a sources slide lists every source in full: no word budget" : undefined, statements };
 }
 
 // Horizontal rules: flat lines, and a table's top, header and bottom rules (ruled) or its top edge (grid).

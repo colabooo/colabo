@@ -8,27 +8,32 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 
 "–": the rule does not apply to that recipe. A deck without a recipe uses the `none` column where a rule has one (see the next table), else today's defaults.
 
-| key | keynote | launch | pitch | editorial | lesson | report | ir | review | unit |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `words.max` | 12 | 12 | 30 | 30 | 40 | 70 | 80 | 60 | words |
-| `words.target` | 6 | 6 | 20 | 20 | 25 | 50 | 50 | 40 | words |
-| `type.focal.min` | 64 | 64 | 56 | 56 | 48 | 32 | 32 | 32 | px |
-| `type.focalRatio.min` | 2.5 | 2.5 | 2 | 2 | 1.8 | 1.3 | 1.3 | 1.3 | ratio |
-| `type.body.min` | 28 | 28 | 22 | 22 | 22 | 18 | 16 | 18 | px |
-| `type.support.min` | 36 | 36 | 28 | 28 | 28 | – | – | – | px |
-| `type.kicker.min` | 28 | 28 | 22 | 22 | 22 | – | – | – | px |
-| `color.accentHues.max` | 1 | 1 | 1 | 1 | 2 | 2 | 5 | 2 | count |
-| `deck.compositionRun.max` | 3 | 3 | 3 | 3 | 4 | – | – | – | count |
-| `layout.balance.min` | 70 | 70 | 70 | 70 | 70 | 77 | 77 | 77 | percent-of-height |
-| `pace.secondsPerSlide` | 15–30 | 15–30 | 30–90 | 40–90 | 60–120 | 60–180 | 60–180 | 60–180 | seconds |
-| `pace.aim` | 24 | 24 | 60 | 60 | 90 | 120 | 120 | 120 | seconds |
-| `chart.axis` | none | none | minimal | minimal | full | minimal | none | full | mode |
-| `chart.valueLabels` | focus | focus | all | all | all | all | ends | all | mode |
-| `chart.labelAll.max` | 5 | 5 | 5 | 5 | 5 | – | – | – | count |
-| `chart.categories.max` | 5 | 5 | 8 | 8 | 10 | 12 | 8 | 12 | count |
-| `chart.unitLine` | no | no | yes | yes | yes | yes | yes | yes | flag |
-| `verdict.required` | no | no | no | no | no | yes | yes | yes | flag |
-| `closing.thanksOnly` | – | – | – | – | – | – | yes | – | flag |
+| key | plain | keynote | launch | pitch | editorial | lesson | report | ir | review | unit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `words.max` | 30 | 12 | 12 | 30 | 30 | 40 | 70 | 80 | 60 | words |
+| `words.target` | 20 | 6 | 6 | 20 | 20 | 25 | 50 | 50 | 40 | words |
+| `type.focal.min` | 40 | 64 | 64 | 56 | 56 | 48 | 32 | 32 | 32 | px |
+| `type.focalRatio.min` | 1 | 2.5 | 2.5 | 2 | 2 | 1.8 | 1.3 | 1.3 | 1.3 | ratio |
+| `type.body.min` | 24 | 28 | 28 | 22 | 22 | 22 | 18 | 16 | 18 | px |
+| `type.support.min` | 24 | 36 | 36 | 28 | 28 | 28 | – | – | – | px |
+| `type.kicker.min` | 24 | 28 | 28 | 22 | 22 | 22 | – | – | – | px |
+| `type.caption.min` | 20 | – | – | – | – | – | – | – | – | px |
+| `color.accentHues.max` | 1 | 1 | 1 | 1 | 1 | 2 | 2 | 5 | 2 | count |
+| `deck.layoutRepeat.max` | 0 | – | – | – | – | – | – | – | – | count |
+| `deck.compositionRun.max` | 0 | 3 | 3 | 3 | 3 | 4 | – | – | – | count |
+| `deck.sectionEvery` | 0–0 | – | – | – | – | – | – | – | – | count |
+| `title.labelWarn` | no | – | – | – | – | – | – | – | – | flag |
+| `layout.balance.min` | 70 | 70 | 70 | 70 | 70 | 70 | 77 | 77 | 77 | percent-of-height |
+| `layout.reach.min` | 0 | – | – | – | – | – | – | – | – | percent-of-width |
+| `pace.secondsPerSlide` | 30–90 | 15–30 | 15–30 | 30–90 | 40–90 | 60–120 | 60–180 | 60–180 | 60–180 | seconds |
+| `pace.aim` | 60 | 24 | 24 | 60 | 60 | 90 | 120 | 120 | 120 | seconds |
+| `chart.axis` | minimal | none | none | minimal | minimal | full | minimal | none | full | mode |
+| `chart.valueLabels` | all | focus | focus | all | all | all | all | ends | all | mode |
+| `chart.labelAll.max` | 5 | 5 | 5 | 5 | 5 | 5 | – | – | – | count |
+| `chart.categories.max` | 8 | 5 | 5 | 8 | 8 | 10 | 12 | 8 | 12 | count |
+| `chart.unitLine` | yes | no | no | yes | yes | yes | yes | yes | yes | flag |
+| `verdict.required` | no | no | no | no | no | no | yes | yes | yes | flag |
+| `closing.thanksOnly` | no | – | – | – | – | – | – | yes | – | flag |
 
 ## Fixed values and bands
 
@@ -37,7 +42,6 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `words.statement.max` | latin 12, hangul 9 | words |
 | `words.actionTitle` | latin 8–18, hangul 6–14 | words |
 | `words.labelTitle` | latin 1–8, hangul 2–5 | words |
-| `type.caption.min` | 14 | px |
 | `ko.tracking` | display -10, title -10, body 0 | em/1000 |
 | `ko.unitScale` | 0.5 | ratio |
 | `align.centerMaxWords` | latin 8, hangul 7 | words |
@@ -47,10 +51,7 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `contrast.text.min` | normal 4.5, large 3 | contrast |
 | `emphasis.dimOpacity` | min 0.2, default 0.3, max 0.35 | opacity |
 | `deck.backgroundStates.max` | 3 | count |
-| `deck.layoutRepeat.max` | 1 | count |
 | `deck.stepRun.max` | 6 | count |
-| `deck.sectionEvery` | 4–8 | count |
-| `layout.reach.min` | 55 | percent-of-width |
 | `layout.doubleRule.gap` | 32 | px |
 | `chart.pie.maxSlices` | 6 | count |
 | `chart.series.max` | 4 | count |
@@ -78,11 +79,11 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `margin.side.tolerance` | 16 | px |
 | `layout.gap.tolerance` | 8 | px |
 
-Decks without a recipe: `words.max` 40, `words.target` 30, `type.body.min` 19, `layout.balance.min` 70.
+Decks without a recipe: `words.max` 40, `words.target` 30, `type.body.min` 19, `type.caption.min` 14, `deck.layoutRepeat.max` 1, `deck.sectionEvery` 4–8, `title.labelWarn` yes, `layout.balance.min` 70, `layout.reach.min` 55.
 
 ## Type scales
 
-Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson talk, report read, ir read, review read; no recipe: talk. Cells: size px · weight · line height · tracking (em/1000). Heading-font roles (hero, display, statement, title) take the theme's heading weights. Component slots set these for you; the fitter steps a slot down inside its role's range.
+Recipe → scale: plain talk, keynote show, launch show, pitch talk, editorial talk, lesson talk, report read, ir read, review read; no recipe: talk. Cells: size px · weight · line height · tracking (em/1000). Heading-font roles (hero, display, statement, title) take the theme's heading weights. Component slots set these for you; the fitter steps a slot down inside its role's range.
 
 ### show
 
@@ -127,6 +128,20 @@ Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson 
 | data | 16–18 · 400 · 1.2 · 0 | 16–18 · 400 · 1.3 · 0 | chart value labels and axis text |
 
 ## Recipes
+
+### plain
+
+the default: any talk, class presentation or report shown on a screen and sent as a file. Scale talk; themes plain; mix statement 0.15 / evidence 0.8 / breather 0.05.
+
+- `open` 1–1: `plain-cover`
+- `body` 2–40: `plain-list`, `plain-numbers`, `plain-bars`, `plain-table`, `plain-statement`, `plain-image` — one composition repeated: the title on the left third, the content on the right two thirds
+- `close` 0–1: `plain-statement`
+- `sources` 0–1: `plain-sources` — the sources in full; each slide's own go in its notes
+- Length: aim 1 slide a minute of talk (0.7 for an audience that needs a slower pace, 2 at most), a step run once; `outline` says the count for your `minutes` once they are set.
+- Titles: one line at 56px holds about 26 Hangul characters, spaces included (36 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
+- Motion: transition none; builds none.
+- Furniture: page numbers no, section label no, deck mark no, source notes.
+- Backgrounds: 1 (the page background only).
 
 ### keynote
 

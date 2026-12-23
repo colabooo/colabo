@@ -12,6 +12,7 @@
     "data": "chart value labels and axis text"
   },
   "recipeScale": {
+    "plain": "talk",
     "keynote": "show", "launch": "show",
     "pitch": "talk", "editorial": "talk", "lesson": "talk",
     "report": "read", "ir": "read", "review": "read"

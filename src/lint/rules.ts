@@ -10,7 +10,7 @@ import { contrastRatio } from "../core/color";
 import { getAsset } from "../core/assets";
 import { imageSourceRect } from "../core/image";
 import { LAYOUT_IDS, QUALIFIER_LEAD, isLead, inBand, inkOf } from "../core/components";
-import { KB_RECIPES, num, readingFloor, scaleOf } from "../kb";
+import { KB_RECIPES, flag, num, readingFloor, scaleOf } from "../kb";
 import { type RuleId, paras, hasText, q, an, fmt, together, maxSize, furnitureBand, textLeaves, mainText, SEQUENCE_NUMBER, KEY_NUMBER, layoutOf, FURNITURE, sparseSlide, dimmedLeaves } from "./common";
 import { hexOf, paintHexes, contrast, isPurple, PURPLE } from "./paint";
 import { gradientUse, textOnImage, photoTreatment } from "./photo";
@@ -215,8 +215,9 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     // A key number is a text that is only a figure ("38%", "31만 개", "$4.2M") at 64px or more, not a sentence with a
     // number in it ("8년 뒤 두 배로", "3분기 실적").
     const numberText = texts.some((e) => maxSize(e) >= 64 && KEY_NUMBER.test(paragraphsToText(paras(e)).trim()) && !SEQUENCE_NUMBER.test(paragraphsToText(paras(e)).trim()));
-    const sourced = texts.some((e) => /^source/i.test(e.name) || SOURCE_LINE.test(paragraphsToText(paras(e))));
-    const required = KB_RECIPES.find((r) => r.id === deck.recipe)?.furniture.source === "required";
+    const kept = KB_RECIPES.find((r) => r.id === deck.recipe)?.furniture.source, required = kept === "required";
+    // A recipe that keeps sources in the notes (plain) takes a source line there as the slide's.
+    const sourced = texts.some((e) => /^source/i.test(e.name) || SOURCE_LINE.test(paragraphsToText(paras(e)))) || (kept === "notes" && SOURCE_LINE.test(slide.notes));
     // The cover (a cover layout, or the first of several slides without a chart or table) is not an exhibit.
     const cover = NOT_EXHIBITS.has(layoutOf(slide) ?? "") || (si === 0 && deck.slides.length > 1 && !els.some((e) => e.type === "chart" || e.type === "table"));
     // The slide's own foot-band words, quoted when none reads as a source (r3 A5: the message quoted a test leftover).
@@ -232,7 +233,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
         const verb = HANGUL.test(t) ? /(다|요|함|임|음|됨|까|죠|자|라)[.!?]?$/.test(t) : false;
         // A report page's title is its topic; its head message ("headline") carries the conclusion.
         const headline = leaves(slide).some((e) => (e.name === "headline" || e.name === "verdict") && hasText(e));
-        if (scaleOf(deck.recipe) !== "show" && !headline && maxSize(title) >= 36 && maxSize(title) < 72 && !/\d/.test(t) && !verb && w <= (HANGUL.test(t) ? 2 : 3))
+        if (scaleOf(deck.recipe) !== "show" && flag("title.labelWarn", deck.recipe) && !headline && maxSize(title) >= 36 && maxSize(title) < 72 && !/\d/.test(t) && !verb && w <= (HANGUL.test(t) ? 2 : 3))
           push("label-title", `(info) title ${q(title)} "${t}" is a label; write the slide's conclusion as a sentence (e.g. "매출이 두 배가 됐습니다", "Churn fell 18%")`, title.id);
       }
     }

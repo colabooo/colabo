@@ -2,6 +2,21 @@
   "version": 1,
   "recipes": [
     {
+      "id": "plain",
+      "use": "the default: any talk, class presentation or report shown on a screen and sent as a file",
+      "themes": ["plain"],
+      "mix": { "statement": 0.15, "evidence": 0.8, "breather": 0.05 },
+      "beats": [
+        { "id": "open", "layouts": ["plain-cover"], "min": 1, "max": 1 },
+        { "id": "body", "layouts": ["plain-list", "plain-numbers", "plain-bars", "plain-table", "plain-statement", "plain-image"], "min": 2, "max": 40, "note": "one composition repeated: the title on the left third, the content on the right two thirds" },
+        { "id": "close", "layouts": ["plain-statement"], "min": 0, "max": 1 },
+        { "id": "sources", "layouts": ["plain-sources"], "min": 0, "max": 1, "note": "the sources in full; each slide's own go in its notes" }
+      ],
+      "motion": { "transition": { "effect": "none", "duration": 0 }, "builds": "none" },
+      "furniture": { "pageNumber": false, "sectionLabel": false, "deckMark": false, "source": "notes" },
+      "background": { "states": 1, "note": "the page background only" }
+    },
+    {
       "id": "keynote",
       "use": "conference talks and tech keynotes: an idea or a body of work presented on stage",
       "themes": ["night", "noir", "daylight", "graphite"],

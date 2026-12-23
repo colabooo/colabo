@@ -36,7 +36,7 @@ export function placeholders(els: Element[]): [string, string][] {
 
 // ---- reading size in shown and talk decks: every text a viewer has to read reaches its reading floor (kb readingFloor) ----
 /** Small by design (down to type.caption.min): furniture, credits, sources, units, axis text. */
-const LABEL_NAME = /^(mark|section-label|page-number|deck-name|meta-left|meta-right|exhibit-label|x-label|y-label|(num|number|year)-\d+|source|credit|footnote|unit|attribution|notes?|contact)(-\d+)?$/;
+const LABEL_NAME = /^(mark|section-label|page-number|deck-name|meta|meta-left|meta-right|exhibit-label|x-label|y-label|(num|number|year)-\d+|sources?|credit|footnote|unit|attribution|notes?|contact)(-\d+)?$/;
 /** Read at the kicker floor (type.kicker.min): a label over a heading, a URL, a small name or spec, a marker's label. */
 const KICKER_NAME = /^(label|kicker|url|now|sub-\d+|spec-\d+-label)$/;
 /** A credit or source line, whatever it is called ("사진 NASA", "출처: …", "Source: …", "© …"). */
@@ -71,7 +71,7 @@ export function readingSize(recipe: string | undefined, els: Element[], layoutOf
     if (reading === "small" || maxSize(e) >= floor) return [];
     const alone = r === "caption";
     if (alone && texts.some((o, k) => k !== i && roles[k] === "read" && maxSize(o) >= min)) return [];
-    return [[e.id, `${q(e)} is ${fmt(maxSize(e))}px${alone ? " and the only words on the slide besides labels and credits, so it is read, not glanced at" : ""}; ${an(recipe)} deck sets ${READING_WHAT[reading]} at ${floor}px or more (${READING_KEY[reading]}): set it larger or move it to notes (furniture, credits, sources and units may stay down to ${num("type.caption.min")}px)`]];
+    return [[e.id, `${q(e)} is ${fmt(maxSize(e))}px${alone ? " and the only words on the slide besides labels and credits, so it is read, not glanced at" : ""}; ${an(recipe)} deck sets ${READING_WHAT[reading]} at ${floor}px or more (${READING_KEY[reading]}): set it larger or move it to notes (furniture, credits, sources and units may stay down to ${num("type.caption.min", recipe)}px)`]];
   });
 }
 

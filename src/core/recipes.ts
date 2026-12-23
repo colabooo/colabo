@@ -25,8 +25,8 @@ export const RECIPES: Recipe[] = KB_RECIPES.filter((r) => (RECIPE_IDS as readonl
  * section and section-panel as breathers, and its number slide hero-stat as a statement beside metric-grid as evidence,
  * so a keynote built by its own beats could not reach its mix). */
 export const MIX_CLASS: Record<string, "statement" | "breather"> = {
-  statement: "statement", "statement-center": "statement", callout: "statement", "closing-line": "statement",
-  "image-full": "breather", "split-image": "breather", quote: "breather", "quote-on-image": "breather", "quote-portrait": "breather", "image-grid": "breather", section: "breather", "section-panel": "breather", "feature-name": "breather", "agenda-progress": "breather",
+  statement: "statement", "statement-center": "statement", "plain-statement": "statement", callout: "statement", "closing-line": "statement",
+  "image-full": "breather", "split-image": "breather", "plain-image": "breather", quote: "breather", "quote-on-image": "breather", "quote-portrait": "breather", "image-grid": "breather", section: "breather", "section-panel": "breather", "feature-name": "breather", "agenda-progress": "breather",
 };
 
 export const recipeOf = (id: string | undefined) => RECIPES.find((r) => r.id === id);
@@ -36,5 +36,5 @@ export function recipeLine(r: Recipe): string {
   const beats = r.beats.map((b) => `${b.repeat ? "per section " : ""}${b.id} ${b.layouts.join("/")}`).join(" → ");
   const f = r.furniture;
   const furniture = f.pageNumber ? "page furniture on content slides" : `no page numbers or section labels${f.deckMark ? " (a deck-mark at most)" : ""}`;
-  return `${r.id} (${r.use}; ${r.scale} type scale; themes ${r.themes.join("/")}; ≤ ${r.words} words a slide, aim ${r.target}; ${r.pace[0]}–${r.pace[1]} s a slide; ${beats}; ${furniture}; sources ${f.source})`;
+  return `${r.id} (${r.use}; ${r.scale} type scale; themes ${r.themes.join("/")}; ≤ ${r.words} words a slide, aim ${r.target}; ${r.pace[0]}–${r.pace[1]} s a slide; ${beats}; ${furniture}; ${f.source === "notes" ? "sources in the slide notes, never on the slide" : `sources ${f.source}`})`;
 }

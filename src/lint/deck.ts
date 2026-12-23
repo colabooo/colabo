@@ -80,7 +80,7 @@ export function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message
   const here = layoutOf(slide), before = i > 0 ? layoutOf(deck.slides[i - 1]) : undefined;
   // Report pages are the report recipe's running page, repeated on purpose; the steps of a step run are one slide.
   const stepped = i > 0 && runOf(slide) === runOf(deck.slides[i - 1]);
-  if (here && here === before && !READ_PAGES.has(here) && !stepped) push("layout-repeat", `slide ${i} and this slide both use the "${here}" layout; vary it (another layout for this content, or a statement, number or image slide between)`);
+  if (here && here === before && !READ_PAGES.has(here) && !stepped && num("deck.layoutRepeat.max", deck.recipe) > 0) push("layout-repeat", `slide ${i} and this slide both use the "${here}" layout; vary it (another layout for this content, or a statement, number or image slide between)`);
   // Furniture: where most slides put it.
   for (const el of leaves(slide).filter((e) => FURNITURE.has(e.name))) {
     const spots = deck.slides.flatMap((s) => leaves(s).filter((e) => e.name === el.name).map((e) => `${Math.round(e.x)},${Math.round(e.y)}`));
@@ -104,7 +104,7 @@ export function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message
     }
   }
   // Shown decks: the same composition (a title-size heading top left over a body block) slide after slide.
-  if (covers("deck.compositionRun.max", deck.recipe)) {
+  if (covers("deck.compositionRun.max", deck.recipe) && num("deck.compositionRun.max", deck.recipe) > 0) {
     const most = num("deck.compositionRun.max", deck.recipe);
     let n = 0;
     for (let k = i; k >= 0 && titledBody(deck.slides[k]); k--) if (k === i || runOf(deck.slides[k]) !== runOf(deck.slides[k + 1])) n++;
@@ -149,7 +149,7 @@ export function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message
   for (const s of deck.slides.slice(1)) kinds.set(s.transition.effect, (kinds.get(s.transition.effect) ?? 0) + 1);
   const kindsMax = num("motion.transitionTypes.max");
   if (kinds.size > kindsMax) push("transition-types", `(info) the deck moves between slides in ${kinds.size} ways (${[...kinds].map(([k, n]) => `${k === "none" ? "cut" : k} on ${n}`).join(", ")}); keep to ${kindsMax} (motion.transitionTypes.max): cut between slides, step runs included, and one transition into sections`);
-  const states = new Set(deck.slides.map(backState)), most = num("deck.backgroundStates.max"), every = pair("deck.sectionEvery")[1];
+  const states = new Set(deck.slides.map(backState)), most = num("deck.backgroundStates.max"), every = pair("deck.sectionEvery", deck.recipe)[1];
   if (states.size > most)
     push("deck-rhythm", `${states.size} slide backgrounds (${[...states].join(", ")}); keep to ${most}: the page background, one for sections and at most one more`);
   const oneBackground = KB_RECIPES.find((r) => r.id === deck.recipe)?.background.states === 1;
@@ -160,7 +160,7 @@ export function deckRules(deck: Deck, slide: Slide, push: (rule: RuleId, message
     if (s.stepOf) continue; // a step run is one slide
     const brk = BREAKS.has(layoutOf(s) ?? "") || sparseSlide(s) || leaves(s).some((e) => e.type === "image" && e.w * e.h >= 0.3 * SLIDE_W * SLIDE_H);
     run = brk ? 0 : run + 1;
-    if (run === every) push("deck-rhythm", `slides ${k - every + 2}–${k + 1} are ${every} content slides in a row with no section, statement or image slide; break them up`);
+    if (every > 0 && run === every) push("deck-rhythm", `slides ${k - every + 2}–${k + 1} are ${every} content slides in a row with no section, statement or image slide; break them up`);
   }
 }
 

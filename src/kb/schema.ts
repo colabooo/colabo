@@ -60,7 +60,7 @@ const RecipeSchema = z.strictObject({
     builds: z.enum(["none", "sparing", "speaking-order"]),
     note: z.string().optional(),
   }),
-  furniture: z.strictObject({ pageNumber: z.boolean(), sectionLabel: z.boolean(), deckMark: z.boolean(), source: z.enum(["required", "when-data", "never"]) }),
+  furniture: z.strictObject({ pageNumber: z.boolean(), sectionLabel: z.boolean(), deckMark: z.boolean(), source: z.enum(["required", "when-data", "notes", "never"]).describe("notes: sources go in the speaker notes, never on the slide") }),
   background: z.strictObject({ states: z.number().int().min(1).max(4), note: z.string() }),
 });
 export const RecipesFileSchema = z.strictObject({ version: z.literal(1), recipes: z.array(RecipeSchema).min(1) })

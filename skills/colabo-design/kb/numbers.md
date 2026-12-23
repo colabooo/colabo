@@ -10,8 +10,8 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 
 | key | plain | keynote | launch | pitch | editorial | lesson | report | ir | review | unit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `words.max` | 30 | 12 | 12 | 30 | 30 | 40 | 70 | 80 | 60 | words |
-| `words.target` | 20 | 6 | 6 | 20 | 20 | 25 | 50 | 50 | 40 | words |
+| `words.max` | 70 | 12 | 12 | 30 | 30 | 40 | 70 | 80 | 60 | words |
+| `words.target` | 40 | 6 | 6 | 20 | 20 | 25 | 50 | 50 | 40 | words |
 | `type.focal.min` | 40 | 64 | 64 | 56 | 56 | 48 | 32 | 32 | 32 | px |
 | `type.focalRatio.min` | 1 | 2.5 | 2.5 | 2 | 2 | 1.8 | 1.3 | 1.3 | 1.3 | ratio |
 | `type.body.min` | 24 | 28 | 28 | 22 | 22 | 22 | 18 | 16 | 18 | px |

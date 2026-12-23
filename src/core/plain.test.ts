@@ -38,12 +38,12 @@ function houseDeck(): Deck {
   const ops: unknown[] = [];
   const slides: [string, Record<string, string>, number, Record<string, string>?][] = [
     ["plain-cover", { title: said(1, "cover-title"), subtitle: said(1, "cover-sub"), meta: said(1, "cover-meta") }, 1],
-    ["plain-list", { title: said(26, "title"), explain: first(26, "explain", 2), "item-1": `${said(26, "i1-head")}\n${said(26, "i1-desc")}`, "item-2": `${said(26, "i2-head")}\n${said(26, "i2-desc")}` }, 26],
+    ["plain-list", { title: said(26, "title"), explain: said(26, "explain"), "item-1": `${said(26, "i1-head")}\n${said(26, "i1-desc")}`, "item-2": `${said(26, "i2-head")}\n${said(26, "i2-desc")}` }, 26],
     ["plain-numbers", { title: said(6, "title"), explain: said(6, "explain"), "metric-1": "203.3만", "label-1": said(6, "m-1-label"), "metric-2": "63.1만", "label-2": said(6, "m-2-label"), "metric-3": "31.0%", "label-3": said(6, "m-3-label"), focus: "3" }, 6],
     ["plain-numbers", { title: "문제가\n어려워질수록", explain: said(16, "explain"), "metric-1": "40.0%", "label-1": said(16, "p2-sub") }, 16],
-    ["plain-numbers", { title: said(7, "title"), explain: first(7, "explain", 2), ...Object.fromEntries([1, 2, 3, 4].flatMap((i) => [[`metric-${i}`, said(7, `n-${i}`)], [`label-${i}`, first(7, `n-${i}-label`, 1)]])) }, 7],
+    ["plain-numbers", { title: said(7, "title"), explain: said(7, "explain"), ...Object.fromEntries([1, 2, 3, 4].flatMap((i) => [[`metric-${i}`, said(7, `n-${i}`)], [`label-${i}`, first(7, `n-${i}-label`, 1)]])) }, 7],
     ["plain-bars", { title: "문제가\n어려워질수록", note: said(15, "title-desc"), explain: said(15, "explain"), bars: [1, 2, 3, 4, 5].map((i) => `${said(15, `p1-bar-${i}-label`)}\t${said(15, `p1-bar-${i}-value`)}`).join("\n"), highlight: "3" }, 15],
-    ["plain-table", { title: said(20, "title"), explain: first(20, "explain", 1), table: ["과제\t에이닷올\t톡톡박사\t이음큐브", ...[1, 2, 3].map((r) => [said(20, `r${r}-task`), ...[1, 2, 3].map((c) => said(20, `r${r}-c${c}`).split("\n")[0])].join("\t"))].join("\n") }, 20],
+    ["plain-table", { title: said(20, "title"), explain: said(20, "explain"), table: ["과제\t에이닷올\t톡톡박사\t이음큐브", ...[1, 2, 3].map((r) => [said(20, `r${r}-task`), ...[1, 2, 3].map((c) => said(20, `r${r}-c${c}`).split("\n")[0])].join("\t"))].join("\n") }, 20],
     ["plain-statement", { claim: said(10, "quote"), by: said(10, "quote-by"), explain: said(10, "explain") }, 10],
     ["plain-list", { title: said(18, "title"), explain: said(18, "explain"), ...Object.fromEntries([1, 3].map((i, k) => [`item-${k + 1}`, `${said(18, `w${i}-head`)}\n${said(18, `w${i}-desc`)}`])) }, 18],
     ["plain-image", { title: "펠리컨 SVG", explain: "같은 요청에 세 서비스가 그린 그림이다.", caption: "왼쪽부터 에이닷올, 톡톡박사, 이음큐브" }, 18],

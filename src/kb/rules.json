@@ -3,7 +3,7 @@
   "rules": {
     "words.max": {
       "value": {
-        "plain": 30,
+        "plain": 70,
         "keynote": 12,
         "launch": 12,
         "pitch": 30,
@@ -26,7 +26,7 @@
     },
     "words.target": {
       "value": {
-        "plain": 20,
+        "plain": 40,
         "keynote": 6,
         "launch": 6,
         "pitch": 20,

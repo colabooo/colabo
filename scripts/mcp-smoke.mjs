@@ -495,10 +495,18 @@ for (const [format, sig] of Object.entries(magic)) {
     step("PPTX includes shared image media",media.length===1 && strFromU8(parts["ppt/slides/slide1.xml"]).includes("<p:pic>"),media.join(", "));
     step("PPTX includes the native chart and its workbook", Object.keys(parts).includes("ppt/charts/chart1.xml") && Object.keys(parts).includes("ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx"));
   }
+  // The file this export wrote is written again; a file it did not write needs overwrite: true.
   const again = await call("export", { format, path });
   rmSync(path, { force: true });
+  const other = join(tmpdir(), `colabo-smoke-${process.pid}-${Date.now()}-other.${format}`);
+  temporary.add(other);
+  writeFileSync(other, "not an export");
+  const refused = await call("export", { format, path: other });
+  const kept = readFileSync(other, "utf8") === "not an export";
+  rmSync(other, { force: true });
   step(`export ${format}`, !r.isError && sig.every((b, i) => head[i] === b), text(r));
-  step(`export ${format} refuses to overwrite`, again.isError && text(again).includes("pass overwrite: true"), text(again));
+  step(`export ${format} again to its own file`, !again.isError, text(again));
+  step(`export ${format} refuses to overwrite another file`, refused.isError && kept && text(refused).includes("pass overwrite: true"), text(refused));
 }
 // The font hand-off copies the bundled files the deck uses (here at least Pretendard) and their licences.
 {

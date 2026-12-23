@@ -420,6 +420,20 @@
       "confidence": "convention",
       "note": "Content slides between section openers. Step runs count once. plain [0, 0]: no section breaks asked for (the reference decks have none)."
     },
+    "layout.nearAlign": {
+      "value": {
+        "plain": false,
+        "none": true
+      },
+      "unit": "flag",
+      "enforcedBy": [
+        "lint:near-align"
+      ],
+      "status": "existing",
+      "source": "house style (plain-bars sets each value where its bar ends)",
+      "confidence": "convention",
+      "note": "Whether lint near-align runs; plain-bars places each value after its bar, so edges 1-6px apart are the data, not a slip."
+    },
     "title.labelWarn": {
       "value": {
         "plain": false,

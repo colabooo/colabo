@@ -141,6 +141,14 @@ describe("house style (plain)", () => {
     expect(lintDeck(r.deck).map((w) => `${w.rule} ${w.message}`)).toEqual([]);
   });
 
+  it("near-align does not run in recipe plain: a bar's value sits where its bar ends", () => {
+    const r = applyOps(startingDeck(), [insert(0, "plain-bars", { title: "비용", explain: "100만 토큰당 달러.", bars: "가\t100\t메모\n나\t99.8\t메모\n다\t50\t메모" })]);
+    if (!r.ok) throw new Error(r.message);
+    const near = (recipe: string) => lintDeck({ ...r.deck, recipe } as Deck).filter((w) => w.rule === "near-align");
+    expect(near("plain")).toEqual([]);
+    expect(near("pitch").length).toBeGreaterThan(0);
+  });
+
   it("the reference deck in recipe plain is held to small-print's 20px floor alone and to its own word budget", () => {
     const rules = lintDeck({ ...house, recipe: "plain" }).map((w) => w.rule);
     expect(rules.filter((r) => r === "small-text" || r === "text-density")).toEqual([]);

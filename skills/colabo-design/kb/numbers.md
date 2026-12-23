@@ -22,6 +22,7 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `deck.layoutRepeat.max` | 0 | – | – | – | – | – | – | – | – | count |
 | `deck.compositionRun.max` | 0 | 3 | 3 | 3 | 3 | 4 | – | – | – | count |
 | `deck.sectionEvery` | 0–0 | – | – | – | – | – | – | – | – | count |
+| `layout.nearAlign` | no | – | – | – | – | – | – | – | – | flag |
 | `title.labelWarn` | no | – | – | – | – | – | – | – | – | flag |
 | `layout.balance.min` | 70 | 70 | 70 | 70 | 70 | 70 | 77 | 77 | 77 | percent-of-height |
 | `layout.reach.min` | 0 | – | – | – | – | – | – | – | – | percent-of-width |
@@ -88,7 +89,7 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `margin.side.tolerance` | 16 | px |
 | `layout.gap.tolerance` | 8 | px |
 
-Decks without a recipe: `words.max` 40, `words.target` 30, `type.body.min` 19, `type.caption.min` 14, `deck.layoutRepeat.max` 1, `deck.sectionEvery` 4–8, `title.labelWarn` yes, `layout.balance.min` 70, `layout.reach.min` 55.
+Decks without a recipe: `words.max` 40, `words.target` 30, `type.body.min` 19, `type.caption.min` 14, `deck.layoutRepeat.max` 1, `deck.sectionEvery` 4–8, `layout.nearAlign` yes, `title.labelWarn` yes, `layout.balance.min` 70, `layout.reach.min` 55.
 
 ## Type scales
 

@@ -160,7 +160,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       }
       if (el.type === "image" && !el.assetId)
         push("image-slot", `image slot ${q(el)} is empty: it exports as a placeholder panel; fill it with update props {"path":"/absolute/photo.jpg"} or delete it`, el.id);
-      for (const m of nearAlign(el, below)) push("near-align", m, el.id);
+      if (flag("layout.nearAlign", deck.recipe)) for (const m of nearAlign(el, below)) push("near-align", m, el.id);
       for (const hex of el.type === "shape" && el.geometry !== "line" && el.fill ? paintHexes(theme, el.fill, "#ffffff") ?? [] : [])
         if (isPurple(hex)) { push("ai-palette", `${q(el)} fill ${hex}: ${PURPLE}`, el.id); break; }
       for (const r of paras(el).flatMap((p) => p.runs)) if (typeof r.color === "object" || r.color?.startsWith("gradient.")) {

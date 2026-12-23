@@ -172,6 +172,16 @@ describe("house style (plain)", () => {
     for (const off of ["composition-run", "layout-repeat", "deck-rhythm", "label-title", "furniture-mismatch", "missing-source", "focal-size", "weak-hierarchy"]) expect(rules.has(off as never), off).toBe(false);
   });
 
+  it("a key number without a source asks for a line in the notes, never on the slide, and a notes line answers it", () => {
+    const build = (notes?: string) => applyOps(startingDeck(), [insert(0, "plain-cover", { title: "표지" }), { op: "addSlide" } as never,
+      insert(1, "plain-numbers", { title: "지금 상태", "metric-1": "31.0%", "label-1": "접속자 중 질문한 사람" }), ...(notes ? [{ op: "updateSlide", slide: 1, props: { notes } } as never] : [])]);
+    const said = (notes?: string) => { const r = build(notes); if (!r.ok) throw new Error(r.message); return lintDeck(r.deck).filter((w) => w.rule === "missing-source").map((w) => w.message); };
+    expect(said()).toHaveLength(1);
+    expect(said()[0]).toContain("this slide's notes");
+    expect(said()[0]).not.toContain("small source line");
+    expect(said("출처: 과기정통부 2026.12.18")).toEqual([]);
+  });
+
   it("an item too long for its lines fails the insert, naming the slot and what fits", () => {
     const r = applyOps(startingDeck(), [insert(0, "plain-list", { title: "목록", "item-1": "짧은 항목", "item-2": `두 번째\n${"아주 긴 설명이 계속 이어집니다 ".repeat(8)}` })]);
     expect(r.ok).toBe(false);

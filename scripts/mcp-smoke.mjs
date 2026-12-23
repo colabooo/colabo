@@ -262,8 +262,8 @@ step("apply with sheet: true answers with one image and its Sheet line", !sheetA
 // An insert whose text does not fit is skipped and named; the good ops around it are applied.
 const wideCell = "가나다라마바사아자차카타파하 ".repeat(6);
 const partial = await call("apply", { label: "Smoke unfit insert", ops: [
-  { op: "addSlide" }, { op: "insertComponent", slide: 4, component: "plain-list", text: { title: "맞는 슬라이드", "item-1": "첫째" } },
-  { op: "addSlide" }, { op: "insertComponent", slide: 5, component: "plain-table", text: { title: "표", table: `구분\t${wideCell}\t${wideCell}\n가\t1\t2` } },
+  { op: "addSlide" }, { op: "insertComponent", slide: 4, component: "plain-list", text: { title: "맞는 슬라이드", "item-1": "첫째", "item-2": "둘째" } },
+  { op: "addSlide" }, { op: "insertComponent", slide: 5, component: "plain-table", text: { title: "표", table: `구분\t${wideCell}\t${wideCell}\n가\t1\t2\n나\t3\t4` } },
 ] });
 step("a batch with one unfit insert applies the rest and names that insert", !partial.isError && /^Not applied, the text does not fit \(send only these ops again, corrected\):\nop\[3\] slide 6: insertComponent "plain-table"/m.test(text(partial))
   && JSON.parse(text(await call("slide_get", { slide: 4 }))).elements.some((e) => e.name === "plain-list") && JSON.parse(text(await call("slide_get", { slide: 5 }))).elements.length === 0, text(partial).split("Not applied")[1]?.split("\n")[1] ?? text(partial).split("\n")[0]);

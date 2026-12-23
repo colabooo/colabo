@@ -6,6 +6,25 @@ Run this on a finished deck, after `lint` (deck-wide) and after rendering every 
 - **Lint column.** It names the rule that checks the line automatically. "—" means a person or the agent judges it by looking at the render. Lint reads the deck's data, not the picture, so every line is also checked by eye in the renders.
 - **Numbers.** They come from [`numbers.md`](../../colabo-design/kb/numbers.md) by key, for the deck's recipe.
 
+## Plain decks (the default)
+
+Run these first on a deck in recipe `plain`. The lists after them still apply where they do not say otherwise: a plain deck has no section openers (D6), no furniture (D9), and its sources in the notes (S14).
+
+| # | Check | Lint |
+|---|---|---|
+| P1 | No lines, dividers or thin bars anywhere? | `decor-line` |
+| P2 | No text under 20px, the sources slide included? | `small-print` |
+| P3 | Nothing in the corners or the head and foot bands: no date, unit, section name, page number or source line? | `page-meta` |
+| P4 | No ①②③, 01/02/03 or other counters? | `index-mark` |
+| P5 | No cards, grey boxes or frames around text? | `boxed-text` |
+| P6 | Nothing Bold or heavier; no mono or letter-spaced capital labels? | `heavy-type`, `shouty-copy` |
+| P7 | No shadows, gradients, icons or emoji? | `effect-slop`, `gradient-use`, — |
+| P8 | Every slide's sources are in its notes as "출처: …", and a `plain-sources` slide ends the deck if it needs a list? | — |
+| P9 | Every content slide has one explaining sentence (`explain`), from the user or their material? | — |
+| P10 | One idea a slide, and nothing was shrunk to fit: a slot that did not fit was split onto another slide? | `text-density` |
+| P11 | Every title is a short label, at most three lines, broken by meaning, at the same place and size on every slide? | — |
+| P12 | At most one accent colour, meaning the same thing on every slide? | `accent-uses`, `accent-hues` |
+
 ## Deck level
 
 | # | Check | Lint |

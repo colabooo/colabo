@@ -17,6 +17,7 @@ const KB: [(&str, &str); 12] = [
     ("colabo-design/kb/layouts.md", include_str!("../../skills/colabo-design/kb/layouts.md")),
     ("colabo-design/kb/numbers.md", include_str!("../../skills/colabo-design/kb/numbers.md")),
     ("colabo-deck/kb/checklist.md", include_str!("../../skills/colabo-deck/kb/checklist.md")),
+    ("colabo-deck/kb/recipes/plain.md", include_str!("../../skills/colabo-deck/kb/recipes/plain.md")),
     ("colabo-deck/kb/recipes/keynote.md", include_str!("../../skills/colabo-deck/kb/recipes/keynote.md")),
     ("colabo-deck/kb/recipes/launch.md", include_str!("../../skills/colabo-deck/kb/recipes/launch.md")),
     ("colabo-deck/kb/recipes/pitch.md", include_str!("../../skills/colabo-deck/kb/recipes/pitch.md")),

@@ -63,7 +63,7 @@ async function waitOnUser<T>(prompt: () => Promise<T>): Promise<T> {
 }
 const askUser = (text: string) => waitOnUser(() => ask(text, { title: "Colabo", kind: "warning" }));
 
-/** `ask`: false after the page's web process ended under it (the draft is this session's work): restored at once. */
+/** `ask`: false after the page's web process ended under it once (the draft is this session's work): restored at once. */
 export async function initializeRecovery(ask = true): Promise<void> {
   if (!inTauri()) return;
   paused = null;

@@ -1,13 +1,13 @@
 use std::sync::OnceLock;
 use objc2::{class, ffi, msg_send, sel, MainThreadMarker, runtime::{AnyClass, AnyObject, ClassBuilder, Sel}};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
 // AppKit terminate: bypasses Tauri ExitRequested; cancel it and use the same editor decision.
 extern "C-unwind" fn should_terminate(_: &AnyObject, _: Sel, _: &AnyObject) -> usize {
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if let Some(app) = APP.get() { let _ = app.emit("app-close-requested", ()); }
+        if let Some(app) = APP.get() { crate::lifecycle::request_close(app); }
     }));
     0 // NSTerminateCancel (NSApplicationTerminateReply is NSUInteger)
 }

@@ -24,7 +24,8 @@ async function start() {
   root.render(<div role="status">{t("checkingRecovery")}</div>);
   try {
     // A page reloaded by the app carries its state over (a recycle) or comes back after its web process ended.
-    const resume = inTauri() ? await invoke<ArrayBuffer | "crashed" | null>("ai_resume") : null;
+    // "crashed_again": it ended twice in a row, perhaps because of the draft itself, so the user is asked first.
+    const resume = inTauri() ? await invoke<ArrayBuffer | "crashed" | "crashed_again" | null>("ai_resume") : null;
     if (resume instanceof ArrayBuffer) await decodeCarried(new Uint8Array(resume));
     else await initializeRecovery(resume !== "crashed");
   } catch (e) {

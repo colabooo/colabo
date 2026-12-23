@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use crate::contract::CONTRACT;
@@ -30,7 +30,15 @@ pub struct Bridge {
     carried: Mutex<Option<Vec<u8>>>,
     /// The web process ended on its own: the reloaded page restores the recovery draft without asking.
     crashed: AtomicBool,
+    /// When the web process last ended on its own (not by a recycle).
+    last_crash: Mutex<Option<Instant>>,
+    /// It ended again within `CRASH_LOOP_WINDOW`: the deck itself may kill the page, so the draft is asked about.
+    crashed_again: AtomicBool,
 }
+
+/// Two crashes this close together read as a loop the restored draft may cause.
+#[cfg(any(target_os = "macos", test))]
+const CRASH_LOOP_WINDOW: Duration = Duration::from_secs(60);
 
 /// What an agent is told when the page's web process ends under its call. Only macOS reports that (main.rs).
 #[cfg(any(target_os = "macos", test))]
@@ -41,6 +49,7 @@ const WEB_PROCESS_GONE: &str = "app_reloaded: Colabo's page stopped while this c
 enum Resume {
     Carried(Vec<u8>),
     Crashed,
+    CrashedAgain,
     Nothing,
 }
 
@@ -71,10 +80,21 @@ impl Bridge {
     /// the calls it was running fail now, new ones are told the app is starting until the reloaded page listens.
     #[cfg(any(target_os = "macos", test))]
     pub fn terminated(&self) {
+        self.terminated_at(Instant::now());
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    fn terminated_at(&self, now: Instant) {
         eprintln!("colabo: the page's web process ended; reloading the page");
         let mut pending = self.pending.lock().unwrap();
         self.ready.store(false, Ordering::SeqCst);
         self.crashed.store(true, Ordering::SeqCst);
+        // A recycle has handed its state over first: it ends the process on purpose and is no crash.
+        if self.carried.lock().unwrap().is_none() {
+            let mut last = self.last_crash.lock().unwrap();
+            self.crashed_again.store(last.is_some_and(|t| now.duration_since(t) < CRASH_LOOP_WINDOW), Ordering::SeqCst);
+            *last = Some(now);
+        }
         fail_started(&mut pending, WEB_PROCESS_GONE);
     }
 
@@ -97,9 +117,12 @@ impl Bridge {
             // A recycle ends the process on purpose: the page comes back with its state, not as after a crash.
             Some(bytes) => {
                 self.crashed.store(false, Ordering::SeqCst);
+                self.crashed_again.store(false, Ordering::SeqCst);
                 Resume::Carried(bytes)
             }
-            None if self.crashed.swap(false, Ordering::SeqCst) => Resume::Crashed,
+            None if self.crashed.swap(false, Ordering::SeqCst) => {
+                if self.crashed_again.swap(false, Ordering::SeqCst) { Resume::CrashedAgain } else { Resume::Crashed }
+            }
             None => Resume::Nothing,
         }
     }
@@ -383,12 +406,14 @@ pub fn ai_recycle(request: IpcRequest<'_>, bridge: State<Bridge>) -> Result<bool
     Ok(bridge.recycle(data.clone()))
 }
 
-/// For a page starting: the state carried over a recycle (bytes), "crashed" after the web process ended, else null.
+/// For a page starting: the state carried over a recycle (bytes), "crashed" after the web process ended,
+/// "crashed_again" when it ended twice within a minute (the page asks before restoring), else null.
 #[tauri::command]
 pub fn ai_resume(bridge: State<Bridge>) -> IpcResponse {
     match bridge.resume() {
         Resume::Carried(bytes) => IpcResponse::new(bytes),
         Resume::Crashed => IpcResponse::new("\"crashed\"".to_owned()),
+        Resume::CrashedAgain => IpcResponse::new("\"crashed_again\"".to_owned()),
         Resume::Nothing => IpcResponse::new("null".to_owned()),
     }
 }
@@ -570,6 +595,39 @@ mod tests {
         assert_eq!(bridge.resume(), Resume::Carried(vec![7, 8]));
         assert!(!bridge.crashed.load(Ordering::SeqCst), "the next page load is not taken for a crash");
         assert_eq!(bridge.resume(), Resume::Nothing);
+    }
+
+    #[test]
+    fn a_second_crash_within_a_minute_is_reported_once_so_the_page_asks_before_restoring() {
+        let bridge = Bridge::default();
+        let t0 = Instant::now();
+        let s = Duration::from_secs;
+        bridge.terminated_at(t0);
+        assert_eq!(bridge.resume(), Resume::Crashed, "one crash restores silently as before");
+        bridge.terminated_at(t0 + s(30));
+        assert_eq!(bridge.resume(), Resume::CrashedAgain);
+        assert_eq!(bridge.resume(), Resume::Nothing, "taken once");
+        bridge.terminated_at(t0 + s(100));
+        assert_eq!(bridge.resume(), Resume::Crashed, "70 s after the last crash");
+
+        // A recycle between crashes is not counted.
+        bridge.ready.store(true, Ordering::SeqCst);
+        assert!(bridge.recycle(vec![1]));
+        bridge.terminated_at(t0 + s(110));
+        assert_eq!(bridge.resume(), Resume::Carried(vec![1]));
+        bridge.terminated_at(t0 + s(120));
+        assert_eq!(bridge.resume(), Resume::CrashedAgain, "20 s after the crash at 100 s; the recycle at 110 s is no crash");
+
+        // Recycles instead of crashes are not counted either.
+        let bridge = Bridge::default();
+        for i in 0..2 {
+            bridge.ready.store(true, Ordering::SeqCst);
+            assert!(bridge.recycle(vec![i]));
+            bridge.terminated_at(t0 + s(i as u64));
+            assert_eq!(bridge.resume(), Resume::Carried(vec![i]));
+        }
+        bridge.terminated_at(t0 + s(2));
+        assert_eq!(bridge.resume(), Resume::Crashed);
     }
 
     #[test]

@@ -24,3 +24,9 @@ it("does not mount the editable app or advertise bridge readiness until recovery
   expect(startBridge).toHaveBeenCalledOnce();
   expect(invoke).toHaveBeenCalledWith("set_menu_lang", {lang: "en"});
 });
+
+it.each([["crashed", false], ["crashed_again", true], [null, true]])("ai_resume %s: initializeRecovery(%s), asking before a restore after a second crash", async (resume, ask) => {
+  vi.resetModules(); vi.mocked(initializeRecovery).mockClear();
+  vi.mocked(invoke).mockImplementation(async command => command === "ai_resume" ? resume : undefined);
+  await import("./main"); await vi.waitFor(() => expect(initializeRecovery).toHaveBeenCalledWith(ask));
+});

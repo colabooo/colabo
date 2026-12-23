@@ -305,6 +305,8 @@ export function App() {
     window.addEventListener("keydown", reload);
     const win = getCurrentWindow();
     const close = async () => {
+      // Received, not decided: without this the app exits on its own after a few seconds (a dead or hung page).
+      invoke("close_ack").catch(console.error);
       if (closing || discarded) return;
       closing = true;
       try {

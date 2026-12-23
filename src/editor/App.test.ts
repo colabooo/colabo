@@ -285,6 +285,18 @@ it("routes native app Quit through the same decision without duplicate prompts",
   expect(invoke).toHaveBeenCalledWith("recovery_set_aside", {kind: "discarded"}); expect(invoke).toHaveBeenCalledWith("finish_close");
 });
 
+it("acknowledges each close request before it prompts, also while a close is pending", async () => {
+  const callback=vi.mocked(listen).mock.calls.find(([name])=>name==="app-close-requested")![1];
+  add(); await flushRecovery(); vi.mocked(invoke).mockClear();
+  const decision=deferred<string>(); vi.mocked(message).mockReturnValueOnce(decision.promise);
+  await act(async()=>{callback({event:"app-close-requested",id:1,payload:null});});
+  expect(names()).toEqual(["close_ack"]);
+  expect(vi.mocked(invoke).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(message).mock.invocationCallOrder[0]);
+  await act(async()=>{callback({event:"app-close-requested",id:2,payload:null});await native.close!({preventDefault:vi.fn()});});
+  expect(names()).toEqual(["close_ack","close_ack","close_ack"]); expect(message).toHaveBeenCalledOnce();
+  await act(async()=>decision.resolve("Cancel"));
+});
+
 it("commits focused text before the app Quit decision", async () => {
   const callback=vi.mocked(listen).mock.calls.find(([name])=>name==="app-close-requested")?.[1];
   expect(callback).toBeTypeOf("function");

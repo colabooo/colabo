@@ -61,6 +61,7 @@ fn main() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .manage(lifecycle::CloseState::default())
+        .on_window_event(lifecycle::on_window_event)
         .setup(|app| {
             #[cfg(target_os = "macos")]
             macos_quit::install(app.handle())?;
@@ -97,6 +98,7 @@ fn main() {
             components::component_write,
             components::component_delete,
             components::component_reveal,
+            lifecycle::close_ack,
             lifecycle::finish_close,
             bridge::ai_ready,
             bridge::ai_not_ready,

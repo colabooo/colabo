@@ -1026,20 +1026,7 @@
       "status": "existing",
       "source": "owner feedback on five decks, Dec 2026",
       "confidence": "convention",
-      "note": "No run under this in a plain deck; a source goes in the slide's notes."
-    },
-    "plain.smallPrint.sourcesMin": {
-      "value": {
-        "plain": 16
-      },
-      "unit": "px",
-      "enforcedBy": [
-        "lint:small-print"
-      ],
-      "status": "existing",
-      "source": "owner feedback on five decks, Dec 2026",
-      "confidence": "convention",
-      "note": "The floor on the sources slide (inserted from plain-sources, or titled 출처, 참고 자료, Sources or References)."
+      "note": "No run under this in a plain deck, the sources slide included; a source goes in the slide's notes."
     },
     "plain.pageMeta.size.max": {
       "value": {

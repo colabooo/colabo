@@ -41,8 +41,8 @@ describe("house-style fixtures", () => {
     expect(lines).toBe(d.slides.reduce((n, s) => n + leaves(s).filter(thin).length, 0));
     expect(lines).toBe(46);
 
-    // small-print: every text with a run under 20px off the sources slide; on it, 16px is the floor.
-    const small = (e: Element, s: (typeof d.slides)[number]) => paras(e).some((p) => p.runs.some((r) => r.text.trim() && size(r) < (sources(s) ? 16 : 20)));
+    // small-print: every text with a run under 20px, the sources slide included.
+    const small = (e: Element) => paras(e).some((p) => p.runs.some((r) => r.text.trim() && size(r) < 20));
     expect(warned("small-print")).toEqual(ids(small));
     const runs = (pick: (s: (typeof d.slides)[number]) => boolean) => d.slides.filter(pick).flatMap((s) => leaves(s).flatMap((e) => paras(e).flatMap((p) => p.runs))).filter((r) => r.text.trim() && size(r) < 20).length;
     expect(runs(() => true)).toBe(42);
@@ -65,7 +65,7 @@ describe("house-style fixtures", () => {
     expect(warned("heavy-type")).toEqual(ids((e) => paras(e).some((p) => p.runs.some((r) => r.text.trim() && weight(r) > 600))));
 
     const counts = Object.fromEntries(NEW.map((r) => [r, of(r).length]));
-    expect(counts).toEqual({ "decor-line": 16, "small-print": 16, "page-meta": 21, "index-mark": 6, "boxed-text": 4, "heavy-type": 107 });
+    expect(counts).toEqual({ "decor-line": 16, "small-print": 42, "page-meta": 21, "index-mark": 6, "boxed-text": 4, "heavy-type": 107 });
   });
 });
 
@@ -90,11 +90,10 @@ describe("small-print", () => {
     expect(hits("small-print", [text("note", 80, 300, 600, 40, [p("작은 글씨로 쓴 한 줄입니다 정말로 길게", 19)])])).toEqual(['"note" sets "작은 글씨로 쓴 한 줄입니다 정말로…" at 19px; nothing in a plain deck is under 20px: set it at 20px or more, or move it to the notes']);
     expect(hits("small-print", [text("note", 80, 300, 600, 40, [p("작은 글씨", 20)])])).toEqual([]);
   });
-  it("lets the sources slide go down to 16px", () => {
+  it("holds the sources slide to 20px too", () => {
     const title = text("title", 80, 52, 200, 52, [p("Sources", 40)]);
-    expect(hits("small-print", [title, text("s1", 80, 300, 600, 40, [p("[1] 보도자료", 16)])])).toEqual([]);
-    expect(hits("small-print", [title, text("s1", 80, 300, 600, 40, [p("[1] 보도자료", 15)])])).toHaveLength(1);
-    expect(hits("small-print", [{ id: "g", name: "plain-sources", type: "group", x: 80, y: 120, w: 600, h: 40, children: [text("s1", 80, 300, 600, 40, [p("[1] 보도자료", 16)])] } as Element])).toEqual([]);
+    expect(hits("small-print", [title, text("s1", 80, 300, 600, 40, [p("[1] 보도자료", 19)])])).toHaveLength(1);
+    expect(hits("small-print", [title, text("s1", 80, 300, 600, 40, [p("[1] 보도자료", 20)])])).toEqual([]);
   });
 });
 

@@ -80,7 +80,6 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `layout.gap.tolerance` | 8 | px |
 | `plain.decorLine.thickness.max` | plain 4 | px |
 | `plain.smallPrint.min` | plain 20 | px |
-| `plain.smallPrint.sourcesMin` | plain 16 | px |
 | `plain.pageMeta.size.max` | plain 22 | px |
 | `plain.pageMeta.corner` | plain 800–110 | px |
 | `plain.indexMark.size.min` | plain 28 | px |

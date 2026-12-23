@@ -34,9 +34,9 @@ function decorLines(els: Element[], recipe: string): Hit[] {
   return [["decor-line", `${lines.length} decorative line${lines.length > 1 ? "s" : ""} or thin bar${lines.length > 1 ? "s" : ""} (${names}); remove ${lines.length > 1 ? "them" : "it"} and separate by space`, lines[0].id]];
 }
 
-/** small-print: a run under plain.smallPrint.min (plain.smallPrint.sourcesMin on the sources slide); one warning per text. */
-function smallPrint(els: Element[], sources: boolean, recipe: string): Hit[] {
-  const floor = num(sources ? "plain.smallPrint.sourcesMin" : "plain.smallPrint.min", recipe);
+/** small-print: a run under plain.smallPrint.min, the sources slide included; one warning per text. */
+function smallPrint(els: Element[], recipe: string): Hit[] {
+  const floor = num("plain.smallPrint.min", recipe);
   return els.flatMap((e): Hit[] => {
     const small = paras(e).flatMap((p) => p.runs).filter((r) => r.text.trim() && runSize(e, r.size) < floor).sort((a, b) => runSize(e, a.size) - runSize(e, b.size));
     return small.length ? [["small-print", `${q(e)} sets "${clip(small[0].text.trim())}" at ${runSize(e, small[0].size)}px${small.length > 1 ? ` (${small.length} runs)` : ""}; nothing in a plain deck is under ${floor}px: set it at ${floor}px or more, or move it to the notes`, e.id]] : [];
@@ -118,5 +118,5 @@ function plainType(els: Element[], theme: Theme, recipe: string): Hit[] {
 export function plainRules(recipe: string | undefined, slide: Slide, els: Element[], theme: Theme): Hit[] {
   if (!recipe || !isPlain(recipe)) return [];
   const sources = sourcesSlide(slide, els);
-  return [...decorLines(els, recipe), ...smallPrint(els, sources, recipe), ...pageMeta(els, sources, theme, recipe), ...indexMarks(els, theme, recipe), ...boxedText(slide, els, theme, recipe), ...plainType(els, theme, recipe)];
+  return [...decorLines(els, recipe), ...smallPrint(els, recipe), ...pageMeta(els, sources, theme, recipe), ...indexMarks(els, theme, recipe), ...boxedText(slide, els, theme, recipe), ...plainType(els, theme, recipe)];
 }

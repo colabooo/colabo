@@ -220,6 +220,8 @@ export function runType(r: Run, theme: Theme): { font: string; weight: number; e
     const weight = own ?? f.headingWeight ?? 700;
     return { font: f.heading, weight, ea: f.headingEa ?? eaFont(f.heading), eaWeight: own ?? f.headingEaWeight ?? weight };
   }
+  // shortcut: a plain deck saved before plain-code has no mono and sets its code in the body face, upgrade by giving such a
+  // theme mono on open once those decks show code.
   const font = r.font === "mono" ? f.mono ?? f.body : r.font ?? f.body, weight = own ?? 400;
   return { font, weight, ea: eaFont(font), eaWeight: weight };
 }

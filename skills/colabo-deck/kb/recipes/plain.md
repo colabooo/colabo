@@ -31,8 +31,10 @@ Data: [`numbers.md`](../../../colabo-design/kb/numbers.md), Recipes → `plain`.
 | body | values to compare | `plain-bars` | Bars from zero with each value beside its bar |
 | body | facts in rows and columns | `plain-table` | No rules, no fills; figures right-aligned |
 | body | a picture or a screen | `plain-image` | The whole picture, not cropped |
+| body | code | `plain-code` | The snippet as given, in the mono face |
+| body | a diagram no layout draws | `plain-free` | The title block; your own shapes and text on the right |
 | body, close | one sentence, a quotation | `plain-statement` | Across the slide; `by` names who said it |
-| sources | the deck's sources | `plain-sources` | One a line, at 20px |
+| sources | the deck's sources | `plain-sources` | One a line, at 20px, without the URL (it goes in the notes) |
 
 ## Themes
 - **Choice.** `plain` only. Change `accent1` only when the subject needs one colour, and let it mean the same thing on every slide.

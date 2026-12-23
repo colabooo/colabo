@@ -17,7 +17,7 @@ const W = 164, H = 92; // thumbnail box, 16:9
 
 /** Built-ins grouped by the content's shape, in the order of the layout-picking guide (skills/colabo-design, Layout). */
 export const GROUPS: [Key, string[]][] = [
-  ["componentGroup.plain", ["plain-cover", "plain-list", "plain-numbers", "plain-statement", "plain-bars", "plain-table", "plain-image", "plain-sources"]],
+  ["componentGroup.plain", ["plain-cover", "plain-list", "plain-numbers", "plain-statement", "plain-bars", "plain-table", "plain-image", "plain-code", "plain-free", "plain-sources"]],
   ["componentGroup.numbers", ["hero-stat", "metric-grid-2", "metric-grid", "metric-grid-4", "bar-compare", "kpi-verdict"]],
   ["componentGroup.statements", ["statement", "statement-center", "feature-name", "callout", "closing-line"]],
   ["componentGroup.images", ["split-image", "image-full", "image-grid", "team", "team-list", "screenshot", "screen-zoom", "spec-callout", "product-stage", "availability"]],

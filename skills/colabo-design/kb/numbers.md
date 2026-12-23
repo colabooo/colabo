@@ -144,7 +144,7 @@ Recipe → scale: plain talk, keynote show, launch show, pitch talk, editorial t
 the default: any talk, class presentation or report shown on a screen and sent as a file. Scale talk; themes plain; mix statement 0.15 / evidence 0.8 / breather 0.05.
 
 - `open` 1–1: `plain-cover`
-- `body` 2–40: `plain-list`, `plain-numbers`, `plain-bars`, `plain-table`, `plain-statement`, `plain-image` — one composition repeated: the title on the left third, the content on the right two thirds
+- `body` 2–40: `plain-list`, `plain-numbers`, `plain-bars`, `plain-table`, `plain-statement`, `plain-image`, `plain-code`, `plain-free` — one composition repeated: the title on the left third, the content on the right two thirds
 - `close` 0–1: `plain-statement`
 - `sources` 0–1: `plain-sources` — the sources in full; each slide's own go in its notes
 - Length: aim 1 slide a minute of talk (0.7 for an audience that needs a slower pace, 2 at most), a step run once; `outline` says the count for your `minutes` once they are set.

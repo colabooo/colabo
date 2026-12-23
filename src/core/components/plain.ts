@@ -185,16 +185,19 @@ const table: Build = (f, theme) => {
   const C = Math.max(...rows.map((r) => r.length)), B = rows.length - 1;
   if (C < 2 || C > 5 || B < 2 || B > 6) fail(`insertComponent "${id}": "table" takes a header row and 2 to 6 rows of 2 to 5 tab-separated cells; ${B + 1} rows of up to ${C} cells given`);
   const headSt = regular(1.5, { color: "muted" }), cellSt = regular(1.5), firstSt = regular(1.5, { weight: sw });
-  const st = (r: number, c: number) => (r === 0 ? { ...headSt, size: 24 } : c === 0 ? { ...firstSt, size: 26 } : { ...cellSt, size: 26 });
-  const need = range(C).map((c) => Math.max(...rows.map((row, r) => Math.ceil(width(row[c] ?? "", st(r, c).size, faceOf(theme, st(r, c))) / 0.94))));
-  const room = RW - 32 * (C - 1) - need.reduce((a, b) => a + b, 0);
-  if (room < 0) fail(`insertComponent "${id}": its cells need ${RW - room}px across at 26px and the column holds ${RW}px, one line each; shorten the widest cells (${need.map((w, c) => `column ${c + 1} ${w}px`).join(", ")}) or split the table`);
+  // Cells step 26 → 24 → 22 (the header two px under them) to the largest size at which every cell keeps to one line.
+  const st = (z: number, r: number, c: number) => (r === 0 ? { ...headSt, size: z - 2 } : c === 0 ? { ...firstSt, size: z } : { ...cellSt, size: z });
+  const needAt = (z: number) => range(C).map((c) => Math.max(...rows.map((row, r) => Math.ceil(width(row[c] ?? "", st(z, r, c).size, faceOf(theme, st(z, r, c))) / 0.94))));
+  const roomAt = (z: number) => RW - 32 * (C - 1) - needAt(z).reduce((a, b) => a + b, 0);
+  const z = [26, 24, 22].find((k) => roomAt(k) >= 0);
+  if (z === undefined) fail(`insertComponent "${id}": its cells need ${RW - roomAt(22)}px across at 22px and the column holds ${RW}px, one line each; shorten the widest cells (${needAt(22).map((w, c) => `column ${c + 1} ${w}px`).join(", ")}) or split the table`);
+  const need = needAt(z!), room = roomAt(z!);
   // The spare width goes to the columns alike; a column of figures only lines up on its right edge.
   const ws = need.map((w) => w + Math.floor(room / C)), xs = ws.map((_, c) => RX + ws.slice(0, c).reduce((a, b) => a + b + 32, 0));
   ws[C - 1] = RX + RW - xs[C - 1];
   const right = range(C).map((c) => c > 0 && rows.slice(1).every((row) => !row[c] || isFigure(row[c])));
   const block: Block = { h: B * 60 + 39, make: (y0) => rows.flatMap((row, r) => range(C).flatMap((c) => !row[c] ? [] : [
-    text(r === 0 ? `head-${c + 1}` : `cell-${r}-${c + 1}`, xs[c], y0 + r * 60 + (r === 0 ? 2 : 0), ws[c], r === 0 ? 36 : 39, row[c], { ...st(r, c), ...(right[c] && { align: "right" as const }) }),
+    text(r === 0 ? `head-${c + 1}` : `cell-${r}-${c + 1}`, xs[c], y0 + r * 60 + (r === 0 ? 2 : 0), ws[c], r === 0 ? 36 : 39, row[c], { ...st(z!, r, c), ...(right[c] && { align: "right" as const }) }),
   ])) };
   return beside(left(id, f, theme), centre(id, block, "the table"));
 };
@@ -209,11 +212,30 @@ const SOURCES_SAMPLE = "Publisher, “Title of the article” (2026.12.15)\nAgen
 const sources: Build = (f, theme) => {
   const id = "plain-sources", st = regular(1.5), fc = faceOf(theme, { ...st, size: 20 });
   const lines = word(f, "sources", SOURCES_SAMPLE).split("\n").map((l) => l.trim()).filter(Boolean);
-  const taken = lines.map((l) => textLines(l, 20, RW * 0.94, fc)), total = taken.reduce((a, b) => a + b, 0);
-  if (total > 10) fail(`insertComponent "${id}": the sources take ${total} lines at 20px and the slide holds 10; shorten them or put the rest on a second sources slide`);
   const entries = lines.map((l, i) => { const h = Math.ceil(20 * 1.5 * Math.max(1, textLines(l, 20, RW, fc))); return { h, make: (y: number) => [text(`sources-${i + 1}`, RX, y, RW, h, l, { ...st, size: 20 })] }; });
-  return beside(left(id, f, theme), centre(id, gapped(entries, 12), "the sources"));
+  const block = gapped(entries, 12);
+  if (block.h > END - TOP) fail(`insertComponent "${id}": the sources are ${Math.ceil(block.h)}px tall at 20px and the slide holds ${END - TOP}px; shorten them or put the rest on a second sources slide`);
+  return beside(left(id, f, theme), centre(id, block, "the sources"));
 };
+
+const CODE_SAMPLE = "const paid = orders\n  .filter((o) => o.paid)\n  .map((o) => o.total);";
+/** A snippet as given, one line a paragraph, leading spaces kept (the renderer keeps white space), never wrapped: in the
+ * theme's mono face at the largest of 24, 22, 20 at which its longest line keeps to one line and all its lines fit. */
+const code: Build = (f, theme) => {
+  const id = "plain-code", st = regular(1.5, { font: "mono" }), fc = faceOf(theme, st);
+  const lines = (filled(f) ? f.code ?? "" : CODE_SAMPLE).split("\n"), n = lines.length;
+  const fitsAt = (z: number) => lines.every((l) => fits(l, z, RW, 1, fc)) && n * z * 1.5 <= END - TOP;
+  const z = [24, 22, 20].find(fitsAt);
+  if (z === undefined) {
+    const long = lines.reduce((a, l) => ([...l].length > [...a].length ? l : a), ""), len = [...long].length;
+    const per = Math.floor((RW * 0.94) / (width(long || "0", 20, fc) / Math.max(1, len))), most = Math.floor((END - TOP) / 30);
+    fail(`insertComponent "${id}": "code" has ${n} lines, the longest ${len} characters; at 20px its ${RW}px column holds ${per} characters a line and ${most} lines; shorten the lines or split the snippet over two slides`);
+  }
+  const h = Math.ceil(n * z! * 1.5), block: Block = { h, make: (y) => [text("code", RX, y, RW, h, lines.join("\n"), { ...st, size: z })] };
+  return beside(left(id, f, theme), centre(id, block, "the code"));
+};
+/** The title block alone: the right column is the agent's own (a diagram no layout draws). */
+const free: Build = (f, theme) => left("plain-free", f, theme);
 
 // Slots past the preview's (it draws three items, three numbers) and the words each slot holds at its smallest size.
 const items = (from: number, to: number) => range(to - from + 1).flatMap((i) => [`item-${from + i}`, `item-${from + i}-desc`]);
@@ -237,8 +259,12 @@ export const PLAIN_COMPONENTS: Component[] = [
     { kind: "slide", required: ["title", "table"], leading: ALL, slots: ["note", "table"], keep: /^(head-\d+|cell-\d+-\d+)$/, data: "table", limits: LEFT_LIMITS })),
   own(adaptive("plain-image", "Plain image", "the house style's picture: the title block on the left; the image in the right column (up to 480px tall, whole, not cropped); caption optional under it", picture,
     { kind: "slide", required: ["title"], leading: ALL, slots: ["note", "caption"], limits: { ...LEFT_LIMITS, caption: [62, 106, 2] } })),
-  own(adaptive("plain-sources", "Plain sources", "the house style's last slide: a title (\"출처\") on the left, every source on the right, one a line (\"sources\", up to 10 lines at 20px); each slide's own sources go in its notes. The lines draw sources-N", sources,
-    { kind: "slide", required: ["title", "sources"], leading: ALL, slots: ["note", "explain", "sources"], keep: /^sources-\d+$/, data: "sources", limits: { title: [27, 45, 3], sources: [340, 590, 10] } })),
+  own(adaptive("plain-sources", "Plain sources", "the house style's last slide: a title (\"출처\") on the left, every source on the right at 20px, one a line as author. (year). title. site. without the URL (the full reference with its URL goes in the notes of the slide that uses it); about 14 one-line sources fit, the rest on a second sources slide. The lines draw sources-N", sources,
+    { kind: "slide", required: ["title", "sources"], leading: ALL, slots: ["note", "explain", "sources"], keep: /^sources-\d+$/, data: "sources", limits: { title: [27, 45, 3], sources: [476, 826, 14] } })),
+  own(adaptive("plain-code", "Plain code", "the house style's code: the title block on the left; \"code\" on the right, the snippet as given (one line a \\n, leading spaces kept, never wrapped) in the theme's mono face at 24, 22 or 20px, the largest at which its longest line fits 712px; no syntax colours", code,
+    { kind: "slide", required: ["title", "code"], leading: ALL, slots: ["note", "code"], limits: LEFT_LIMITS })),
+  own(adaptive("plain-free", "Plain free", "the house style's title block alone, for what no layout draws (a diagram): your own elements go in the right column, x 488 to 1200, y 64 to 656, their text 20px or more", free,
+    { kind: "slide", required: ["title"], leading: ALL, slots: ["note"], limits: LEFT_LIMITS })),
 ];
 
 // ---- line breaks: the house style breaks its own lines so that no last line is one short word alone ----
@@ -268,11 +294,11 @@ export function lineBreak(value: string, size: number, w: number, fc: ReturnType
   return undefined;
 }
 /** A drawn slot with its line broken by lineBreak: text of one paragraph and one run that the agent did not break
- * itself (no "\n" in it); anything else as it is. */
+ * itself (no "\n" in it) and that is not code; anything else as it is. */
 export function unorphan(el: Element, theme?: Theme): Element {
   if (el.type !== "text" || el.paragraphs.length !== 1 || el.paragraphs[0].runs.length !== 1) return el;
   const p = el.paragraphs[0], run = p.runs[0];
-  if (run.text.includes("\n") || !run.size) return el;
+  if (run.text.includes("\n") || !run.size || run.font === "mono") return el; // code keeps its lines
   const broken = lineBreak(run.text, run.size, el.w, faceOf(theme, run));
   return broken === undefined ? el : { ...el, paragraphs: [{ ...p, runs: [{ ...run, text: broken }] }] };
 }

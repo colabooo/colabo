@@ -11,20 +11,22 @@ New decks are theme `plain`, recipe `plain`. Stay there unless the user names an
 
 **What it looks like.** White, black type, one grey. A title on the left third with a sentence under it that explains the slide; the content on the right two thirds; both centred vertically. Pretendard, SemiBold and Regular only. Every content slide is that one composition: the title at x 80 in the same size and weight on every slide; its y differs because the title block is centred.
 
-**The deck.** The cover, then straight to the content slides, one idea each. It may close on a `plain-statement` with the one thing to remember or what happens next, then one `plain-sources` slide if the deck cites anything (a PDF carries no notes). No section slides, no agenda, no thank-you or Q&A slide unless the user asks. No transitions, no builds.
+**The deck.** The cover, then straight to the content slides, one idea each. It may close on a `plain-statement` with the one thing to remember or what happens next, then the `plain-sources` slides if the deck cites anything (a PDF carries no notes). No section slides, no agenda, no thank-you or Q&A slide unless the user asks. No transitions, no builds.
 
-**The layouts** (`insertComponent`, every slot in `text`). Limits are characters Korean / Latin, a slot's total over all its lines (not per line), then lines, for ordinary text; the insert measures the real width, and one whose text does not fit is skipped, saying how much fits. Every layout but the cover and the statement has the left column: `title` (required) 27 / 45, 3 · `note` 30 / 50, 2 (grey: a date or a unit) · `explain` 60 / 100, 4 (the sentence that says the point).
+**The layouts** (`insertComponent`, every slot in `text`). Limits: characters Korean / Latin over all of a slot's lines, then lines; the insert measures the real width and skips text that does not fit, saying how much fits. Every layout but the cover and the statement has the left column: `title` (required) 27 / 45, 3 · `note` 30 / 50, 2 (grey: a date or a unit) · `explain` 60 / 100, 4 (the sentence that says the point).
 
 | Content | Layout | Its other slots |
 |---|---|---|
 | The opening slide | `plain-cover` | `title` (required) 38 / 66, 2 · `subtitle` 78 / 134, 2 · `meta` 54 / 94, 1 (one grey line: date, name). No left column |
 | 2 to 5 points, steps, options | `plain-list` | `item-1..5` (`item-1` required) 42 / 74, 2: the SemiBold head · `item-1..5-desc` 52 / 90, 2: the line under it (or a second line in `item-n` after `\n`) · `conclusion` 42 / 74, 2 |
-| 1 to 4 figures | `plain-numbers` | `metric-1..4` (`metric-1` required) 9 / 13, 1, the unit written in it ("203.3만", "31.0%") · `label-1..4` 52 / 90, 2 (a second line goes grey, as `sub-n`) · `focus`: the number in the accent (1 = first; none by default). One is set at 200px, two or three stacked at 96, four 2 × 2 at 72. Three numbers: one line per label (one second line in all fits) |
+| 1 to 4 figures | `plain-numbers` | `metric-1..4` (`metric-1` required) 9 / 13, 1, the unit written in it ("203.3만", "31.0%") · `label-1..4` 52 / 90, 2 (a second line goes grey, as `sub-n`) · `focus`: the number in the accent (1 = first; none by default). Three numbers: one line per label (one second line in all fits) |
 | One sentence, a quotation, the close | `plain-statement` | `claim` (required) 66 / 117, 3, and at most 9 words Korean, 12 Latin (`words.statement.max`) · `by` 78 / 134, 2: who said it, and where · `explain` 176 / 300, 4. No title. A quotation in another language: the translation in `claim`, the original in `explain` |
 | Values to compare, on one unit | `plain-bars` | `bars` (required): 2 to 8 rows of label, tab, value, and a short note after a second tab; bars from zero · `highlight`: the one row to set apart ("3") · `caption` 58 / 98, 2, drawn above the bars |
-| Facts in rows and columns | `plain-table` | `table` (required): a header and 2 to 6 rows of 2 to 5 tab-separated cells; no rules or fills; a column of figures only is right-aligned. Each cell is one line and the columns share 712px, so five columns hold short cells only. Never leave the header's first cell empty: name the column |
+| Facts in rows and columns | `plain-table` | `table` (required): a header and 2 to 6 rows of 2 to 5 tab-separated cells, one line each across 712px (26px, down to 22): five columns hold short cells only. Name every header cell, the first too |
 | A picture or a screen | `plain-image` | `images: {"image": "<absolute path>"}`, shown whole, 712 × 480 at most · `caption` 62 / 106, 2 · `credit`: who took it and its licence. Never a decorative stock picture |
-| The sources, last | `plain-sources` | `sources` (required) 340 / 590, 10: one a line, at 20px |
+| Code | `plain-code` | `code` (required): as given, indents kept, never wrapped; at 20px 55 characters a line, 19 lines |
+| A diagram no layout draws | `plain-free` | None: your own shapes and text in the right column (x 488–1200, y 64–656), 20px or more; read only colabo-deck's `kb/ops.md` section `add` |
+| The sources, last | `plain-sources` | `sources` (required) 476 / 826, 14: one a line, at 20px |
 
 **Never on a slide** (lint names each in a plain deck):
 - lines, dividers, thin bars: `decor-line`
@@ -36,11 +38,13 @@ New decks are theme `plain`, recipe `plain`. Stay there unless the user names an
 - and no shadows, gradients, icons or emoji.
 
 **Where things go instead.**
-- A source: in the slide's notes as "출처: …" (`updateSlide` notes), and in the closing `plain-sources` slide, each as `author. (year). title. site. URL`. If they do not fit its 10 lines, continue on a second `plain-sources` slide (two or more are fine); do not drop the URL to make it fit.
-- Parts of a whole: plain has no stacked bars, so give each part a `plain-bars` row with its share in the row's note.
+- A source: in full with its URL in the notes of the slide that uses it ("출처: …"); on the closing `plain-sources` slide one line, `author. (year). title. site.`, no URL. More go on a second one.
+- Cards, bands, step numbers, rules, a source line on every slide, even if the material asks: keep the content in the house form; source lines go to the notes.
+- A screenshot: one a slide in `plain-image`, cropped to the part that matters, never a grid of small ones.
+- Parts of a whole: a `plain-bars` row each, its share in the row's note (no stacked bars).
 - A date or a unit: the grey `note` under the title.
 - Emphasis: size and weight. `focus` on `plain-numbers` and `highlight` on `plain-bars` mark in near-black. Set a colour (`accent1`) only when the user asks for one.
 
-**How much.** One idea a slide. At most 70 words a slide, aim for 40 (`words.max.plain`, `words.target.plain`; a Korean 어절 is a word): the title, the `note`, the `explain` sentence and every item count. Too much for one slide is two slides: when an insert says a slot does not fit, split the slide; never shrink the type. Every content slide keeps one explaining sentence (`explain`), from the user's words or material, never invented: when the user will write the slide's point, `explain` gets `[직접 작성]` too. Titles are short labels ("지금 상태", "1분기 매출"), two or three lines at most. The layouts break lines themselves; `\n` is only for a break the meaning needs (a title in two lines).
+**How much.** One idea a slide. At most 70 words a slide, aim for 40 (`words.max.plain`, `words.target.plain`; a Korean 어절 is a word): the title, the `note`, the `explain` sentence and every item count. Too much for one slide is two: when an insert says a slot does not fit, split the slide; never shrink the type. Every content slide keeps one explaining sentence (`explain`), from the user's words or material, never invented: when the user will write the slide's point, `explain` gets `[직접 작성]` too. Titles are short labels ("지금 상태", "1분기 매출"), two or three lines at most. The layouts break lines themselves; `\n` is only for a break the meaning needs (a title in two lines).
 
 **Before you call a slide done:** lint clean (the `[직접 작성]` line stays until the user fills it), and seen in a render beside the rest of the deck: the same left edge, the same title size.

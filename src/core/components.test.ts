@@ -439,9 +439,9 @@ describe("squeeze (fit): the next denser variant and size per slot family", () =
 });
 
 describe("type scales (src/kb/type-scale.json): a recipe's show or read design", () => {
-  it("no built-in layout sets a run in mono by default, in any scale (labels take the body font)", () => {
+  it("no built-in layout sets a run in mono by default, in any scale (labels take the body font); plain-code's code is code", () => {
     const mono: string[] = [];
-    for (const recipe of ["keynote", "pitch", "report"]) for (const c of BUILTIN_COMPONENTS) {
+    for (const recipe of ["keynote", "pitch", "report"]) for (const c of BUILTIN_COMPONENTS.filter((c) => c.id !== "plain-code")) {
       const d = ok(newDeck(), [{ op: "setTheme", preset: "ink", recipe }, { op: "insertComponent", slide: 0, component: c.id }]).deck;
       for (const { el } of walk(d.slides[0].elements)) if (el.type === "text" && el.paragraphs.some((p) => p.runs.some((r) => r.font === "mono"))) mono.push(`${recipe} ${c.id} ${el.name}`);
     }

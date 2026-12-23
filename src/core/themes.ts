@@ -17,7 +17,7 @@ const mono = "JetBrains Mono";
 export const THEMES = [
   { id: "plain", mood: "white with black type and one grey, no accent colour until the subject needs one; Pretendard SemiBold headings; the default for any deck",
     colors: { bg: "#ffffff", surface: "#f2f2f2", text: "#000000", muted: "#757575", accent1: "#1e1e1e", accent2: "#757575", accent3: "#949494", receded: "#949494" },
-    fonts: { ...sans, headingWeight: 600 } },
+    fonts: { ...sans, mono, headingWeight: 600 } },
   { id: "ink", mood: "light, warm paper with ink-black text and a vermilion accent; Pretendard Bold headings; editorial, culture, essays, reports",
     colors: { bg: "#fbf9f6", surface: "#f1ede6", text: "#1a1a1a", muted: "#5e5a54", accent1: "#c2321b", accent2: "#2f2f2f", accent3: "#9a8f80" },
     fonts: sans },

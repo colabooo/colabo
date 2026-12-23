@@ -25,6 +25,10 @@ export const sourcesSlide = (slide: Slide, els: Element[]) =>
   slide.elements.some((g) => g.type === "group" && (g.component?.id === "plain-sources" || g.name.replace(/-\d+$/, "") === "plain-sources"))
   || els.some((e) => e.type === "text" && SOURCES_TITLE.has(text(e)));
 
+/** The ids of the code a plain-code slide sets in the mono face: not label styling, and not words to read. */
+export const codeOf = (slide: Slide) => new Set(slide.elements.flatMap((g) => g.type === "group" && (g.component?.id === "plain-code" || g.name.replace(/-\d+$/, "") === "plain-code")
+  ? g.children.filter((e) => e.name === "code").map((e) => e.id) : []));
+
 /** decor-line: lines and bars no thicker than plain.decorLine.thickness.max; one warning a slide. */
 function decorLines(els: Element[], recipe: string): Hit[] {
   const most = num("plain.decorLine.thickness.max", recipe);
@@ -106,7 +110,7 @@ function boxedText(slide: Slide, els: Element[], theme: Theme, recipe: string): 
 /** heavy-type: a run heavier than plain.weight.max (Bold); shouty-copy: label styling (a mono face, wide letter-spacing,
  * a label of Latin capitals). One warning each per text. */
 const CAPS = /^[A-Z]{2,}[.,:]?$/;
-function plainType(els: Element[], theme: Theme, recipe: string): Hit[] {
+function plainType(els: Element[], theme: Theme, recipe: string, code: Set<string>): Hit[] {
   const most = num("plain.weight.max", recipe), wide = num("plain.labelTracking.min", recipe), mono = theme.fonts.mono?.toLowerCase();
   return els.flatMap((e): Hit[] => {
     const runs = paras(e).flatMap((p) => p.runs).filter((r) => r.text.trim()), out: Hit[] = [];
@@ -115,7 +119,7 @@ function plainType(els: Element[], theme: Theme, recipe: string): Hit[] {
     const label = runs.find((r) => r.font === "mono" || (!!mono && r.font?.toLowerCase() === mono)) ? "a mono face"
       : runs.find((r) => (r.tracking ?? 0) >= wide) ? `letter-spacing of ${wide} or more`
       : paras(e).some((p) => { const t = paragraphsToText([p]).trim(), w = t.split(/\s+/); return !/[a-z\p{Script=Hangul}]/u.test(t) && w.filter((x) => CAPS.test(x)).length >= 2; }) ? "a label in Latin capitals" : undefined;
-    if (label) out.push(["shouty-copy", `${q(e)} uses label styling (${label}); a plain deck sets labels in sentence case, in the body face, without tracking`, e.id]);
+    if (label && !code.has(e.id)) out.push(["shouty-copy", `${q(e)} uses label styling (${label}); a plain deck sets labels in sentence case, in the body face, without tracking`, e.id]);
     return out;
   });
 }
@@ -124,5 +128,5 @@ function plainType(els: Element[], theme: Theme, recipe: string): Hit[] {
 export function plainRules(recipe: string | undefined, slide: Slide, els: Element[], theme: Theme): Hit[] {
   if (!recipe || !isPlain(recipe)) return [];
   const sources = sourcesSlide(slide, els);
-  return [...decorLines(els, recipe), ...smallPrint(els, recipe), ...pageMeta(els, sources, theme, recipe), ...indexMarks(els, theme, recipe), ...boxedText(slide, els, theme, recipe), ...plainType(els, theme, recipe)];
+  return [...decorLines(els, recipe), ...smallPrint(els, recipe), ...pageMeta(els, sources, theme, recipe), ...indexMarks(els, theme, recipe), ...boxedText(slide, els, theme, recipe), ...plainType(els, theme, recipe, codeOf(slide))];
 }

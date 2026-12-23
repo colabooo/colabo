@@ -374,3 +374,78 @@ describe("text-overflow in a plain deck", () => {
     expect(said.join(" ")).not.toMatch(/font size/);
   });
 });
+
+describe("sources, code, a free right column and a table that steps down", () => {
+  const put = (component: string, text: Record<string, string>) => applyOps(startingDeck(), [insert(0, component, text)]);
+  const parts = (d: Deck) => leaves(d.slides[0]);
+  const part = (d: Deck, name: string) => parts(d).find((e) => e.name === name) as TextEl;
+  const lines = (e: TextEl) => e.paragraphs.map((p) => p.runs.map((r) => r.text).join(""));
+  const source = (i: number) => `운영팀. (2026). ${i}분기 접수 집계. 내부 자료.`;
+
+  it("plain-sources takes 14 one-line sources and refuses entries taller than the slide's 592px", () => {
+    const r = put("plain-sources", { title: "출처", sources: Array.from({ length: 14 }, (_, i) => source(i + 1)).join("\n") });
+    if (!r.ok) throw new Error(r.message);
+    expect(parts(r.deck).filter((e) => /^sources-\d+$/.test(e.name))).toHaveLength(14);
+    const over = put("plain-sources", { title: "출처", sources: Array.from({ length: 15 }, (_, i) => source(i + 1)).join("\n") });
+    expect(over.ok).toBe(false);
+    if (!over.ok) expect(over.message).toMatch(/the sources are \d+px tall at 20px and the slide holds 592px; shorten them or put the rest on a second sources slide/);
+  });
+
+  it("plain-code keeps the snippet's indentation and blank lines, in the mono face", () => {
+    const code = "SELECT id, total\n  FROM orders\n\n  WHERE paid = 1;";
+    const r = put("plain-code", { title: "주문 조회", explain: "결제된 주문만 고른다.", code });
+    if (!r.ok) throw new Error(r.message);
+    const el = part(r.deck, "code");
+    expect(lines(el)).toEqual(["SELECT id, total", "  FROM orders", "", "  WHERE paid = 1;"]);
+    expect(el.paragraphs.every((p) => p.runs.every((r) => r.font === "mono" && r.size === 24))).toBe(true);
+    expect(r.deck.theme.fonts.mono).toBe("JetBrains Mono");
+  });
+
+  it("plain-code sets 24, 22 or 20px by its longest line and its line count, and refuses what does not fit at 20", () => {
+    const size = (code: string) => { const r = put("plain-code", { title: "코드", code }); if (!r.ok) throw new Error(r.message); return part(r.deck, "code").paragraphs[0].runs[0].size; };
+    const many = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join("\n");
+    expect(size("a".repeat(40))).toBe(24);
+    expect(size("a".repeat(50))).toBe(22); // 46 a line at 24, 50 at 22
+    expect(size("a".repeat(54))).toBe(20);
+    expect(size(many(16))).toBe(24);
+    expect(size(many(17))).toBe(22);
+    expect(size(many(19))).toBe(20);
+    for (const code of ["a".repeat(60), many(20)]) {
+      const r = put("plain-code", { title: "코드", code });
+      expect(r.ok, code.slice(0, 10)).toBe(false);
+      if (!r.ok) expect(r.message).toMatch(/"code" has \d+ lines, the longest \d+ characters; at 20px its 712px column holds 55 characters a line and 19 lines; shorten the lines or split the snippet/);
+    }
+  });
+
+  it("lint: a plain-code slide's SQL capitals are no shouty-copy and its code no words, while mono elsewhere still is", () => {
+    const code = Array.from({ length: 18 }, (_, i) => `SELECT id, total FROM orders WHERE week = ${i + 1};`).join("\n"); // 126 words
+    const r = applyOps(startingDeck(), [insert(0, "plain-code", { title: "주문 조회", explain: "결제된 주문만 고른다.", code }),
+      { op: "addSlide" }, insert(1, "plain-list", { title: "목록", explain: "설명", "item-1": "하나", "item-2": "둘" }),
+      { op: "add", slide: 1, element: { type: "text", name: "label", x: 488, y: 600, w: 300, h: 36, paragraphs: [{ runs: [{ text: "status", font: "mono", size: 24 }] }] } }]);
+    if (!r.ok) throw new Error(r.message);
+    const said = lintDeck(r.deck).filter((w) => w.rule === "shouty-copy" || w.rule === "text-density");
+    expect(said.filter((w) => w.slide === r.deck.slides[0].id)).toEqual([]);
+    expect(said.filter((w) => w.slide === r.deck.slides[1].id).map((w) => w.rule)).toEqual(["shouty-copy"]);
+  });
+
+  it("plain-free draws only the title block, where plain-list puts the same one", () => {
+    const left = { title: "구조", note: "2026년 12월", explain: "세 부분이 어떻게 이어지는지 본다." };
+    const free = put("plain-free", left), list = put("plain-list", { ...left, "item-1": "하나", "item-2": "둘" });
+    if (!free.ok || !list.ok) throw new Error("insert failed");
+    const box = (d: Deck) => parts(d).filter((e) => ["title", "note", "explain"].includes(e.name)).map(({ name, x, y, w, h }) => ({ name, x, y, w, h }));
+    expect(parts(free.deck).map((e) => e.name).sort()).toEqual(["explain", "note", "title"]);
+    expect(box(free.deck)).toEqual(box(list.deck));
+  });
+
+  it("plain-table steps its cells down to fit (header two px under them) and refuses what does not fit at 22", () => {
+    // 776px across at 26px, 722 at 24, 669 at 22
+    const t = "구분\t처리율 목표치\t평균 응답 시간\t월간 접수 건수\n서울 본부 접수 창구\t92퍼센트 달성\t하루 이내 응답\t1,240건\n부산 지점\t88퍼센트\t이틀 이내\t870건";
+    const r = put("plain-table", { title: "지점별 현황", table: t });
+    if (!r.ok) throw new Error(r.message);
+    const at = (name: string) => part(r.deck, name).paragraphs[0].runs[0].size;
+    expect([at("head-2"), at("cell-1-1"), at("cell-1-2")]).toEqual([20, 22, 22]);
+    const wide = put("plain-table", { title: "표", table: `구분\t첫째\t둘째\t셋째\n가\t${"가나다라마바사아자차카"}\t${"가나다라마바사아자차카"}\t${"가나다라마바사아자차카"}\n나\t3\t4\t5` });
+    expect(wide.ok).toBe(false);
+    if (!wide.ok) expect(wide.message).toMatch(/its cells need \d+px across at 22px and the column holds 712px, one line each; shorten the widest cells \(column 1 \d+px, .*\) or split the table/);
+  });
+});

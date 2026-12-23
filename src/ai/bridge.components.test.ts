@@ -110,7 +110,7 @@ it("outline with components: true in a plain deck lists the plain layouts and th
   const r = await handleTool("outline", { components: true }), text = (r.ok && r.text) || "";
   expect(text).toMatch(/^Components\. Insert: /);
   expect(text).toMatch(/^built-in plain-cover "Plain cover" at .*text slots: /m);
-  expect(text.match(/^built-in /gm)).toHaveLength(8);
+  expect(text.match(/^built-in /gm)).toHaveLength(10);
   expect(text).toContain('mine my-card "Card" at 64,64 400×100; text slots: label');
   expect(text).toMatch(/^other built-ins \(all: true lists their slots\): cover, .*before-after/m);
   expect(text).not.toContain("plain-cover,");

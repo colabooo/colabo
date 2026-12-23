@@ -133,7 +133,7 @@ export function finishInsert(c: Component, children: Element[], given: Fill, ima
     // On a photo muted text loses its contrast: every text there takes the text colour. A crop the call keeps (a
     // replace's, an anchor) is the photo's: the calm-crop search below leaves it.
     out = [...photoBehind(scale === "show" || c.id !== "cover" ? "centre" : "low").map((e) => (e.type === "image" && crops.image ? { ...e, crop: crops.image } : e)), ...out.map((e) => (e.type === "text" ? { ...e, paragraphs: e.paragraphs.map((p) => ({ ...p, runs: p.runs.map((r) => (r.color === "muted" ? { ...r, color: "text" } : r)) })) } : e))];
-  out = out.map((e) => unmono(e));
+  if (c.id !== "plain-code") out = out.map((e) => unmono(e)); // code stays in the mono face, Hangul comments too
   // A number's label is named alike with one line or several (r6 C9, C10: one line was grey, the first of two dark bold, and
   // one deck showed both); a quotation's one-line attribution stays muted.
   if (c.twoTone) out = out.map((e) => (e.type === "text" && c.twoTone!.test(e.name) && (e.paragraphs.length > 1 || e.name !== "attribution")

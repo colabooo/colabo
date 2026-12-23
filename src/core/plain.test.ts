@@ -121,19 +121,14 @@ describe("house style (plain)", () => {
     // Three items are 64px apart (the house list's gap for two or three); the reference set these three 48px apart.
     near(house, 18, [["item-1", "w1-head"], ["item-1-desc", "w1-desc"], ["item-3", "w3-head"], ["item-3-desc", "w3-desc"]], s, 16 + 8);
   });
-  it("sets the quotation (slide 10) where it is, its claim on the 72px ladder", () => {
+  it("sets the quotation (slide 10) where it is, its claim at 96px as the reference has it", () => {
     const s = one("plain-statement", { claim: said(10, "quote"), by: said(10, "quote-by"), explain: said(10, "explain") });
-    const at = (n: string) => leaves(s).find((e) => e.name === n) as TextEl;
-    // The reference's quotation is 96px; the layout's claim steps 72 / 64 / 56 / 48, so the block is shorter and its lines lower.
-    expect(at("claim")).toMatchObject({ x: 80 });
-    expect(at("claim").paragraphs[0].runs[0].size).toBe(72);
-    expect(at("by").y - (at("claim").y + at("claim").h)).toBe(40);
-    expect(at("explain").y - (at("by").y + at("by").h)).toBe(28);
-    for (const [mine, theirs] of [["by", "quote-by"], ["explain", "explain"]]) {
-      expect(at(mine).x).toBe(refEl(10, theirs).x);
-      expect(at(mine).paragraphs[0].runs[0].size).toBe((refEl(10, theirs) as TextEl).paragraphs[0].runs[0].size);
-    }
-    expect(Math.abs(at("claim").y + (at("explain").y + at("explain").h - at("claim").y) / 2 - 360)).toBeLessThanOrEqual(1);
+    near(house, 10, [["claim", "quote"], ["by", "quote-by"], ["explain", "explain"]], s, 4);
+  });
+  it("sets a claim at 96px only while it keeps to two lines", () => {
+    const at = (claim: string) => (leaves(one("plain-statement", { claim })).find((e) => e.name === "claim") as TextEl).paragraphs[0].runs[0].size;
+    expect(at("쉬운 일은 하지만,\n어려운 일은 아직이다")).toBe(96);
+    expect(at("쉬운 일은 하지만,\n어려운 일은\n아직이다")).toBe(72);
   });
 
   it("the reference deck in recipe plain: none of the rules plain switches off speaks", () => {

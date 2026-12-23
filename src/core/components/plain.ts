@@ -115,7 +115,9 @@ const numbers: Build = (f, theme) => {
 };
 
 const statement: Build = (f, theme) => {
-  const id = "plain-statement", claim = line(id, "claim", word(f, "claim", "The one thing to remember, said in a sentence"), LX, FULL, [72, 64, 56, 48], 3, heading(1.3), theme);
+  const id = "plain-statement", said = word(f, "claim", "The one thing to remember, said in a sentence");
+  // 96px while the claim keeps to two lines; a longer one steps down the three-line ladder.
+  const claim = fits(said, 96, FULL, 2, faceOf(theme, heading(1.3))) ? line(id, "claim", said, LX, FULL, [96], 2, heading(1.3), theme) : line(id, "claim", said, LX, FULL, [72, 64, 56, 48], 3, heading(1.3), theme);
   const by = word(f, "by", ""), explain = word(f, "explain", "");
   return centre(id, stack([claim, ...(by ? [40, line(id, "by", by, LX, FULL, [28], 2, regular(1.5, { color: "muted" }), theme)] : []),
     ...(explain ? [28, line(id, "explain", explain, LX, FULL, [24], 4, regular(1.4), theme)] : [])]), "the statement");
@@ -211,7 +213,7 @@ export const PLAIN_COMPONENTS: Component[] = [
   own(adaptive("plain-numbers", "Plain numbers", "the house style's numbers: the title block on the left; one to four numbers on the right, each with label-N under it (a second line, or sub-N, in grey): one at 200px, two or three stacked at 96, four 2 × 2 at 72; write the unit as part of the number (\"203.3만\", \"31.0%\"), set at its size; focus (1 = first) sets that number apart, none by default", numbers,
     { kind: "slide", required: ["title", "metric-1"], leading: ALL, slots: ["note", "metric-4", "label-4", ...range(4).map((i) => `sub-${i + 1}`), "focus"], aliases: Object.fromEntries(range(4).map((i) => [`label-${i + 1}`, [`label-${i + 1}`, `sub-${i + 1}`]])),
       limits: { ...LEFT_LIMITS, "metric-1..4": [9, 13, 1], "label-1..4": [52, 90, 2] } })),
-  own(adaptive("plain-statement", "Plain statement", "the house style's one sentence across the slide (72px down to 48, up to three lines); by: who said it, when it is a quotation (write the quotation marks yourself); explain: one or two lines under it; also the close", statement,
+  own(adaptive("plain-statement", "Plain statement", "the house style's one sentence across the slide (96px in up to two lines, else 72px down to 48 in up to three); by: who said it, when it is a quotation (write the quotation marks yourself); explain: one or two lines under it; also the close", statement,
     { kind: "slide", required: ["claim"], leading: ALL, slots: ["by", "explain"], limits: { claim: [66, 117, 3], by: [78, 134, 2], explain: [176, 300, 4] } })),
   own(adaptive("plain-bars", "Plain bars", "the house style's bars: the title block on the left; fill \"bars\" with 2 to 8 tab-separated rows label<TAB>value (a short note optional as a third field), values from zero (\"1,700억\", \"31.0%\"); highlight: the rows set apart (\"3\" or \"3,4\"), grey otherwise; caption optional over them. The rows draw name-N, fill-N, value-N and note-N", bars,
     { kind: "slide", required: ["title", "bars"], leading: ALL, slots: ["note", "caption", "bars", "highlight"], keep: /^(name|value|note)-\d+$/, limits: { ...LEFT_LIMITS, caption: [58, 98, 2] } })),

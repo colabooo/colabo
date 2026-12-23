@@ -71,7 +71,7 @@ export const TOOLS = [
     components: { type: "boolean", description: "true: list the component library instead of the deck" },
   }),
   tool("slide_get", "Full JSON of one slide. slide = slide id or 0-based index.", { slide: slideRef }, ["slide"]),
-  tool("apply", "Apply a batch of edit ops to the deck, animated with your cursor.", {
+  tool("apply", "Apply a batch of edit ops to the deck, animated with your cursor. A new deck starts on theme plain and recipe plain: build it with the plain-* layouts (insertComponent) unless the user asks for another style, and put each slide's sources in its notes (updateSlide notes), never on the slide.", {
     ops: { type: "array", items: { type: "object" }, description: APPLY_OPS },
     label: { type: "string", description: "Short present-tense description shown next to your cursor, e.g. 'Adding title'" },
     deck: deckGuard,

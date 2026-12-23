@@ -124,7 +124,7 @@ it("outline with components: true in a plain deck lists the plain layouts and th
 
 it("validation errors name the op and list the valid ids", async () => {
   const r = await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "insertComponent", slide: 0, component: "hero" }], label: "x" });
-  expect(r).toEqual({ ok: false, error: expect.stringMatching(/^op\[1\]: insertComponent: unknown component 'hero'; use one of plain-cover, .*, cover, cover-image, /) });
+  expect(r).toEqual({ ok: false, error: expect.stringMatching(/^op\[1\] slide 1: insertComponent: unknown component 'hero'; use one of plain-cover, .*, cover, cover-image, /) });
   expect(getState().deck.slides).toHaveLength(1);
 });
 
@@ -186,6 +186,12 @@ describe("the answer to a batch over many slides", () => {
     expect(((lint.ok && lint.text) || "").split("\n").filter((l) => l.startsWith("- [placeholder-text]"))).toEqual(lines);
   });
 
+  it("after a fix on one slide, the [직접 작성] line still counts the whole deck", async () => {
+    await handleTool("apply", { ops: plainDeck(5, (i): Record<string, string> => (i % 2 ? { explain: "[직접 작성] 생각을 한 문장으로", "item-2": "[직접 작성] 둘째" } : {})), label: "deck" });
+    const r = await handleTool("apply", { ops: [{ op: "update", slide: 1, target: "item-2", props: { text: "둘째 항목" } }], label: "fix" });
+    expect(((r.ok && r.text) || "").split("\n").filter((l) => l.startsWith("- [placeholder-text]"))).toEqual(['- [placeholder-text] 3 texts are still marked "[직접 작성]" for the user to write, on slides 2, 4: tell the user which slides']);
+  });
+
   it("every insert whose text does not fit is named in one answer, and nothing changes", async () => {
     const wide = "가나다라마바사아자차카타파하 가나다라마바사아자차카타파하 가나다라마바사";
     const table = (i: number) => ({ op: "insertComponent", slide: i, component: "plain-table", text: { title: "표", table: `구분\t${wide}\t${wide}\n가\t1\t2\n나\t3\t4` } });
@@ -194,7 +200,8 @@ describe("the answer to a batch over many slides", () => {
       { op: "update", slide: 1, target: "plain-table", props: { x: 100 } }, table(2)], label: "deck" });
     expect(r.ok).toBe(false);
     const lines = ((!r.ok && r.error) || "").split("\n");
-    expect(lines.map((l) => /^op\[(\d+)\]: insertComponent "plain-table": its cells need/.exec(l)?.[1])).toEqual(["2", "3", "5"]);
+    // Each line names its op and its slide (1-based, as results count them).
+    expect(lines.map((l) => /^(op\[\d+\] slide \d+): insertComponent "plain-table": its cells need/.exec(l)?.[1])).toEqual(["op[2] slide 1", "op[3] slide 2", "op[5] slide 3"]);
     expect(getState().deck).toBe(before);
   });
 });

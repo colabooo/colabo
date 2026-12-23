@@ -5,7 +5,7 @@ import { family, getComponent, isUserComponentId, SQUEEZE_MAX, type Squeeze } fr
 import { paragraphsToText } from "../core/text";
 import { walk } from "../core/tree";
 import { measureFit } from "../lint/measure";
-import { noFit, prepareBatch, type Step } from "./batch";
+import { noFit, opAt, prepareBatch, type Step } from "./batch";
 
 /** Real layout of some elements of a slide: which overflow and how many lines each lays out in; null when unmeasurable. */
 export type Measure = (slide: Slide, theme: Theme, ids: string[]) => Promise<{ overflow: Set<string>; lines: Map<string, number>; orphans?: Set<string> } | null>;
@@ -142,8 +142,8 @@ export async function prepareFitOps(deck: Deck, batch: Step[], measure: Measure 
     if (error !== undefined) {
       // Every insert whose text does not fit is named in one answer; after the first, an op that fails is let pass
       // (it may only miss what a failed insert would have made). Any other error before one stops the batch.
-      if (noFit(op, error)) unfit.push(`op[${index}]: ${error}`);
-      else if (!unfit.length) throw new Error(`op[${index}]: ${error}`);
+      if (noFit(op, error)) unfit.push(`${opAt(index, op, deck)}: ${error}`);
+      else if (!unfit.length) throw new Error(`${opAt(index, op, deck)}: ${error}`);
       steps.push(p.steps[0]);
       continue;
     }

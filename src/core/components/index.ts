@@ -7,6 +7,7 @@ export { FILL_SHARE, rhythmTop, BODY_END, VARIANTS, arrangementOf, ownTitle, tak
 export { scrimStops, SCRIM_BEND, SPREAD_MAX, scrimFor, scrimOf, busyShare, calmAdvice, calmCrop, anchorCrop, cropNote, type WordColours } from "./photo";
 export { BULLET_LH_MAX } from "./layouts";
 export { BUILTIN_COMPONENTS, BUILTIN_IDS } from "./builtins";
+export { drawnData, unorphan, orphaned } from "./plain";
 export { LAYOUT_IDS, userComponents, putUserComponent, dropUserComponent, getComponent, componentIds, reserveComponentId, takenComponentIds, componentAssets, listComponents } from "./library";
 export { layoutIdOf, isLead, roleFamily, longClaim, familyOf, roleSizes, sizeRemedy, mainRoleSize } from "./roles";
 export { rescrim, fullBleed, inBand, FILLABLE, bulleted, finishInsert, clearOfImages } from "./finish";

@@ -135,7 +135,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
           const box=cellBox(el,row,col);
           const proxy: Element={id:el.id,name,type:"shape",geometry:"rect",x:el.x+box.x,y:el.y+box.y,w:box.w,h:box.h,fill:cellFill(el,cell,col),opacity:el.opacity,paragraphs:cellParagraphs(el,row,col).map((p)=>({...p,runs:p.runs.map((r)=>({...r,size:r.size??CELL_RUN_SIZE}))}))};
           if (hasText(proxy)) push("contrast",contrast(theme,slide,[...below,proxy],below.length),el.id);
-          if (overflowed.has(cellKey(el.id,row,col))) push("text-overflow",`"${name}" text overflows its cell; shorten it, lower the font size or enlarge the cell`,el.id);
+          if (overflowed.has(cellKey(el.id,row,col))) push("text-overflow",`"${name}" text overflows its cell; ${isPlain(deck.recipe) ? "shorten it or split the slide" : "shorten it, lower the font size or enlarge the cell"}`,el.id);
         }
       } else if (hasText(el)) push("contrast", contrast(theme, slide, els, i), el.id);
       if (el.type === "chart") {
@@ -168,7 +168,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
       }
       const emoji = paras(el).filter((p) => /^(\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)/u.test(paragraphsToText([p]).trimStart())).length;
       if (emoji) push("emoji-bullet", `${q(el)} starts ${emoji} paragraph(s) with an emoji; drop it or use a plain bullet`, el.id);
-      if (overflowed.has(el.id)) push("text-overflow", `${q(el)} text overflows its box; shorten it, lower the font size or enlarge the box`, el.id);
+      if (overflowed.has(el.id)) push("text-overflow", `${q(el)} text overflows its box; ${isPlain(deck.recipe) ? "shorten it or split the slide (the house style keeps its type sizes)" : "shorten it, lower the font size or enlarge the box"}`, el.id);
       // A figure in a number slot ("약 6배", "1,500만 원") is one unit, set on one line by its slot: not an orphan (r3 C5).
       if (orphaned.has(el.id) && !(NUMBER_SLOT.test(el.name) && KEY_NUMBER.test(paragraphsToText(paras(el)).trim().replace(QUALIFIER_LEAD, "")))) push("ko-orphan", `${q(el)} ends with one word alone on its last line (a short 어절 or figure under a longer line); break the line yourself (${paras(el).some((p) => p.list) ? `"\\u2028" between phrases: a line break inside the bullet, where "\\n" starts another bullet` : `"\\n" between phrases`}), shorten it or change the width`, el.id);
       push("display-leading", displayLeading(el, deck.recipe), el.id);

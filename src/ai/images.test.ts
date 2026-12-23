@@ -21,11 +21,11 @@ it("imports nested adds and replacement paths in one atomic batch", async()=>{
   expect(invoke).toHaveBeenCalledTimes(2);
 });
 it("rejects extension/magic mismatches before bitmap decoding with the correct op index", async()=>{
-  await expect(prepareImageOps(newDeck(),[{op:"addSlide"},{op:"add",slide:0,element:{type:"image",path:"/tmp/a.jpg"}}])).rejects.toThrow("op[1]: not an image: /tmp/a.jpg");
+  await expect(prepareImageOps(newDeck(),[{op:"addSlide"},{op:"add",slide:0,element:{type:"image",path:"/tmp/a.jpg"}}])).rejects.toThrow("op[1] slide 1: not an image: /tmp/a.jpg");
   expect(createImageBitmap).not.toHaveBeenCalled();
 });
 it.each(["\\\\server\\share\\x.png", "\\\\?\\C:\\x.png", "\\\\.\\C:\\x.png", "//server/share/x.png", "/\\server\\x.png"])("refuses agent image path %s on a network share or device before reading", async (path)=>{
-  await expect(prepareImageOps(newDeck(),[{op:"add",slide:0,element:{type:"image",path}}])).rejects.toThrow("op[0]: network and device paths are not allowed; use a local absolute path");
+  await expect(prepareImageOps(newDeck(),[{op:"add",slide:0,element:{type:"image",path}}])).rejects.toThrow("op[0] slide 1: network and device paths are not allowed; use a local absolute path");
   expect(invoke).not.toHaveBeenCalled();
 });
 it("rejects path replacement on a text target before reading", async()=>{
@@ -57,6 +57,6 @@ it("imports insertComponent image slot paths and passes asset ids through", asyn
     expect(invoke).toHaveBeenCalledTimes(2);
     expect((ops[0] as {images:Record<string,string>}).images).toEqual({photo:id,logo:id});
     expect(applyOps(newDeck(),ops).ok).toBe(true);
-    await expect(prepareImageOps(newDeck(),[{op:"insertComponent",slide:0,component:"my-card",images:{photo:"relative.png"}}])).rejects.toThrow("op[0]: image path must be absolute");
+    await expect(prepareImageOps(newDeck(),[{op:"insertComponent",slide:0,component:"my-card",images:{photo:"relative.png"}}])).rejects.toThrow("op[0] slide 1: image path must be absolute");
   } finally { dropUserComponent("my-card"); }
 });

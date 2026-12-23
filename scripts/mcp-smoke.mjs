@@ -72,7 +72,7 @@ const addedImage = await call("apply", { label:"Smoke image", ops:[{op:"add",sli
 rmSync(imagePath,{force:true});
 step("apply imports PNG", !addedImage.isError && text(addedImage).includes('image "photo"'), text(addedImage).split("\n")[0]);
 const wrongImage = await call("apply",{label:"Reject relative image",ops:[{op:"add",slide:0,element:{type:"image",path:"relative.png"}}]});
-step("image paths must be absolute", wrongImage.isError && text(wrongImage)==="op[0]: image path must be absolute",text(wrongImage));
+step("image paths must be absolute", wrongImage.isError && text(wrongImage)==="op[0] slide 1: image path must be absolute",text(wrongImage));
 
 const shot = await call("render");
 const image = shot.content?.find((c) => c.type === "image");
@@ -226,7 +226,7 @@ await call("apply", { label: "Remove slot and page number", ops: [{ op: "delete"
 const comp = await call("apply", { label: "Smoke component", ops: [{ op: "insertComponent", slide: 0, component: "quote", x: 80, y: 500, w: 480, text: { "quote-text": "스모크" } }] });
 step("apply inserts a component as one group", !comp.isError && /group "quote" \[e_\w+\]/.test(text(comp)) && text(comp).includes("스모크"), text(comp).split("\n")[0]);
 const badComp = await call("apply", { label: "Reject unknown component", ops: [{ op: "insertComponent", slide: 0, component: "nope" }] });
-step("apply rejects an unknown component", badComp.isError && text(badComp).startsWith("op[0]: insertComponent: unknown component 'nope'; use one of plain-cover"), text(badComp));
+step("apply rejects an unknown component", badComp.isError && text(badComp).startsWith("op[0] slide 1: insertComponent: unknown component 'nope'; use one of plain-cover"), text(badComp));
 const library = await call("outline", { components: true });
 step("outline lists the components", !library.isError && text(library).includes("built-in quote"), text(library).split("\n")[1]);
 await call("apply", { label: "Remove smoke component", ops: [{ op: "delete", target: "quote" }] });

@@ -10,6 +10,8 @@ import { DeckSchema, type Deck, type Element, type ShapeEl, type Slide, type Tex
 import { applyOps } from "./ops";
 import { DEFAULT_THEME, startingDeck } from "./themes";
 import { leaves } from "./tree";
+import { orphaned } from "./components/plain";
+import { faceOf, textLines, wrapWords } from "./components/type";
 
 const house = JSON.parse(readFileSync(new URL("../lint/fixtures/house-good.json", import.meta.url), "utf8")) as Deck;
 const ref = (n: number) => leaves(house.slides[n - 1]);
@@ -241,16 +243,21 @@ describe("replacing a plain layout's data", () => {
     expect(words(r.deck.slides[0], /^sources-\d+$/)).toEqual(["sources-1=새 출처 하나", "sources-2=새 출처 둘"]);
     expect((r.notes ?? []).join(" ")).not.toMatch(/keeping[^;]*"sources-/);
   });
-  it("a replace without the data fails and says to give it again or update single cells", () => {
-    for (const [component, data, text] of [["plain-bars", "bars", { title: "비용", bars: "가\t1\n나\t2" }], ["plain-table", "table", { title: "표", table: "a\tb\n1\t2\n3\t4" }], ["plain-sources", "sources", { title: "출처", sources: "하나" }]] as const) {
-      const { deck, id } = place(component, text);
-      const r = again(deck, id, component, { title: "새 제목" });
-      expect(r.ok, component).toBe(false);
-      if (r.ok) continue;
-      expect(r.message).toContain(`"${data}"`);
-      expect(r.message).toMatch(/update/);
-      expect(r.message).not.toMatch(/0 given|Infinity/);
-    }
+  it("a replace without the data keeps it: rows, values, notes, the lit bars, the table and the sources", () => {
+    const bars = place("plain-bars", { title: "비용", bars: "가\t10\t옛 메모\n나\t20\n다\t30", highlight: "3" });
+    const b = again(bars.deck, bars.id, "plain-bars", { title: "새 제목" });
+    if (!b.ok) throw new Error(b.message);
+    expect(words(b.deck.slides[0], /^(name|value|note)-\d+$/)).toEqual(["name-1=가", "value-1=10", "note-1=옛 메모", "name-2=나", "value-2=20", "name-3=다", "value-3=30"]);
+    expect((leaves(b.deck.slides[0]).filter((e) => /^fill-\d+$/.test(e.name)) as ShapeEl[]).map((e) => e.fill)).toEqual(["accent2", "accent2", "accent1"]);
+    expect(words(b.deck.slides[0], /^title$/)).toEqual(["title=새 제목"]);
+    const table = place("plain-table", { title: "표", table: "\t옛1\t옛2\n가\t1\t2\n나\t3\t4" });
+    const t = again(table.deck, table.id, "plain-table", { title: "새 표" });
+    if (!t.ok) throw new Error(t.message);
+    expect(words(t.deck.slides[0], /^(head-\d+|cell-\d+-\d+)$/)).toEqual(["head-2=옛1", "head-3=옛2", "cell-1-1=가", "cell-1-2=1", "cell-1-3=2", "cell-2-1=나", "cell-2-2=3", "cell-2-3=4"]);
+    const src = place("plain-sources", { title: "출처", sources: "하나\n둘" });
+    const r = again(src.deck, src.id, "plain-sources", { title: "새 출처" });
+    if (!r.ok) throw new Error(r.message);
+    expect(words(r.deck.slides[0], /^sources-\d+$/)).toEqual(["sources-1=하나", "sources-2=둘"]);
   });
 });
 
@@ -283,5 +290,87 @@ describe("plain-numbers too tall", () => {
     expect(r.message).toMatch(/the numbers are \d+px tall and the slide holds 592px; three numbers at 96px leave room for a second line under one label: put the second line of "label-2" in explain or drop it, or split the slide$/);
     // With that line out, it fits.
     expect(applyOps(startingDeck(), [insert(0, "plain-numbers", { ...text, "label-2": "둘째" })]).ok).toBe(true);
+  });
+});
+
+describe("the house style breaks its own lines", () => {
+  const trial = JSON.parse(readFileSync(new URL("../lint/fixtures/trial3-build.json", import.meta.url), "utf8")) as unknown[];
+  const lastLines = (d: Deck) => d.slides.flatMap((s, i) => leaves(s).flatMap((e) => {
+    if (e.type !== "text" || e.paragraphs.length !== 1 || e.paragraphs[0].runs.length !== 1) return [];
+    const run = e.paragraphs[0].runs[0], lines = wrapWords(run.text.split("\n").at(-1)!, run.size!, e.w, faceOf(d.theme, run));
+    return lines && orphaned(lines, run.size!) ? [`slide ${i + 1} ${e.name}`] : [];
+  }));
+  it("a third blind build's deck has no last line alone, by lint ko-orphan's test", () => {
+    const r = applyOps(startingDeck(), trial);
+    if (!r.ok) throw new Error(r.message);
+    expect(lastLines(r.deck)).toEqual([]);
+    const explain = (n: number) => words(leaves(r.deck.slides[n - 1]).find((e) => e.name === "explain")!);
+    // The six it reported: the break moves back, the line count stays.
+    expect(explain(3)).toBe("[직접 작성] 작업별 차이를\n말하는 리드 문장");
+    expect(explain(8)).toBe("총 배출이 25% 늘어난 까닭과 남은 문제를 회사 보고서는\n이렇게 적었습니다.");
+  });
+  it("a paragraph the agent broke itself is left as written", () => {
+    const r = applyOps(startingDeck(), [insert(0, "plain-list", { title: "제목", explain: "[직접 작성] 작업별 차이를 말하는\n리드 문장", "item-1": "하나", "item-2": "둘" })]);
+    if (!r.ok) throw new Error(r.message);
+    const el = leaves(r.deck.slides[0]).find((e) => e.name === "explain") as TextEl;
+    expect(el.paragraphs.map((p) => p.runs.map((x) => x.text).join(""))).toEqual(["[직접 작성] 작업별 차이를 말하는", "리드 문장"]);
+  });
+});
+
+describe("update of a plain layout's words lays it out again", () => {
+  const listDeck = () => {
+    const r = applyOps(startingDeck(), [insert(0, "plain-list", { title: "제목", note: "메모", explain: "짧다.", "item-1": "하나", "item-2": "둘" })]);
+    if (!r.ok) throw new Error(r.message);
+    return r.deck;
+  };
+  const el = (d: Deck, name: string) => leaves(d.slides[0]).find((e) => e.name === name)!;
+  it("a longer explain grows its box, and what is around it moves to keep the block centred", () => {
+    const d = listDeck(), long = "이 문장은 설명을 길게 늘여서 두 줄이 넘게 차지하도록 쓴 것으로, 상자가 함께 자라야 한다.";
+    const r = applyOps(d, [{ op: "update", target: el(d, "explain").id, props: { text: long } }]);
+    if (!r.ok) throw new Error(r.message);
+    const was = el(d, "explain"), now = el(r.deck, "explain");
+    expect(words(now).replace(/\n/g, " ")).toBe(long);
+    expect(now.h).toBeGreaterThan(was.h);
+    expect(now.id).toBe(was.id);
+    expect(el(r.deck, "title").y).toBeLessThan(el(d, "title").y);
+    // Its box holds its lines, by the layout's own estimate.
+    const run = (now as TextEl).paragraphs[0].runs[0];
+    expect(textLines(words(now), run.size!, now.w, faceOf(r.deck.theme, run)) * run.size! * 1.4).toBeLessThanOrEqual(now.h + 1);
+    expect(r.created).toEqual([]);
+  });
+  it("a text that cannot fit fails with the layout's fit message", () => {
+    const d = listDeck();
+    const r = applyOps(d, [{ op: "update", target: el(d, "explain").id, props: { text: "아주 긴 설명 ".repeat(30) } }]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toMatch(/insertComponent "plain-list": "explain" takes \d+ lines at 24px in its 368px column and holds 4/);
+  });
+  it("a drawn cell changes its row of the data", () => {
+    const r0 = applyOps(startingDeck(), [insert(0, "plain-bars", { title: "비용", bars: "가\t10\n나\t20", highlight: "2" })]);
+    if (!r0.ok) throw new Error(r0.message);
+    const r = applyOps(r0.deck, [{ op: "update", target: el(r0.deck, "value-1").id, props: { text: "40" } }]);
+    if (!r.ok) throw new Error(r.message);
+    const fills = leaves(r.deck.slides[0]).filter((e) => /^fill-\d+$/.test(e.name)) as ShapeEl[];
+    expect(fills[0].w).toBeGreaterThan(fills[1].w);
+    expect(fills.map((f) => f.fill)).toEqual(["accent2", "accent1"]);
+  });
+  it("a group that is no longer the layout takes the update as before", () => {
+    const d = listDeck();
+    const r0 = applyOps(d, [{ op: "add", slide: 0, parent: "plain-list", element: { type: "text", name: "mine", paragraphs: [{ runs: [{ text: "x" }] }] } }]);
+    if (!r0.ok) throw new Error(r0.message);
+    const was = el(r0.deck, "explain");
+    const r = applyOps(r0.deck, [{ op: "update", target: was.id, props: { text: "이 문장은 설명을 길게 늘여서 두 줄이 넘게 차지하도록 쓴 것으로, 상자가 함께 자라야 한다." } }]);
+    if (!r.ok) throw new Error(r.message);
+    expect(el(r.deck, "explain").h).toBe(was.h);
+  });
+});
+
+describe("text-overflow in a plain deck", () => {
+  it("says to shorten the text or split the slide, never a smaller font size", () => {
+    const r = applyOps(startingDeck(), [insert(0, "plain-list", { title: "제목", explain: "설명", "item-1": "하나", "item-2": "둘" })]);
+    if (!r.ok) throw new Error(r.message);
+    const el = leaves(r.deck.slides[0]).find((e) => e.name === "explain")!;
+    const said = lintDeck(r.deck, { overflow: () => [el.id] }).filter((w) => w.rule === "text-overflow").map((w) => w.message);
+    expect(said).toEqual(['"explain" text overflows its box; shorten it or split the slide (the house style keeps its type sizes)']);
+    expect(said.join(" ")).not.toMatch(/font size/);
   });
 });

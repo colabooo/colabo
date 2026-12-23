@@ -5,7 +5,7 @@ import { getAsset } from "./assets";
 import { headerUnit } from "./units";
 import { uniqueName } from "./names";
 import { flatLine, paragraphsToText } from "./text";
-import { BUILTIN_COMPONENTS, BUILTIN_IDS, bulleted, FILLABLE, FILL_SHARE, fullBleed, inBand, reachOf, family, componentIds, clearOfImages, designOf, finishInsert, fitSlot, isFigure, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleSizes, mainRoleSize, scrimOf, type WordColours, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowNow, litRowOf, litTable, rowStyle, rowWords, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component, type Role, unitRuns } from "./components";
+import { BUILTIN_COMPONENTS, BUILTIN_IDS, drawnData, unorphan, bulleted, FILLABLE, FILL_SHARE, fullBleed, inBand, reachOf, family, componentIds, clearOfImages, designOf, finishInsert, fitSlot, isFigure, getComponent, imageSlotsOf, mapColors, scaleType, setRole, slotsOf, withText, anchorCrop, cropNote, inkOf, BULLET_LH_MAX, ownTitle, takesTitle, TITLED, growTable, tightTable, roleSizes, mainRoleSize, scrimOf, type WordColours, VARIANTS, arrangementOf, layoutIdOf, roleFamily, longClaim, familyOf, isLead, litRowNow, litRowOf, litTable, rowStyle, rowWords, unlitRow, sizeRemedy, rhythmTop, BODY_END, type Component, type Role, unitRuns } from "./components";
 import { face, num as kbNum, readingFloor, readingOfRole, roleLadder, scaleOf } from "../kb";
 import { normalize, scale, translate, walk } from "./tree";
 import { fail, slideName, slideIndex, checkIndex, locate, namesOn, build, own, type Draft } from "./draft";
@@ -421,7 +421,8 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   // Words of the replaced group in slots this call leaves out, in their colours and weights (sizes are set again).
   const carried: Record<string, string | Paragraph[]> = {};
   // Cells drawn from a data slot (plain-bars' bars) come from the rows given: the old cells are not carried.
-  if (old && c.data && !(c.data in text)) fail(`insertComponent "${c.id}": a replace draws its cells from "${c.data}" and this call gives none; give "${c.data}" again (all of it), or change single cells with update`);
+  // A replace that leaves the data out keeps it: its rows read back from the drawn cells (and plain-bars' lit bars).
+  if (old && c.data && !(c.data in text)) Object.assign(carried, drawnData(old.el, c.data, "highlight" in text));
   const { lit, litNotes } = carryLit(c, slots, old?.el, text, kept, carried);
   if (old) for (const { el } of walk(old.el.children)) {
     const slot = slotOf(el);
@@ -534,6 +535,8 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
     // A slot the layout needs whose part was deleted by hand: the words left are other items', so nothing is moved along.
     const gone = sameRec ? (c.required ?? []).filter((r) => !given[r]?.trim() && !left.has(r)) : [];
     children = typeof done === "string" ? fail(`${done}${gone.length ? ` ("${old!.el.name}" has no ${gone.map((r) => `"${r}"`).join(", ")} left, deleted by hand or renamed past reading; give its words in text to set it again beside the ones there)` : ""}`) : done;
+    // The house style breaks its own lines so that no last line is one short word alone (lint ko-orphan).
+    if (c.id.startsWith("plain-")) children = children.map((e) => unorphan(e, deck.theme));
     // A carried table keeps its cells' fills and run styles (a row set apart with updateCell, bold words).
     const was = old && "table" in carried ? walk(old.el.children).map((n) => n.el).find((e): e is TableEl => e.type === "table" && slotOf(e) === "table") : undefined;
     // The row an earlier focus lit is set as it was before (the record's), what was set on it by hand since kept; the one

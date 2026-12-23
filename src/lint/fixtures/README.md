@@ -8,3 +8,7 @@ Two versions of the same deck, as deck.json (logo images removed, `recipe` remov
   20px, a meta line top right and a source line at the foot of every slide, circled numerals, grey cards.
 
 Lint in the `plain` recipe must leave the first alone and name what is wrong with the second.
+
+`trial3-build.json` is not a deck: it is the ops of the one `apply` that built a third blind build's 13-slide plain deck.
+Its six explaining sentences ended in one short word alone (ko-orphan); the plain layouts now break those lines
+themselves (src/core/plain.test.ts).

@@ -3,7 +3,7 @@ import { findElement } from "../core/ops";
 import { getAt } from "../core/tree";
 import { importImage, isNetworkPath, readImagePath } from "../editor/images";
 import { errorMessage } from "../i18n";
-import { noFit, prepareBatch, type Step } from "./batch";
+import { noFit, opAt, prepareBatch, type Step } from "./batch";
 
 const imagePaths = (value: any): boolean =>
   !!value && typeof value === "object" &&
@@ -21,7 +21,7 @@ export async function prepareImageOps(deck: Deck, batch: Step[]): Promise<Step[]
   if (!batch.some((s) => hasPath(s.op))) {
     // An insert whose text does not fit is left to prepareFitOps, which names every one; so is any error after it.
     const bad = batch.findIndex((s) => s.error !== undefined);
-    if (bad >= 0 && !noFit(batch[bad].op, batch[bad].error!)) throw new Error(`op[${bad}]: ${batch[bad].error}`);
+    if (bad >= 0 && !noFit(batch[bad].op, batch[bad].error!)) throw new Error(`${opAt(bad, batch[bad].op, deck)}: ${batch[bad].error}`);
     return batch;
   }
   const prepared = structuredClone(batch.map((s) => s.op));
@@ -59,7 +59,7 @@ export async function prepareImageOps(deck: Deck, batch: Step[]): Promise<Step[]
       steps.push(r.steps[0]);
       if (error === undefined) draft = r.deck;
     } catch (e) {
-      if (!unfit) throw new Error(`op[${index}]: ${errorMessage(e)}`);
+      if (!unfit) throw new Error(`${opAt(index, raw, deck)}: ${errorMessage(e)}`);
       steps.push({ ...prepareBatch(draft, [raw]).steps[0] });
     }
   }

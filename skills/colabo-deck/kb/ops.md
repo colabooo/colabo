@@ -160,6 +160,8 @@ Three props belong to update only.
 
 Replaces the words and keeps the element's style. Line i takes paragraph i's alignment, line height and list, and its first run's style. Lines past the end take the last paragraph's. In a number slot (metric-N, number) the unit is set at half size again.
 
+In a plain layout (plain-*), new words in a slot or a drawn cell (name-N, value-N, cell-R-C, sources-N…) lay the layout out again, as a replace with that one slot does: boxes grow and move with the text. Words that do not fit fail with the layout's message. A group whose parts were added or removed by hand takes the words as they are.
+
 ### paragraphs
 
 Or give paragraphs whose runs set only what they change. props.paragraphs on a text, or on a shape that has text, keeps what it leaves unset:
@@ -280,7 +282,7 @@ What the call leaves out is kept:
 
 - Slots keep their words. Colours and weights are kept; sizes are set again. A number keeps its unit at half size; a before-after side whose head changes between a figure and a sentence leaves its old note off, and the result says so.
 - A table or chart keeps its data. New rows keep the lit bar, by its label or else its place; the result says when neither is there.
-- Except plain-bars, plain-table and plain-sources: their replace must give bars, table or sources again, because their cells are drawn from it. Change a single cell with update.
+- plain-bars, plain-table and plain-sources keep their bars, table or sources too: the rows are read back from the drawn cells, and plain-bars keeps its lit bars. Give the data only to change it; to change a single cell, update it.
 - A photo keeps its picture and crop. images `{"image":"none"}` removes it.
 - A table keeps its cells' fills and bold words.
 - Options the call leaves out (size, focus, table-columns…) are kept as its earlier calls gave them. That holds only into the same component, and never for a size it only drew. Into another component none carry, and the result says so. One the new content cannot take is dropped and said.

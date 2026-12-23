@@ -1,4 +1,4 @@
-import { prepareBatch } from "./batch";
+import { opAt, prepareBatch } from "./batch";
 import { prepareImageOps } from "./images";
 import { prepareFitOps } from "./fit";
 import { type Deck, type Slide } from "../core/model";
@@ -29,13 +29,18 @@ export async function lintLines(deck: Deck, slides: Slide[]): Promise<string[]> 
   const found = lintDeck(deck, { slides: slides.map((s) => s.id), overflow: (id) => measured.get(id)?.overflow ?? [], orphans: (id) => measured.get(id)?.orphans ?? [] });
   // The texts left for the user to write are one line: the agent's part is to tell the user which slides.
   const mine = (w: (typeof found)[number]) => w.rule === "placeholder-text" && w.message.includes('is marked "[직접 작성]"');
-  const marked = found.filter(mine), at = [...new Set(marked.map((w) => deck.slides.findIndex((s) => s.id === w.slide) + 1))].sort((a, b) => a - b);
+  // Counted over the whole deck, whichever slides were checked: the line is what the agent tells the user.
+  const listed = new Set(slides.map((s) => s.id)), others = deck.slides.filter((s) => !listed.has(s.id));
+  const elsewhere = others.length ? lintDeck(deck, { slides: others.map((s) => s.id), overflow: () => [], orphans: () => [] }).filter(mine) : [];
+  const marked = [...found.filter(mine), ...elsewhere], at = [...new Set(marked.map((w) => deck.slides.findIndex((s) => s.id === w.slide) + 1))].sort((a, b) => a - b);
+  const line = `- [placeholder-text] ${marked.length} text${marked.length === 1 ? " is" : "s are"} still marked "[직접 작성]" for the user to write, on slide${at.length === 1 ? "" : "s"} ${at.join(", ")}: tell the user which slides`;
   const lines = found.flatMap((w) => {
-    if (mine(w)) return w === marked[0] ? [`- [placeholder-text] ${marked.length} text${marked.length === 1 ? " is" : "s are"} still marked "[직접 작성]" for the user to write, on slide${at.length === 1 ? "" : "s"} ${at.join(", ")}: tell the user which slides`] : [];
+    if (mine(w)) return w === marked[0] ? [line] : [];
     const i = deck.slides.findIndex((s) => s.id === w.slide);
     const el = w.element && walk(deck.slides[i].elements).find((n) => n.el.id === w.element)?.el;
     return [`- [${w.rule}] slide ${i + 1} [${w.slide}] index ${i}${el ? ` "${el.name}" [${el.id}]` : ""}: ${w.message}`];
   });
+  if (marked.length && !found.some(mine)) lines.push(line);
   if (unmeasured !== undefined) lines.push(`- [text-overflow] not checked: ${unmeasured}`);
   return lines;
 }
@@ -83,9 +88,9 @@ export async function apply(ops: unknown[], label: string, agent?: Agent): Promi
   ops = ops.map((op: any) => (op && typeof op === "object" && op.op === "update" && op.bands === undefined ? { ...op, bands: "stay" } : op));
   let { steps } = prepareBatch(prev, ops);
   const busy = busyError(steps) ?? lockError(steps);
-  if (busy) return err(`op[${busy.index}]: ${busy.message}`);
+  if (busy) return err(`${opAt(busy.index, steps[busy.index]?.op, prev)}: ${busy.message}`);
   const stale = staleError(steps, agent?.key);
-  if (stale) return err(`op[${stale.index}]: ${stale.message}`);
+  if (stale) return err(`${opAt(stale.index, steps[stale.index]?.op, prev)}: ${stale.message}`);
   try { steps = await prepareImageOps(prev, steps); }
   catch (e) { return err(errorMessage(e)); }
   if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck during image import; read the outline and retry");
@@ -96,7 +101,7 @@ export async function apply(ops: unknown[], label: string, agent?: Agent): Promi
   if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck while the text was measured; read the outline and retry");
   // holdSizes is now the re-runs it stands for, with targets of their own.
   const held = staleError(steps, agent?.key);
-  if (held) return err(`op[${held.index}]: ${held.message}`);
+  if (held) return err(`${opAt(held.index, steps[held.index]?.op, prev)}: ${held.message}`);
   ops = steps.map((s) => s.op);
   const theme = JSON.stringify(prev.theme);
   const before = new Map(prev.slides.map((s) => [s.id, JSON.stringify(s)]));
@@ -109,7 +114,7 @@ export async function apply(ops: unknown[], label: string, agent?: Agent): Promi
   const saves = components && ran ? await writeComponents(prev, ops.slice(0, ran)) : "";
   if (!r.ok) {
     if (r.left) wrote(agent, prev, r.left, getState().deck); // ops 0..index-1 were committed
-    return err(`op[${r.index}]: ${r.message}${saves}`);
+    return err(`${opAt(r.index, ops[r.index], prev)}: ${r.message}${saves}`);
   }
   const { deck } = getState();
   // New slides with their 0-based index (ops address slides by index, and a step run's copies shift the ones after it).

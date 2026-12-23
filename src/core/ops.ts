@@ -28,12 +28,12 @@ import {
   type Slide,
 } from "./model";
 import { anchorAt } from "./table";
-import { BUILTIN_IDS, barsEnd, inBand, NAME_RULE, SQUEEZE_MAX, componentId, componentName, takenComponentIds, scaleType, snapshot, withText, rescrim, scrimOf, type Component, unitRuns } from "./components";
+import { BUILTIN_IDS, drawnData, getComponent, slotsOf, barsEnd, inBand, NAME_RULE, SQUEEZE_MAX, componentId, componentName, takenComponentIds, scaleType, snapshot, withText, rescrim, scrimOf, type Component, unitRuns } from "./components";
 import { num as kbNum } from "../kb";
 import { THEME_IDS, presetTheme, type ThemeId } from "./themes";
 import { chainOf, findPath, getAt, normalize, siblingsOf, updated, walk, type Path } from "./tree";
 import { SlideRef, OpError, fail, slideName, slideIndex, findElement, unknownKey, schemaFor, validateElement, parseOrFail, checkPaint, checkElementColors, checkIndex, locate, taken, namesOn, build, own, type Draft, numberSlides } from "./draft";
-import { bodyOf, round2, atOf, liveBox, lockIn } from "./record";
+import { bodyOf, round2, atOf, liveBox, lockIn, layoutOfGroup } from "./record";
 import { holdAll } from "./holdSizes";
 import { pageBodyTop, SIZE_ROLE, shareBody, insertComponent } from "./insert";
 
@@ -220,6 +220,33 @@ function opError(raw: unknown, error: z.ZodError): string {
   return `invalid op: ${where || "op"}: ${issue.message}`;
 }
 
+/** An update that only gives new words (props.text, a string) to a part of a plain-* group that is still the layout (every
+ * part one of its slots or drawn cells, its required slots there): the replace that lays it out again with them. A drawn
+ * cell (name-N, value-N, note-N, head-N, cell-R-C, sources-N) changes its row of the data slot. */
+function plainReflow(slide: Slide, path: Path, props: Record<string, unknown>) {
+  if (path.length !== 2 || Object.keys(props).join() !== "text" || typeof props.text !== "string") return undefined;
+  const g = slide.elements[path[0]], el = g.type === "group" ? g.children[path[1]] : undefined, id = g.type === "group" ? layoutOfGroup(g) : undefined;
+  const c = id?.startsWith("plain-") ? getComponent(id) : undefined;
+  if (!c || !el || g.type !== "group") return undefined;
+  const slots = new Set(slotsOf(c)), cell = (n: string) => !!c.keep?.test(n) || /^fill-\d+$/.test(n);
+  if (!g.children.every((e) => slots.has(slotOf(e)) || cell(slotOf(e)) || e.type === "image")) return undefined;
+  const names = new Set(g.children.map(slotOf));
+  if ((c.required ?? []).some((r) => r !== c.data && !names.has(r))) return undefined;
+  const slot = slotOf(el), value = props.text;
+  if (!c.data || !c.keep?.test(slot)) return slots.has(slot) && el.type === "text" ? { component: c.id, group: g.id, text: { [slot]: value } } : undefined;
+  const drawn = drawnData(g, c.data), data = drawn[c.data];
+  if (data === undefined) return undefined;
+  const rows = data.split("\n").map((r) => r.split("\t")), one = value.replace(/\s*\n\s*/g, " ");
+  const at = (r: number, k: number) => { while (rows.length <= r) rows.push([]); while (rows[r].length <= k) rows[r].push(""); rows[r][k] = one; };
+  let m: RegExpExecArray | null;
+  if ((m = /^(name|value|note)-(\d+)$/.exec(slot))) at(Number(m[2]) - 1, ["name", "value", "note"].indexOf(m[1]));
+  else if ((m = /^head-(\d+)$/.exec(slot))) at(0, Number(m[1]) - 1);
+  else if ((m = /^cell-(\d+)-(\d+)$/.exec(slot))) at(Number(m[1]), Number(m[2]) - 1);
+  else if ((m = /^sources-(\d+)$/.exec(slot))) at(Number(m[1]) - 1, 0);
+  else return undefined;
+  return { component: c.id, group: g.id, text: { ...drawn, [c.data]: rows.map((r) => r.join("\t")).join("\n") } };
+}
+
 function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
   const deck = d.deck;
   switch (op.op) {
@@ -255,6 +282,14 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
     }
     case "update": {
       const { slideIndex: si, path } = locate(deck, op.target, op.slide);
+      // New words in a slot of a plain layout lay the layout out again, as a replace with that one slot does.
+      const reflow = plainReflow(deck.slides[si], path, op.props);
+      if (reflow) {
+        const n = created.length;
+        insertComponent(d, OpSchema.parse({ op: "insertComponent", slide: si, component: reflow.component, replace: reflow.group, text: reflow.text }) as any, created, saved);
+        created.length = n; // the group keeps its id: nothing is created
+        break;
+      }
       const slide = own(d, si);
       const elements = siblingsOf(slide, path);
       const ei = path.at(-1)!;

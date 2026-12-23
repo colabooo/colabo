@@ -6,7 +6,7 @@ import { fail } from "../draft";
 import type { Element, Theme } from "../model";
 import { HANGUL } from "../text";
 import { text, rect, image, adaptive, filled, range, lit, type Build, type Component, type Fill } from "./parts";
-import { faceOf, fits, isFigure, textLines, width, type Style } from "./type";
+import { faceOf, fits, isFigure, textLines, width, wrapWords, type Style } from "./type";
 
 /** Left column (the title block), right column (the content), the slide's middle. */
 const LX = 80, LW = 368, RX = 488, RW = 712, MID = 360, FULL = 1120;
@@ -240,3 +240,63 @@ export const PLAIN_COMPONENTS: Component[] = [
   own(adaptive("plain-sources", "Plain sources", "the house style's last slide: a title (\"출처\") on the left, every source on the right, one a line (\"sources\", up to 10 lines at 20px); each slide's own sources go in its notes. The lines draw sources-N", sources,
     { kind: "slide", required: ["title", "sources"], leading: ALL, slots: ["note", "explain", "sources"], keep: /^sources-\d+$/, data: "sources", limits: { title: [27, 45, 3], sources: [340, 590, 10] } })),
 ];
+
+// ---- line breaks: the house style breaks its own lines so that no last line is one short word alone ----
+/** Lint ko-orphan's test (src/lint/measure.ts lastWordAlone, shortTailAlone) on lines of words: display text (32px and
+ * up) whose last line is one 어절, or a short paragraph (two or three lines) whose last line is six characters or fewer
+ * under a line at least half as long again. Hangul text only. */
+export function orphaned(lines: string[][], size: number): boolean {
+  if (lines.length < 2 || !HANGUL.test(lines.flat().join(""))) return false;
+  if (size >= 32) return lines.at(-1)!.length === 1;
+  const chars = (l: string[]) => [...l.join("")].length, tail = chars(lines.at(-1)!);
+  return lines.length <= 3 && tail <= TAIL_MAX && chars(lines.at(-2)!) >= 1.5 * tail;
+}
+const TAIL_MAX = 6;
+/** The last lines of a one-paragraph text, its words wrapped at `size` in `w` with the theme's advances: where the last
+ * line is an orphan, the break before it moves back a word at a time, as long as the new last line still fits on one
+ * line (the line count, and the slot's limit, stay as they are) and is no orphan. Undefined when it is none, or no move
+ * mends it. */
+export function lineBreak(value: string, size: number, w: number, fc: ReturnType<typeof faceOf>): string | undefined {
+  const lines = wrapWords(value, size, w, fc);
+  if (!lines || !orphaned(lines, size)) return undefined;
+  const prev = lines.at(-2)!, last = lines.at(-1)!;
+  for (let m = 1; m < prev.length; m++) {
+    const moved = [...prev.slice(prev.length - m), ...last], next = [...lines.slice(0, -2), prev.slice(0, prev.length - m), moved];
+    if (wrapWords(moved.join(" "), size, w, fc)?.length !== 1 || orphaned(next, size)) continue;
+    return `${next.slice(0, -1).flat().join(" ")}\n${moved.join(" ")}`;
+  }
+  return undefined;
+}
+/** A drawn slot with its line broken by lineBreak: text of one paragraph and one run that the agent did not break
+ * itself (no "\n" in it); anything else as it is. */
+export function unorphan(el: Element, theme?: Theme): Element {
+  if (el.type !== "text" || el.paragraphs.length !== 1 || el.paragraphs[0].runs.length !== 1) return el;
+  const p = el.paragraphs[0], run = p.runs[0];
+  if (run.text.includes("\n") || !run.size) return el;
+  const broken = lineBreak(run.text, run.size, el.w, faceOf(theme, run));
+  return broken === undefined ? el : { ...el, paragraphs: [{ ...p, runs: [{ ...run, text: broken }] }] };
+}
+
+// ---- the data a plain layout drew, read back from its cells (a replace or an update that leaves the data out) ----
+const cellText = (e: Element | undefined) => (e?.type === "text" ? e.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ").replace(/\s*\n\s*/g, " ").trim() : "");
+/** The data slot (bars, table or sources) as the rows its cells draw, and plain-bars' highlight as the bars lit
+ * (unless `lit` is given in the call). Empty when the group draws none. */
+export function drawnData(g: { children: Element[] }, slot: string, lit = false): Record<string, string> {
+  const parts = new Map(g.children.map((e) => [e.name, e]));
+  const nums = (re: RegExp) => [...parts.keys()].flatMap((n) => { const m = re.exec(n); return m ? [m.slice(1).map(Number)] : []; });
+  const most = (xs: number[]) => Math.max(0, ...xs);
+  if (slot === "bars") {
+    const n = most(nums(/^name-(\d+)$/).map(([i]) => i));
+    const rows = Array.from({ length: n }, (_, k) => [cellText(parts.get(`name-${k + 1}`)), cellText(parts.get(`value-${k + 1}`)), cellText(parts.get(`note-${k + 1}`))].filter((c, j) => j < 2 || c).join("\t"));
+    const on = Array.from({ length: n }, (_, k) => k + 1).filter((k) => { const f = parts.get(`fill-${k}`); return f?.type === "shape" && f.fill === "accent1"; });
+    return { ...(n && { bars: rows.join("\n") }), ...(!lit && n && { highlight: on.length ? on.join(",") : "0" }) };
+  }
+  if (slot === "table") {
+    const cells = nums(/^cell-(\d+)-(\d+)$/), C = most([...nums(/^head-(\d+)$/).map(([c]) => c), ...cells.map(([, c]) => c)]), R = most(cells.map(([r]) => r));
+    if (!C) return {};
+    const row = (name: (c: number) => string) => Array.from({ length: C }, (_, c) => cellText(parts.get(name(c + 1)))).join("\t");
+    return { table: [row((c) => `head-${c}`), ...Array.from({ length: R }, (_, r) => row((c) => `cell-${r + 1}-${c}`))].join("\n") };
+  }
+  const lines = Array.from({ length: most(nums(/^sources-(\d+)$/).map(([i]) => i)) }, (_, k) => cellText(parts.get(`sources-${k + 1}`))).filter(Boolean);
+  return lines.length ? { [slot]: lines.join("\n") } : {};
+}

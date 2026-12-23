@@ -76,6 +76,18 @@ export function textLines(text: string, size: number, width: number, face: Face 
     return n + lines;
   }, 0);
 }
+/** The words of each line `text` (one paragraph, no breaks) takes at `size` px in `width` px, wrapped as textLines wraps
+ * it; undefined when a word is wider than the line (it would be broken inside). */
+export function wrapWords(text: string, size: number, width: number, face: Face = generic): string[][] | undefined {
+  const a = face(size), lines: string[][] = [[]];
+  let x = 0;
+  for (const word of text.split(" ")) {
+    const w = textAdvance(word, a) * size, sp = x ? a.space * size : 0;
+    if (w > width) return undefined;
+    if (x && x + sp + w > width) { lines.push([word]); x = w; } else { lines.at(-1)!.push(word); x += sp + w; }
+  }
+  return lines;
+}
 export const fits = (text: string, size: number, width: number, lines: number, face?: Face) => textLines(text, size, width * 0.94, face) <= lines;
 export const width = (t: string, size: number, face: Face) => textAdvance(t, face(size)) * size;
 /** Width of a number slot's value with its unit and a leading qualifier at half size (figureParts). */

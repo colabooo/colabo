@@ -644,7 +644,7 @@ describe("handleTool", () => {
         const g = getState().deck.slides[0].elements[0] as import("../core/model").GroupEl;
         commit([{ op: "update", target: g.children[0].id, props: { x: g.children[0].x + 30 } }]); // the user nudges the claim
         const before = getState().deck, r = await handleTool("apply", { label: "h", ops: [op] });
-        expect(!r.ok && r.error, op.op).toMatch(/^op\[0\]: stale: 'statement-center' changed since you last read it/);
+        expect(!r.ok && r.error, op.op).toMatch(/^op\[0\]( slide \d+)?: stale: 'statement-center' changed since you last read it/);
         expect(getState().deck).toBe(before);
         await handleTool("outline", {});
         expect((await handleTool("apply", { label: "h", ops: [op] })).ok, op.op).toBe(true);
@@ -705,11 +705,11 @@ describe("handleTool", () => {
       const before = getState().deck;
       setEditing(id);
       const r = await handleTool("apply", { ops: [{ op: "deleteSlide", slide: 0 }], label: "x" });
-      expect(!r.ok && r.error).toMatch(/^op\[0\]: user_editing: the user is editing 'Title'/);
+      expect(!r.ok && r.error).toMatch(/^op\[0\] slide 1: user_editing: the user is editing 'Title'/);
       setEditing(null);
       beginInteraction("drag", [id]);
       const r2 = await handleTool("apply", { ops: [{ op: "deleteSlide", slide: before.slides[0].id }], label: "x" });
-      expect(!r2.ok && r2.error).toMatch(/^op\[0\]: user_editing:/);
+      expect(!r2.ok && r2.error).toMatch(/^op\[0\] slide 1: user_editing:/);
       expect(getState().deck).toBe(before);
     });
   });
@@ -1147,8 +1147,8 @@ describe("handleTool", () => {
 describe("image paths", () => {
   it("rejects relative and unsupported paths before any disk read", async () => {
     const before=getState().deck;
-    expect(await handleTool("apply",{ops:[{op:"add",slide:0,element:{type:"image",path:"x.png"}}]})).toEqual({ok:false,error:"op[0]: image path must be absolute"});
-    expect(await handleTool("apply",{ops:[{op:"add",slide:0,element:{type:"image",path:"/tmp/secret.txt"}}]})).toEqual({ok:false,error:"op[0]: not an image: /tmp/secret.txt"});
+    expect(await handleTool("apply",{ops:[{op:"add",slide:0,element:{type:"image",path:"x.png"}}]})).toEqual({ok:false,error:"op[0] slide 1: image path must be absolute"});
+    expect(await handleTool("apply",{ops:[{op:"add",slide:0,element:{type:"image",path:"/tmp/secret.txt"}}]})).toEqual({ok:false,error:"op[0] slide 1: not an image: /tmp/secret.txt"});
     expect(getState().deck).toBe(before);
   });
 });
@@ -1352,7 +1352,7 @@ describe("user_editing resolves each op against the deck the earlier ops leave",
     const before = getState().deck;
     expect(await apply({ op: "moveSlide", slide: 0, index: 1 }, { op: "deleteSlide", slide: 1 })).toEqual({
       ok: false,
-      error: "op[1]: user_editing: the user is editing 'A' right now; work on something else or retry shortly",
+      error: "op[1] slide 2: user_editing: the user is editing 'A' right now; work on something else or retry shortly",
     });
     expect(getState().deck).toBe(before);
   });
@@ -1466,7 +1466,7 @@ describe("stale reads", () => {
       [{ op: "deleteSlide", slide: 0 }, "g"],
     ])("%j -> stale '%s'", async (op, name) => {
       const before = getState().deck;
-      expect(await apply(op)).toEqual({ ok: false, error: `op[0]: ${stale(`'${name}'`)}` });
+      expect(await apply(op)).toEqual({ ok: false, error: `op[0]${typeof (op as { slide?: unknown }).slide === "number" ? ` slide ${(op as { slide: number }).slide + 1}` : ""}: ${stale(`'${name}'`)}` });
       expect(getState().deck).toBe(before);
     });
 
@@ -1478,7 +1478,7 @@ describe("stale reads", () => {
     commit([{ op: "addSlide" }]);
     await read();
     user({ op: "add", slide: 1, element: { type: "text", name: "mine" } });
-    expect(await apply({ op: "deleteSlide", slide: 1 })).toEqual({ ok: false, error: `op[0]: ${stale("'mine'")}` });
+    expect(await apply({ op: "deleteSlide", slide: 1 })).toEqual({ ok: false, error: `op[0] slide 2: ${stale("'mine'")}` });
     expect(getState().deck.slides).toHaveLength(2);
   });
 
@@ -1487,7 +1487,7 @@ describe("stale reads", () => {
     await read();
     user({ op: "moveSlide", slide: 2, index: 0 });
     const moved = getState().deck.slides[0].id;
-    expect(await apply({ op: "deleteSlide", slide: 0 })).toEqual({ ok: false, error: `op[0]: ${stale(`slide 1 [${moved}] index 0`)}` });
+    expect(await apply({ op: "deleteSlide", slide: 0 })).toEqual({ ok: false, error: `op[0] slide 1: ${stale(`slide 1 [${moved}] index 0`)}` });
     expect(getState().deck.slides[0].id).toBe(moved);
     expect(await apply({ op: "updateSlide", slide: moved, props: { notes: "ai" } })).toMatchObject(ok);
   });
@@ -1497,7 +1497,7 @@ describe("stale reads", () => {
     commit([{ op: "add", slide: 0, element: { type: "text", name: "a" } }, { op: "add", slide: 1, element: { type: "text", name: "b" } }]);
     await read();
     user({ op: "update", target: "a", props: { x: 300 } });
-    expect(await apply({ op: "addSlide", index: 0 }, { op: "deleteSlide", slide: 1 })).toEqual({ ok: false, error: `op[1]: ${stale("'a'")}` });
+    expect(await apply({ op: "addSlide", index: 0 }, { op: "deleteSlide", slide: 1 })).toEqual({ ok: false, error: `op[1] slide 2: ${stale("'a'")}` });
     expect(await apply({ op: "addSlide", index: 0 }, { op: "deleteSlide", slide: 2 })).toMatchObject(ok);
   });
 
@@ -1513,7 +1513,7 @@ describe("stale reads", () => {
     await read();
     const id = getState().deck.slides[0].id;
     user({ op: "updateSlide", slide: 0, props: { notes: "mine" } }, { op: "setTransition", slide: 0, transition: { effect: "fade" } });
-    const err = { ok: false, error: `op[0]: ${stale(`slide 1 [${id}] index 0`)}` };
+    const err = { ok: false, error: `op[0] slide 1: ${stale(`slide 1 [${id}] index 0`)}` };
     expect(await apply({ op: "updateSlide", slide: 0, props: { notes: "ai" } })).toEqual(err);
     expect(await apply({ op: "setTransition", slide: id, transition: { effect: "push" } })).toEqual(err);
     expect(await apply({ op: "updateSlide", slide: 0, props: { background: "#000000" } })).toMatchObject(ok); // not changed by the user
@@ -1553,7 +1553,7 @@ describe("stale reads", () => {
       { op: "update", target: "a", props: { y: 6 } },
       { op: "addSlide" },
     ];
-    expect(await apply(...ops)).toEqual({ ok: false, error: `op[2]: ${stale("'c'")}` });
+    expect(await apply(...ops)).toEqual({ ok: false, error: `op[2] slide 2: ${stale("'c'")}` });
     expect(getState().deck).toBe(before);
   });
 

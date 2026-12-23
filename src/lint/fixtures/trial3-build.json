@@ -1,0 +1,243 @@
+[
+{
+"op": "setTheme",
+"preset": "plain",
+"recipe": "plain",
+"minutes": 7
+},
+{
+"op": "insertComponent",
+"slide": 0,
+"component": "plain-cover",
+"text": {
+"title": "AI 한 번의 비용",
+"subtitle": "질문 1번에서 회사 전체까지",
+"meta": "강상우 · 자료 3개"
+}
+},
+{
+"op": "addSlide"
+},
+{
+"op": "insertComponent",
+"slide": 1,
+"component": "plain-list",
+"text": {
+"title": "이 주제를\n고른 이유",
+"explain": "[직접 작성] 고른 이유를 한 문장으로",
+"item-1": "[직접 작성] 첫 번째 이유",
+"item-2": "[직접 작성] 두 번째 이유"
+}
+},
+{
+"op": "addSlide"
+},
+{
+"op": "insertComponent",
+"slide": 2,
+"component": "plain-bars",
+"text": {
+"title": "무엇을\n시키느냐",
+"note": "1,000번 실행에 드는 전기, kWh",
+"explain": "[직접 작성] 작업별 차이를 말하는 리드 문장",
+"bars": "텍스트 분류\t0.002\n추출형 질의응답\t0.003\n이미지 분류\t0.007\n스마트폰 충전\t0.022\t1회 기준\n텍스트 생성\t0.047\n요약\t0.049\n이미지 캡션\t0.063\n이미지 생성\t2.907"
+}
+},
+{
+"op": "updateSlide",
+"slide": 2,
+"props": {
+"notes": "출처: Luccioni, Jernite, Strubell. (2024). Power Hungry Processing: Watts Driving the Cost of AI Deployment? ACM FAccT 2024. https://dl.acm.org/doi/10.1145/3630106.3658542 표 2 평균값. 스마트폰 충전 0.022 kWh는 1회 충전이고 나머지는 추론 1,000번 값이다."
+}
+},
+{
+"op": "addSlide"
+},
+{
+"op": "insertComponent",
+"slide": 3,
+"component": "plain-statement",
+"text": {
+"claim": "쓸모를 에너지와 배출 비용에\n견주어 더 신중히 따져야 한다",
+"by": "Luccioni, Jernite, Strubell (2024), 논문 초록",
+"explain": "“caution that their utility should be more intentionally weighed against increased costs in terms of energy and emissions”"
+}
+},
+{
+"op": "updateSlide",
+"slide": 3,
+"props": {
+"notes": "출처: Luccioni, Jernite, Strubell. (2024). Power Hungry Processing: Watts Driving the Cost of AI Deployment? ACM FAccT 2024. https://dl.acm.org/doi/10.1145/3630106.3658542 한국어는 초록 문장을 옮긴 것이다."
+}
+},
+{
+"op": "addSlide"
+},
+{
+"op": "insertComponent",
+"slide": 4,
+"component": "plain-numbers",
+"text": {
+"title": "질문 1번의 값",
+"note": "Gemini 앱 텍스트 질문의 중앙값\n2025년 5월 측정",
+"explain": "[직접 작성] 질문 1번의 크기를 말하는 리드 문장",
+"metric-1": "0.24 Wh",
+"label-1": "에너지, TV를 9초 보는 것보다 적다",
+"metric-2": "0.03 gCO₂e",
+"label-2": "온실가스 배출",
+"metric-3": "0.26 mL",
+"label-3": "물, 물방울 약 5방울"
+}
+},
+{
+"op": "updateSlide",
+"slide": 4,
+"props": {
+"notes": "출처: Elsworth 외, Google. (2025). Measuring the environmental impact of delivering AI at Google Scale. arXiv:2508.15734. https://arxiv.org/abs/2508.15734 TV는 약 100 W, 물방울은 1방울 0.05 mL 기준."
+}
+},
+{
+"op": "addSlide"
+},
+{
+"op": "insertComponent",
+"slide": 5,
+"component": "plain-bars",
+"text": {
+"title": "어디까지\n재느냐",
+"note": "질문 1번의 에너지, Wh",
+"explain": "[직접 작성] 측정 범위에 따른 차이를 말하는 리드 문장",
+"bars": "기존 방식\t0.10\tAI 칩 위주\n포괄 방식\t0.24\t아래 넷의 합\nAI 칩\t0.14\t58%\nCPU·메모리\t0.06\t25%\n예비 서버\t0.02\t10%\n부대 설비\t0.02\t8%",
+"caption": "물 추정도 다르다: 이전 연구 45~50 mL, Google 0.26 mL"
+}
+},
+{
+"op": "updateSlide",
+"slide": 5,
+"props": {
+"notes": "출처: Elsworth 외, Google. (2025). Measuring the environmental impact of delivering AI at Google Scale. arXiv:2508.15734. https://arxiv.org/abs/2508.15734 45~50 mL는 논문이 인용한 이전 연구의 추정. 비율은 반올림 값이라 더하면 101%다."
+}
+},
+{
+"op": "addSlide"
+},
+{
+"op": "insertComponent",
+"slide": 6,
+"component": "plain-numbers",
+"text": {
+"title": "Microsoft\n2026 보고서",
+"note": "FY25, 전년 대비\n2024년 7월~2025년 6월",
+"explain": "[직접 작성] 회사 전체 규모를 말하는 리드 문장",
+"metric-1": "+25%",
+"label-1": "총 배출(Scope 1+2+3), 톤 CO₂e\n16,215,000 → 20,290,000",
+"metric-2": "+24%",
+"label-2": "전기 사용, MWh\n29,829,540 → 37,026,353"
+}
+},
+{
+"op": "updateSlide",
+"slide": 6,
+"props": {
+"notes": "출처: Microsoft. (2026). 2026 Environmental Data Fact Sheet. Microsoft. https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/microsoft/msc/documents/presentations/CSR/2026-Microsoft-Environmental-Data-Fact-Sheet-PDF.pdf 표 1B, 표 5. Scope 1은 직접 배출, Scope 2는 사서 쓴 전기, Scope 3은 그 밖의 간접 배출."
+}
+},
+{
+"op": "addSlide"
+},
+{
+"op": "insertComponent",
+"slide": 7,
+"component": "plain-list",
+"text": {
+"title": "Microsoft의\n설명",
+"explain": "총 배출이 25% 늘어난 까닭과 남은 문제를 회사 보고서는 이렇게 적었습니다.",
+"item-1": "데이터센터를 넓혔다",
+"item-1-desc": "“driven primarily by the expansion of our datacenter infrastructure”",
+"item-2": "일부 재생에너지 인증서 사용을 멈췄다",
+"item-2-desc": "“pausing our use of non-additional, unbundled renewable energy certificates”",
+"item-3": "해법이 수요만큼 빨리 늘지 않는다",
+"item-3-desc": "“sustainability solutions are not scaling fast enough to meet demand”"
+}
+},
+{
+"op": "updateSlide",
+"slide": 7,
+"props": {
+"notes": "출처: Microsoft. (2026). 2026 Environmental Sustainability Report. Microsoft. https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/microsoft/msc/documents/presentations/CSR/2026-Microsoft-Environmental-Sustainability-Report-PDF.pdf\n원문 1: \"Our total emissions (Scopes 1, 2, and 3) increased 25% year over year, driven primarily by the expansion of our datacenter infrastructure and pausing our use of non-additional, unbundled renewable energy certificates\"\n원문 2: \"While AI infrastructure is driving demand for energy, water, land, and materials, sustainability solutions are not scaling fast enough to meet demand.\""
+}
+},
+{
+"op": "addSlide"
+},
+{
+"op": "insertComponent",
+"slide": 8,
+"component": "plain-table",
+"text": {
+"title": "세는 기준에\n따라",
+"note": "Scope 2(사서 쓴 전기) 배출\n톤 CO₂e",
+"explain": "[직접 작성] 두 기준의 차이를 말하는 리드 문장",
+"table": "구분\t실제 전력망 기준\t시장 기준\n계산 방법\t지역 전력망 평균 배출\t구매 계약·인증서 반영\nFY20\t4,328,916\t456,119\nFY24\t9,955,368\t259,090\nFY25\t12,030,556\t2,707,428"
+}
+},
+{
+"op": "updateSlide",
+"slide": 8,
+"props": {
+"notes": "출처: Microsoft. (2026). 2026 Environmental Data Fact Sheet. Microsoft. https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/microsoft/msc/documents/presentations/CSR/2026-Microsoft-Environmental-Data-Fact-Sheet-PDF.pdf 표 1A. 실제 전력망 기준은 location-based, 시장 기준은 market-based."
+}
+},
+{
+"op": "addSlide"
+},
+{
+"op": "insertComponent",
+"slide": 9,
+"component": "plain-list",
+"text": {
+"title": "내 생각",
+"explain": "[직접 작성] 내 생각을 한 문장으로",
+"item-1": "[직접 작성] 첫 번째 생각",
+"item-2": "[직접 작성] 두 번째 생각"
+}
+},
+{
+"op": "addSlide"
+},
+{
+"op": "insertComponent",
+"slide": 10,
+"component": "plain-list",
+"text": {
+"title": "진로와의\n연결",
+"explain": "[직접 작성] 진로와 이어지는 점을 한 문장으로",
+"item-1": "[직접 작성] 관심 있는 진로",
+"item-2": "[직접 작성] 앞으로 해 볼 일"
+}
+},
+{
+"op": "addSlide"
+},
+{
+"op": "insertComponent",
+"slide": 11,
+"component": "plain-sources",
+"text": {
+"title": "출처",
+"sources": "Luccioni, Jernite, Strubell. (2024). Power Hungry Processing: Watts Driving the Cost of AI Deployment? ACM FAccT 2024. https://dl.acm.org/doi/10.1145/3630106.3658542\nElsworth 외, Google. (2025). Measuring the environmental impact of delivering AI at Google Scale. arXiv:2508.15734. https://arxiv.org/abs/2508.15734"
+}
+},
+{
+"op": "addSlide"
+},
+{
+"op": "insertComponent",
+"slide": 12,
+"component": "plain-sources",
+"text": {
+"title": "출처 (이어서)",
+"sources": "Microsoft. (2026). 2026 Environmental Sustainability Report. Microsoft. https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/microsoft/msc/documents/presentations/CSR/2026-Microsoft-Environmental-Sustainability-Report-PDF.pdf\nMicrosoft. (2026). 2026 Environmental Data Fact Sheet. Microsoft. https://cdn-dynmedia-1.microsoft.com/is/content/microsoftcorp/microsoft/msc/documents/presentations/CSR/2026-Microsoft-Environmental-Data-Fact-Sheet-PDF.pdf"
+}
+}
+]

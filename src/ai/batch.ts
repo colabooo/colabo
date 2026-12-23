@@ -60,3 +60,11 @@ export function prepareBatch(deck: Deck, ops: unknown[]): { steps: Step[]; deck:
 /** An insert's error that says its text does not fit (the remedy is shorter words), not a malformed op: a batch names
  * every such insert in one answer (an agent sending a whole deck fixed them one resend at a time). */
 export const noFit = (op: unknown, error: string) => (op as { op?: unknown } | null)?.op === "insertComponent" && /shorten|write it shorter|split the (slide|table)/.test(error);
+
+/** How an error line names an op: its index in the batch and, when it has one, its slide, counted from 1 as results
+ * count them ("op[17] slide 9"; a third blind build fixed the wrong one of two slides of a layout). */
+export function opAt(index: number, op: unknown, deck?: Deck): string {
+  const s = (op as { slide?: unknown } | null)?.slide;
+  const n = typeof s === "number" && Number.isInteger(s) && s >= 0 ? s : typeof s === "string" && deck ? deck.slides.findIndex((x) => x.id === s) : -1;
+  return `op[${index}]${n >= 0 ? ` slide ${n + 1}` : ""}`;
+}

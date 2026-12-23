@@ -113,13 +113,14 @@ describe("house style (plain)", () => {
   };
   it("sets slide 6 of the reference (three stacked numbers) where it is", () => {
     const s = one("plain-numbers", { title: said(6, "title"), explain: said(6, "explain"), ...Object.fromEntries([1, 2, 3].flatMap((i) => [[`metric-${i}`, said(6, `m-${i}`)], [`label-${i}`, said(6, `m-${i}-label`)]])) });
-    near(house, 6, [["title", "title"], ["explain", "explain"], ...[1, 2, 3].flatMap((i): [string, string][] => [[`metric-${i}`, `m-${i}`], [`label-${i}`, `m-${i}-label`]])], s);
+    near(house, 6, [["title", "title"], ["explain", "explain"], ...[1, 2, 3].flatMap((i): [string, string][] => [[`metric-${i}`, `m-${i}`], [`label-${i}`, `m-${i}-label`]])], s, 4);
+    // Rows 36px apart, as the reference's: the step from one number to the next is the reference's.
+    const y = (n: string) => leaves(s).find((e) => e.name === n)!.y;
+    expect([y("metric-2") - y("metric-1"), y("metric-3") - y("metric-2")]).toEqual([refEl(6, "m-2").y - refEl(6, "m-1").y, refEl(6, "m-3").y - refEl(6, "m-2").y]);
   });
-  it("sets a list slide of the reference (slide 18) where it is, its outer items 16px further out", () => {
+  it("sets a list slide of the reference (slide 18) where it is", () => {
     const s = one("plain-list", { title: said(18, "title"), explain: said(18, "explain"), ...Object.fromEntries([1, 2, 3].map((i) => [`item-${i}`, `${said(18, `w${i}-head`)}\n${said(18, `w${i}-desc`)}`])) });
-    near(house, 18, [["title", "title"], ["explain", "explain"], ["item-2", "w2-head"], ["item-2-desc", "w2-desc"]], s);
-    // Three items are 64px apart (the house list's gap for two or three); the reference set these three 48px apart.
-    near(house, 18, [["item-1", "w1-head"], ["item-1-desc", "w1-desc"], ["item-3", "w3-head"], ["item-3-desc", "w3-desc"]], s, 16 + 8);
+    near(house, 18, [["title", "title"], ["explain", "explain"], ...[1, 2, 3].flatMap((i): [string, string][] => [[`item-${i}`, `w${i}-head`], [`item-${i}-desc`, `w${i}-desc`]])], s, 4);
   });
   it("sets the quotation (slide 10) where it is, its claim at 96px as the reference has it", () => {
     const s = one("plain-statement", { claim: said(10, "quote"), by: said(10, "quote-by"), explain: said(10, "explain") });

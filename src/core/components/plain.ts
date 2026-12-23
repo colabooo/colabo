@@ -77,7 +77,7 @@ const LIST_SAMPLE = [["First point", "What it means for the room"], ["Second poi
 const list: Build = (f, theme) => {
   const id = "plain-list", n = filled(f) ? Math.max(0, ...Object.keys(f).filter((k) => f[k].trim()).map((k) => Number(/^item-(\d+)/.exec(k)?.[1] ?? 0))) : 3;
   if (filled(f) && (n < 2 || n > 5)) fail(`insertComponent "${id}": it takes 2 to 5 items (item-1 … item-5), ${n} given`);
-  const sw = semi(theme), gap = n <= 3 ? 64 : n === 4 ? 48 : 32;
+  const sw = semi(theme), gap = n <= 3 ? 48 : n === 4 ? 40 : 32;
   const items = range(n).map((i) => {
     const s = LIST_SAMPLE[i] ?? LIST_SAMPLE[0], head = word(f, `item-${i + 1}`, s[0]), desc = word(f, `item-${i + 1}-desc`, s[1]);
     if (!head) fail(`insertComponent "${id}": item-${i + 1} is empty; give items 1 to ${n} in order`);
@@ -110,7 +110,7 @@ const numbers: Build = (f, theme) => {
     const num: Block = { h, make: (y) => [text(`metric-${i + 1}`, x - optical(z), y, w + optical(z), h, nums[i], { ...st, size: z, ...(at === i + 1 && { color: "accent1" }) })] };
     return stack([num, ...(label ? [4, line(id, `label-${i + 1}`, label, x, w, [26], 2, regular(1.5), theme)] : []), ...(sub ? [line(id, `sub-${i + 1}`, sub, x, w, [24], 2, regular(1.5, { color: "muted" }), theme)] : [])]);
   };
-  const block = n === 4 ? gapped([side([metric(0, RX), metric(1, RX + 372)]), side([metric(2, RX), metric(3, RX + 372)])], 48) : gapped(range(n).map((i) => metric(i, RX)), 40);
+  const block = n === 4 ? gapped([side([metric(0, RX), metric(1, RX + 372)]), side([metric(2, RX), metric(3, RX + 372)])], 48) : gapped(range(n).map((i) => metric(i, RX)), 36);
   return beside(left(id, f, theme), centre(id, block, "the numbers"));
 };
 

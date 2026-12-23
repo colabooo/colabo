@@ -175,6 +175,36 @@ describe("house style (plain)", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.message).toMatch(/"item-2-desc" takes \d+ lines at 26px in its 712px column and holds 2 \(about \d+ characters.*shorten it or split the slide/);
   });
+
+  // colabo-deck's order of work, step 2: deck_new, then the whole deck in one apply, slides addressed by index.
+  it("a twelve-slide deck is one batch: setTheme, then addSlide, insertComponent and notes for each slide", () => {
+    const body: [string, Record<string, string>][] = [
+      ["plain-cover", { title: "분기 점검", subtitle: "무엇이 바뀌었고 다음에 무엇을 하는지", meta: "2026년 12월 · 운영팀" }],
+      ["plain-list", { title: "지금 상태", explain: "세 가지가 달라졌다.", "item-1": "접수 창구 통합\n두 곳을 한 곳으로 줄였다", "item-2": "응답 시간 단축\n평균 이틀에서 하루로", "item-3": "야간 근무 조정" }],
+      ["plain-numbers", { title: "접수 건수", note: "단위: 건", explain: "전 분기보다 늘었다.", "metric-1": "1,240", "label-1": "이번 분기" }],
+      ["plain-numbers", { title: "세 지표", explain: "모두 목표를 넘었다.", "metric-1": "92%", "label-1": "처리율", "metric-2": "1.1일", "label-2": "평균 응답", "metric-3": "4.6", "label-3": "만족도", focus: "2" }],
+      ["plain-bars", { title: "지역별 건수", explain: "서울이 가장 많다.", bars: "서울\t420\n부산\t310\n대구\t180", highlight: "1" }],
+      ["plain-table", { title: "분기 비교", explain: "처리율이 올랐다.", table: "구분\t3분기\t4분기\n처리율\t88%\t92%\n응답\t2.0일\t1.1일" }],
+      ["plain-statement", { claim: "빨리 답하는 것이\n가장 큰 변화다", by: "운영팀장" }],
+      ["plain-image", { title: "새 접수 화면", explain: "한 화면에서 모두 접수한다.", caption: "접수 화면" }],
+      ["plain-list", { title: "남은 과제", explain: "두 가지가 남았다.", "item-1": "주말 응답\n인력을 다시 나눈다", "item-2": "안내 문구\n쉬운 말로 고친다" }],
+      ["plain-numbers", { title: "다음 목표", explain: "응답을 더 줄인다.", "metric-1": "0.8일", "label-1": "평균 응답 목표" }],
+      ["plain-statement", { claim: "다음 분기에는\n주말도 하루 안에" }],
+      ["plain-sources", { title: "출처", sources: "운영팀. (2026). 4분기 접수 집계. 내부 자료." }],
+    ];
+    const ops: unknown[] = [{ op: "setTheme", preset: "plain", recipe: "plain", minutes: 12 }];
+    body.forEach(([component, text], i) => {
+      if (i) ops.push({ op: "addSlide" }); // a new deck already has slide 0
+      ops.push(insert(i, component, text, component === "plain-image" ? { image: photo } : undefined));
+      ops.push({ op: "updateSlide", slide: i, props: { notes: "출처: 운영팀 4분기 집계" } });
+    });
+    const r = applyOps(startingDeck(), ops);
+    if (!r.ok) throw new Error(`op ${r.index}: ${r.message}`);
+    expect(r.deck).toMatchObject({ recipe: "plain", minutes: 12 });
+    expect(r.deck.slides.map((s) => s.elements.map((e) => e.name))).toEqual(body.map(([c]) => [c]));
+    expect(r.deck.slides.every((s) => s.notes === "출처: 운영팀 4분기 집계")).toBe(true);
+    expect(lintDeck(r.deck).filter((w) => ["text-overflow", "off-canvas", "text-overlap"].includes(w.rule))).toEqual([]);
+  });
 });
 
 describe("replacing a plain layout's data", () => {

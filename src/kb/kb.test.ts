@@ -21,6 +21,8 @@ const PROSE = [
   "skills/colabo-design/kb/principles.md", "skills/colabo-design/kb/layouts.md", "skills/colabo-deck/kb/checklist.md",
   ...readdirSync(new URL("skills/colabo-deck/kb/recipes/", root)).map((f) => `skills/colabo-deck/kb/recipes/${f}`),
 ];
+/** What the two main skills held before they were cut to the default deck: read only when a task calls for it. */
+const MOVED = ["skills/colabo-deck/kb/other-recipes.md", "skills/colabo-deck/kb/editing.md", "skills/colabo-design/kb/other-styles.md"];
 
 describe("design knowledge base", () => {
   it("every file parses against its schema", () => {
@@ -54,7 +56,7 @@ describe("design knowledge base", () => {
 
   it("what the chart text is said to be on stage is the stage scale's data size", () => {
     const size = face("data", "show", false).size[1];
-    expect(read("skills/colabo-deck/SKILL.md")).toContain(`on stage the recipe sets ${size}`);
+    expect(read("skills/colabo-deck/kb/editing.md")).toContain(`on stage the recipe sets ${size}`);
     expect(read("src/ai/tools.ts")).toContain(`data size: ${size} on stage`);
   });
 
@@ -164,6 +166,11 @@ describe("design knowledge base", () => {
     }
   });
 
+  it("a plain deck reads at most 13,000 characters of skill: the two main skills together", () => {
+    const n = read("skills/colabo-deck/SKILL.md").length + read("skills/colabo-design/SKILL.md").length;
+    expect(n).toBeLessThanOrEqual(13_000);
+  });
+
   it("every skill file ships: install.rs compiles in each one under skills/", () => {
     const install = read("src-tauri/src/install.rs");
     const files = (dir: string): string[] => readdirSync(new URL(dir, root), { withFileTypes: true })
@@ -172,8 +179,8 @@ describe("design knowledge base", () => {
   });
 
   it("colabo-deck's recipe table names every recipe, and its mix classes only components that exist", () => {
-    const deck = read("skills/colabo-deck/SKILL.md");
-    const table = [...deck.matchAll(/^ {3}\| [^|]+ \| `([a-z]+)` \|/gm)].map((m) => m[1]);
+    const deck = read("skills/colabo-deck/kb/other-recipes.md");
+    const table = [...deck.matchAll(/^\| [^|]+ \| `([a-z]+)` \|/gm)].map((m) => m[1]);
     expect(new Set(table)).toEqual(new Set(RECIPE_IDS));
     const mix = /within ±0\.15; (statement: .*?); the cover/.exec(deck)?.[1] ?? "";
     const named = [...mix.matchAll(/`([a-z0-9-]+)`/g)].map((m) => m[1]);
@@ -185,7 +192,7 @@ describe("design knowledge base", () => {
   });
 
   it("skills point only at files that ship, and state the slide count in one place (r3 C18)", () => {
-    const shipped = [...PROSE, "skills/colabo-deck/SKILL.md", "skills/colabo-design/SKILL.md", "skills/colabo-motion/SKILL.md"];
+    const shipped = [...PROSE, ...MOVED, "skills/colabo-deck/SKILL.md", "skills/colabo-design/SKILL.md", "skills/colabo-motion/SKILL.md"];
     for (const f of shipped) {
       const text = read(f);
       // The JSON files stay in the app; numbers.md is generated from them and ships.
@@ -196,31 +203,32 @@ describe("design knowledge base", () => {
   });
 
   it("skills point at the knowledge base files they rely on", () => {
-    for (const [skill, files] of [["colabo-design", ["kb/principles.md", "kb/layouts.md", "kb/numbers.md"]], ["colabo-deck", ["kb/checklist.md", "kb/recipes/"]]] as const) {
-      const text = read(`skills/${skill}/SKILL.md`);
-      for (const f of files) expect(text.includes(f), `${skill}/SKILL.md does not link ${f}`).toBe(true);
+    // colabo-design's SKILL.md holds the house style alone; its other styles (kb/other-styles.md) point at the rest.
+    for (const [file, files] of [["colabo-design/kb/other-styles.md", ["kb/principles.md", "kb/layouts.md", "kb/numbers.md"]], ["colabo-deck/SKILL.md", ["kb/checklist.md", "kb/recipes/"]]] as const) {
+      const text = read(`skills/${file}`);
+      for (const f of files) expect(text.includes(f), `${file} does not link ${f}`).toBe(true);
     }
   });
 
   // r4 (round 3's testers): one rule in one place, and no file saying the opposite.
   it("light or dark goes by the room alone, with one tie-breaker (A1)", () => {
-    const deck = read("skills/colabo-deck/SKILL.md");
+    const deck = read("skills/colabo-deck/kb/other-recipes.md");
     expect(deck).toMatch(/Light or dark goes by the room, and only the room/);
     expect(deck).toMatch(/Tie-breaker: when you do not know whether the lights go down, take light/);
-    for (const f of [...PROSE, "skills/colabo-deck/SKILL.md", "skills/colabo-design/SKILL.md"]) expect(read(f), f).not.toMatch(/subject is the dark itself/);
+    for (const f of [...PROSE, ...MOVED, "skills/colabo-deck/SKILL.md", "skills/colabo-design/SKILL.md"]) expect(read(f), f).not.toMatch(/subject is the dark itself/);
   });
   it("the second-line advice names the decks it is for and yields to a shown deck's word budget (A8)", () => {
-    const design = read("skills/colabo-design/SKILL.md");
+    const design = read("skills/colabo-design/kb/other-styles.md");
     expect(design).toMatch(/In a talk deck on a TV \(pitch, lesson, editorial\)[^.]*second line/);
     expect(design).toMatch(/In a shown deck \(keynote, launch\) the word budget wins/);
     expect(design).not.toMatch(/On a stage or a TV a row of short items still leaves air/);
   });
   it("the word budget says what it counts (B2): titles, head messages and context lines in; the bands, tables and numerals out", () => {
-    for (const t of [read("skills/colabo-design/SKILL.md"), read("skills/colabo-design/kb/numbers.md")]) expect(t).toMatch(/head message/);
-    expect(read("skills/colabo-design/SKILL.md")).toMatch(/except the head band and the foot line/);
+    for (const t of [read("skills/colabo-design/kb/other-styles.md"), read("skills/colabo-design/kb/numbers.md")]) expect(t).toMatch(/head message/);
+    expect(read("skills/colabo-design/kb/other-styles.md")).toMatch(/except the head band and the foot line/);
   });
   it("photo credits, unnamed sources, pitch furniture, the ask first, a matrix without facts, the summary page and text roles are each said once (A3, A6, C10, C9, C4, B17, B13)", () => {
-    const deck = read("skills/colabo-deck/SKILL.md"), pitch = read("skills/colabo-deck/kb/recipes/pitch.md"), layouts = read("skills/colabo-design/kb/layouts.md");
+    const deck = read("skills/colabo-deck/kb/editing.md"), pitch = read("skills/colabo-deck/kb/recipes/pitch.md"), layouts = read("skills/colabo-design/kb/layouts.md");
     expect(deck).toMatch(/takes `credit`/);
     expect(layouts).toMatch(/\*\*`credit`\*\*/);
     expect(deck).toMatch(/A figure the user cites without naming its source/);
@@ -235,22 +243,22 @@ describe("design knowledge base", () => {
     const numbers = read("skills/colabo-design/kb/numbers.md");
     expect(numbers.match(/^- Length: aim [\d.]+ slides? a minute of talk/gm)).toHaveLength(6);
     expect(numbers.match(/^- Titles: one line at \d+px holds about \d+ Hangul characters/gm)).toHaveLength(9);
-    expect(read("skills/colabo-deck/SKILL.md")).toMatch(/the recipe's Length line in `kb\/numbers\.md`/);
+    expect(read("skills/colabo-deck/kb/other-recipes.md")).toMatch(/the recipe's Length line in `kb\/numbers\.md`/);
   });
   it("where an estimate's arithmetic goes in a deck presented and then sent, one way (C14)", () => {
     const pitch = read("skills/colabo-deck/kb/recipes/pitch.md");
     expect(pitch).toMatch(/the arithmetic in short in the source line/);
     expect(pitch).not.toMatch(/with the arithmetic in the notes \(`before-after`/);
-    expect(read("skills/colabo-deck/SKILL.md")).toMatch(/an estimate's arithmetic goes in short in its source line, in full in the notes/);
+    expect(read("skills/colabo-deck/kb/other-recipes.md")).toMatch(/an estimate's arithmetic goes in short in its source line, in full in the notes/);
   });
   it("a pitch opens its sections on the panel, said in the recipe file and its beats (C4)", () => {
     expect(read("skills/colabo-deck/kb/recipes/pitch.md")).toMatch(/`section-panel`, the full-bleed accent panel \(the recipe's section background\)/);
     expect(KB_RECIPES.find((r) => r.id === "pitch")!.beats.find((b) => b.id === "section-open")!.layouts).toEqual(["section-panel"]);
   });
   it("slide numbers and indexes, a re-fit by an empty replace, the cover's two lines, bullets that repeat figures (A7, A13, B4, B14)", () => {
-    const deck = read("skills/colabo-deck/SKILL.md"), layouts = read("skills/colabo-design/kb/layouts.md"), report = read("skills/colabo-deck/kb/recipes/report.md"), tools = read("src/ai/tools.ts");
+    const deck = read("skills/colabo-deck/SKILL.md"), editing = read("skills/colabo-deck/kb/editing.md"), layouts = read("skills/colabo-design/kb/layouts.md"), report = read("skills/colabo-deck/kb/recipes/report.md"), tools = read("src/ai/tools.ts");
     expect(deck).toMatch(/Results count slides from 1 and show the 0-based index beside it/);
-    expect(deck).toMatch(/`insertComponent` with `replace` and no `text` re-fits the group as it is/);
+    expect(editing).toMatch(/`insertComponent` with `replace` and no `text` re-fits the group as it is/);
     expect(layouts).toMatch(/A `replace` with no `text` re-fits the group as it is/);
     expect(tools).toMatch(/with no text at all it re-fits the group as it is/);
     expect(report).toMatch(/its `label` names the kind of document or the meeting, not the organisation again/);
@@ -267,8 +275,8 @@ describe("design knowledge base", () => {
     expect(deck).toMatch(/never send the file to a service/);
   });
   it("a filled table row, as it is drawn (B11, C11)", () => {
-    for (const f of ["skills/colabo-design/SKILL.md", "skills/colabo-design/kb/layouts.md"]) expect(read(f), f).not.toMatch(/every row's text moves in/);
-    expect(read("skills/colabo-design/SKILL.md")).toMatch(/the text of every row stays on the table's edges/);
+    for (const f of ["skills/colabo-design/SKILL.md", "skills/colabo-design/kb/other-styles.md", "skills/colabo-design/kb/layouts.md"]) expect(read(f), f).not.toMatch(/every row's text moves in/);
+    expect(read("skills/colabo-design/kb/other-styles.md")).toMatch(/the text of every row stays on the table's edges/);
   });
   // The blind-deck test briefs (plan/progress/blind-deck-briefs) must not leak into what testers read, or the test
   // stops being blind: round 4's tester C found its own customer's sentences in pitch.md.

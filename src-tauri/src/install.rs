@@ -12,7 +12,7 @@ const SKILLS: [(&str, &str); 4] = [
 ];
 
 /// The design knowledge base each skill links to (kb/), copied beside its SKILL.md.
-const KB: [(&str, &str); 13] = [
+const KB: [(&str, &str); 16] = [
     ("colabo-design/kb/principles.md", include_str!("../../skills/colabo-design/kb/principles.md")),
     ("colabo-design/kb/layouts.md", include_str!("../../skills/colabo-design/kb/layouts.md")),
     ("colabo-design/kb/numbers.md", include_str!("../../skills/colabo-design/kb/numbers.md")),
@@ -26,6 +26,9 @@ const KB: [(&str, &str); 13] = [
     ("colabo-deck/kb/recipes/report.md", include_str!("../../skills/colabo-deck/kb/recipes/report.md")),
     ("colabo-deck/kb/recipes/ir.md", include_str!("../../skills/colabo-deck/kb/recipes/ir.md")),
     ("colabo-deck/kb/recipes/review.md", include_str!("../../skills/colabo-deck/kb/recipes/review.md")),
+    ("colabo-deck/kb/other-recipes.md", include_str!("../../skills/colabo-deck/kb/other-recipes.md")),
+    ("colabo-deck/kb/editing.md", include_str!("../../skills/colabo-deck/kb/editing.md")),
+    ("colabo-design/kb/other-styles.md", include_str!("../../skills/colabo-design/kb/other-styles.md")),
 ];
 
 const USAGE: &str = "Usage: colabo install|uninstall [--agent claude|codex] [--skills-dir <path>] [--claude-dir <path>] [--codex-home <path>] [--no-mcp]

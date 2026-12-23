@@ -245,7 +245,7 @@ describe("r6 item 6: shipped text and the mix agree with the app", () => {
   });
   it("the skill's example source line for a figure the user cites passes lint missing-source (A3)", async () => {
     const { readFileSync } = await import("node:fs");
-    const skill = readFileSync("skills/colabo-deck/SKILL.md", "utf8");
+    const skill = readFileSync("skills/colabo-deck/kb/editing.md", "utf8");
     const line = /as its source line, starting with "자료:"[^(]*\("([^"]+)"/.exec(skill)?.[1];
     expect(line).toBeDefined();
     const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "hero-stat", text: { number: "40%", caption: "잠이 부족한 성인", footnote: line! } }]).deck;

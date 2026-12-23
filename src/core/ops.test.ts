@@ -188,6 +188,12 @@ describe("theme and helpers", () => {
     expect(o.deck.theme.fonts).toEqual({ ...presetTheme("harbor").fonts, heading: "Inter" });
   });
 
+  it("setTheme to a preset drops the old preset's receded grey; a theme override alone keeps it", () => {
+    const d = { ...newDeck(), theme: presetTheme("plain") };
+    expect(ok(d, [{ op: "setTheme", preset: "noir" }]).deck.theme).toEqual(presetTheme("noir"));
+    expect(ok(d, [{ op: "setTheme", preset: "ledger" }]).deck.theme.colors.receded).toBe(presetTheme("ledger").colors.receded);
+    expect(ok(d, [{ op: "setTheme", theme: { colors: { accent1: "#123456" } } }]).deck.theme.colors.receded).toBe("#949494");
+  });
   it("setTheme records the deck's recipe, alone or with a preset, and rejects an unknown one", () => {
     const d = ok(newDeck(), [{ op: "setTheme", preset: "noir", recipe: "keynote" }]).deck;
     expect(d.recipe).toBe("keynote");

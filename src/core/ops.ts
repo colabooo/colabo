@@ -588,7 +588,9 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       const base = op.preset ? presetTheme(op.preset as ThemeId) : deck.theme;
       // Gradients merge as colours do: a slide still naming one the new preset lacks keeps drawing it.
       const gradients = { ...deck.theme.gradients, ...base.gradients };
-      deck.theme = { colors: { ...deck.theme.colors, ...base.colors, ...op.theme?.colors }, fonts: { ...base.fonts, ...op.theme?.fonts }, ...(Object.keys(gradients).length && { gradients }) };
+      // `receded` belongs to the preset that set it (plain, ledger): another preset derives its own from its paper and ink.
+      const { receded, ...named } = deck.theme.colors;
+      deck.theme = { colors: { ...(op.preset ? named : deck.theme.colors), ...base.colors, ...op.theme?.colors }, fonts: { ...base.fonts, ...op.theme?.fonts }, ...(Object.keys(gradients).length && { gradients }) };
       break;
     }
   }

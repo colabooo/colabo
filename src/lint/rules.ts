@@ -18,7 +18,7 @@ import { placeholders, readingRole, readingSize, siblingSizes, unevenCells } fro
 import { slideRules, CENTRED, composition, accentUses, textDensity, doubleRules, heavyRows, chartScales, displayLeading } from "./composition";
 import { NOT_EXHIBITS, deckRules, OPENERS, furnitureMismatch } from "./deck";
 import { effectSlop, shoutyCopy, sideMargins, motionDuration, unevenGaps } from "./slop";
-import { plainRules } from "./plain";
+import { isPlain, plainRules } from "./plain";
 
 export { RULE_IDS, wordCount } from "./common";
 export { textDensity } from "./composition";
@@ -108,8 +108,9 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
   let first = true;
   for (const slide of deck.slides) {
     if (opts.slides && !opts.slides.includes(slide.id)) continue;
+    // In a plain deck small-print (20px) is the only size floor: small-text does not run there.
     const push = (rule: RuleId, message: string | undefined, element?: string) =>
-      message && out.push({ slide: slide.id, ...(element && { element }), rule, message });
+      message && !(rule === "small-text" && isPlain(deck.recipe)) && out.push({ slide: slide.id, ...(element && { element }), rule, message });
     const overflowed = new Set(opts.overflow?.(slide.id) ?? []);
     const orphaned = new Set(opts.orphans?.(slide.id) ?? []);
     // Rules look at leaves (group children too, against everything incl. siblings); a group's own box is not linted.

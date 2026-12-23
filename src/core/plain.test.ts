@@ -141,6 +141,11 @@ describe("house style (plain)", () => {
     expect(lintDeck(r.deck).map((w) => `${w.rule} ${w.message}`)).toEqual([]);
   });
 
+  it("the reference deck in recipe plain is held to small-print's 20px floor alone and to its own word budget", () => {
+    const rules = lintDeck({ ...house, recipe: "plain" }).map((w) => w.rule);
+    expect(rules.filter((r) => r === "small-text" || r === "text-density")).toEqual([]);
+  });
+
   it("the reference deck in recipe plain: none of the rules plain switches off speaks", () => {
     const rules = new Set(lintDeck({ ...house, recipe: "plain" }).map((w) => w.rule));
     for (const off of ["composition-run", "layout-repeat", "deck-rhythm", "label-title", "furniture-mismatch", "missing-source", "focal-size", "weak-hierarchy"]) expect(rules.has(off as never), off).toBe(false);

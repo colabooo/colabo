@@ -8,6 +8,7 @@ import { runType } from "../fonts/registry";
 import { QUALIFIER_LEAD, chartLook, inkOf } from "../core/components";
 import { covers, flag, koBand, num, rule as kbRule, scaleOf } from "../kb";
 import { type RuleId, paras, hasText, q, an, fmt, maxSize, wordCount, fullSlide, furnitureBand, isSeq, inkRight, textLeaves, mainText, isKeyFigure, KEY_NUMBER, layoutOf, FURNITURE, words, wordsBy, isRich, dimmedLeaves } from "./common";
+import { isPlain, sourcesSlide } from "./plain";
 
 /** Per-recipe slide checks (plan repo specs/design-system.md 11): focal size, the verdict line, the unit line, the
  * chart's axis. */
@@ -188,7 +189,7 @@ export function accentUses(theme: Theme, els: Element[], groupOf: (id: string) =
 export function textDensity(deck: Deck, slide: Slide, els = (() => { const dimmed = dimmedLeaves(slide); return leaves(slide).filter((e) => !dimmed.has(e.id)); })()) {
   const body = els.filter((e) => !furnitureBand(e)), recipe = deck.recipe;
   const statements = els.filter((e) => STATEMENT_SLOTS.has(e.name)).map((e) => { const t = paragraphsToText(paras(e)); return { el: e, words: wordCount(t), max: num("words.statement.max", HANGUL.test(t) ? "hangul" : "latin") }; }).filter((x) => x.words > 0);
-  return { words: words(body), max: num("words.max", recipe), target: num("words.target", recipe), by: wordsBy(body), exempt: layoutOf(slide) === "recap-grid" ? "a recap grid names everything: no word budget" : layoutOf(slide) === "plain-sources" ? "a sources slide lists every source in full: no word budget" : undefined, statements };
+  return { words: words(body), max: num("words.max", recipe), target: num("words.target", recipe), by: wordsBy(body), exempt: layoutOf(slide) === "recap-grid" ? "a recap grid names everything: no word budget" : (layoutOf(slide) === "plain-sources" || (isPlain(recipe) && sourcesSlide(slide, els))) ? "a sources slide lists every source in full: no word budget" : undefined, statements };
 }
 
 // Horizontal rules: flat lines, and a table's top, header and bottom rules (ruled) or its top edge (grid).

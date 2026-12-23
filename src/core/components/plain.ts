@@ -149,7 +149,8 @@ const bars: Build = (f, theme) => {
   // reads as one line (lint near-align compares tops).
   const tall = bh === 48 ? 48 : bh + 14, over = (tall - bh) / 2, mid = { verticalAlign: "middle" as const };
   const rowsBlock: Block = { h: (rows.length - 1) * pitch + bh, make: (y0) => rows.flatMap((r, i) => {
-    const y = y0 + i * pitch, len = Math.round(values[i] * k), on = lit.has(i + 1), vx = x0 + len + 12, vw = wide(r[1], 26, vf);
+    const y = y0 + i * pitch, len = values[i] > 0 ? Math.max(2, Math.round(values[i] * k)) : 0, // a tiny value still shows
+      on = lit.has(i + 1), vx = x0 + len + 12, vw = wide(r[1], 26, vf);
     return [
       text(`name-${i + 1}`, RX, y - over, labelW, tall, r[0], { ...nameSt, size: 24 }, mid),
       ...(len > 0 ? [rect(`fill-${i + 1}`, x0, y, len, bh, on ? "accent1" : "accent2", { radius: 0 })] : []),

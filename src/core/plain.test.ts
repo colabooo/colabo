@@ -132,6 +132,15 @@ describe("house style (plain)", () => {
     expect(at("쉬운 일은 하지만,\n어려운 일은\n아직이다")).toBe(72);
   });
 
+  it("draws a bar of at least 2px for a tiny value, and lint takes the bars for a chart", () => {
+    const r = applyOps(startingDeck(), [insert(0, "plain-bars", { title: "비용", explain: "100만 토큰당 달러, 가장 싼 모델부터.", bars: ["가\t0.002", "나\t0.047", "다\t0.049", "라\t0.063", "마\t2.907"].join("\n") })]);
+    if (!r.ok) throw new Error(r.message);
+    const fills = leaves(r.deck.slides[0]).filter((e) => /^fill-\d+$/.test(e.name));
+    expect(fills).toHaveLength(5);
+    expect(Math.min(...fills.map((e) => e.w))).toBeGreaterThanOrEqual(2);
+    expect(lintDeck(r.deck).map((w) => `${w.rule} ${w.message}`)).toEqual([]);
+  });
+
   it("the reference deck in recipe plain: none of the rules plain switches off speaks", () => {
     const rules = new Set(lintDeck({ ...house, recipe: "plain" }).map((w) => w.rule));
     for (const off of ["composition-run", "layout-repeat", "deck-rhythm", "label-title", "furniture-mismatch", "missing-source", "focal-size", "weak-hierarchy"]) expect(rules.has(off as never), off).toBe(false);

@@ -28,7 +28,13 @@ export const sourcesSlide = (slide: Slide, els: Element[]) =>
 /** decor-line: lines and bars no thicker than plain.decorLine.thickness.max; one warning a slide. */
 function decorLines(els: Element[], recipe: string): Hit[] {
   const most = num("plain.decorLine.thickness.max", recipe);
-  const lines = els.filter((e) => e.type === "shape" && (e.geometry === "line" || Math.min(e.w, e.h) <= most));
+  const rects = els.filter((e) => e.type === "shape" && e.geometry === "rect");
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1;
+  // A chart's bars, however short: two or more rects sharing a left edge and a height of 24px or more (horizontal bars), or
+  // a bottom edge and a width of 24px or more (vertical bars).
+  const bar = (e: Element) => e.type === "shape" && e.geometry === "rect" && rects.some((o) => o !== e
+    && ((e.h >= 24 && near(o.x, e.x) && near(o.h, e.h)) || (e.w >= 24 && near(o.y + o.h, e.y + e.h) && near(o.w, e.w))));
+  const lines = els.filter((e) => e.type === "shape" && (e.geometry === "line" || Math.min(e.w, e.h) <= most) && !bar(e));
   if (!lines.length) return [];
   const names = lines.slice(0, 3).map(q).join(", ") + (lines.length > 3 ? ` and ${lines.length - 3} more` : "");
   return [["decor-line", `${lines.length} decorative line${lines.length > 1 ? "s" : ""} or thin bar${lines.length > 1 ? "s" : ""} (${names}); remove ${lines.length > 1 ? "them" : "it"} and separate by space`, lines[0].id]];

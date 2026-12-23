@@ -83,6 +83,15 @@ describe("decor-line", () => {
     expect(hits("decor-line", [shape("bar", 80, 300, 600, 48)])).toEqual([]);
     expect(hits("decor-line", [shape("bar", 80, 300, 600, 4)], "pitch")).toEqual([]);
   });
+  it("takes bars of a chart for a chart: two or more sharing a left edge and a height of 24px or more, or a bottom and a width", () => {
+    const tiny = [shape("h1", 300, 200, 2, 48), shape("h2", 300, 280, 600, 48), shape("h3", 301, 360, 3, 47)];
+    expect(hits("decor-line", tiny)).toEqual([]);
+    expect(hits("decor-line", [shape("v1", 300, 500, 48, 2), shape("v2", 400, 200, 48, 302)])).toEqual([]);
+    // A lone rule, or thin bars that share no edge, still warn.
+    expect(hits("decor-line", [shape("rule", 80, 300, 2, 300)])).toHaveLength(1);
+    expect(hits("decor-line", [shape("a", 300, 200, 2, 48), shape("b", 340, 280, 600, 48)])).toHaveLength(1);
+    expect(hits("decor-line", [shape("a", 300, 200, 2, 20), shape("b", 300, 280, 600, 20)])).toHaveLength(1);
+  });
 });
 
 describe("small-print", () => {

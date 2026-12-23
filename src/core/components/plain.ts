@@ -92,7 +92,8 @@ const NUMBER_SAMPLE = [["203.3만", "Daily visits, measured"], ["63.1만", "Peop
 const numbers: Build = (f, theme) => {
   const id = "plain-numbers", n = filled(f) ? Math.max(0, ...Object.keys(f).filter((k) => f[k].trim()).map((k) => Number(/^(?:metric|label|sub)-(\d+)$/.exec(k)?.[1] ?? 0))) : 3;
   if (filled(f) && n > 4) fail(`insertComponent "${id}": it takes 1 to 4 numbers, ${n} given`);
-  const at = lit(f, "focus", n, 0), st = heading(1.2, { weight: semi(theme) });
+  // No number is lit by default (lit clamps its default to 1).
+  const at = f.focus?.trim() ? lit(f, "focus", n) : 0, st = heading(1.2, { weight: semi(theme) });
   const nums = range(n).map((i) => word(f, `metric-${i + 1}`, NUMBER_SAMPLE[i][0]));
   nums.forEach((v, i) => { if (!v) fail(`insertComponent "${id}": metric-${i + 1} is empty; give numbers 1 to ${n} in order`); });
   const w = n === 4 ? 340 : RW, ladder = n === 1 ? [200, 160, 128, 104] : n === 4 ? [72] : [96, 80, 72], fc = faceOf(theme, st);

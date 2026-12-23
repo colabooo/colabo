@@ -90,6 +90,9 @@ describe("house style (plain)", () => {
         expect(Math.min(...right.map((e) => e.x + (/^metric-\d+$/.test(e.name) ? Math.round((e as TextEl).paragraphs[0].runs[0].size! / 24) : 0))), `slide ${i + 1}`).toBe(488);
       }
     });
+    // Only the number focus names is in the accent: slide 3 lights its third, the others none.
+    const lit = (i: number) => leaves(d.slides[i]).filter((e) => /^metric-\d+$/.test(e.name) && (e as TextEl).paragraphs[0].runs[0].color === "accent1").map((e) => e.name);
+    expect([2, 3, 4].map(lit)).toEqual([["metric-3"], [], []]);
   });
 
   /** The reference's element and ours, by name, within `tol` px, at the same size. */

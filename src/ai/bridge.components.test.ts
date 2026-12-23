@@ -192,16 +192,46 @@ describe("the answer to a batch over many slides", () => {
     expect(((r.ok && r.text) || "").split("\n").filter((l) => l.startsWith("- [placeholder-text]"))).toEqual(['- [placeholder-text] 3 texts are still marked "[직접 작성]" for the user to write, on slides 2, 4: tell the user which slides']);
   });
 
-  it("every insert whose text does not fit is named in one answer, and nothing changes", async () => {
-    const wide = "가나다라마바사아자차카타파하 가나다라마바사아자차카타파하 가나다라마바사";
-    const table = (i: number) => ({ op: "insertComponent", slide: i, component: "plain-table", text: { title: "표", table: `구분\t${wide}\t${wide}\n가\t1\t2\n나\t3\t4` } });
+  const wide = "가나다라마바사아자차카타파하 가나다라마바사아자차카타파하 가나다라마바사";
+  const table = (i: number, head = wide) => ({ op: "insertComponent", slide: i, component: "plain-table", text: { title: "표", table: `구분\t${head}\t${head}\n가\t1\t2\n나\t3\t4` } });
+  const section = (t: string) => t.split("Not applied, the text does not fit (send only these ops again, corrected):\n")[1]?.split("\n\n")[0].split("\n") ?? [];
+
+  it("a whole deck with two inserts whose text does not fit applies the rest as one undo step, and names those two", async () => {
+    const ops = plainDeck(13).map((op, k) => (k === 12 + 4 ? table(4) : k === 12 + 9 ? table(9) : op));
+    ops.push(...Array.from({ length: 13 }, (_, i) => ({ op: "updateSlide", slide: i, props: { notes: `출처 ${i + 1}` } })) as never[]);
+    const r = await handleTool("apply", { ops, label: "deck" });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const text = (r.ok && r.text) || "", { slides } = getState().deck;
+    expect(slides).toHaveLength(13);
+    expect(slides.map((s) => s.elements.map((e) => e.name).join())).toEqual(slides.map((_, i) => (i === 4 || i === 9 ? "" : "plain-list")));
+    expect(slides.map((s) => s.notes)).toEqual(slides.map((_, i) => `출처 ${i + 1}`));
+    expect(section(text).map((l) => /^(op\[\d+\] slide \d+): insertComponent "plain-table": its cells need/.exec(l)?.[1])).toEqual(["op[16] slide 5", "op[21] slide 10"]);
+    expect(text).toMatch(new RegExp(`^Slide 5 \\[${slides[4].id}\\] index 4: empty$`, "m"));
+    expect(text).toMatch(new RegExp(`^Slide 10 \\[${slides[9].id}\\] index 9: empty$`, "m"));
+    expect(text).not.toContain("Also not applied");
+    expect(getState().history.past).toHaveLength(1);
+    // Only the two corrected inserts are sent again.
+    const again = await handleTool("apply", { ops: [table(4, "가"), table(9, "나")], label: "fix" });
+    expect(again.ok && again.text).not.toContain("Not applied");
+    expect(getState().deck.slides.map((s) => s.elements.map((e) => e.name).join())).toEqual(slides.map((_, i) => (i === 4 || i === 9 ? "plain-table" : "plain-list")));
+  });
+
+  it("an op that needs what a skipped insert would have made is skipped too, by index", async () => {
+    const r = await handleTool("apply", { ops: [{ op: "addSlide" }, table(0), table(1, "가"), { op: "update", slide: 0, target: "plain-table", props: { x: 100 } }, { op: "updateSlide", slide: 0, props: { notes: "n" } }], label: "deck" });
+    const text = (r.ok && r.text) || "";
+    expect(section(text)).toEqual([expect.stringMatching(/^op\[1\] slide 1: insertComponent "plain-table": its cells need/), "Also not applied, as they need what those inserts make: op[3]"]);
+    expect(getState().deck.slides.map((s) => s.elements.length)).toEqual([0, 1]);
+    expect(getState().deck.slides[0].notes).toBe("n");
+  });
+
+  it("any other error refuses the whole batch and names the inserts that do not fit too", async () => {
     const before = getState().deck;
-    const r = await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "addSlide" }, table(0), table(1),
-      { op: "update", slide: 1, target: "plain-table", props: { x: 100 } }, table(2)], label: "deck" });
+    const r = await handleTool("apply", { ops: [{ op: "addSlide" }, table(0), { op: "insertComponent", slide: 1, component: "plain-nope" }, table(1)], label: "deck" });
     expect(r.ok).toBe(false);
     const lines = ((!r.ok && r.error) || "").split("\n");
-    // Each line names its op and its slide (1-based, as results count them).
-    expect(lines.map((l) => /^(op\[\d+\] slide \d+): insertComponent "plain-table": its cells need/.exec(l)?.[1])).toEqual(["op[2] slide 1", "op[3] slide 2", "op[5] slide 3"]);
+    expect(lines[0]).toMatch(/^op\[2\] slide 2: insertComponent: unknown component 'plain-nope'/);
+    expect(lines[1]).toBe("Nor does the text of these inserts fit:");
+    expect(lines.slice(2).map((l) => /^(op\[\d+\] slide \d+): insertComponent "plain-table"/.exec(l)?.[1])).toEqual(["op[1] slide 1", "op[3] slide 2"]);
     expect(getState().deck).toBe(before);
   });
 });

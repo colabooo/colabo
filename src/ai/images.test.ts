@@ -5,6 +5,7 @@ import { newDeck } from "../core/model";
 import { applyOps } from "../core/ops";
 import { prepareBatch } from "./batch";
 import { prepareImageOps as prepareSteps } from "./images";
+import { prepareFitOps } from "./fit";
 const prepareImageOps=async(deck:ReturnType<typeof newDeck>,ops:unknown[])=>(await prepareSteps(deck,prepareBatch(deck,ops).steps)).map((s)=>s.op);
 vi.mock("@tauri-apps/api/core",()=>({invoke:vi.fn()}));
 beforeEach(()=>{
@@ -40,7 +41,10 @@ it("an update of the image an earlier op adds resolves in the prepared steps, wh
   ]).steps);
   expect(steps.map((s)=>s.error)).toEqual([undefined,undefined]);
   expect(steps[1].targets.map((h)=>h.below[0].name)).toEqual(["photo"]);
-  await expect(prepareSteps(deck,prepareBatch(deck,[{op:"addSlide"},{op:"delete",target:"nope"}]).steps)).rejects.toThrow("op[1]: no element 'nope'");
+  // An op's own error is left in its step; prepareFitOps refuses the batch for it.
+  const bad=await prepareSteps(deck,prepareBatch(deck,[{op:"addSlide"},{op:"delete",target:"nope"}]).steps);
+  expect(bad[1].error).toBe("no element 'nope'");
+  await expect(prepareFitOps(deck,bad)).rejects.toThrow("op[1]: no element 'nope'");
   expect(invoke).toHaveBeenCalledTimes(1);
 });
 it("imports insertComponent image slot paths and passes asset ids through", async()=>{

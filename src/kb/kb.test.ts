@@ -46,7 +46,7 @@ describe("design knowledge base", () => {
   it("the server's instructions are short and say how a deck is built, checked and what to do on each refusal", () => {
     const text = JSON.parse(`"${/const INSTRUCTIONS: &str = "(.*)";/.exec(read("src-tauri/src/mcp.rs"))![1]}"`) as string;
     expect(text.length).toBeLessThanOrEqual(600);
-    for (const s of ["recipe plain", "one apply", "lint", 'render {"sheet":true}', "user_editing", "paused_by_user", "interrupted", "stale"]) expect(text, s).toContain(s);
+    for (const s of ["recipe plain", "one apply", "lint", '"sheet":true', "skipped because their text does not fit", "user_editing", "paused_by_user", "interrupted", "stale"]) expect(text, s).toContain(s);
   });
 
   it("what the chart text is said to be on stage is the stage scale's data size", () => {

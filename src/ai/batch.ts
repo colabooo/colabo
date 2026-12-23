@@ -15,7 +15,8 @@ export type Hit = { chain: Mark[]; below: Mark[] };
 export type Touch = { op: unknown; targets: Hit[]; target: Hit | null; parent: Hit | null; slide?: string; removed: Mark[] };
 
 /** An op of a prepared batch: what it touches in the deck the ops before it leave, and its applyOps error. */
-export type Step = Touch & { error?: string; notes?: string[] };
+export type Step = Touch & { error?: string; notes?: string[]; skip?: true };
+// skip: an insert whose text does not fit, or an op that needs what one would have made (fit.ts prepareFitOps).
 
 const mark = (el: Element): Mark => ({ id: el.id, name: el.name, locked: !!el.locked });
 

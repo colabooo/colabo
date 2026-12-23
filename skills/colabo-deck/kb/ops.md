@@ -5,10 +5,12 @@ The `apply` tool's description gives every op with one example and the rules a c
 ## The batch
 
 - Ops are applied in order.
-- The batch is validated before anything changes. If one op fails, none is applied.
+- The batch is validated before anything changes. An `insertComponent` whose text does not fit is skipped and the rest is applied. So is an op that fails only because a skipped insert made nothing. Any other error refuses the whole batch and nothing is applied; that error also names the inserts that did not fit.
+- The answer to a batch with skipped inserts has a section `Not applied, the text does not fit (send only these ops again, corrected):`, a line each (`op[17] slide 9: insertComponent "plain-table": …`). The ops skipped with them follow on one line, by index. In the short answer to a whole deck, such a slide's line says `empty`. Send only those ops again, corrected.
 - If the user stops playback midway, the ops before that point stay applied and the error says so.
-- A batch is one undo step for the user.
-- Errors start with `op[i]`, the index of the failing op, and usually suggest the fix. Every `insertComponent` whose text does not fit is named in the one answer, a line each; any other error stops at the first.
+- A batch is one undo step for the user, skipped inserts or not.
+- Errors start with `op[i]`, the index of the failing op, and usually suggest the fix.
+- `"sheet": true` adds the sheet of the whole deck from its first slide to the answer, with its `Sheet:` line, as `render {"sheet":true}` gives it. A refused batch has none. If the capture fails, the batch still stands and the answer says to call `render {"sheet":true}`.
 - The result lists the created ids. It gives each changed slide's words against the recipe's budget, as lint `text-density` judges them. Once a slide is near its budget it says where the words are. A claim, line or name is counted against its statement budget. A recap grid has no budget.
 - The result also gives a deck summary (slide count, deleted slides) and the outline of only the slides this batch changed, added or moved. Call `outline` to see the rest.
 - A batch that changes more than three slides (a whole deck) is answered shorter: `Created:` gives only the counts, and each changed slide gets one line with its groups and its words (`Slide 3 [s_x] index 2: plain-bars, 44 of 70 words`). `outline` or `slide_get` lists a slide's elements.
@@ -140,7 +142,7 @@ Changing a table:
 - row and col are zero-based and must be a visible anchor, never a covered cell.
 - props may hold paragraphs, fill and verticalAlign. Runs keep the cell's size, colour and weight where they set none.
 - fill or verticalAlign set to null removes it, as in update.
-- The AI and the UI use the same validation. A failed batch changes nothing.
+- The AI and the UI use the same validation. A refused batch changes nothing.
 
 ## update
 

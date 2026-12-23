@@ -865,6 +865,25 @@ describe("handleTool", () => {
         vi.mocked(captureSheet).mockRejectedValue(Error("render_incomplete: x"));
         expect(await handleTool("render", { sheet: true })).toEqual({ ok: false, error: "render_failed: render_incomplete: x" });
       });
+
+      it("apply with sheet: true answers with the sheet of the deck from its first slide; a refused batch with none", async () => {
+        slides(2);
+        setSlide(1);
+        vi.mocked(captureSheet).mockResolvedValue("SHEET");
+        const r = await handleTool("apply", { ops: [{ op: "addSlide" }], label: "a", sheet: true });
+        expect(r).toMatchObject({ ok: true, image: "SHEET", text: expect.stringMatching(/^Applied 1 ops \(a\)[\s\S]*\n\nSheet: slides 1–3 of 3, 3 columns$/) });
+        expect(captureSheet).toHaveBeenLastCalledWith(getState().deck.slides, getState().deck.theme, expect.objectContaining({ end: 3 }));
+        vi.mocked(captureSheet).mockClear();
+        expect(await handleTool("apply", { ops: [{ op: "delete", target: "nope" }], label: "b", sheet: true })).toEqual({ ok: false, error: "op[0]: no element 'nope'" });
+        expect(await handleTool("apply", { ops: [], label: "c", sheet: "yes" })).toEqual({ ok: false, error: "apply: sheet must be a boolean" });
+        expect(captureSheet).not.toHaveBeenCalled();
+        // A capture that fails leaves the batch standing.
+        vi.mocked(captureSheet).mockRejectedValue(Error("render_incomplete: x"));
+        const kept = await handleTool("apply", { ops: [{ op: "addSlide" }], label: "d", sheet: true });
+        expect(kept).toMatchObject({ ok: true, text: expect.stringMatching(/\n\nSheet not captured \(render_incomplete: x\): call render \{"sheet":true\}$/) });
+        expect(kept).not.toHaveProperty("image");
+        expect(getState().deck.slides).toHaveLength(4);
+      });
     });
 
     it("unknown slide", async () => {

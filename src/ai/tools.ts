@@ -58,7 +58,7 @@ export const APPLY_OPS = String.raw`Array of ops, applied in order. "target" is 
 - setTransition: {"op":"setTransition","slide":1,"transition":{"effect":"morph","duration":700}}
 - setTheme: {"op":"setTheme","preset":"noir","recipe":"keynote","theme":{"colors":{"accent1":"#b8e65a"}}}; without preset it merges into the current theme; setTheme colours must be #hex. Presets: ${THEMES.map((p) => `${p.id} (${p.mood})`).join("; ")}. Recipes: ${RECIPES.map((r) => `${r.id} (${r.use}; ${r.scale} type; themes ${r.themes.join("/")}; ≤ ${r.words} words a slide)`).join("; ")}.
 Bundled fonts (weights): ${FONTS.map((f) => `${f.family} (${weightsOf(f).join("/")}${f.faces.some((x) => x.italic) ? ", italic" : ""}${f.hangul === 0 ? "; Latin only, Hangul in Pretendard" : f.hangul < 11172 ? `; ${f.hangul} Hangul syllables, titles only` : ""})`).join(", ")}.
-An op on a locked element fails; never unlock. The batch is validated before anything changes and is one undo step for the user. Errors start with op[i]. The result lists created ids, word budgets and the outline of the slides changed.
+An op on a locked element fails; never unlock. An insert whose text does not fit is skipped and named; any other error refuses the batch. One undo step.
 Every op in full: the colabo-deck skill, kb/ops.md.`;
 
 export const TOOLS = [
@@ -77,6 +77,7 @@ export const TOOLS = [
   tool("apply", "Apply a batch of edit ops to the deck, animated with your cursor. A new deck starts on theme plain and recipe plain: build it with the plain-* layouts (insertComponent) unless the user asks for another style, and put each slide's sources in its notes (updateSlide notes) and the deck's sources on a closing plain-sources slide.", {
     ops: { type: "array", items: { type: "object" }, description: APPLY_OPS },
     label: { type: "string", description: "Short present-tense description shown next to your cursor, e.g. 'Adding title'" },
+    sheet: { type: "boolean", description: "true: also answer with the sheet image, as render gives it" },
     deck: deckGuard,
   }, ["ops", "label"]),
   tool("undo", "Take back the last apply as one step, as the user's undo does (they can redo it). Refused unless it is the document's last change and has this label: after an edit or undo by the user, or an apply from another session (a reconnect counts) or with no label. The answer says what is as it was. Repeat with the label before it to go further back.", {

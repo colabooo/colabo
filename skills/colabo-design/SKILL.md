@@ -13,7 +13,7 @@ New decks are theme `plain`, recipe `plain`. Stay there unless the user names an
 
 **The deck.** The cover, then straight to the content slides, one idea each. It may close on a `plain-statement` with the one thing to remember or what happens next, then one `plain-sources` slide if the deck cites anything (a PDF carries no notes). No section slides, no agenda, no thank-you or Q&A slide unless the user asks. No transitions, no builds.
 
-**The layouts** (`insertComponent`, every slot in `text`). Limits are characters Korean / Latin, then lines, for ordinary text; the insert measures the real width, and text that does not fit fails it and says how much fits. Every layout but the cover and the statement has the left column: `title` (required) 27 / 45, 3 · `note` 30 / 50, 2 (grey: a date or a unit) · `explain` 60 / 100, 4 (the sentence that says the point).
+**The layouts** (`insertComponent`, every slot in `text`). Limits are characters Korean / Latin, a slot's total over all its lines (not per line), then lines, for ordinary text; the insert measures the real width, and one whose text does not fit is skipped, saying how much fits. Every layout but the cover and the statement has the left column: `title` (required) 27 / 45, 3 · `note` 30 / 50, 2 (grey: a date or a unit) · `explain` 60 / 100, 4 (the sentence that says the point).
 
 | Content | Layout | Its other slots |
 |---|---|---|

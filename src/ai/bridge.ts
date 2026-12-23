@@ -65,6 +65,13 @@ function replaceBlocked(): ToolResult | null {
   return null;
 }
 
+/** The sheet image of `deck` from slide `from` (0-based), with its `Sheet:` line. */
+async function sheet(deck: Deck, from: number): Promise<ToolResult & { ok: true }> {
+  const plan = sheetPlan(deck.slides.length, from);
+  const image = await captureSheet(deck.slides, deck.theme, plan);
+  return { ok: true, text: `Sheet: slides ${plan.cells[0].index + 1}–${plan.end} of ${deck.slides.length}, ${plan.cols} columns${plan.next == null ? "" : `\nnext: render {"sheet":true,"slide":${plan.next}}`}`, image };
+}
+
 export async function handleTool(tool: string, args: any, agent?: Agent, free?: () => void): Promise<ToolResult> {
   args ??= {};
   const name = tool as ToolName; // tsc rejects a case missing from the catalog (tools.ts) and a catalog name without a case
@@ -135,8 +142,15 @@ export async function handleTool(tool: string, args: any, agent?: Agent, free?: 
       if (s) remember([s], agent?.key);
       return s ? ok(JSON.stringify(s, null, 2)) : err(`slide not found: ${args.slide}`);
     }
-    case "apply":
-      return Array.isArray(args.ops) ? apply(args.ops, String(args.label ?? ""), agent) : err("apply: ops must be an array");
+    case "apply": {
+      if (!Array.isArray(args.ops)) return err("apply: ops must be an array");
+      if (args.sheet !== undefined && typeof args.sheet !== "boolean") return err("apply: sheet must be a boolean");
+      const r = await apply(args.ops, String(args.label ?? ""), agent);
+      if (!r.ok || !args.sheet) return r;
+      // The batch stands whatever the capture does.
+      try { const shot = await sheet(getState().deck, 0); return { ...shot, text: `${r.text}\n\n${shot.text}` }; }
+      catch (e) { return ok(`${r.text}\n\nSheet not captured (${errorMessage(e)}): call render {"sheet":true}`); }
+    }
     case "undo": {
       const { ai, editing, interaction, presenting, imagesBusy, deck } = getState(), last = appliedAs(deck);
       if (presenting) return err(PRESENTING);
@@ -173,13 +187,8 @@ export async function handleTool(tool: string, args: any, agent?: Agent, free?: 
         if (args.step != null || args.transition != null) return err("render: a sheet shows each slide with every element; pass step or transition without sheet");
         const first = args.slide == null ? deck.slides[0] : findSlide(args.slide);
         if (!first) return err(`slide not found: ${args.slide}`);
-        const plan = sheetPlan(deck.slides.length, deck.slides.indexOf(first));
         try {
-          return await savePng("render", args, async () => {
-            const image = await captureSheet(deck.slides, deck.theme, plan);
-            const text = `Sheet: slides ${plan.cells[0].index + 1}–${plan.end} of ${deck.slides.length}, ${plan.cols} columns${plan.next == null ? "" : `\nnext: render {"sheet":true,"slide":${plan.next}}`}`;
-            return { ok: true, text, image };
-          });
+          return await savePng("render", args, () => sheet(deck, deck.slides.indexOf(first)));
         } catch (e) {
           return err(`render_failed: ${errorMessage(e)}`);
         }

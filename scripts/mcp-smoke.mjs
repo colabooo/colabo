@@ -257,6 +257,17 @@ const coverShot = await call("render", { slide: 1 });
 step("render draws a v2 layout in a v2 theme", !coverShot.isError && coverShot.content?.find((c) => c.type === "image")?.data.length > 1000, text(coverShot));
 const sheet = await call("render", { sheet: true });
 step("render sheet answers with one image and its Sheet line", !sheet.isError && sheet.content?.filter((c) => c.type === "image").length === 1 && /^Sheet: slides 1–\d+ of \d+, [34] columns/.test(text(sheet)), text(sheet));
+const sheetApply = await call("apply", { label: "Smoke apply with sheet", sheet: true, ops: [{ op: "updateSlide", slide: 1, props: { notes: "smoke" } }] });
+step("apply with sheet: true answers with one image and its Sheet line", !sheetApply.isError && sheetApply.content?.filter((c) => c.type === "image").length === 1 && /\n\nSheet: slides 1–\d+ of \d+, [34] columns/.test(text(sheetApply)), text(sheetApply).split("\n")[0]);
+// An insert whose text does not fit is skipped and named; the good ops around it are applied.
+const wideCell = "가나다라마바사아자차카타파하 ".repeat(6);
+const partial = await call("apply", { label: "Smoke unfit insert", ops: [
+  { op: "addSlide" }, { op: "insertComponent", slide: 4, component: "plain-list", text: { title: "맞는 슬라이드", "item-1": "첫째" } },
+  { op: "addSlide" }, { op: "insertComponent", slide: 5, component: "plain-table", text: { title: "표", table: `구분\t${wideCell}\t${wideCell}\n가\t1\t2` } },
+] });
+step("a batch with one unfit insert applies the rest and names that insert", !partial.isError && /^Not applied, the text does not fit \(send only these ops again, corrected\):\nop\[3\] slide 6: insertComponent "plain-table"/m.test(text(partial))
+  && JSON.parse(text(await call("slide_get", { slide: 4 }))).elements.some((e) => e.name === "plain-list") && JSON.parse(text(await call("slide_get", { slide: 5 }))).elements.length === 0, text(partial).split("Not applied")[1]?.split("\n")[1] ?? text(partial).split("\n")[0]);
+await call("apply", { label: "Remove smoke unfit slides", ops: [{ op: "deleteSlide", slide: 5 }, { op: "deleteSlide", slide: 4 }] });
 // Design system v3: layouts draw only the items given; table-clean takes tab-separated rows as a ruled table that
 // exports with its rules per cell edge; the chart part carries the app's plot layout.
 const v3 = await call("apply", { label: "Smoke v3 layouts", ops: [

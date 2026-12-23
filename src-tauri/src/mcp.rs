@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::contract::CONTRACT;
 
-const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching; your changes play with your own cursor. Slides are 1280×720 px. A new deck is theme and recipe plain: build it in one apply with the plain-* layouts (insertComponent), as the colabo-deck skill says. The apply answer lists what lint found: fix it. render {\"sheet\":true} shows the whole deck in one image; render one slide only to look closer. On user_editing do something else and come back; on paused_by_user stop and wait; on interrupted read outline again; on stale call outline or slide_get, keep the user's change and redo yours on top of it.";
+const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching; your changes play with your own cursor. Slides are 1280×720 px. A new deck is theme and recipe plain: build it in one apply with the plain-* layouts and \"sheet\":true, as the colabo-deck skill says. The apply answer lists what lint found, names inserts skipped because their text does not fit, and shows the deck: fix, resending only those. On user_editing do something else and come back; on paused_by_user stop and wait; on interrupted read outline again; on stale call outline or slide_get, keep the user's change and redo yours on top of it.";
 
 /// The tool catalog, rendered from src/ai/tools.ts by `npm run gen:tools`.
 static TOOLS: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../src/shared/tools.json")).expect("src/shared/tools.json"));
@@ -285,7 +285,7 @@ mod tests {
         assert_eq!(r["result"]["serverInfo"]["name"], "colabo");
         let text = r["result"]["instructions"].as_str().unwrap();
         assert!(text.chars().count() <= 600);
-        for said in ["1280×720", "build it in one apply", "The apply answer lists what lint found", "render {\"sheet\":true}", "user_editing", "paused_by_user", "interrupted", "stale"] {
+        for said in ["1280×720", "build it in one apply", "The apply answer lists what lint found", "\"sheet\":true", "skipped because their text does not fit", "user_editing", "paused_by_user", "interrupted", "stale"] {
             assert!(text.contains(said), "{said}");
         }
     }

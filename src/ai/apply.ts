@@ -95,13 +95,16 @@ export async function apply(ops: unknown[], label: string, agent?: Agent): Promi
   catch (e) { return err(errorMessage(e)); }
   if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck during image import; read the outline and retry");
   // Built-in inserts are laid out and measured first, and step down until their text fits (one undo step, as given).
-  let fitNotes: string[];
-  try { ({ steps, notes: fitNotes } = await prepareFitOps(prev, steps)); }
+  let fitNotes: string[], unfit: string[], after: number[], empty: number[];
+  try { ({ steps, notes: fitNotes, unfit, after, empty } = await prepareFitOps(prev, steps)); }
   catch (e) { return err(errorMessage(e)); }
   if (getState().deck !== prev) return err("op[0]: interrupted: the user changed the deck while the text was measured; read the outline and retry");
   // holdSizes is now the re-runs it stands for, with targets of their own.
   const held = staleError(steps, agent?.key);
   if (held) return err(`${opAt(held.index, steps[held.index]?.op, prev)}: ${held.message}`);
+  // Inserts whose text does not fit, and the ops that need them, are left out; the rest is applied.
+  const noted = steps.flatMap((st, i) => (st.notes ?? []).map((n) => `op[${i}] ${n}`));
+  steps = steps.filter((s) => !s.skip);
   ops = steps.map((s) => s.op);
   const theme = JSON.stringify(prev.theme);
   const before = new Map(prev.slides.map((s) => [s.id, JSON.stringify(s)]));
@@ -128,7 +131,6 @@ export async function apply(ops: unknown[], label: string, agent?: Agent): Promi
   const deleted = ids.filter((id) => !deck.slides.some((s) => s.id === id));
   const n = deck.slides.length;
   const summary = `Deck: ${n} slide${n === 1 ? "" : "s"}${shown.size < n ? "; unchanged slides omitted — call outline to see all" : ""}; document ${docName()}${deleted.length ? `; deleted: ${deleted.join(", ")}` : ""}`;
-  const noted = steps.flatMap((st, i) => (st.notes ?? []).map((n) => `op[${i}] ${n}`));
   const fitted = (fitNotes.length ? `\n\nText fit:\n${fitNotes.map((n) => `- ${n}`).join("\n")}` : "") + (noted.length ? `\n\nNotes:\n${noted.map((n) => `- ${n}`).join("\n")}` : "");
   // Each changed slide's words as lint text-density judges them (one rule: a recap grid has no budget, a statement its
   // own), where they are once a budget is near.
@@ -149,10 +151,11 @@ export async function apply(ops: unknown[], label: string, agent?: Agent): Promi
     const lines = deck.slides.flatMap((x, i) => {
       if (!shown.has(x.id)) return [];
       const groups = x.elements.filter((e) => e.type === "group").map((e) => e.name), b = budgets.find((y) => y.i === i);
-      return [`Slide ${i + 1} [${x.id}] index ${i}: ${[groups.join(", ") || "no groups", ...(b ? [wordLine(b).replace(/^(\d+ of \d+)/, "$1 words")] : [])].join(", ")}`];
+      return [`Slide ${i + 1} [${x.id}] index ${i}: ${[groups.join(", ") || (empty.includes(i) ? "empty" : "no groups"), ...(b ? [wordLine(b).replace(/^(\d+ of \d+)/, "$1 words")] : [])].join(", ")}`];
     });
     text = `Applied ${ops.length} ops (${label}). Created: ${count}${saves}${library}${heads}${fitted}\n\n${summary}\n${lines.join("\n")}\noutline or slide_get lists a slide's elements`;
   } else text = `Applied ${ops.length} ops (${label}). Created: ${created}${saves}${library}${heads}${fitted}${counted}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
+  if (unfit.length) text += `\n\nNot applied, the text does not fit (send only these ops again, corrected):\n${unfit.join("\n")}${after.length ? `\nAlso not applied, as they need what those inserts make: ${after.map((i) => `op[${i}]`).join(", ")}` : ""}`;
   try {
     // A theme change can affect every slide (colours, fonts), so lint them all.
     const all = JSON.stringify(deck.theme) !== theme;

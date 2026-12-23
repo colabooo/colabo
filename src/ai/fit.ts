@@ -107,13 +107,23 @@ export async function fitInsert(deck: Deck, op: any, measure: Measure = measureF
     : `slot "${s}" still overflows its box at the smallest size; shorten its text`) };
 }
 
+/** The names an insert makes: its group's, and its slots' by family ("item-#"). */
+function madeBy(op: any): Set<string> {
+  const c = typeof op?.component === "string" ? getComponent(op.component) : undefined;
+  const slots = [...(c ? walk(c.elements).map((n) => n.el.name) : []), ...(c?.slots ?? []), ...Object.keys(op?.text ?? {}), ...Object.keys(op?.images ?? {})];
+  return new Set([op?.name ?? op?.component, ...slots.map(family)].filter((n): n is string => typeof n === "string"));
+}
+
 /** A prepared batch with each built-in insert's text fitted by measuring it (fitInsert), on a private op copy, each op
- * re-prepared against the deck the ops before it leave. Notes are "op[i] …" lines for the apply result. */
-export async function prepareFitOps(deck: Deck, batch: Step[], measure: Measure = measureFit): Promise<{ steps: Step[]; notes: string[] }> {
+ * re-prepared against the deck the ops before it leave. Notes are "op[i] …" lines for the apply result.
+ * An insert whose text does not fit is skipped (its step is marked `skip`, its line in `unfit`), and so is an op that
+ * fails only for want of a name a skipped insert would have made (its index in `after`); `empty` has the slides of the
+ * skipped inserts. Any other error throws, naming the unfit inserts too: the batch is refused whole. */
+export async function prepareFitOps(deck: Deck, batch: Step[], measure: Measure = measureFit): Promise<{ steps: Step[]; notes: string[]; unfit: string[]; after: number[]; empty: number[] }> {
   const holds = (op: any): op is { components?: string[] } => op?.op === "holdSizes";
-  if (!batch.some((s) => fittable(s.op) || holds(s.op))) return { steps: batch, notes: [] };
-  const steps: Step[] = [], notes: string[] = [], unfit: string[] = [];
-  let draft = deck;
+  if (!batch.some((s) => fittable(s.op) || holds(s.op) || s.error !== undefined)) return { steps: batch, notes: [], unfit: [], after: [], empty: [] };
+  const steps: Step[] = [], notes: string[] = [], unfit: string[] = [], after: number[] = [], made = new Set<string>(), emptied: (string | undefined)[] = [];
+  let draft = deck, bad: string | undefined;
   for (const [index, step] of batch.entries()) {
     let op = step.op;
     // holdSizes is the re-runs it stands for, each fitted as one the agent sends; its own line goes with the first.
@@ -122,6 +132,8 @@ export async function prepareFitOps(deck: Deck, batch: Step[], measure: Measure 
       let pass = passes.next(), r: Awaited<ReturnType<typeof prepareFitOps>> | undefined, after = draft;
       while (!pass.done) {
         r = await prepareFitOps(draft, prepareBatch(draft, pass.value).steps, measure);
+        // A re-run whose text no longer fits is not the agent's op to resend: the hold is refused.
+        if (r.unfit.length) throw new Error(`${opAt(index, op, deck)}: ${r.unfit.join("; ")}`);
         after = prepareBatch(draft, r.steps.map((s) => s.op)).deck;
         pass = passes.next(after);
       }
@@ -133,23 +145,35 @@ export async function prepareFitOps(deck: Deck, batch: Step[], measure: Measure 
         continue;
       }
     }
+    let fitted: string[] = [];
     if (fittable(op)) {
       const r = await fitInsert(draft, op, measure);
       op = r.op;
-      notes.push(...r.notes.map((t) => `op[${index}] insertComponent "${(op as any).component}": ${t}`));
+      fitted = r.notes.map((t) => `op[${index}] insertComponent "${(op as any).component}": ${t}`);
     }
     const p = prepareBatch(draft, [op]), error = p.steps[0].error;
     if (error !== undefined) {
-      // Every insert whose text does not fit is named in one answer; after the first, an op that fails is let pass
-      // (it may only miss what a failed insert would have made). Any other error before one stops the batch.
-      if (noFit(op, error)) unfit.push(`${opAt(index, op, deck)}: ${error}`);
-      else if (!unfit.length) throw new Error(`${opAt(index, op, deck)}: ${error}`);
-      steps.push(p.steps[0]);
+      const missing = /no element '([^']+)'/.exec(error)?.[1];
+      if (noFit(op, error)) {
+        unfit.push(`${opAt(index, op, deck)}: ${error}`);
+        emptied.push(p.steps[0].slide);
+        for (const n of madeBy(op)) made.add(n);
+        steps.push({ ...p.steps[0], skip: true });
+      } else if (missing !== undefined && (made.has(missing) || made.has(family(missing)))) {
+        after.push(index);
+        steps.push({ ...p.steps[0], skip: true });
+      } else {
+        // After the first other error, the rest is only read for the inserts that do not fit.
+        bad ??= `${opAt(index, op, deck)}: ${error}`;
+        steps.push(p.steps[0]);
+      }
       continue;
     }
     steps.push(p.steps[0]);
+    notes.push(...fitted);
     draft = p.deck;
   }
-  if (unfit.length) throw new Error(unfit.join("\n"));
-  return { steps, notes };
+  if (bad !== undefined) throw new Error(unfit.length ? `${bad}\nNor does the text of these inserts fit:\n${unfit.join("\n")}` : bad);
+  // By index in the deck the batch leaves: a slide the batch adds gets another id when it is played.
+  return { steps, notes, unfit, after, empty: emptied.map((id) => draft.slides.findIndex((x) => x.id === id)).filter((i) => i >= 0) };
 }

@@ -455,7 +455,7 @@
   },
   {
     "name": "export",
-    "description": "Write the deck as .pptx (editable, with animations, transitions and morph), .pdf, .png (one slide) or .mp4 (1920×1080, 30 fps H.264, no sound: the deck played through as the presenter plays it). An mp4 with builds takes minutes: the call answers app_timeout while the export goes on, of the deck as it was; other calls run meanwhile (yours once this one has answered) and outline says how far it is and when it is done. Use when the user asks for a file; the path must be absolute and its extension must match the format. Pass overwrite: true only after asking the user. Offer fonts: true when a pptx result warns that fonts are not embedded.",
+    "description": "Write the deck as .pptx (editable, with animations, transitions, morph), .pdf, .png (one slide) or .mp4 (1920×1080, 30 fps H.264, no sound: the deck as the presenter plays it). An mp4 with builds takes minutes: the call answers app_timeout while the export goes on, of the deck as it was; other calls run meanwhile (yours once this one has answered) and outline shows its progress. Use when the user asks for a file; the path must be absolute and its extension must match the format. A path export wrote for this document may be rewritten; another existing file needs overwrite: true, only after asking the user. Offer fonts: true when a pptx result warns fonts are not embedded.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -474,14 +474,14 @@
         },
         "steps": {
           "type": "boolean",
-          "description": "pdf only: one page per click step instead of one per slide"
+          "description": "pdf only: a page per click step, not per slide"
         },
         "slide": {
           "type": [
             "string",
             "integer"
           ],
-          "description": "png only: slide id or 0-based index (default: the slide the user is viewing)"
+          "description": "png only: slide id or 0-based index (default: the viewed slide)"
         },
         "hold": {
           "type": "number",
@@ -491,7 +491,7 @@
         },
         "overwrite": {
           "type": "boolean",
-          "description": "Replace the file if it already exists (default false: refuse)"
+          "description": "Replace an existing file (default false: refuse)"
         },
         "deck": {
           "type": "string",

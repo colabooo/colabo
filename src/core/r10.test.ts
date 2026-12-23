@@ -376,7 +376,7 @@ describe("r10 m5: sizes across one deck", () => {
     expect(notes(r)).toMatch(/the prices stop at \d+px/);
     const s = ok(deckFor("forest", "pitch"), [ins(0, "pricing", PRICES(["$12", "$24", "$99"], { size: "48" }))]);
     expect(notes(s)).toMatch(/the prices are at 48px, as "size" caps them/);
-    const h = ok(ok(deckFor("forest", "pitch"), [ins(0, "pricing", PRICES(["약 52,000원", "월 39,000원", "월 99,000원"])), { op: "addSlide" }]).deck, [ins(1, "pricing", PRICES(["$12", "$24", "$99"]))]);
+    const h = ok(ok(deckFor("forest", "pitch"), [ins(0, "pricing", PRICES(["약 152,000원", "월 39,000원", "월 99,000원"])), { op: "addSlide" }]).deck, [ins(1, "pricing", PRICES(["$12", "$24", "$99"]))]);
     expect(notes(h)).toMatch(/the prices are at 56px, held at their size on slide 1.*shorten the longest price there/);
   });
   it("a size that is no number of px fails and says what it takes", () => {

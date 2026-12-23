@@ -25,9 +25,11 @@ export const sourcesSlide = (slide: Slide, els: Element[]) =>
   slide.elements.some((g) => g.type === "group" && (g.component?.id === "plain-sources" || g.name.replace(/-\d+$/, "") === "plain-sources"))
   || els.some((e) => e.type === "text" && SOURCES_TITLE.has(text(e)));
 
+/** The ids of the slots `name` matches in the slide's `layout` groups. */
+const slotsIn = (slide: Slide, layout: string, name: RegExp) => new Set(slide.elements.flatMap((g) => g.type === "group" && (g.component?.id === layout || g.name.replace(/-\d+$/, "") === layout)
+  ? g.children.filter((e) => name.test(e.name)).map((e) => e.id) : []));
 /** The ids of the code a plain-code slide sets in the mono face: not label styling, and not words to read. */
-export const codeOf = (slide: Slide) => new Set(slide.elements.flatMap((g) => g.type === "group" && (g.component?.id === "plain-code" || g.name.replace(/-\d+$/, "") === "plain-code")
-  ? g.children.filter((e) => e.name === "code").map((e) => e.id) : []));
+export const codeOf = (slide: Slide) => slotsIn(slide, "plain-code", /^code$/);
 
 /** decor-line: lines and bars no thicker than plain.decorLine.thickness.max; one warning a slide. */
 function decorLines(els: Element[], recipe: string): Hit[] {
@@ -72,15 +74,16 @@ function pageMeta(els: Element[], sources: boolean, theme: Theme, recipe: string
 const ENCLOSED = /[\u2460-\u24FF\u2776-\u2793\u3251-\u32BF]/u;
 /** A counter alone: "01", "3", "1.", "2)", "03 /" (not "0", and not a bare two-digit figure such as "38", which is content). */
 const COUNTER = /^(0\d|[1-9]|\d{1,2}\s*[.)/])$/;
-/** index-mark: circled or enclosed numerals, and a numeral alone set as a counter (large or in an accent). */
-function indexMarks(els: Element[], theme: Theme, recipe: string): Hit[] {
+/** index-mark: circled or enclosed numerals, and a numeral alone set as a counter (large or in an accent); a plain-numbers
+ * metric (`metrics`) is a quantity, never a counter. */
+function indexMarks(els: Element[], theme: Theme, recipe: string, metrics: Set<string>): Hit[] {
   const big = num("plain.indexMark.size.min", recipe), accent = theme.colors.accent1?.toLowerCase();
   const accented = (c: unknown) => typeof c === "string" && (c.startsWith("accent") || (!!accent && hexOf(theme, c)?.slice(0, 7).toLowerCase() === accent));
   return els.flatMap((e): Hit[] => {
     const t = text(e), m = ENCLOSED.exec(t);
     if (m) return [["index-mark", `${q(e)} numbers its item with "${m[0]}"; remove the numeral: the order is the order of the items`, e.id]];
     const runs = paras(e).flatMap((p) => p.runs).filter((r) => r.text.trim());
-    return e.type !== "table" && COUNTER.test(t) && (maxSize(e) >= big || runs.some((r) => accented(r.color))) ? [["index-mark", `${q(e)} is a counter ("${t}"); remove the numeral: the order is the order of the items`, e.id]] : [];
+    return e.type !== "table" && !metrics.has(e.id) && COUNTER.test(t) && (maxSize(e) >= big || runs.some((r) => accented(r.color))) ? [["index-mark", `${q(e)} is a counter ("${t}"); remove the numeral: the order is the order of the items`, e.id]] : [];
   });
 }
 
@@ -128,5 +131,5 @@ function plainType(els: Element[], theme: Theme, recipe: string, code: Set<strin
 export function plainRules(recipe: string | undefined, slide: Slide, els: Element[], theme: Theme): Hit[] {
   if (!recipe || !isPlain(recipe)) return [];
   const sources = sourcesSlide(slide, els);
-  return [...decorLines(els, recipe), ...smallPrint(els, recipe), ...pageMeta(els, sources, theme, recipe), ...indexMarks(els, theme, recipe), ...boxedText(slide, els, theme, recipe), ...plainType(els, theme, recipe, codeOf(slide))];
+  return [...decorLines(els, recipe), ...smallPrint(els, recipe), ...pageMeta(els, sources, theme, recipe), ...indexMarks(els, theme, recipe, slotsIn(slide, "plain-numbers", /^metric-\d+$/)), ...boxedText(slide, els, theme, recipe), ...plainType(els, theme, recipe, codeOf(slide))];
 }

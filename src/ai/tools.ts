@@ -109,13 +109,13 @@ export const TOOLS = [
     overwrite: { type: "boolean", description: "With path: replace the file if it already exists (default false: refuse)" },
     chrome: { type: "boolean", description: "false leaves out selection frames, hover outlines, guides, the AI cursor and its follow frame (default true)" },
   }, [], { additionalProperties: false }),
-  tool("export", "Write the deck as .pptx (editable, with animations, transitions and morph), .pdf, .png (one slide) or .mp4 (1920×1080, 30 fps H.264, no sound: the deck played through as the presenter plays it). An mp4 with builds takes minutes: the call answers app_timeout while the export goes on, of the deck as it was; other calls run meanwhile (yours once this one has answered) and outline says how far it is and when it is done. Use when the user asks for a file; the path must be absolute and its extension must match the format. Pass overwrite: true only after asking the user. Offer fonts: true when a pptx result warns that fonts are not embedded.", {
+  tool("export", "Write the deck as .pptx (editable, with animations, transitions, morph), .pdf, .png (one slide) or .mp4 (1920×1080, 30 fps H.264, no sound: the deck as the presenter plays it). An mp4 with builds takes minutes: the call answers app_timeout while the export goes on, of the deck as it was; other calls run meanwhile (yours once this one has answered) and outline shows its progress. Use when the user asks for a file; the path must be absolute and its extension must match the format. A path export wrote for this document may be rewritten; another existing file needs overwrite: true, only after asking the user. Offer fonts: true when a pptx result warns fonts are not embedded.", {
     format: { type: "string", enum: contract.exportFormats },
     path: { type: "string", description: "Absolute file path ending in .pptx, .pdf, .png or .mp4" },
-    steps: { type: "boolean", description: "pdf only: one page per click step instead of one per slide" },
-    slide: { type: ["string", "integer"], description: "png only: slide id or 0-based index (default: the slide the user is viewing)" },
+    steps: { type: "boolean", description: "pdf only: a page per click step, not per slide" },
+    slide: { type: ["string", "integer"], description: "png only: slide id or 0-based index (default: the viewed slide)" },
     hold: { type: "number", minimum: 0.5, maximum: 30, description: "mp4 only: seconds each click state stays on screen, its animations included (default 3)" },
-    overwrite: { type: "boolean", description: "Replace the file if it already exists (default false: refuse)" },
+    overwrite: { type: "boolean", description: "Replace an existing file (default false: refuse)" },
     deck: deckGuard,
     fonts: { type: "boolean", description: "pptx only: also save the bundled font files the deck uses (static TTF/OTF per weight) and their licences to <name>-fonts/ beside the PPTX, for the recipient to install (files of the same name there are replaced)" },
   }, ["format", "path"]),

@@ -240,6 +240,11 @@ describe("accent-uses: the accent marks one thing a slide", () => {
 
 describe("role-size: one role, one size across the deck", () => {
   const claim = (size: number) => [group("statement-center", [text("claim", 120, 240, 1040, 228, [p("유럽·북미, 열에 여섯 이상", { size })])])];
+  it("plain-statement sets its claim by its length: 96 and 72px in one deck are no finding; statement's still are", () => {
+    const plain = (size: number) => [group("plain-statement", [text("claim", 80, 240, 1120, 228, [p("Help us start the pilot", { size })])])];
+    expect(only(deckOf("plain", plain(96), plain(72)), "role-size")).toEqual([]);
+    expect(only(deckOf("keynote", claim(64), claim(80)), "role-size")).toHaveLength(1);
+  });
   it("lists the sizes and slides; whole-pixel rounding decides near sizes; a step copy is its run", () => {
     // r5 B14, C4: filed under the slide that is off (slide 2), on its group, not under slide 1.
     const d = deckOf("keynote", claim(64), claim(80), claim(64)), w = only(d, "role-size");

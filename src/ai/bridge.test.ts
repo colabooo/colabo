@@ -1099,6 +1099,19 @@ describe("handleTool", () => {
       expect(writeBytes).toHaveBeenCalledWith("/tmp/a.pptx", new Uint8Array([80, 75]));
     });
 
+    it("writes a path again that it wrote for the open document; any other existing file, or after deck_new, needs overwrite", async () => {
+      const disk = new Set(["/tmp/theirs.pdf"]);
+      vi.mocked(pathExists).mockImplementation(async (p) => disk.has(p));
+      vi.mocked(writeBytes).mockImplementation(async (p) => { disk.add(p); return null; });
+      const refused = (p: string) => ({ ok: false, error: `export: ${p} exists; pass overwrite: true to replace it` });
+      expect((await handleTool("export", { format: "pdf", path: "/tmp/new.pdf" })).ok).toBe(true);
+      expect(await handleTool("export", { format: "pdf", path: "/tmp/new.pdf" })).toEqual({ ok: true, text: "Exported 1 slide to /tmp/new.pdf" });
+      expect(await handleTool("export", { format: "pdf", path: "/tmp/theirs.pdf" })).toEqual(refused("/tmp/theirs.pdf"));
+      expect((await handleTool("deck_new", {})).ok).toBe(true);
+      expect(await handleTool("export", { format: "pdf", path: "/tmp/new.pdf" })).toEqual(refused("/tmp/new.pdf"));
+      expect(writeBytes).toHaveBeenCalledTimes(2);
+    });
+
     it("pdf and png bake the fonts in, so no font warning", async () => {
       expect(await handleTool("export", { format: "pdf", path: "/tmp/a.pdf" })).toEqual({ ok: true, text: "Exported 1 slide to /tmp/a.pdf" });
       expect(await handleTool("export", { format: "png", path: "/tmp/a.png" })).toEqual({ ok: true, text: "Exported 1 slide to /tmp/a.png" });

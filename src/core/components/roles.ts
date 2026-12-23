@@ -50,7 +50,8 @@ export function roleSizes(g: Element): Map<string, number> {
   const figures = isFigure(head("before")) && isFigure(head("after"));
   for (const { el } of walk(g.children)) {
     const slot = slotOf(el);
-    if (!ROLE_SLOT.test(slot) || (el.type !== "text" && el.type !== "shape")) continue;
+    // plain-statement sets its claim by its length (96, else 72 down to 48), and has no size to hold it at.
+    if (!ROLE_SLOT.test(slot) || (el.type !== "text" && el.type !== "shape") || (id === "plain-statement" && slot === "claim")) continue;
     const runs = (el.paragraphs ?? []).flatMap((p) => p.runs).filter((r) => r.text.trim()), t = paragraphsToText(el.paragraphs ?? []);
     if (!runs.length || COUNTER.test(t)) continue;
     // A before-after's two figures are one role (a sentence there is lead text, not a display size).

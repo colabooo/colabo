@@ -60,7 +60,7 @@ export const centres = (t: string) => wordsOf(t) <= kbNum("align.centerMaxWords"
 /** A role's advances at a size under the inserting deck's theme (a heading below the theme's headingMin is the body family). */
 type Face = (size: number) => Advances;
 const generic: Face = () => GENERIC_ADVANCES;
-const wider = (a: Advances, k: number): Advances => (k === 1 ? a : Object.fromEntries(Object.entries(a).map(([c, v]) => [c, v * k])) as Advances);
+const wider = (a: Advances, k: number): Advances => (k === 1 ? a : Object.fromEntries(Object.entries(a).map(([c, v]) => [c, Array.isArray(v) ? v.map((x) => x * k) : v * k])) as Advances);
 export const faceOf = (theme: Theme | undefined, style: Style, k = 1): Face =>
   (theme ? (size) => wider(runAdvances({ ...style, text: "", size }, theme), k) : (size) => wider(generic(size), k));
 /** Lines `text` takes at `size` px in `width` px, words kept whole (as keep-all) unless one is wider than the line. */

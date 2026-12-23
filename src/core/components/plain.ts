@@ -270,14 +270,16 @@ export const PLAIN_COMPONENTS: Component[] = [
 // ---- line breaks: the house style breaks its own lines so that no last line is one short word alone ----
 /** Lint ko-orphan's test (src/lint/measure.ts lastWordAlone, shortTailAlone) on lines of words: display text (32px and
  * up) whose last line is one 어절, or a short paragraph (two or three lines) whose last line is six characters or fewer
- * under a line at least half as long again. Hangul text only. */
+ * under a line at least half as long again. Text without Hangul (words space-separated): display text whose last line is
+ * one word, or a short paragraph whose last line is one word of twelve characters or fewer. */
 export function orphaned(lines: string[][], size: number): boolean {
-  if (lines.length < 2 || !HANGUL.test(lines.flat().join(""))) return false;
+  if (lines.length < 2) return false;
   if (size >= 32) return lines.at(-1)!.length === 1;
   const chars = (l: string[]) => [...l.join("")].length, tail = chars(lines.at(-1)!);
+  if (!HANGUL.test(lines.flat().join(""))) return lines.length <= 3 && lines.at(-1)!.length === 1 && tail <= LATIN_TAIL_MAX;
   return lines.length <= 3 && tail <= TAIL_MAX && chars(lines.at(-2)!) >= 1.5 * tail;
 }
-const TAIL_MAX = 6;
+const TAIL_MAX = 6, LATIN_TAIL_MAX = 12;
 /** The last lines of a one-paragraph text, its words wrapped at `size` in `w` with the theme's advances: where the last
  * line is an orphan, the break before it moves back a word at a time, as long as the new last line still fits on one
  * line (the line count, and the slot's limit, stay as they are) and is no orphan. Undefined when it is none, or no move

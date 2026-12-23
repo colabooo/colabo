@@ -185,6 +185,22 @@ describe("text-width estimate", () => {
       }
     }
   });
+  it("counts the plain theme's ASCII at the font's own advances, its tracking in each character", () => {
+    const ascii = (measured as unknown as { ascii: Record<string, number[]> }).ascii;
+    expect(bundled("Pretendard")!.ascii).toEqual({ 400: ascii["pretendard/Pretendard-Regular.otf"], 600: ascii["pretendard/Pretendard-SemiBold.otf"] });
+    const plain = { colors: {}, fonts: { heading: "Pretendard", body: "Pretendard", headingWeight: 600 } };
+    for (const [face, weight] of [["pretendard/Pretendard-Regular.otf", 400], ["pretendard/Pretendard-SemiBold.otf", 600]] as const)
+      for (const s of ["Revenue grew in the third quarter", "Define the problem", "MARKET SHARE", "Total 2,481"])
+        expect(textAdvance(s, runAdvances({ text: "", weight }, plain)), `${face} "${s}"`).toBeCloseTo(measured.samples[face][s], 2);
+    // "Help us" in SemiBold, from the file's units (2048 an em): H 1464, e 1162, l 500, p 1226, space 486, u 1192, s 1074.
+    const help = (1464 + 1162 + 500 + 1226 + 486 + 1192 + 1074) / 2048;
+    expect(textAdvance("Help us", runAdvances({ text: "", font: "heading" }, plain))).toBeCloseTo(help, 3);
+    // The heading's tracking (−10: 0.01 em) narrows every character, as the renderer's letter-spacing does.
+    expect(textAdvance("Help us", runAdvances({ text: "", font: "heading", tracking: -10 }, plain))).toBeCloseTo(help - 7 * 0.01, 3);
+    // Hangul and other weights keep the estimate.
+    expect(textAdvance("가 나", runAdvances({ text: "", weight: 600 }, plain))).toBeCloseTo(2 * 0.864 + 0.2373, 3);
+    expect(runAdvances({ text: "", weight: 700 }, plain).ascii).toBeUndefined();
+  });
   it("follows the run's theme face: Latin from the heading or body family, Hangul from its own", () => {
     const paper = { colors: {}, fonts: { heading: "Instrument Serif", headingEa: "MaruBuri", body: "Pretendard", headingWeight: 400 } };
     expect(runAdvances({ text: "", font: "heading", size: 48 }, paper)).toMatchObject({ upper: 0.483, hangul: 0.97 });

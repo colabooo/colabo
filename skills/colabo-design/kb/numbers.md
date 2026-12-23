@@ -148,7 +148,7 @@ the default: any talk, class presentation or report shown on a screen and sent a
 - `close` 0–1: `plain-statement`
 - `sources` 0–1: `plain-sources` — the sources in full; each slide's own go in its notes
 - Length: aim 1 slide a minute of talk (0.7 for an audience that needs a slower pace, 2 at most), a step run once; `outline` says the count for your `minutes` once they are set.
-- Titles: one line at 56px holds about 26 Hangul characters, spaces included (36 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
+- Titles: one line at 56px holds about 26 Hangul characters, spaces included (41 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
 - Motion: transition none; builds none.
 - Furniture: page numbers no, section label no, deck mark no, source notes.
 - Backgrounds: 1 (the page background only).

@@ -315,6 +315,42 @@ describe("the house style breaks its own lines", () => {
     const el = leaves(r.deck.slides[0]).find((e) => e.name === "explain") as TextEl;
     expect(el.paragraphs.map((p) => p.runs.map((x) => x.text).join(""))).toEqual(["[직접 작성] 작업별 차이를 말하는", "리드 문장"]);
   });
+  // An English blind build (Dec 2026): "together." and "sponsor." were each alone on the last line.
+  it("English text ends with two words on its last line too; code keeps its lines", () => {
+    const r = applyOps(startingDeck(), [insert(0, "plain-list", { title: "Who joins", explain: "The pilot needs students and a sponsor.", "item-1": "Students", "item-1-desc": "Students in the pilot courses who will join a study group together.", "item-2": "Faculty" }),
+      { op: "addSlide" }, insert(1, "plain-code", { title: "Code", code: "const paid = orders.filter((o) => o.paid) ?? none" })]);
+    if (!r.ok) throw new Error(r.message);
+    const at = (s: number, name: string) => words(leaves(r.deck.slides[s]).find((e) => e.name === name)!);
+    expect(at(0, "explain")).toBe("The pilot needs students and\na sponsor.");
+    expect(at(0, "item-1-desc")).toBe("Students in the pilot courses who will join a study\ngroup together.");
+    expect(at(1, "code")).toBe("const paid = orders.filter((o) => o.paid) ?? none");
+    // Display text: one word alone is an orphan; a paragraph's tail of more than twelve characters is not.
+    expect(orphaned([["Help", "us", "start"], ["semester."]], 72)).toBe(true);
+    expect(orphaned([["The", "pilot", "needs"], ["responsibilities."]], 24)).toBe(false);
+    expect(lastLines(r.deck)).toEqual([]);
+  });
+});
+
+describe("a statement's box is as tall as the lines its claim is drawn in", () => {
+  it("two claims at different sizes are no role-size finding, and the insert offers no holdSizes", () => {
+    const r = applyOps(startingDeck(), [insert(0, "plain-statement", { claim: "We start next term." }), { op: "addSlide" },
+      insert(1, "plain-statement", { claim: "Help us start the StudyMate pilot in three courses next semester." })]);
+    if (!r.ok) throw new Error(r.message);
+    const size = (s: number) => (leaves(r.deck.slides[s]).find((e) => e.name === "claim") as TextEl).paragraphs[0].runs[0].size;
+    expect([size(0), size(1)]).toEqual([96, 72]);
+    expect(lintDeck(r.deck).filter((w) => w.rule === "role-size")).toEqual([]);
+    expect((r.notes ?? []).join("\n")).not.toMatch(/holdSizes|claim/);
+  });
+  it("the explain line sits directly under a two-line claim (an English blind build: a third, empty line)", () => {
+    const r = applyOps(startingDeck(), [insert(0, "plain-statement", { claim: "Help us start the StudyMate pilot in three courses next semester.", explain: "Join as one of the 20 pilot users, or sponsor the pilot as a faculty member." })]);
+    if (!r.ok) throw new Error(r.message);
+    const el = (name: string) => leaves(r.deck.slides[0]).find((e) => e.name === name) as TextEl;
+    const claim = el("claim"), size = claim.paragraphs[0].runs[0].size!, lh = claim.paragraphs[0].lineHeight!;
+    const lines = textLines(words(claim), size, claim.w, faceOf(r.deck.theme, claim.paragraphs[0].runs[0]));
+    expect([size, lines]).toEqual([72, 2]);
+    expect(claim.h).toBe(Math.ceil(size * lh * lines));
+    expect(el("explain").y).toBe(claim.y + claim.h + 28);
+  });
 });
 
 describe("update of a plain layout's words lays it out again", () => {

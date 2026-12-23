@@ -29,6 +29,9 @@ type FontFamily = {
   /** Regular's own advances (em) of 0–9, "," "." and "%", from the font file (a family whose figures all take the class's
    * advance, a tabular one, has none): a chart's value labels, where the class's width a digit was a seventh over ("1,234,567"). */
   figures?: number[];
+  /** Each printable ASCII character's own advance (em, 0x20–0x7E in order) by weight, from the font file
+   * (scripts/font-advances.py): the plain theme's faces, whose Latin is laid out exactly; other weights take `advances`. */
+  ascii?: Record<number, number[]>;
   /** Ascent, descent and line gap (em) as PowerPoint 2016 sets the family's lines, for the PPTX first-line shift
    * (export/pptx/text.ts); measured against the app per family (probe decks, 40–200px at 0.9–1.5). The font's OS/2 typo
    * values except Geist, which PowerPoint places as it does Pretendard. A family without them is not shifted. */
@@ -43,6 +46,10 @@ export const FONTS: FontFamily[] = [
     id: "pretendard", vmetrics: [0.9521, 0.2412, 0], family: "Pretendard", hangul: 11172, rfn: "Pretendard", source: "https://github.com/orioncactus/pretendard (npm pretendard 1.3.9)",
     advances: { hangul: 0.864, upper: 0.683, digit: 0.652, space: 0.251, narrow: 0.322, lower: 0.608, pct: 0.992, other: 0.657 },
     figures: [0.596, 0.438, 0.587, 0.617, 0.624, 0.597, 0.613, 0.552, 0.606, 0.613, 0.258, 0.254, 0.862],
+    ascii: {
+      400: [0.251, 0.2568, 0.3789, 0.5996, 0.6074, 0.8623, 0.6094, 0.2012, 0.3408, 0.3408, 0.4707, 0.627, 0.2578, 0.4326, 0.2539, 0.334, 0.5957, 0.4385, 0.5869, 0.6172, 0.624, 0.5967, 0.6133, 0.5518, 0.6064, 0.6133, 0.2539, 0.2539, 0.627, 0.627, 0.627, 0.4795, 0.8799, 0.6455, 0.6191, 0.6934, 0.6855, 0.5674, 0.5566, 0.709, 0.7061, 0.2441, 0.5156, 0.6211, 0.5332, 0.8525, 0.7178, 0.7266, 0.6045, 0.7266, 0.6084, 0.6074, 0.6113, 0.707, 0.6455, 0.915, 0.6123, 0.6338, 0.5947, 0.3408, 0.334, 0.3408, 0.4424, 0.4248, 0.4688, 0.5352, 0.5908, 0.5293, 0.5908, 0.5527, 0.3369, 0.5791, 0.5625, 0.2178, 0.2178, 0.5166, 0.2178, 0.834, 0.5566, 0.5674, 0.5791, 0.5791, 0.3496, 0.4961, 0.3398, 0.5527, 0.5293, 0.7773, 0.5127, 0.5293, 0.5127, 0.3408, 0.3057, 0.3408, 0.627],
+      600: [0.2373, 0.29, 0.377, 0.6162, 0.6221, 0.9277, 0.6348, 0.1992, 0.374, 0.374, 0.5166, 0.6445, 0.2773, 0.4434, 0.2725, 0.3584, 0.6387, 0.459, 0.6025, 0.6318, 0.6455, 0.6172, 0.6328, 0.5674, 0.6309, 0.6328, 0.2725, 0.2725, 0.6445, 0.6445, 0.6445, 0.5186, 0.876, 0.6934, 0.6309, 0.7139, 0.6953, 0.582, 0.5605, 0.7246, 0.7148, 0.2588, 0.5361, 0.6494, 0.541, 0.8721, 0.7119, 0.7441, 0.6172, 0.7451, 0.624, 0.6221, 0.6318, 0.7051, 0.6934, 0.9707, 0.6611, 0.6748, 0.625, 0.374, 0.3584, 0.374, 0.459, 0.4453, 0.4746, 0.5498, 0.6045, 0.5527, 0.6045, 0.5674, 0.3574, 0.5986, 0.5869, 0.2441, 0.2441, 0.5439, 0.2441, 0.8643, 0.584, 0.582, 0.5986, 0.5986, 0.377, 0.5244, 0.3604, 0.582, 0.5518, 0.8057, 0.5381, 0.5518, 0.5361, 0.374, 0.3389, 0.374, 0.6445],
+    },
     faces: [
       { weight: 100, pptx: "Pretendard Thin" },
       { weight: 200, pptx: "Pretendard ExtraLight" },
@@ -231,7 +238,9 @@ export function runType(r: Run, theme: Theme): { font: string; weight: number; e
  * (.,:;'’!|ijlft()·-), other lowercase, %, other symbols. */
 /** `rare`: a family with partial Hangul (hangulFallback) draws its own syllables (KS X 1001's 2,350, which each such
  * bundled file covers: registry.test.ts) at `hangul` and any other syllable in the fallback, at `rare`. */
-export type Advances = { hangul: number; upper: number; digit: number; space: number; narrow: number; lower: number; pct: number; other: number; rare?: number };
+/** `ascii`: a face's own advances of printable ASCII (FontFamily.ascii), the run's tracking in them; those characters take
+ * these, not their class's. */
+export type Advances = { hangul: number; upper: number; digit: number; space: number; narrow: number; lower: number; pct: number; other: number; rare?: number; ascii?: number[] };
 /** For fonts Colabo does not ship (and code that has no theme): the generic Pretendard-like estimate used before. */
 export const GENERIC_ADVANCES: Advances = { hangul: 0.96, upper: 0.68, digit: 0.7, space: 0.28, narrow: 0.34, lower: 0.56, pct: 0.56, other: 0.56 };
 let KS: Set<string> | undefined;
@@ -244,9 +253,9 @@ export function ksSyllables(): Set<string> {
   return KS;
 }
 const advance = (ch: string, a: Advances) =>
-  a.rare !== undefined && ch >= "가" && ch <= "힣" && !ksSyllables().has(ch) ? a.rare : HANGUL.test(ch) || ch > "⺀" ? a.hangul : /[A-Z]/.test(ch) ? a.upper : /\d/.test(ch) ? a.digit : ch === " " ? a.space
+  a.ascii && ch >= " " && ch <= "~" ? a.ascii[ch.charCodeAt(0) - 32] : a.rare !== undefined && ch >= "가" && ch <= "힣" && !ksSyllables().has(ch) ? a.rare : HANGUL.test(ch) || ch > "⺀" ? a.hangul : /[A-Z]/.test(ch) ? a.upper : /\d/.test(ch) ? a.digit : ch === " " ? a.space
     : /[.,:;'’!|ijlft()·\-]/.test(ch) ? a.narrow : /[a-z]/.test(ch) ? a.lower : ch === "%" ? a.pct : a.other;
-/** Estimated advance of `s` in em (no kerning or tracking, both of which only narrow it). */
+/** Estimated advance of `s` in em (no kerning, which only narrows it; tracking only as `ascii` carries it). */
 export const textAdvance = (s: string, a: Advances) => [...s].reduce((w, ch) => w + advance(ch, a), 0);
 /** Estimated advance of `s` in em in `font` at Regular, its figures as the font file has them. */
 export const figuresAdvance = (s: string, font: string, a = familyAdvances(font), own = bundled(font)?.figures) =>
@@ -260,8 +269,12 @@ export function familyAdvances(font: string, ea = eaFont(font)): Advances {
   const own = h?.advances.hangul ?? GENERIC_ADVANCES.hangul;
   return { ...f.advances, hangul: own, ...(h?.hangulFallback && { rare: Math.max(own, bundled(FALLBACK)!.advances.hangul!) }) };
 }
-/** The advances of what a run is drawn in under `theme` (runType: heading and mono tokens, headingMin). */
-export const runAdvances = (r: Run, theme: Theme) => { const t = runType(r, theme); return familyAdvances(t.font, t.ea); };
+/** The advances of what a run is drawn in under `theme` (runType: heading and mono tokens, headingMin): its face's own
+ * ASCII where the registry has them, the run's tracking added to each as the renderer spaces every character. */
+export const runAdvances = (r: Run, theme: Theme): Advances => {
+  const t = runType(r, theme), a = familyAdvances(t.font, t.ea), ascii = bundled(t.font)?.ascii?.[t.weight];
+  return ascii ? { ...a, ascii: ascii.map((v) => v + (r.tracking ?? 0) / 1000) } : a;
+};
 
 // A Hangul family at a fixed weight (its static file under "<family>@<weight>"), so a heading can set Hangul in
 // another weight than its Latin (noir: Geist 600 with Pretendard 800), as PPTX does with two face names.

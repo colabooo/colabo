@@ -42,6 +42,10 @@ export function findSlide(ref: unknown) {
   return typeof ref === "number" ? slides[ref] : slides.find((x) => x.id === ref);
 }
 
+/** The paths export wrote for the open document (by its id): written again without overwrite. In memory only; another
+ * document starts an empty set. */
+let wrote = { doc: "", paths: new Set<string>() };
+
 // Read-only (no op, no dirty flag), so it runs while paused or presenting.
 // `free`: an MP4 is minutes of drawing the deck as it is now, so the calls behind it go on meanwhile.
 export async function exportTool({ format, path, steps, slide: ref, overwrite, fonts, hold }: any, free?: () => void): Promise<ToolResult> {
@@ -51,7 +55,10 @@ export async function exportTool({ format, path, steps, slide: ref, overwrite, f
   if (fonts !== undefined && (format !== "pptx" || typeof fonts !== "boolean")) return err("export: fonts (true or false) goes only with format pptx");
   const bad = targetError("export", path, format);
   if (bad) return bad;
-  const { deck, slide: current } = getState();
+  const { deck, slide: current, documentId } = getState();
+  if (wrote.doc !== documentId) wrote = { doc: documentId, paths: new Set() };
+  if (wrote.paths.has(path)) overwrite = true;
+  const mine = wrote;
   let s: Slide | undefined;
   if (format === "png" && !(s = findSlide(ref ?? current))) return err(`slide not found: ${ref ?? current}`);
   const pdfSteps = format === "pdf" && steps === true;
@@ -64,11 +71,13 @@ export async function exportTool({ format, path, steps, slide: ref, overwrite, f
       const drawn = saveMp4(deck, path, { hold, before });
       free?.();
       const { seconds, encoder } = await drawn;
+      mine.paths.add(path);
       return ok(`Exported ${deck.slides.length} slide${deck.slides.length === 1 ? "" : "s"} to ${path} (${seconds.toFixed(2)} s, 1920×1080, 30 fps, H.264 by ${encoder}, no sound)`);
     }
     const bytes =
       format === "pptx" ? exportPptx(deck) : format === "pdf" ? await exportPdf(deck, { steps: pdfSteps }) : await exportPng(deck, deck.slides.indexOf(s!));
     await writeBytes(path, bytes);
+    mine.paths.add(path);
     if (fonts === true) {
       const saved = await saveFontFiles(deck, path);
       handoff = (saved.dir ? `\nSaved ${saved.count} font file${saved.count === 1 ? "" : "s"} and their licences to ${saved.dir}; the recipient installs them before opening the PPTX.` : "\nNo bundled font with an installable file is used, so no font files were saved.")

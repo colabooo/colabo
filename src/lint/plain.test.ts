@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { DeckSchema, newDeck, newSlide, type Deck, type Element, type Paragraph, type Run } from "../core/model";
 import { paragraphsToText } from "../core/text";
 import { leaves } from "../core/tree";
+import { applyOps } from "../core/ops";
+import { startingDeck } from "../core/themes";
 import { lintDeck } from "./rules";
 import { paras } from "./common";
 import good from "./fixtures/house-good.json";
@@ -130,6 +132,13 @@ describe("index-mark", () => {
     expect(hits("index-mark", [text("n", 80, 200, 100, 60, [p("38", 32)])])).toEqual([]);
     expect(hits("index-mark", [text("n", 80, 200, 400, 160, [p("2,500억원", 96)])])).toEqual([]);
     expect(hits("index-mark", [text("n", 80, 200, 100, 40, [p("2", 24)])])).toEqual([]);
+  });
+  it("a plain-numbers metric is a quantity, not a counter: 1 university, 3 pilot courses", () => {
+    const r = applyOps(startingDeck(), [{ op: "insertComponent", slide: 0, component: "plain-numbers", text: { title: "The pilot", "metric-1": "1", "label-1": "university", "metric-2": "3", "label-2": "pilot courses" } }]);
+    if (!r.ok) throw new Error(r.message);
+    expect(lintDeck(r.deck).filter((w) => w.rule === "index-mark")).toEqual([]);
+    // The same numeral outside the layout's metric slot still is one.
+    expect(hits("index-mark", [text("metric-1", 80, 200, 100, 60, [p("1", 96)])])).toHaveLength(1);
   });
 });
 

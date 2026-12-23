@@ -143,6 +143,8 @@ describe("design knowledge base", () => {
       const body = (RULES["type.body.min"].value as Record<string, number>)[r.id];
       // The smallest a focal slide may be is no more than the scale's smallest statement; main text likewise.
       expect(focal, `type.focal.min.${r.id}`).toBeLessThanOrEqual(lo("statement"));
+      // plain (the house style) holds every text to 24px and sets its own sizes (plain-*), over the talk scale's 22px roles.
+      if (r.id === "plain") continue;
       expect(body, `type.body.min.${r.id}`).toBeLessThanOrEqual(lo("body"));
       // Shown and talk decks (r1b): the supporting line is the lead role at its smallest, a kicker the label role at its
       // smallest, and both are at least the body minimum; components set those roles, lint holds text to these keys.
@@ -231,8 +233,8 @@ describe("design knowledge base", () => {
   // r6 (round 6's testers): what they looked for and did not find, or found said two ways.
   it("the slides a minute are known before a theme is set, and a title's characters a line (A3, C6)", () => {
     const numbers = read("skills/colabo-design/kb/numbers.md");
-    expect(numbers.match(/^- Length: aim [\d.]+ slides? a minute of talk/gm)).toHaveLength(5);
-    expect(numbers.match(/^- Titles: one line at \d+px holds about \d+ Hangul characters/gm)).toHaveLength(8);
+    expect(numbers.match(/^- Length: aim [\d.]+ slides? a minute of talk/gm)).toHaveLength(6);
+    expect(numbers.match(/^- Titles: one line at \d+px holds about \d+ Hangul characters/gm)).toHaveLength(9);
     expect(read("skills/colabo-deck/SKILL.md")).toMatch(/the recipe's Length line in `kb\/numbers\.md`/);
   });
   it("where an estimate's arithmetic goes in a deck presented and then sent, one way (C14)", () => {

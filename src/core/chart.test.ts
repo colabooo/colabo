@@ -62,7 +62,8 @@ describe("chart highlight", () => {
     expect(keys.slice(1).every((k) => k.startsWith("#") && !recededSteps(theme, 3).includes(k))).toBe(true);
   });
   it("recedes several series in tones that stay apart, below muted and visible on every theme", () => {
-    for (const t of THEMES) {
+    // plain recedes to its pale grey (#e6e6e6, house style, set by the theme): the computed steps are not its own.
+    for (const t of THEMES.filter((x) => x.id !== "plain")) {
       const theme = presetTheme(t.id), [a, b, c] = recededSteps(theme, 3);
       expect(a, t.id).toBe(receded(theme));
       expect(new Set([a, b, c]).size).toBe(3);
@@ -156,7 +157,7 @@ describe("chart helpers", () => {
   it("recedes the categories outside a highlight: a third of the way to the text on dark, half on light, still visible", () => {
     expect(receded(presetTheme("noir"))).toBe("#585858"); // #0a0a0b → #f4f4f1
     expect(receded(theme)).toBe("#8c8c8d"); // #ffffff → #18181b
-    for (const t of THEMES) {
+    for (const t of THEMES.filter((x) => x.id !== "plain")) { // plain sets its receded grey by hand (#e6e6e6, house style)
       const th = presetTheme(t.id), bg = th.colors.bg, off = receded(th);
       expect(contrastRatio(off, bg), t.id).toBeGreaterThan(2.5);
       expect(contrastRatio(off, bg), t.id).toBeLessThan(contrastRatio(th.colors.muted, bg));

@@ -375,8 +375,11 @@ const EXPECTED: [RegExp, string][] = [
   [/^cover-image \(\w+\/long\/all\): credit overflows/, "a half-width cover's text column (x 80–696) shares its foot line with the presenter line: a credit there holds about 24 syllables; the long fill's 37 wrap (the photo half and the head band's label leave no other place)"],
   [/^product-stage \((keynote|launch)\/long\/(all|core)\): kicker (overflows|overlaps label)/, "a kicker holds 12 syllables (limits: kicker); the long fill's 17 wrap at the show lead role's smallest (36px)"],
 ];
-const RECIPES = KB_RECIPES.map((r) => ({ id: r.id, theme: r.themes[0] }));
-const LAYOUTS = BUILTIN_COMPONENTS;
+// The plain recipe and its plain-* layouts are the house style, checked by plain.test.ts: those layouts refuse the
+// sweep's generic fills (bars and tables need tab rows; overlong text fails the insert), and the recipe's 24px floor sits
+// over the talk scale's 22px roles that the other layouts set.
+const RECIPES = KB_RECIPES.filter((r) => r.id !== "plain").map((r) => ({ id: r.id, theme: r.themes[0] }));
+const LAYOUTS = BUILTIN_COMPONENTS.filter((c) => !c.id.startsWith("plain-"));
 
 const used = new Set<RegExp>();
 describe("built-in sweep: every layout × recipe × content looks finished out of the box", () => {

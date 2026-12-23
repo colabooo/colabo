@@ -175,7 +175,7 @@ describe("insertComponent", () => {
   });
 
   it("refuses an unknown component, slot, a taken name, a bad width and a bad index, listing what is valid", () => {
-    expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "nope" }])).toMatch(/unknown component 'nope'; use one of cover, cover-image, statement, .*before-after/);
+    expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "nope" }])).toMatch(/unknown component 'nope'; use one of plain-cover, .*, cover, cover-image, statement, .*before-after/);
     expect(fail(newDeck(), [{ op: "insertComponent", slide: 0, component: "quote", text: { author: "x" } }]))
       .toBe("insertComponent: component 'quote' has no text slot 'author'; slots: mark, quote-text, attribution, source, title");
     const d = ok(newDeck(), [{ op: "add", slide: 0, element: { type: "text", name: "kpi" } }]).deck;
@@ -398,7 +398,8 @@ describe("layouts that adapt to what is filled in", () => {
   for (const theme of ["ink", "noir", "report", "cobalt"] as const) {
     it(`lints clean filled with one-, two- and four-line Korean at every item count (${theme})`, () => {
       const bad: string[] = [];
-      for (const c of BUILTIN_COMPONENTS.filter((c) => c.kind !== "furniture")) {
+      // The house layouts (plain-*) keep their sizes and refuse text that does not fit them (plain.test.ts).
+      for (const c of BUILTIN_COMPONENTS.filter((c) => c.kind !== "furniture" && !c.id.startsWith("plain-"))) {
         for (const t of [SHORT, TWO, FOUR]) for (const n of c.build ? [1, 2, 3, 4, 5] : [undefined]) {
           const d = newDeck();
           d.theme = presetTheme(theme);

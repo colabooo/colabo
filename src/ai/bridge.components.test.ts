@@ -103,7 +103,7 @@ it("outline with components: true lists the library; other values are refused", 
 
 it("validation errors name the op and list the valid ids", async () => {
   const r = await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "insertComponent", slide: 0, component: "hero" }], label: "x" });
-  expect(r).toEqual({ ok: false, error: expect.stringMatching(/^op\[1\]: insertComponent: unknown component 'hero'; use one of cover, cover-image, /) });
+  expect(r).toEqual({ ok: false, error: expect.stringMatching(/^op\[1\]: insertComponent: unknown component 'hero'; use one of plain-cover, .*, cover, cover-image, /) });
   expect(getState().deck.slides).toHaveLength(1);
 });
 

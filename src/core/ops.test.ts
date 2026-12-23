@@ -194,7 +194,7 @@ describe("theme and helpers", () => {
     expect(d.theme.fonts).toMatchObject({ heading: "Pretendard", headingWeight: 600 });
     expect(ok(d, [{ op: "setTheme", recipe: "report" }]).deck).toMatchObject({ recipe: "report", theme: d.theme });
     const r = applyOps(d, [{ op: "setTheme", recipe: "poster" }]);
-    expect(!r.ok && r.message).toMatch(/unknown recipe 'poster'; use one of keynote, launch, pitch, editorial, lesson, report, ir, review/);
+    expect(!r.ok && r.message).toMatch(/unknown recipe 'poster'; use one of plain, keynote, launch, pitch, editorial, lesson, report, ir, review/);
   });
 
   it("setTheme records the talk's length with or without a recipe; null clears it", () => {

@@ -21,8 +21,10 @@ describe("r5 B4/B13: a metric grid beside a report page's bullets draws the size
     const r = ok(d, [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { ...GRID, size } }]);
     const drawn = top(named(r.deck, "metric-1"));
     expect(drawn).toBeLessThanOrEqual(Number(size));
-    const note = (r.notes ?? []).find((n) => /"metric-#" \d+px/.test(n))!;
-    expect(note).toContain(`"metric-#" ${drawn}px`);
+    // Said when it is not the size asked for; the size asked for, drawn, needs no note.
+    const note = (r.notes ?? []).find((n) => /"metric-#" \d+px/.test(n));
+    if (drawn === Number(size)) expect(note).toBeUndefined();
+    else expect(note).toContain(`"metric-#" ${drawn}px`);
     // The re-lay keeps the focus too.
     expect((named(r.deck, "metric-2")!.paragraphs[0].runs[0].color)).toBe("accent1");
   });

@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { dropUserComponent, getComponent, userComponents } from "../core/components";
 import { newDeck, type GroupEl } from "../core/model";
+import { startingDeck } from "../core/themes";
 import { commit, getState, setAi, setDeck, setEditing, undo } from "../editor/store";
 import { handleTool } from "./bridge";
 import { measureFit } from "../lint/measure";
@@ -146,4 +147,54 @@ it("an insert that overflows in real layout steps down in the same undo step and
   const heading = (getState().deck.slides[0].elements[0] as GroupEl).children.find((c) => c.name === "heading") as any;
   expect(heading.paragraphs[0].runs[0].size).toBeLessThan(56);
   expect(getState().history.past).toHaveLength(1);
+});
+
+describe("the answer to a batch over many slides", () => {
+  const plainDeck = (n: number, extra: (i: number) => Record<string, string> = () => ({})) => [
+    ...Array.from({ length: n - 1 }, () => ({ op: "addSlide" })),
+    ...Array.from({ length: n }, (_, i) => ({ op: "insertComponent", slide: i, component: "plain-list", text: { title: `제목 ${i + 1}`, explain: "한 문장으로 설명한다.", "item-1": "첫째 항목", "item-2": "둘째 항목", ...extra(i) } })),
+  ];
+  const body = (t: string) => t.split("\n\nLint:")[0];
+  beforeEach(() => { setDeck(startingDeck(), null); vi.mocked(measureFit).mockResolvedValue({ overflow: new Set(), lines: new Map() } as never); });
+
+  it("13 slides: a line a slide with its groups and words, the created ids only counted", async () => {
+    const r = await handleTool("apply", { ops: plainDeck(13), label: "deck" });
+    const text = (r.ok && r.text) || "";
+    const { slides } = getState().deck;
+    expect(body(text).length).toBeLessThanOrEqual(3000);
+    expect(text).toContain("Created: 12 slides, 13 groups");
+    slides.forEach((s, i) => expect(text).toMatch(new RegExp(`^Slide ${i + 1} \\[${s.id}\\] index ${i}: plain-list, \\d+ of 70 words$`, "m")));
+    expect(text).toContain("outline or slide_get lists a slide's elements");
+    expect(text).not.toMatch(/^Words |^ {2}text "/m);
+    expect(text).not.toMatch(/"title" \d+px/);
+  });
+
+  it("3 slides: the element listing and the Words section, as before", async () => {
+    const r = await handleTool("apply", { ops: plainDeck(3), label: "deck" });
+    const text = (r.ok && r.text) || "";
+    expect(text).toMatch(/Created: s_\w+ \(slide index 1\)/);
+    expect(text).toContain("\n\nWords (text-density");
+    expect(text).toMatch(/^ {4}text "item-1" \[e_\w+\]/m);
+    expect(text).not.toContain("outline or slide_get lists");
+  });
+
+  it("texts left for the user to write are one lint line naming the slides", async () => {
+    const r = await handleTool("apply", { ops: plainDeck(5, (i): Record<string, string> => (i % 2 ? { explain: "[직접 작성] 생각을 한 문장으로", "item-2": "[직접 작성] 둘째" } : {})), label: "deck" });
+    const lines = ((r.ok && r.text) || "").split("\n").filter((l) => l.startsWith("- [placeholder-text]"));
+    expect(lines).toEqual(['- [placeholder-text] 4 texts are still marked "[직접 작성]" for the user to write, on slides 2, 4: tell the user which slides']);
+    const lint = await handleTool("lint", {});
+    expect(((lint.ok && lint.text) || "").split("\n").filter((l) => l.startsWith("- [placeholder-text]"))).toEqual(lines);
+  });
+
+  it("every insert whose text does not fit is named in one answer, and nothing changes", async () => {
+    const wide = "가나다라마바사아자차카타파하 가나다라마바사아자차카타파하 가나다라마바사";
+    const table = (i: number) => ({ op: "insertComponent", slide: i, component: "plain-table", text: { title: "표", table: `구분\t${wide}\t${wide}\n가\t1\t2\n나\t3\t4` } });
+    const before = getState().deck;
+    const r = await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "addSlide" }, table(0), table(1),
+      { op: "update", slide: 1, target: "plain-table", props: { x: 100 } }, table(2)], label: "deck" });
+    expect(r.ok).toBe(false);
+    const lines = ((!r.ok && r.error) || "").split("\n");
+    expect(lines.map((l) => /^op\[(\d+)\]: insertComponent "plain-table": its cells need/.exec(l)?.[1])).toEqual(["2", "3", "5"]);
+    expect(getState().deck).toBe(before);
+  });
 });

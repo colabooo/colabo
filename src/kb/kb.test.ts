@@ -43,15 +43,10 @@ describe("design knowledge base", () => {
     }
   });
 
-  it("the server's instructions name every recipe", () => {
-    const named = /a recipe \(([a-z, ]+)\)/.exec(read("src-tauri/src/mcp.rs"))?.[1];
-    expect(named?.split(", ")).toEqual([...RECIPE_IDS]);
-  });
-
-  it("the server's instructions name undo and every export format", () => {
-    const text = /const INSTRUCTIONS: &str = "(.*)";/.exec(read("src-tauri/src/mcp.rs"))![1];
-    expect(text).toMatch(/\bundo\b/);
-    for (const f of ["pptx", "pdf", "mp4"]) expect(text, f).toContain(f);
+  it("the server's instructions are short and say how a deck is built, checked and what to do on each refusal", () => {
+    const text = JSON.parse(`"${/const INSTRUCTIONS: &str = "(.*)";/.exec(read("src-tauri/src/mcp.rs"))![1]}"`) as string;
+    expect(text.length).toBeLessThanOrEqual(600);
+    for (const s of ["recipe plain", "one apply", "lint", 'render {"sheet":true}', "user_editing", "paused_by_user", "interrupted", "stale"]) expect(text, s).toContain(s);
   });
 
   it("what the chart text is said to be on stage is the stage scale's data size", () => {

@@ -56,3 +56,7 @@ export function prepareBatch(deck: Deck, ops: unknown[]): { steps: Step[]; deck:
   });
   return { steps, deck };
 }
+
+/** An insert's error that says its text does not fit (the remedy is shorter words), not a malformed op: a batch names
+ * every such insert in one answer (an agent sending a whole deck fixed them one resend at a time). */
+export const noFit = (op: unknown, error: string) => (op as { op?: unknown } | null)?.op === "insertComponent" && /shorten|write it shorter|split the (slide|table)/.test(error);

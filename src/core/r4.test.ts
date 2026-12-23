@@ -426,11 +426,12 @@ describe("r4 C2: the insert result says the size its display slot took, and anot
     const g = (a: string, b: string) => ({ "metric-1": a, "label-1": "정시율", "metric-2": b, "label-2": "주행" });
     const first = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "metric-grid", text: { ...g("3,200건", "1,284억 원"), "metric-3": "64대", "label-3": "차량" } }]);
     const size1 = Math.max(...runs(named(first.deck, "metric-1")).map((r) => r.size!));
-    expect(first.notes?.join(" ")).toContain(`"metric-#" ${size1}px`);
+    // The ordinary size a slot was drawn at, the role nowhere else in the deck, is not said.
+    expect(first.notes?.join(" ") ?? "").not.toContain(`"metric-#" ${size1}px`);
     // r5 C5: without size the second is held at the first's size, and the note says so; a size above it sets its own.
     const held = ok(first.deck, [{ op: "addSlide" }, { op: "insertComponent", slide: 1, component: "metric-grid", text: g("2곳", "64대") }]);
     expect(Math.max(...runs(named(held.deck, "metric-1", 1)).map((r) => r.size!))).toBe(size1);
-    expect(held.notes?.join(" ")).toContain(`(held at ${size1}px, its size on slide 1`);
+    expect(held.notes?.join(" ")).toContain(`held at ${size1}px, its size on slide 1`);
     const second = ok(first.deck, [{ op: "addSlide" }, { op: "insertComponent", slide: 1, component: "metric-grid", text: { ...g("2곳", "64대"), size: "999" } }]);
     const size2 = Math.max(...runs(named(second.deck, "metric-1", 1)).map((r) => r.size!));
     expect(size2).toBeGreaterThan(size1);

@@ -26,10 +26,15 @@ export async function lintLines(deck: Deck, slides: Slide[]): Promise<string[]> 
     unmeasured = errorMessage(e);
     measured.clear();
   }
-  const lines = lintDeck(deck, { slides: slides.map((s) => s.id), overflow: (id) => measured.get(id)?.overflow ?? [], orphans: (id) => measured.get(id)?.orphans ?? [] }).map((w) => {
+  const found = lintDeck(deck, { slides: slides.map((s) => s.id), overflow: (id) => measured.get(id)?.overflow ?? [], orphans: (id) => measured.get(id)?.orphans ?? [] });
+  // The texts left for the user to write are one line: the agent's part is to tell the user which slides.
+  const mine = (w: (typeof found)[number]) => w.rule === "placeholder-text" && w.message.includes('is marked "[직접 작성]"');
+  const marked = found.filter(mine), at = [...new Set(marked.map((w) => deck.slides.findIndex((s) => s.id === w.slide) + 1))].sort((a, b) => a - b);
+  const lines = found.flatMap((w) => {
+    if (mine(w)) return w === marked[0] ? [`- [placeholder-text] ${marked.length} text${marked.length === 1 ? " is" : "s are"} still marked "[직접 작성]" for the user to write, on slide${at.length === 1 ? "" : "s"} ${at.join(", ")}: tell the user which slides`] : [];
     const i = deck.slides.findIndex((s) => s.id === w.slide);
     const el = w.element && walk(deck.slides[i].elements).find((n) => n.el.id === w.element)?.el;
-    return `- [${w.rule}] slide ${i + 1} [${w.slide}] index ${i}${el ? ` "${el.name}" [${el.id}]` : ""}: ${w.message}`;
+    return [`- [${w.rule}] slide ${i + 1} [${w.slide}] index ${i}${el ? ` "${el.name}" [${el.id}]` : ""}: ${w.message}`];
   });
   if (unmeasured !== undefined) lines.push(`- [text-overflow] not checked: ${unmeasured}`);
   return lines;
@@ -127,7 +132,22 @@ export async function apply(ops: unknown[], label: string, agent?: Agent): Promi
     ...b.statements.filter((x) => x.words >= 0.8 * x.max).map((x) => `statement "${x.el.name}" ${x.words} of ${x.max}`)].join("; ");
   const counted = budgets.length ? `\n\nWords (text-density, ${deck.recipe ? `a ${deck.recipe} slide carries at most ${budgets[0].max}, aim ${budgets[0].target}` : `aim ≤ ${budgets[0].target}`}; a claim, line or name at most its statement budget):\n${budgets.map((b) => `- slide ${b.i + 1} (index ${b.i}): ${wordLine(b)}`).join("\n")}` : "";
   const heads = others.length ? `\n\nOther agents:\n${others.map((n) => `- ${n}`).join("\n")}` : "";
-  let text = `Applied ${ops.length} ops (${label}). Created: ${created}${saves}${library}${heads}${fitted}${counted}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
+  let text: string;
+  if (shown.size > 3) {
+    // A batch over many slides (a whole deck) is answered a line a slide: the agent has just sent every element of them.
+    const kinds = new Map<string, number>([["slide", 0]]);
+    for (const id of r.created) {
+      const kind = deck.slides.some((x) => x.id === id) ? "slide" : deck.slides.flatMap((x) => walk(x.elements)).find((n) => n.el.id === id)?.el.type;
+      if (kind) kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
+    }
+    const count = [...kinds].filter(([, c]) => c).map(([k, c]) => `${c} ${k}${c === 1 ? "" : "s"}`).join(", ") || "none";
+    const lines = deck.slides.flatMap((x, i) => {
+      if (!shown.has(x.id)) return [];
+      const groups = x.elements.filter((e) => e.type === "group").map((e) => e.name), b = budgets.find((y) => y.i === i);
+      return [`Slide ${i + 1} [${x.id}] index ${i}: ${[groups.join(", ") || "no groups", ...(b ? [wordLine(b).replace(/^(\d+ of \d+)/, "$1 words")] : [])].join(", ")}`];
+    });
+    text = `Applied ${ops.length} ops (${label}). Created: ${count}${saves}${library}${heads}${fitted}\n\n${summary}\n${lines.join("\n")}\noutline or slide_get lists a slide's elements`;
+  } else text = `Applied ${ops.length} ops (${label}). Created: ${created}${saves}${library}${heads}${fitted}${counted}\n\n${summary}${shown.size ? `\n${outline(deck, (s) => shown.has(s.id))}` : ""}`;
   try {
     // A theme change can affect every slide (colours, fonts), so lint them all.
     const all = JSON.stringify(deck.theme) !== theme;

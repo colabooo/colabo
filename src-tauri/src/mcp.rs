@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::contract::CONTRACT;
 
-const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching. Every change you make is animated with your own cursor. Slides are 1280×720 px; coordinates are px from the top-left. Typical loop: outline → apply a small batch with a clear label → render to look at the result → fix. Never claim a slide is done without rendering it. If a call fails with user_editing or paused_by_user, the user is busy — wait or work elsewhere. If it fails with app_timeout, the error says whether it was not run (cancelled; retry) or is still running (do not resend; outline answers at once and says what is running and how a timed-out call ended). Elements the user locked (locked in the outline, and anything inside a locked group) cannot be changed, moved or deleted by apply (error locked); leave them or ask the user to unlock. If apply fails with stale, the user edited that element after you last read it: call outline or slide_get, keep their change and redo yours on top. An apply batch is validated atomically before anything changes; if playback is stopped by the user midway, earlier ops stay applied and the error says so. undo with an apply's label takes it back while it is the last change. deck_open and deck_save only take absolute paths ending in .colabo. apply returns lint warnings for the slides you changed; fix overflow, contrast, overlap and off-canvas before moving on. Call lint with no slide before declaring a deck done. Start a deck with setTheme: a preset and a recipe (plain, keynote, launch, pitch, editorial, lesson, report, ir, review), which name its layouts and rhythm. A new deck starts on theme plain and recipe plain: build it with the plain-* layouts unless the user asks for another style, and put each slide's sources in its notes. Set titles, display text and key numbers in the run font \"heading\" (the theme's heading face and weight). For a cover, statement, section, numbers, chart, image, steps or closing, insert a component (apply insertComponent; outline with components: true lists them, the user's own too), and vary layouts from slide to slide. Add motion only after a slide's content is final, sparingly (see colabo-motion); check each click with render step and each transition with render transition (0.25, 0.5, 0.75). If the user wants a file, call export (pptx to edit in PowerPoint, pdf to share, mp4 to play) and pass on any font warning.";
+const INSTRUCTIONS: &str = "Colabo is a live slide editor the user is watching; your changes play with your own cursor. Slides are 1280×720 px. A new deck is theme and recipe plain: build it in one apply with the plain-* layouts (insertComponent), as the colabo-deck skill says. The apply answer lists what lint found: fix it. render {\"sheet\":true} shows the whole deck in one image; render one slide only to look closer. On user_editing do something else and come back; on paused_by_user stop and wait; on interrupted read outline again; on stale call outline or slide_get, keep the user's change and redo yours on top of it.";
 
 /// The tool catalog, rendered from src/ai/tools.ts by `npm run gen:tools`.
 static TOOLS: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../src/shared/tools.json")).expect("src/shared/tools.json"));
@@ -283,12 +283,11 @@ mod tests {
         assert_eq!(r["result"]["protocolVersion"], "2024-11-05");
         assert!(r["result"]["capabilities"]["tools"].is_object());
         assert_eq!(r["result"]["serverInfo"]["name"], "colabo");
-        assert!(r["result"]["instructions"].as_str().unwrap().contains("1280×720"));
-        assert!(r["result"]["instructions"].as_str().unwrap().contains("apply returns lint warnings"));
-        assert!(r["result"]["instructions"].as_str().unwrap().contains("Call lint with no slide before declaring a deck done."));
-        assert!(r["result"]["instructions"].as_str().unwrap().contains("see colabo-motion"));
-        assert!(r["result"]["instructions"].as_str().unwrap().contains("outline with components: true"));
-        assert!(r["result"]["instructions"].as_str().unwrap().contains("If the user wants a file, call export"));
+        let text = r["result"]["instructions"].as_str().unwrap();
+        assert!(text.chars().count() <= 600);
+        for said in ["1280×720", "build it in one apply", "The apply answer lists what lint found", "render {\"sheet\":true}", "user_editing", "paused_by_user", "interrupted", "stale"] {
+            assert!(text.contains(said), "{said}");
+        }
     }
 
     #[test]

@@ -253,3 +253,35 @@ describe("replacing a plain layout's data", () => {
     }
   });
 });
+
+describe("an empty first field stays an empty cell", () => {
+  const cells = (s: Slide, re: RegExp) => leaves(s).filter((e) => re.test(e.name)).map((e) => `${e.name}=${words(e)}`);
+  const put = (component: string, text: Record<string, string>) => {
+    const r = applyOps(startingDeck(), [insert(0, component, text)]);
+    if (!r.ok) throw new Error(r.message);
+    return r.deck.slides[0];
+  };
+  it("plain-table: a header row and a row that start with a tab keep their columns", () => {
+    const s = put("plain-table", { title: "표", table: "\t실제 전력망 기준\t시장 기준\n구글\t1.2\t0.3\n\t2.0\t0.5" });
+    expect(cells(s, /^head-\d+$/)).toEqual(["head-2=실제 전력망 기준", "head-3=시장 기준"]);
+    expect(cells(s, /^cell-2-\d+$/)).toEqual(["cell-2-2=2.0", "cell-2-3=0.5"]);
+    const x = (name: string) => leaves(s).find((e) => e.name === name)!.x;
+    expect(x("head-2")).toBe(x("cell-1-2"));
+  });
+  it("plain-bars: a row without a label keeps its value in the value column", () => {
+    const s = put("plain-bars", { title: "막대", bars: "\t10\n나\t20" });
+    expect(cells(s, /^(name|value)-\d+$/)).toEqual(["name-1=", "value-1=10", "name-2=나", "value-2=20"]);
+  });
+});
+
+describe("plain-numbers too tall", () => {
+  it("names the label whose second line to move, and how many the slide has room for", () => {
+    const text = { title: "세 숫자", "metric-1": "1.2만", "label-1": "첫째\n둘째 줄", "metric-2": "3.4만", "label-2": "둘째\n둘째 줄", "metric-3": "5.6만", "label-3": "셋째" };
+    const r = applyOps(startingDeck(), [insert(0, "plain-numbers", text)]);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.message).toMatch(/the numbers are \d+px tall and the slide holds 592px; three numbers at 96px leave room for a second line under one label: put the second line of "label-2" in explain or drop it, or split the slide$/);
+    // With that line out, it fits.
+    expect(applyOps(startingDeck(), [insert(0, "plain-numbers", { ...text, "label-2": "둘째" })]).ok).toBe(true);
+  });
+});

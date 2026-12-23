@@ -51,18 +51,20 @@ function spare(slide: Slide, el: Element, recipe: string | undefined): number {
 }
 /** The insert result's line on its display sizes (r3 C2: the size a component chose was known only from deck lint):
  * the size each took and, where the same role stands at another size elsewhere in the deck, the size to pass. */
-function roleSizeNote(deck: Deck, slide: Slide, g: Element): string | undefined {
+function roleSizeNote(deck: Deck, slide: Slide, g: Element, asked?: number): string | undefined {
   const mine = roleSizes(g);
   if (!mine.size) return undefined;
   const parts = [...mine].map(([key, size]) => {
     const other = new Map<number, number[]>();
     deck.slides.forEach((s, i) => { if (s === slide || s.stepOf) return; for (const e of s.elements) { const z = roleSizes(e).get(key); if (z !== undefined && z !== size) other.set(z, [...(other.get(z) ?? []), i + 1]); } });
     const slot = key.slice(key.indexOf(" ") + 1);
-    if (!other.size) return `${slot} ${size}px`;
+    // Said only when it is not the size asked for: the ordinary size a slot was drawn at tells the agent nothing.
+    if (!other.size) return asked !== undefined && size !== asked ? `${slot} ${size}px` : undefined;
     const least = Math.min(size, ...other.keys());
     return `${slot} ${size}px, but ${[...other].map(([z, ss]) => `${z}px on slide${ss.length > 1 ? "s" : ""} ${ss.join(", ")}`).join(" and ")}: one role, one size — ${sizeRemedy(key, size, least < size ? least : Math.max(...other.keys()), true)} (lint role-size; {"op":"holdSizes"} holds every role at its smallest in one op)`;
   });
-  return `insertComponent "${layoutIdOf(g)}": ${parts.join("; ")}`;
+  const told = parts.filter(Boolean);
+  return told.length ? `insertComponent "${layoutIdOf(g)}": ${told.join("; ")}` : undefined;
 }
 /** The row layouts that may go over their area instead of side by side (components stacks). */
 const STACKS = new Set(["process", "timeline-years", "metric-grid", "metric-grid-2"]);
@@ -706,7 +708,7 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   if (!nested) {
     const s2 = deck.slides[deck.slides.indexOf(slide)] ?? slide, fin = s2.elements.find((e) => e.id === el.id) ?? el;
     // Every hold that set the size is said (r5 review: a grid of "14" and "38" held at 80px said nothing).
-    const n = roleSizeNote(deck, s2, fin), main = mainRoleSize(fin), holds = held && main !== undefined && main >= held.size - 1;
+    const n = roleSizeNote(deck, s2, fin, asked.size === undefined ? undefined : Number(asked.size)), main = mainRoleSize(fin), holds = held && main !== undefined && main >= held.size - 1;
     const hold = holds ? `held at ${held.size}px, its size on slide ${held.slide}: one role, one size; "size" sets another` : undefined;
     if (n || hold) d.notes.push(n ? `${n}${hold ? ` (${hold})` : ""}` : `insertComponent "${c.id}": ${hold}`);
     // So is a variant (W5 review: "rows" recorded and columns drawn).

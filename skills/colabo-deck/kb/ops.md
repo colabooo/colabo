@@ -8,9 +8,10 @@ The `apply` tool's description gives every op with one example and the rules a c
 - The batch is validated before anything changes. If one op fails, none is applied.
 - If the user stops playback midway, the ops before that point stay applied and the error says so.
 - A batch is one undo step for the user.
-- Errors start with `op[i]`, the index of the failing op, and usually suggest the fix.
+- Errors start with `op[i]`, the index of the failing op, and usually suggest the fix. Every `insertComponent` whose text does not fit is named in the one answer, a line each; any other error stops at the first.
 - The result lists the created ids. It gives each changed slide's words against the recipe's budget, as lint `text-density` judges them. Once a slide is near its budget it says where the words are. A claim, line or name is counted against its statement budget. A recap grid has no budget.
 - The result also gives a deck summary (slide count, deleted slides) and the outline of only the slides this batch changed, added or moved. Call `outline` to see the rest.
+- A batch that changes more than three slides (a whole deck) is answered shorter: `Created:` gives only the counts, and each changed slide gets one line with its groups and its words (`Slide 3 [s_x] index 2: plain-bars, 44 of 70 words`). `outline` or `slide_get` lists a slide's elements.
 
 ## add
 
@@ -308,7 +309,7 @@ A second group of one layout on a slide, or a pasted copy, replaces the same way
 
 Colours are theme tokens, so a component takes this deck's theme. Its type follows the deck's recipe. Shown decks (keynote, launch) get stage sizes, with short text centred. Read decks (report, ir, review) get small dense type.
 
-Look for a fitting component before hand-building a common pattern, but vary layouts across slides.
+Look for a fitting component before hand-building a common pattern, but vary layouts across slides. A plain deck is the exception: it repeats its one composition on purpose.
 
 ### Built-in layouts and their slots
 

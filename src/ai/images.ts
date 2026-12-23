@@ -3,7 +3,7 @@ import { findElement } from "../core/ops";
 import { getAt } from "../core/tree";
 import { importImage, isNetworkPath, readImagePath } from "../editor/images";
 import { errorMessage } from "../i18n";
-import { prepareBatch, type Step } from "./batch";
+import { noFit, prepareBatch, type Step } from "./batch";
 
 const imagePaths = (value: any): boolean =>
   !!value && typeof value === "object" &&
@@ -19,13 +19,14 @@ const hasPath = (op: any) => (op?.op === "add" && imagePaths(op.element)) || (op
  * image an earlier one adds. Throws `op[i]: …` at the first op that cannot be imported or applied. */
 export async function prepareImageOps(deck: Deck, batch: Step[]): Promise<Step[]> {
   if (!batch.some((s) => hasPath(s.op))) {
+    // An insert whose text does not fit is left to prepareFitOps, which names every one; so is any error after it.
     const bad = batch.findIndex((s) => s.error !== undefined);
-    if (bad >= 0) throw new Error(`op[${bad}]: ${batch[bad].error}`);
+    if (bad >= 0 && !noFit(batch[bad].op, batch[bad].error!)) throw new Error(`op[${bad}]: ${batch[bad].error}`);
     return batch;
   }
   const prepared = structuredClone(batch.map((s) => s.op));
   const steps: Step[] = [];
-  let draft = deck;
+  let draft = deck, unfit = false;
   const load = async (value: Record<string, unknown>) => {
     if (!("path" in value)) return;
     if (typeof value.path !== "string") throw new Error("image path must be a string");
@@ -53,11 +54,14 @@ export async function prepareImageOps(deck: Deck, batch: Step[]): Promise<Step[]
         if (getAt(draft.slides[at.slideIndex], at.path).type !== "image") throw new Error("path replacement requires an image element");
         await load(op.props);
       }
-      const r = prepareBatch(draft, [raw]);
-      if (r.steps[0].error !== undefined) throw new Error(r.steps[0].error);
+      const r = prepareBatch(draft, [raw]), error = r.steps[0].error;
+      if (error !== undefined && !unfit && !(unfit = noFit(raw, error))) throw new Error(error);
       steps.push(r.steps[0]);
-      draft = r.deck;
-    } catch (e) { throw new Error(`op[${index}]: ${errorMessage(e)}`); }
+      if (error === undefined) draft = r.deck;
+    } catch (e) {
+      if (!unfit) throw new Error(`op[${index}]: ${errorMessage(e)}`);
+      steps.push({ ...prepareBatch(draft, [raw]).steps[0] });
+    }
   }
   return steps;
 }

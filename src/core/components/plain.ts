@@ -47,6 +47,10 @@ function centre(id: string, b: Block, what: string): Element[] {
 }
 /** A slot's words: given (filled), its sample in the preview, else none. */
 const word = (f: Fill, slot: string, sample: string) => (filled(f) ? f[slot]?.trim() ?? "" : sample);
+/** Tab-separated rows, each row's cells trimmed: a row may begin with an empty cell (a table's corner), which trimming
+ * the whole text would take away and shift that row's cells one column left. */
+const rowsOf = (f: Fill, slot: string, sample: string) =>
+  (filled(f) ? f[slot] ?? "" : sample).split("\n").filter((l) => l.trim()).map((l) => l.split("\t").map((c) => c.trim()));
 
 /** The title on the left (40px, up to three lines), a grey note under it, then the explaining text (up to four lines). */
 function left(id: string, f: Fill, theme?: Theme): Element[] {
@@ -105,12 +109,23 @@ const numbers: Build = (f, theme) => {
     const i = nums.findIndex((v) => !fitsBox(v, ladder.at(-1)!)), z = ladder.at(-1)!;
     fail(`insertComponent "${id}": "metric-${i + 1}" ("${nums[i]}") is ${Math.ceil(width(nums[i], z, fc))}px at ${z}px and its column holds ${w + optical(z)}px on one line; write it shorter (a larger unit: 만, 억, K, M) or split the slide`);
   }
-  const metric = (i: number, x: number) => {
-    const z = size!, h = Math.ceil(z * 1.2), label = word(f, `label-${i + 1}`, NUMBER_SAMPLE[i][1]), sub = word(f, `sub-${i + 1}`, "");
+  // `short`: the label on one line and no second line under it (what the block would take: the message when it is too tall).
+  const metric = (i: number, x: number, short = false) => {
+    const z = size!, h = Math.ceil(z * 1.2), label = word(f, `label-${i + 1}`, NUMBER_SAMPLE[i][1]), sub = short ? "" : word(f, `sub-${i + 1}`, "");
     const num: Block = { h, make: (y) => [text(`metric-${i + 1}`, x - optical(z), y, w + optical(z), h, nums[i], { ...st, size: z, ...(at === i + 1 && { color: "accent1" }) })] };
-    return stack([num, ...(label ? [4, line(id, `label-${i + 1}`, label, x, w, [26], 2, regular(1.5), theme)] : []), ...(sub ? [line(id, `sub-${i + 1}`, sub, x, w, [24], 2, regular(1.5, { color: "muted" }), theme)] : [])]);
+    const one: Block = { h: Math.ceil(26 * 1.5), make: () => [] };
+    return stack([num, ...(label ? [4, short ? one : line(id, `label-${i + 1}`, label, x, w, [26], 2, regular(1.5), theme)] : []), ...(sub ? [line(id, `sub-${i + 1}`, sub, x, w, [24], 2, regular(1.5, { color: "muted" }), theme)] : [])]);
   };
-  const block = n === 4 ? gapped([side([metric(0, RX), metric(1, RX + 372)]), side([metric(2, RX), metric(3, RX + 372)])], 48) : gapped(range(n).map((i) => metric(i, RX)), 36);
+  const blockOf = (short: Set<number>) => n === 4 ? gapped([side([metric(0, RX, short.has(0)), metric(1, RX + 372, short.has(1))]), side([metric(2, RX, short.has(2)), metric(3, RX + 372, short.has(3))])], 48) : gapped(range(n).map((i) => metric(i, RX, short.has(i))), 36);
+  const block = blockOf(new Set());
+  if (block.h > END - TOP) {
+    // The labels' second lines are what makes the block too tall (the numbers' size is set by their width): name the
+    // ones to take out, from the last number back, until it fits, and say how many the slide has room for.
+    const extra = range(n).filter((i) => metric(i, RX, true).h < metric(i, RX).h), cut = new Set<number>();
+    for (const i of [...extra].reverse()) { if (blockOf(cut).h <= END - TOP) break; cut.add(i); }
+    const keep = extra.length - cut.size, said = [...cut].reverse().map((i) => word(f, `sub-${i + 1}`, "") ? `the second line of "label-${i + 1}"` : `the end of "label-${i + 1}" (it wraps to a second line)`);
+    fail(`insertComponent "${id}": the numbers are ${Math.ceil(block.h)}px tall and the slide holds ${END - TOP}px; ${["one", "two", "three", "four"][n - 1]} number${n > 1 ? "s" : ""} at ${size}px leave room for ${keep ? `a second line under ${keep === 1 ? "one label" : `${keep} labels`}` : "one line under each label"}: put ${said.join(" and ")} in explain or drop ${cut.size > 1 ? "them" : "it"}, or split the slide`);
+  }
   return beside(left(id, f, theme), centre(id, block, "the numbers"));
 };
 
@@ -128,7 +143,7 @@ const amount = (t: string) => { const m = /^[+]?(\d[\d,]*(?:\.\d+)?|\.\d+)/.exec
 const BARS_SAMPLE = "First\t49\nSecond\t47\nThird\t44\tthe one we make\nFourth\t38";
 const bars: Build = (f, theme) => {
   const id = "plain-bars", sw = semi(theme);
-  const rows = word(f, "bars", BARS_SAMPLE).split("\n").filter((l) => l.trim()).map((l) => l.split("\t").map((c) => c.trim()));
+  const rows = rowsOf(f, "bars", BARS_SAMPLE);
   if (rows.length < 2 || rows.length > 8) fail(`insertComponent "${id}": "bars" takes 2 to 8 rows (label<TAB>value, a note optional), ${rows.length} given`);
   const values = rows.map((r, i) => {
     const v = amount(r[1] ?? "");
@@ -166,7 +181,7 @@ const bars: Build = (f, theme) => {
 const TABLE_SAMPLE = "Task\tFirst\tSecond\nBooking\tDone\tDone\nCertificate\tDone\tFailed\nPayment\tFailed\tFailed";
 const table: Build = (f, theme) => {
   const id = "plain-table", sw = semi(theme);
-  const rows = word(f, "table", TABLE_SAMPLE).split("\n").filter((l) => l.trim()).map((l) => l.split("\t").map((c) => c.trim()));
+  const rows = rowsOf(f, "table", TABLE_SAMPLE);
   const C = Math.max(...rows.map((r) => r.length)), B = rows.length - 1;
   if (C < 2 || C > 5 || B < 2 || B > 6) fail(`insertComponent "${id}": "table" takes a header row and 2 to 6 rows of 2 to 5 tab-separated cells; ${B + 1} rows of up to ${C} cells given`);
   const headSt = regular(1.5, { color: "muted" }), cellSt = regular(1.5), firstSt = regular(1.5, { weight: sw });

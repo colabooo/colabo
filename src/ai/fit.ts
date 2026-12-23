@@ -5,7 +5,7 @@ import { family, getComponent, isUserComponentId, SQUEEZE_MAX, type Squeeze } fr
 import { paragraphsToText } from "../core/text";
 import { walk } from "../core/tree";
 import { measureFit } from "../lint/measure";
-import { prepareBatch, type Step } from "./batch";
+import { noFit, prepareBatch, type Step } from "./batch";
 
 /** Real layout of some elements of a slide: which overflow and how many lines each lays out in; null when unmeasurable. */
 export type Measure = (slide: Slide, theme: Theme, ids: string[]) => Promise<{ overflow: Set<string>; lines: Map<string, number>; orphans?: Set<string> } | null>;
@@ -112,7 +112,7 @@ export async function fitInsert(deck: Deck, op: any, measure: Measure = measureF
 export async function prepareFitOps(deck: Deck, batch: Step[], measure: Measure = measureFit): Promise<{ steps: Step[]; notes: string[] }> {
   const holds = (op: any): op is { components?: string[] } => op?.op === "holdSizes";
   if (!batch.some((s) => fittable(s.op) || holds(s.op))) return { steps: batch, notes: [] };
-  const steps: Step[] = [], notes: string[] = [];
+  const steps: Step[] = [], notes: string[] = [], unfit: string[] = [];
   let draft = deck;
   for (const [index, step] of batch.entries()) {
     let op = step.op;
@@ -138,10 +138,18 @@ export async function prepareFitOps(deck: Deck, batch: Step[], measure: Measure 
       op = r.op;
       notes.push(...r.notes.map((t) => `op[${index}] insertComponent "${(op as any).component}": ${t}`));
     }
-    const p = prepareBatch(draft, [op]);
-    if (p.steps[0].error !== undefined) throw new Error(`op[${index}]: ${p.steps[0].error}`);
+    const p = prepareBatch(draft, [op]), error = p.steps[0].error;
+    if (error !== undefined) {
+      // Every insert whose text does not fit is named in one answer; after the first, an op that fails is let pass
+      // (it may only miss what a failed insert would have made). Any other error before one stops the batch.
+      if (noFit(op, error)) unfit.push(`op[${index}]: ${error}`);
+      else if (!unfit.length) throw new Error(`op[${index}]: ${error}`);
+      steps.push(p.steps[0]);
+      continue;
+    }
     steps.push(p.steps[0]);
     draft = p.deck;
   }
+  if (unfit.length) throw new Error(unfit.join("\n"));
   return { steps, notes };
 }

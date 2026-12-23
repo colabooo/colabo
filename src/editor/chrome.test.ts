@@ -182,7 +182,7 @@ it("picks a built-in deck theme from the Inspector when nothing is selected, one
   const group = host.querySelector<HTMLElement>('[role="listbox"][aria-label="Deck theme"]')!;
   const options = () => [...group.querySelectorAll<HTMLButtonElement>('[role="option"]')];
   expect(options().map((o) => o.getAttribute("aria-label")!.split(",")[0])).toEqual(THEMES.map((p) => t(`theme.${p.id}`)));
-  expect(options()[9].getAttribute("aria-label")).toBe("Cobalt poster, Black Han Sans · Pretendard"); // its faces, named
+  expect(options()[9].getAttribute("aria-label")).toBe("Cobalt poster, Paperlogy · Pretendard"); // its faces, named
   expect(options().filter((o) => o.getAttribute("aria-selected") === "true")).toEqual([]); // newDeck's plain palette
   act(() => options()[1].click());
   expect(matchPreset(getState().deck.theme)).toBe(THEMES[1].id);

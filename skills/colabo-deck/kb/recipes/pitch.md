@@ -61,7 +61,6 @@ This table is the investor sequence's. A proposal to one customer takes the layo
 
 ## Themes
 - **Choice.** `cobalt` (poster energy), `forest` (finance, health), `marigold` (consumer, events), `tomato` (food, retail, dark). These are suggestions: a B2B, logistics or infrastructure proposal on a meeting-room TV takes a light theme (`cobalt`, `forest`, `report`, `stone`); `harbor` or `graphite` (dark) only in a hall where the lights go down. When the room is not known, light.
-- **Cobalt titles.** Black Han Sans only at display size (the cobalt theme sets it so).
 
 ## Open and close
 - **Open.** A cover with the company line and date.

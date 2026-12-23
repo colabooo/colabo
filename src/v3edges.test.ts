@@ -58,9 +58,9 @@ describe("gradient stops", () => {
 
 describe("text in PPTX", () => {
   it("moves a tight first line by (ascent + descent − line) / 2 of the face that draws it: Hangul by its Hangul face", () => {
-    // night: heading Inter (vmetrics 0.9688 + 0.2412), Hangul Pretendard (0.9521 + 0.2412). 200px at 0.9: line 180.
+    // Heading Inter (vmetrics 0.9688 + 0.2412), Hangul Pretendard (0.9521 + 0.2412), as night had. 200px at 0.9: line 180.
     // Hangul: (1.1933 × 200 − 180) / 2 = 29.33px = 279368 EMU; Latin: (1.21 × 200 − 180) / 2 = 31px = 295275 EMU.
-    const body = (text: string) => txBody([{ lineHeight: 0.9, runs: [{ text, size: 200, font: "heading" }] }], presetTheme("night"), 1, "t", "left");
+    const body = (text: string) => txBody([{ lineHeight: 0.9, runs: [{ text, size: 200, font: "heading" }] }], { ...presetTheme("night"), fonts: { ...presetTheme("night").fonts, heading: "Inter", headingEa: "Pretendard" } }, 1, "t", "left");
     expect(body("가나다")).toContain('lIns="0" tIns="279368" rIns="0" bIns="-279368"');
     expect(body("ABC")).toContain('lIns="0" tIns="295275" rIns="0" bIns="-295275"');
   });

@@ -344,14 +344,14 @@ describe("layouts that adapt to what is filled in", () => {
     expect(names(ok(newDeck(), [{ op: "insertComponent", slide: 0, component: "process" }]).deck).filter((n) => /^step-\d$/.test(n))).toHaveLength(4);
   });
   it("measures with the theme's faces: a row of dates in a display face keeps a gap's width between them", () => {
-    // pitch-cobalt slide 9: Black Han Sans digits (0.6 em) would allow 80px, which runs five years together.
+    // pitch-cobalt slide 9: display digits (0.6 em) at 80px ran five years together; cobalt's Paperlogy sets them at 64.
     const cobalt = { ...newDeck(), theme: presetTheme("cobalt") };
     const g = group(ok(cobalt, [{ op: "insertComponent", slide: 0, component: "timeline-years", text: Object.fromEntries([0, 1, 2, 3, 4].map((i) => [`year-${i + 1}`, String(2026 + i)])) }]).deck);
     const y = walk(g.children).map((n) => n.el).find((e) => e.name === "year-1") as TextEl, size = y.paragraphs[0].runs[0].size!;
     expect(4 * 0.6 * size).toBeLessThanOrEqual(y.w - 20);
-    expect(size).toBe(72);
-    // the same names in Instrument Serif (paper), far narrower, set larger than the generic estimate would
-    const paper = { ...newDeck(), theme: presetTheme("paper") };
+    expect(size).toBe(64);
+    // the same names in Instrument Serif (paper with that heading), far narrower, set larger than the generic estimate would
+    const paper = { ...newDeck(), theme: { ...presetTheme("paper"), fonts: { ...presetTheme("paper").fonts, heading: "Instrument Serif" } } };
     const steps = { "step-1": "Define", "step-2": "Pilot", "step-3": "Measure both", "step-4": "Ship" };
     const title = (d: Deck) => (walk(group(ok(d, [{ op: "insertComponent", slide: 0, component: "process", text: steps }]).deck).children).map((n) => n.el).find((e) => e.name === "step-3") as TextEl).paragraphs[0].runs[0].size;
     expect(title(paper)).toBeGreaterThan(title(newDeck())!);

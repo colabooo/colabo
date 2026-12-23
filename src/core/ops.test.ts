@@ -191,7 +191,7 @@ describe("theme and helpers", () => {
   it("setTheme records the deck's recipe, alone or with a preset, and rejects an unknown one", () => {
     const d = ok(newDeck(), [{ op: "setTheme", preset: "noir", recipe: "keynote" }]).deck;
     expect(d.recipe).toBe("keynote");
-    expect(d.theme.fonts).toMatchObject({ heading: "Geist", headingEa: "Pretendard", headingEaWeight: 600 });
+    expect(d.theme.fonts).toMatchObject({ heading: "Pretendard", headingWeight: 600 });
     expect(ok(d, [{ op: "setTheme", recipe: "report" }]).deck).toMatchObject({ recipe: "report", theme: d.theme });
     const r = applyOps(d, [{ op: "setTheme", recipe: "poster" }]);
     expect(!r.ok && r.message).toMatch(/unknown recipe 'poster'; use one of keynote, launch, pitch, editorial, lesson, report, ir, review/);

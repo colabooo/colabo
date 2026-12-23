@@ -40,14 +40,16 @@ describe("slideXml", () => {
     const { presetTheme } = await import("../../core/themes");
     const { themeXml } = await import("./theme");
     const run = (theme: ReturnType<typeof presetTheme>, r: object) => slideXml({ ...newSlide(), elements: [{ ...base, type: "text", paragraphs: [{ runs: [{ text: "가A", ...r }] }] } as Element] }, theme);
-    const noir = presetTheme("noir");
+    // A Latin-only heading over a Hangul one at their own weights (the faces noir and stone had; now set with setTheme).
+    const split = (fonts: object) => ({ ...presetTheme("noir"), fonts: { body: "Pretendard", mono: "JetBrains Mono", ...fonts } }) as ReturnType<typeof presetTheme>;
+    const noir = split({ heading: "Geist", headingEa: "Pretendard", headingWeight: 600, headingEaWeight: 600 });
     expect(run(noir, { font: "heading" })).toContain('<a:latin typeface="Geist SemiBold"/><a:ea typeface="Pretendard SemiBold"/>');
     expect(run(noir, { font: "heading" })).not.toContain('b="1"');
-    expect(run(presetTheme("stone"), { font: "heading" })).toContain('<a:latin typeface="Inter Light"/><a:ea typeface="Pretendard Medium"/>');
+    expect(run(split({ heading: "Inter", headingEa: "Pretendard", headingWeight: 300, headingEaWeight: 500 }), { font: "heading" })).toContain('<a:latin typeface="Inter Light"/><a:ea typeface="Pretendard Medium"/>');
     expect(run(noir, { font: "mono", weight: 500 })).toContain('<a:latin typeface="JetBrains Mono Medium"/><a:ea typeface="Pretendard Medium"/>');
     expect(run(presetTheme("ink"), { font: "heading" })).toMatch(/b="1".*<a:latin typeface="\+mj-lt"\/><a:ea typeface="\+mj-ea"\/>/);
-    expect(run(presetTheme("paper"), { font: "heading" })).toContain('<a:latin typeface="+mj-lt"/><a:ea typeface="MaruBuri Regular"/>');
-    expect(themeXml(presetTheme("paper"))).toContain('<a:majorFont><a:latin typeface="Instrument Serif"/><a:ea typeface="MaruBuri"/>');
+    expect(run(presetTheme("paper"), { font: "heading" })).toContain('<a:latin typeface="MaruBuri Regular"/><a:ea typeface="MaruBuri Regular"/>');
+    expect(themeXml(presetTheme("paper"))).toContain('<a:majorFont><a:latin typeface="MaruBuri"/><a:ea typeface="MaruBuri"/>');
   });
 
   it("writes line height as exact points, letter spacing as spc and weights as static family names", () => {

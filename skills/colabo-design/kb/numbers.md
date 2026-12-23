@@ -141,7 +141,7 @@ conference talks and tech keynotes: an idea or a body of work presented on stage
 - `recap` 0–1: `recap-grid`, `bento`
 - `close` 1–1: `closing-line` — the one line to remember + where to go next
 - Length: aim 2.5 slides a minute of talk (2 for an audience that needs a slower pace, 4 at most), a step run once; `outline` says the count for your `minutes` once they are set.
-- Titles: one line at 52px holds about 27 Hangul characters, spaces included (38 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
+- Titles: one line at 52px holds about 28 Hangul characters, spaces included (39 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
 - Motion: transition none, into sections fade; builds speaking-order (entering focal element fades ~400ms; supporting line 150–250ms later; lists and diagrams by focus (dim) steps).
 - Furniture: page numbers no, section label no, deck mark yes, source when-data.
 - Backgrounds: 2 (dark and light by section, or the section openers on the inverted panel (section-panel: the text colour full-bleed, its words in the background colour); surface sits too close to bg to mark a section on a light theme).
@@ -159,7 +159,7 @@ product or feature launches: what it is, what it does, how good it is, when you 
 - `recap` 0–1: `recap-grid`, `bento`
 - `close` 1–1: `closing-line`
 - Length: aim 2.5 slides a minute of talk (2 for an audience that needs a slower pace, 4 at most), a step run once; `outline` says the count for your `minutes` once they are set.
-- Titles: one line at 52px holds about 27 Hangul characters, spaces included (36 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
+- Titles: one line at 52px holds about 28 Hangul characters, spaces included (36 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
 - Motion: transition none, into sections fade; builds speaking-order (product reveal may take a 600–800ms morph from a cropped detail to the whole).
 - Furniture: page numbers no, section label no, deck mark yes, source when-data.
 - Backgrounds: 2 (light for software, dark for hardware/premium sections).
@@ -195,7 +195,7 @@ talks, humanities, annual reports, culture. Scale talk; themes paper, ink, moss,
 - `section-body` 3–8: `split-image`, `quote-portrait`, `quote-on-image`, `label-list`, `image-full`, `statement`, `image-grid`, `chart-focus` — alternate a text slide and an image slide
 - `close` 1–1: `closing-line`, `closing`
 - Length: aim 1 slide a minute of talk (0.7 for an audience that needs a slower pace, 1.5 at most), a step run once; `outline` says the count for your `minutes` once they are set.
-- Titles: one line at 56px holds about 23 Hangul characters, spaces included (35 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
+- Titles: one line at 56px holds about 23 Hangul characters, spaces included (36 Latin); a longer one takes two lines (break it yourself) or steps down, to 44px at least.
 - Motion: transition fade 400 ms, into sections fade; builds sparing.
 - Furniture: page numbers no, section label yes, deck mark no, source when-data.
 - Backgrounds: 2 (bg and surface; photos do the rest).
@@ -226,7 +226,7 @@ Korean business reports, public sector, management meetings (보고서형). Scal
 - `section-open` (repeats per section) 1–1: `section-panel`, `agenda-progress`
 - `section-body` 3–6: `report-page`, `table-clean`, `chart-focus`, `kpi-verdict`, `exhibit`, `metric-grid`, `spec-list`, `comparison`
 - `close` 1–1: `closing` — decisions requested: owner, item, date
-- Titles: one line at 40px holds about 36 Hangul characters, spaces included (50 Latin); a longer one takes two lines (break it yourself) or steps down, to 32px at least.
+- Titles: one line at 40px holds about 36 Hangul characters, spaces included (51 Latin); a longer one takes two lines (break it yourself) or steps down, to 32px at least.
 - Motion: transition none; builds none.
 - Furniture: page numbers yes, section label yes, deck mark no, source required.
 - Backgrounds: 2 (bg for pages, inverted panel for sections).
@@ -242,7 +242,7 @@ earnings releases, investor updates, investor days (read decks with figures). Sc
 - `section-body` 2–8: `kpi-verdict`, `exhibit`, `table-clean`, `chart-focus`, `report-page` — one segment or metric per slide; current period in accent1, prior in accent2
 - `outlook` 0–1: `report-page`, `spec-list`, `timeline-years`
 - `close` 1–1: `closing` — IR contact; 감사합니다 allowed (closing.thanksOnly)
-- Titles: one line at 40px holds about 36 Hangul characters, spaces included (50 Latin); a longer one takes two lines (break it yourself) or steps down, to 32px at least.
+- Titles: one line at 40px holds about 36 Hangul characters, spaces included (51 Latin); a longer one takes two lines (break it yourself) or steps down, to 32px at least.
 - Motion: transition none; builds none.
 - Furniture: page numbers yes, section label yes, deck mark no, source required.
 - Backgrounds: 1 (one background; segments differ by tab colour, not page colour).

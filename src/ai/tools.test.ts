@@ -84,3 +84,13 @@ describe("tool catalog", () => {
     expect(ok({ action: "type", text: "x".repeat(type.properties.text.maxLength + 1) })).toBe(false);
   });
 });
+
+describe("the plain data layouts in apply's description", () => {
+  it("say which slots to fill and that the numbered cells are drawn from them, changed later with update", async () => {
+    const { APPLY_OPS } = await import("./tools");
+    for (const [id, data, cell] of [["plain-bars", "bars", "name-1"], ["plain-table", "table", "cell-1"], ["plain-sources", "sources", "sources-1"]]) {
+      const entry = new RegExp(`${id} \\(fill title, [^)]*\\b${data}\\b[^)]*; drawn from ${data}: [^)]*${cell}[^)]*, change one with update\\)`);
+      expect(APPLY_OPS, id).toMatch(entry);
+    }
+  });
+});

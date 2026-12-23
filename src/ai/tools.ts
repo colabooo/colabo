@@ -15,7 +15,9 @@ const fold = (slots: string[]) => {
 };
 const list = (kind: Component["kind"]) =>
   BUILTIN_COMPONENTS.filter((c) => c.kind === kind).map((c) => {
-    const images = imageSlotsOf(c);
+    const images = imageSlotsOf(c), drawn = c.data ? slotsOf(c).filter((s) => c.keep?.test(s)) : [];
+    // A data layout's numbered cells are drawn from its data slot: said apart from the slots to fill.
+    if (drawn.length) return `${c.id} (fill ${fold(slotsOf(c).filter((s) => !drawn.includes(s))).join(", ")}; drawn from ${c.data}: ${fold(drawn).join(", ")}, change one with update)`;
     return `${c.id} (${fold(slotsOf(c)).join(", ")}${images.length ? `; images ${fold(images).join(", ")}` : ""})`;
   }).join("; ");
 

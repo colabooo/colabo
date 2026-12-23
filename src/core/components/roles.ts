@@ -27,12 +27,14 @@ export const isLead = (id: string | undefined, variant: string | undefined) => !
  * A claim is one role in both statement layouts (r6 C13: 88px in one beside 72px in the other, on screen the same
  * thing), apart from a long one set left over more lines (`long`), a page of its own kind. */
 export const roleFamily = (id: string, items?: number, long = false, leads = false) => (leads ? "metric-grid-lead" : id === "metric-grid-4" && items !== undefined && items <= 3 ? "metric-grid"
+  // The house style sets one number at 200, two or three at 96, four at 72: three roles by design.
+  : id === "plain-numbers" && (items === 1 || items === 4) ? `plain-numbers-${items}`
   : /^statement(-center)?$/.test(id) ? (long ? "statement-left" : "statement") : id.replace(/^metric-grid(-2)?$/, "metric-grid"));
 /** Whether an insert's claim is set left over several lines rather than centred (statement only). */
 export const longClaim = (id: string, claim: string | undefined) => id === "statement" && !!claim?.trim() && !centres(claim);
 /** The family a placed layout's numbers are in, by the count it draws (r6 review: a metric-grid-4 given three numbers
  * draws the three-across row metric-grid does, at its x places, and is that row's role). */
-export const familyOf = (g: Element, id: string) => roleFamily(id, g.type === "group" && /^metric/.test(id) ? walk(g.children).filter(({ el }) => /^metric-\d+$/.test(slotOf(el)) && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim()))).length : undefined,
+export const familyOf = (g: Element, id: string) => roleFamily(id, g.type === "group" && /^(metric|plain-numbers)/.test(id) ? walk(g.children).filter(({ el }) => /^metric-\d+$/.test(slotOf(el)) && (el.paragraphs ?? []).some((p) => p.runs.some((r) => r.text.trim()))).length : undefined,
   g.type === "group" && id === "statement" && walk(g.children).some(({ el }) => slotOf(el) === "claim" && (el.paragraphs ?? []).some((p) => p.align !== "center")), g.type === "group" && isLead(id, g.component?.options.variant));
 /** The sizes one placed layout sets its display slots at, by role (`metric-grid "metric-#"`: 80): each slot's largest
  * run. The one definition of "the role's size on that slide" that lint role-size compares and a later insert is held
@@ -63,7 +65,7 @@ export function roleSizes(g: Element): Map<string, number> {
  * a layout's own title steps down to fit its words and has no size option; a main slot whose layout takes `size`
  * (numbers, a claim) by that; another (a quote, a message) only by its length. */
 export function sizeRemedy(key: string, size: number, at: number, here = false): string {
-  const id = key.slice(0, key.indexOf(" ")).replace(/-(left|lead)$/, ""), slot = key.slice(key.indexOf(" ") + 1), c = getComponent(id);
+  const id = key.slice(0, key.indexOf(" ")).replace(/-(left|lead|1|4)$/, ""), slot = key.slice(key.indexOf(" ") + 1), c = getComponent(id);
   if (slot === '"title"') return size < at
     ? `the title steps down to fit its words (it has no size option): shorten it until it fits at ${at}px`
     : `the titles set smaller are longer and stepped down to fit (a title has no size option): shorten them, or step this one down with "fit":{"title":1} (insertComponent with replace)`;

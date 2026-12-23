@@ -89,6 +89,21 @@ How an insert works (`insertComponent` with `text`, and `images` for image slots
 | A Korean report page | `report-page` | `title` (required) · `headline` · `body` (several lines: 개조식 bullets; one: prose) or `table` (tab-separated) with `table-emphasis` · `table-columns` · `table-align` · `focus` as table-clean · `section-label` · `deck-name` (optional) · `source` · `page-number` (drawn for you). Body area: x 80, y 244 (36px under a two-line head), w 1120, to y 632 (h 388). With `body` filled, a metric grid (or another row layout, or a chart) inserted with no y or h shares the area: figures on top, bullets under them (the summary pattern; either order) | Headline missing; body over the read budget; `page-furniture` on top of it |
 | Contents of a talk or read deck | `agenda` | `item-1..5` (`item-1` required) · `number-n` (drawn for you) · `focus` · `title` (the slide's title, in the recipe's title style) | An agenda in a short shown deck |
 
+## Plain (the house style)
+
+The default deck (theme `plain`, recipe `plain`): a title block on the left (x 80, 368 wide: `title`, `note` under it in grey, `explain` under that), the content on the right (x 488, 712 wide), both centred on the slide's middle; no rules, panels or numerals nobody wrote. Text too long for its place fails the insert and says how much fits.
+
+| Content shape | Layout | Slots (limit KO / EN, lines) | Common misuse |
+|---|---|---|---|
+| Deck opener | `plain-cover` | `title` (required) 38 / 66, 2 · `subtitle` 78 / 134, 2 · `meta` 54 / 94, 1 | A label or a date in the title |
+| Two to five points | `plain-list` | `title` (required) 27 / 45, 3 · `note` 30 / 50, 2 · `explain` 60 / 100, 4 · `item-1..5` (`item-1` required; a second line goes to its description) 42 / 74, 2 · `item-1..5-desc` 52 / 90, 2 · `conclusion` 42 / 74, 2 | One point, or six |
+| One to four numbers | `plain-numbers` | `title` (required) 27 / 45, 3 · `note` 30 / 50, 2 · `explain` 60 / 100, 4 · `metric-1..4` (`metric-1` required) 9 / 13, 1 · `label-1..4` (a second line goes to `sub-n`, grey) 52 / 90, 2 · `sub-n` · `focus` (the number set in the accent, 1 = first) | A number without its unit |
+| One sentence | `plain-statement` | `claim` (required) 66 / 117, 3 · `by` (who said it) 78 / 134, 2 · `explain` 176 / 300, 4 | A list squeezed into one sentence |
+| Amounts side by side | `plain-bars` | `title` (required) 27 / 45, 3 · `note` 30 / 50, 2 · `explain` 60 / 100, 4 · `bars` (required: 2 to 8 rows of label, tab, value, and a note after a second tab) · `highlight` (rows in the accent, 1-based, comma-separated) · `caption` 58 / 98, 2 · drawn per row: `name-n`, `value-n`, `note-n` | Values that do not share a unit |
+| A small table | `plain-table` | `title` (required) 27 / 45, 3 · `note` 30 / 50, 2 · `explain` 60 / 100, 4 · `table` (required: a header and 2 to 6 rows of 2 to 5 tab-separated cells) · drawn: `head-n`, `cell-n-n` | More than five columns |
+| A picture | `plain-image` | `title` (required) 27 / 45, 3 · `note` 30 / 50, 2 · `explain` 60 / 100, 4 · image `image` (right, 712 × 480 at most, whole) · `caption` 62 / 106, 2 · `credit` · `anchor` | A decorative stock picture |
+| The sources | `plain-sources` | `title` (required) 27 / 45, 3 · `explain` · `note` · `sources` (required: one source a line at 20px) 340 / 590, 10 · drawn: `sources-n` | Sources on the content slides (they go in the notes) |
+
 ## Furniture
 
 | Content shape | Layout | Slots | Common misuse |

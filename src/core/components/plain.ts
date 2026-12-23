@@ -1,0 +1,223 @@
+// The house style (recipe and theme plain): white, black type, one grey; a title on the left third and the content on the
+// right two thirds, both centred on the slide's middle; SemiBold and Regular only, no rules, no boxes, nothing small. The
+// geometry is the owner's signed-off deck's (src/lint/fixtures/house-good.json). Sizes are fixed but for the ladders named
+// here; text that does not fit at the smallest fails the insert, naming the slot.
+import { fail } from "../draft";
+import type { Element, Theme } from "../model";
+import { HANGUL } from "../text";
+import { text, rect, image, adaptive, filled, range, lit, type Build, type Component, type Fill } from "./parts";
+import { faceOf, fits, isFigure, textLines, width, type Style } from "./type";
+
+/** Left column (the title block), right column (the content), the slide's middle. */
+const LX = 80, LW = 368, RX = 488, RW = 712, MID = 360, FULL = 1120;
+/** A centred block starts under the head band (y 64); one that tall reaches into the foot band (y ≥ 620) as far as y 656,
+ * as the reference's three stacked numbers do, and no further. */
+const TOP = 64, END = 656;
+
+type Block = { h: number; make: (y: number) => Element[] };
+const stack = (parts: (Block | number)[]): Block => {
+  const h = parts.reduce<number>((t, p) => t + (typeof p === "number" ? p : p.h), 0);
+  return { h, make: (y) => parts.flatMap((p) => { if (typeof p === "number") { y += p; return []; } const out = p.make(y); y += p.h; return out; }) };
+};
+/** Blocks side by side (a 2 × 2 row of numbers): as tall as the tallest. */
+const side = (parts: Block[]): Block => ({ h: Math.max(...parts.map((p) => p.h)), make: (y) => parts.flatMap((p) => p.make(y)) });
+const gapped = (parts: Block[], gap: number) => stack(parts.flatMap((p, i) => (i ? [gap, p] : [p])));
+
+/** The theme's heading weight, which SemiBold text in the body face takes too. */
+const semi = (theme?: Theme) => theme?.fonts.headingWeight ?? 600;
+const heading = (lh: number, more: Style = {}): Style => ({ font: "heading", tracking: -10, lh, ...more });
+const regular = (lh: number, more: Style = {}): Style => ({ lh, ...more });
+
+function tooLong(id: string, slot: string, value: string, size: number, w: number, lines: number, theme: Theme | undefined, st: Style): never {
+  const fc = faceOf(theme, st), took = textLines(value, size, w * 0.94, fc), per = Math.max(1, Math.floor((w * 0.94) / (width(value, size, fc) / Math.max(1, [...value].length))));
+  return fail(`insertComponent "${id}": "${slot}" takes ${took} lines at ${size}px in its ${w}px column and holds ${lines} (about ${per * lines} characters like these${lines > 1 ? `, ${per} a line` : ""}); shorten it or split the slide`);
+}
+/** One text at the largest of `sizes` at which it keeps to `lines` lines in `w`, its box as tall as the lines it takes. */
+function line(id: string, slot: string, value: string, x: number, w: number, sizes: number[], lines: number, st: Style, theme?: Theme, more: Style = {}): Block & { size: number } {
+  const fc = faceOf(theme, st), size = sizes.find((z) => fits(value, z, w, lines, fc)) ?? tooLong(id, slot, value, sizes.at(-1)!, w, lines, theme, st);
+  // Latin display type (60px and up) is set tight; the line heights here are the Hangul ones the reference was set in.
+  const lh = size >= 60 && !HANGUL.test(value) ? 1.05 : st.lh!;
+  const n = Math.min(lines, Math.max(1, textLines(value, size, w, fc))), h = Math.ceil(size * lh * n);
+  return { h, size, make: (y) => [text(slot, x, y, w, h, value, { ...st, ...more, size, lh })] };
+}
+/** A block centred on the slide's middle, kept between the head and the foot band. */
+function centre(id: string, b: Block, what: string): Element[] {
+  if (b.h > END - TOP) fail(`insertComponent "${id}": ${what} is ${Math.ceil(b.h)}px tall and the slide holds ${END - TOP}px; shorten it or split the slide`);
+  return b.make(Math.max(TOP, Math.round(MID - b.h / 2)));
+}
+/** A slot's words: given (filled), its sample in the preview, else none. */
+const word = (f: Fill, slot: string, sample: string) => (filled(f) ? f[slot]?.trim() ?? "" : sample);
+
+/** The title on the left (40px, up to three lines), a grey note under it, then the explaining text (up to four lines). */
+function left(id: string, f: Fill, theme?: Theme): Element[] {
+  const title = line(id, "title", word(f, "title", "Week 1: what changed"), LX, LW, [40], 3, heading(1.3), theme);
+  const note = word(f, "note", ""), explain = word(f, "explain", "What the slide shows");
+  return centre(id, stack([title,
+    ...(note ? [16, line(id, "note", note, LX, LW, [24], 2, regular(1.5, { color: "muted" }), theme)] : []),
+    ...(explain ? [note ? 12 : 20, line(id, "explain", explain, LX, LW, [24], 4, regular(1.4), theme)] : [])]), "the title block");
+}
+/** The two columns side by side: the right one moved a few px (at most 12) where one of its tops would fall 1–6px from a
+ * top on the left, which reads as a slip (lint near-align), not as two centred blocks. */
+function beside(l: Element[], r: Element[]): Element[] {
+  const near = (s: number) => r.some((a) => l.some((b) => { const d = Math.abs(a.y + s - b.y); return d >= 1 && d <= 6; }));
+  const s = [0, ...range(12).flatMap((i) => [-(i + 1), i + 1])].find((k) => !near(k)) ?? 0;
+  return [...l, ...r.map((e) => ({ ...e, y: e.y + s }))];
+}
+/** A big number's box sits this far left of its column so its ink lines up with the text under it. */
+const optical = (size: number) => Math.round(size / 24);
+
+const cover: Build = (f, theme) => {
+  const id = "plain-cover", title = line(id, "title", word(f, "title", "A title that says what this is about"), LX, FULL, [72, 64, 56], 2, heading(1.2), theme);
+  const sub = word(f, "subtitle", "One line on who it is for and why now"), meta = word(f, "meta", "Date · Name");
+  return centre(id, stack([title, ...(sub ? [16, line(id, "subtitle", sub, LX, FULL, [28], 2, regular(1.4), theme)] : []),
+    ...(meta ? [40, line(id, "meta", meta, LX, FULL, [20], 1, regular(1.5, { color: "muted" }), theme)] : [])]), "the cover's text");
+};
+
+const LIST_SAMPLE = [["First point", "What it means for the room"], ["Second point", "Why it matters now"], ["Third point", "Why it comes last"]];
+const list: Build = (f, theme) => {
+  const id = "plain-list", n = filled(f) ? Math.max(0, ...Object.keys(f).filter((k) => f[k].trim()).map((k) => Number(/^item-(\d+)/.exec(k)?.[1] ?? 0))) : 3;
+  if (filled(f) && (n < 2 || n > 5)) fail(`insertComponent "${id}": it takes 2 to 5 items (item-1 … item-5), ${n} given`);
+  const sw = semi(theme), gap = n <= 3 ? 64 : n === 4 ? 48 : 32;
+  const items = range(n).map((i) => {
+    const s = LIST_SAMPLE[i] ?? LIST_SAMPLE[0], head = word(f, `item-${i + 1}`, s[0]), desc = word(f, `item-${i + 1}-desc`, s[1]);
+    if (!head) fail(`insertComponent "${id}": item-${i + 1} is empty; give items 1 to ${n} in order`);
+    const h = line(id, `item-${i + 1}`, head, RX, RW, [32], 2, regular(1.4, { weight: sw }), theme);
+    return desc ? stack([h, 8, line(id, `item-${i + 1}-desc`, desc, RX, RW, [26], 2, regular(1.5), theme)]) : h;
+  });
+  const end = word(f, "conclusion", "");
+  return beside(left(id, f, theme), centre(id, stack([gapped(items, gap), ...(end ? [48, line(id, "conclusion", end, RX, RW, [32], 2, regular(1.4, { weight: sw }), theme)] : [])]), "the list"));
+};
+
+const NUMBER_SAMPLE = [["203.3만", "Daily visits, measured"], ["63.1만", "People who asked something"], ["31.0%", "Share of visits that asked"], ["4.2만", "A fourth number"]];
+const numbers: Build = (f, theme) => {
+  const id = "plain-numbers", n = filled(f) ? Math.max(0, ...Object.keys(f).filter((k) => f[k].trim()).map((k) => Number(/^(?:metric|label|sub)-(\d+)$/.exec(k)?.[1] ?? 0))) : 3;
+  if (filled(f) && n > 4) fail(`insertComponent "${id}": it takes 1 to 4 numbers, ${n} given`);
+  const at = lit(f, "focus", n, 0), st = heading(1.2, { weight: semi(theme) });
+  const nums = range(n).map((i) => word(f, `metric-${i + 1}`, NUMBER_SAMPLE[i][0]));
+  nums.forEach((v, i) => { if (!v) fail(`insertComponent "${id}": metric-${i + 1} is empty; give numbers 1 to ${n} in order`); });
+  const w = n === 4 ? 340 : RW, ladder = n === 1 ? [200, 160, 128, 104] : n === 4 ? [72] : [96, 80, 72], fc = faceOf(theme, st);
+  // One size for every number of the slide: the largest at which each fits its box on one line. A figure has no space to
+  // wrap at, so it is measured whole, without the margin a wrapping line keeps (the reference's "120.1만건" at 72 in 340px).
+  const fitsBox = (v: string, z: number) => width(v, z, fc) <= w + optical(z);
+  const size = ladder.find((z) => nums.every((v) => fitsBox(v, z)));
+  if (size === undefined) {
+    const i = nums.findIndex((v) => !fitsBox(v, ladder.at(-1)!)), z = ladder.at(-1)!;
+    fail(`insertComponent "${id}": "metric-${i + 1}" ("${nums[i]}") is ${Math.ceil(width(nums[i], z, fc))}px at ${z}px and its column holds ${w + optical(z)}px on one line; write it shorter (a larger unit: 만, 억, K, M) or split the slide`);
+  }
+  const metric = (i: number, x: number) => {
+    const z = size!, h = Math.ceil(z * 1.2), label = word(f, `label-${i + 1}`, NUMBER_SAMPLE[i][1]), sub = word(f, `sub-${i + 1}`, "");
+    const num: Block = { h, make: (y) => [text(`metric-${i + 1}`, x - optical(z), y, w + optical(z), h, nums[i], { ...st, size: z, ...(at === i + 1 && { color: "accent1" }) })] };
+    return stack([num, ...(label ? [4, line(id, `label-${i + 1}`, label, x, w, [26], 2, regular(1.5), theme)] : []), ...(sub ? [line(id, `sub-${i + 1}`, sub, x, w, [24], 2, regular(1.5, { color: "muted" }), theme)] : [])]);
+  };
+  const block = n === 4 ? gapped([side([metric(0, RX), metric(1, RX + 372)]), side([metric(2, RX), metric(3, RX + 372)])], 48) : gapped(range(n).map((i) => metric(i, RX)), 40);
+  return beside(left(id, f, theme), centre(id, block, "the numbers"));
+};
+
+const statement: Build = (f, theme) => {
+  const id = "plain-statement", claim = line(id, "claim", word(f, "claim", "The one thing to remember, said in a sentence"), LX, FULL, [72, 64, 56, 48], 3, heading(1.3), theme);
+  const by = word(f, "by", ""), explain = word(f, "explain", "");
+  return centre(id, stack([claim, ...(by ? [40, line(id, "by", by, LX, FULL, [28], 2, regular(1.5, { color: "muted" }), theme)] : []),
+    ...(explain ? [28, line(id, "explain", explain, LX, FULL, [24], 4, regular(1.4), theme)] : [])]), "the statement");
+};
+
+/** A figure with thousands separators and a unit after it ("1,700억", "31.0%"): its number, or undefined. */
+const amount = (t: string) => { const m = /^[+]?(\d[\d,]*(?:\.\d+)?|\.\d+)/.exec(t.trim()); return m ? Number(m[1].replace(/,/g, "")) : undefined; };
+const BARS_SAMPLE = "First\t49\nSecond\t47\nThird\t44\tthe one we make\nFourth\t38";
+const bars: Build = (f, theme) => {
+  const id = "plain-bars", sw = semi(theme);
+  const rows = word(f, "bars", BARS_SAMPLE).split("\n").filter((l) => l.trim()).map((l) => l.split("\t").map((c) => c.trim()));
+  if (rows.length < 2 || rows.length > 8) fail(`insertComponent "${id}": "bars" takes 2 to 8 rows (label<TAB>value, a note optional), ${rows.length} given`);
+  const values = rows.map((r, i) => {
+    const v = amount(r[1] ?? "");
+    return v === undefined ? fail(`insertComponent "${id}": row ${i + 1} of "bars" ("${r.join("\\t")}") has no value: write label<TAB>value, the value a number from zero up ("1,700억", "31.0%")`) : v;
+  });
+  const lit = new Set((f.highlight ?? "").split(",").map((s) => Math.round(Number(s))).filter((k) => k >= 1 && k <= rows.length));
+  const nameSt = regular(1.5), valueSt = regular(1.5, { weight: sw }), noteSt = regular(1.5, { color: "muted" });
+  const nf = faceOf(theme, { ...nameSt, size: 24 }), vf = faceOf(theme, { ...valueSt, size: 26 }), tf = faceOf(theme, { ...noteSt, size: 24 });
+  const wide = (t: string, z: number, fc: typeof nf) => Math.ceil(width(t, z, fc) / 0.94);
+  rows.forEach((r, i) => { if (!fits(r[0], 24, 220, 1, nf)) tooLong(id, `bars row ${i + 1}'s label`, r[0], 24, 220, 1, theme, nameSt); });
+  const labelW = Math.min(220, Math.max(...rows.map((r) => wide(r[0], 24, nf)))), x0 = RX + labelW + 16;
+  // Each row's value (12px after its bar) and note fit in the column: the longest bar ends where the tightest row allows.
+  const tail = rows.map((r) => 12 + wide(r[1], 26, vf) + (r[2] ? 12 + wide(r[2], 24, tf) : 0));
+  const top = Math.max(...values) || 1, k = Math.min(...values.map((v, i) => (v > 0 ? (RX + RW - x0 - tail[i]) / v : Infinity)));
+  if (!Number.isFinite(k) || k * top < 120) fail(`insertComponent "${id}": the values and notes leave the longest bar ${Math.max(0, Math.floor(k * top))}px of the ${RX + RW - x0}px after the labels; shorten the notes or the labels`);
+  const bh = rows.length <= 5 ? 48 : 36, pitch = bh + (rows.length <= 5 ? 32 : 24);
+  // A row's words share their bar's top and height, set in its middle (a 36px bar: 7px over and under it), so the row
+  // reads as one line (lint near-align compares tops).
+  const tall = bh === 48 ? 48 : bh + 14, over = (tall - bh) / 2, mid = { verticalAlign: "middle" as const };
+  const rowsBlock: Block = { h: (rows.length - 1) * pitch + bh, make: (y0) => rows.flatMap((r, i) => {
+    const y = y0 + i * pitch, len = Math.round(values[i] * k), on = lit.has(i + 1), vx = x0 + len + 12, vw = wide(r[1], 26, vf);
+    return [
+      text(`name-${i + 1}`, RX, y - over, labelW, tall, r[0], { ...nameSt, size: 24 }, mid),
+      ...(len > 0 ? [rect(`fill-${i + 1}`, x0, y, len, bh, on ? "accent1" : "accent2", { radius: 0 })] : []),
+      // Without a note the value's box runs to the column's end: its right edge then never sits a few px off a bar's.
+      text(`value-${i + 1}`, vx, y - over, r[2] ? vw : RX + RW - vx, tall, r[1], { ...valueSt, size: 26, ...(on && { color: "accent1" }) }, mid),
+      ...(r[2] ? [text(`note-${i + 1}`, vx + vw + 12, y - over, RX + RW - (vx + vw + 12), tall, r[2], { ...noteSt, size: 24 }, mid)] : []),
+    ];
+  }) };
+  const caption = word(f, "caption", "");
+  return beside(left(id, f, theme), centre(id, stack([...(caption ? [line(id, "caption", caption, RX, RW, [24], 2, regular(1.5, { color: "muted" }), theme), 24] : []), rowsBlock]), "the bars"));
+};
+
+const TABLE_SAMPLE = "Task\tFirst\tSecond\nBooking\tDone\tDone\nCertificate\tDone\tFailed\nPayment\tFailed\tFailed";
+const table: Build = (f, theme) => {
+  const id = "plain-table", sw = semi(theme);
+  const rows = word(f, "table", TABLE_SAMPLE).split("\n").filter((l) => l.trim()).map((l) => l.split("\t").map((c) => c.trim()));
+  const C = Math.max(...rows.map((r) => r.length)), B = rows.length - 1;
+  if (C < 2 || C > 5 || B < 2 || B > 6) fail(`insertComponent "${id}": "table" takes a header row and 2 to 6 rows of 2 to 5 tab-separated cells; ${B + 1} rows of up to ${C} cells given`);
+  const headSt = regular(1.5, { color: "muted" }), cellSt = regular(1.5), firstSt = regular(1.5, { weight: sw });
+  const st = (r: number, c: number) => (r === 0 ? { ...headSt, size: 24 } : c === 0 ? { ...firstSt, size: 26 } : { ...cellSt, size: 26 });
+  const need = range(C).map((c) => Math.max(...rows.map((row, r) => Math.ceil(width(row[c] ?? "", st(r, c).size, faceOf(theme, st(r, c))) / 0.94))));
+  const room = RW - 32 * (C - 1) - need.reduce((a, b) => a + b, 0);
+  if (room < 0) fail(`insertComponent "${id}": its cells need ${RW - room}px across at 26px and the column holds ${RW}px, one line each; shorten the widest cells (${need.map((w, c) => `column ${c + 1} ${w}px`).join(", ")}) or split the table`);
+  // The spare width goes to the columns alike; a column of figures only lines up on its right edge.
+  const ws = need.map((w) => w + Math.floor(room / C)), xs = ws.map((_, c) => RX + ws.slice(0, c).reduce((a, b) => a + b + 32, 0));
+  ws[C - 1] = RX + RW - xs[C - 1];
+  const right = range(C).map((c) => c > 0 && rows.slice(1).every((row) => !row[c] || isFigure(row[c])));
+  const block: Block = { h: B * 60 + 39, make: (y0) => rows.flatMap((row, r) => range(C).flatMap((c) => !row[c] ? [] : [
+    text(r === 0 ? `head-${c + 1}` : `cell-${r}-${c + 1}`, xs[c], y0 + r * 60 + (r === 0 ? 2 : 0), ws[c], r === 0 ? 36 : 39, row[c], { ...st(r, c), ...(right[c] && { align: "right" as const }) }),
+  ])) };
+  return beside(left(id, f, theme), centre(id, block, "the table"));
+};
+
+const picture: Build = (f, theme) => {
+  const id = "plain-image", caption = word(f, "caption", "");
+  const pic: Block = { h: 480, make: (y) => [image("image", RX, y, RW, 480, { fit: "contain", radius: 0 })] };
+  return beside(left(id, f, theme), centre(id, stack([pic, ...(caption ? [12, line(id, "caption", caption, RX, RW, [22], 2, regular(1.5, { color: "muted" }), theme)] : [])]), "the picture and its caption"));
+};
+
+const SOURCES_SAMPLE = "Publisher, “Title of the article” (2026.12.15)\nAgency, report name (2026.12.18)\nOwn measurement, how and when";
+const sources: Build = (f, theme) => {
+  const id = "plain-sources", st = regular(1.5), fc = faceOf(theme, { ...st, size: 20 });
+  const lines = word(f, "sources", SOURCES_SAMPLE).split("\n").map((l) => l.trim()).filter(Boolean);
+  const taken = lines.map((l) => textLines(l, 20, RW * 0.94, fc)), total = taken.reduce((a, b) => a + b, 0);
+  if (total > 10) fail(`insertComponent "${id}": the sources take ${total} lines at 20px and the slide holds 10; shorten them or put the rest on a second sources slide`);
+  const entries = lines.map((l, i) => { const h = Math.ceil(20 * 1.5 * Math.max(1, textLines(l, 20, RW, fc))); return { h, make: (y: number) => [text(`sources-${i + 1}`, RX, y, RW, h, l, { ...st, size: 20 })] }; });
+  return beside(left(id, f, theme), centre(id, gapped(entries, 12), "the sources"));
+};
+
+// Slots past the preview's (it draws three items, three numbers) and the words each slot holds at its smallest size.
+const items = (from: number, to: number) => range(to - from + 1).flatMap((i) => [`item-${from + i}`, `item-${from + i}-desc`]);
+const LEFT_LIMITS = { title: [27, 45, 3], note: [30, 50, 2], explain: [60, 100, 4] } as Record<string, [number, number, number]>;
+const ALL = /^/; // every slot keeps the line height its build set (Hangul included)
+const own = (c: Component, colors: Record<string, string> = {}): Component => ({ ...c, colors: { accent2: "#757575", accent3: "#e6e6e6", ...colors } });
+export const PLAIN_COMPONENTS: Component[] = [
+  own(adaptive("plain-cover", "Plain cover", "the house style's cover: the title large on the left, a subtitle under it, one grey meta line (a date and a name); nothing else", cover,
+    { kind: "slide", required: ["title"], leading: ALL, limits: { title: [38, 66, 2], subtitle: [78, 134, 2], meta: [54, 94, 1] } })),
+  own(adaptive("plain-list", "Plain list", "the house style's list: the title, a grey note and the explaining text on the left; two to five items on the right, item-N's first line its head (SemiBold) and its next lines (or item-N-desc) the description, up to two lines; conclusion optional under them", list,
+    { kind: "slide", required: ["title", "item-1"], leading: ALL, slots: ["note", "conclusion", ...items(4, 5)], aliases: Object.fromEntries(range(5).map((i) => [`item-${i + 1}`, [`item-${i + 1}`, `item-${i + 1}-desc`]])),
+      limits: { ...LEFT_LIMITS, "item-1..5": [42, 74, 2], "item-1..5-desc": [52, 90, 2], conclusion: [42, 74, 2] } })),
+  own(adaptive("plain-numbers", "Plain numbers", "the house style's numbers: the title block on the left; one to four numbers on the right, each with label-N under it (a second line, or sub-N, in grey): one at 200px, two or three stacked at 96, four 2 × 2 at 72; write the unit as part of the number (\"203.3만\", \"31.0%\"), set at its size; focus (1 = first) sets that number apart, none by default", numbers,
+    { kind: "slide", required: ["title", "metric-1"], leading: ALL, slots: ["note", "metric-4", "label-4", ...range(4).map((i) => `sub-${i + 1}`), "focus"], aliases: Object.fromEntries(range(4).map((i) => [`label-${i + 1}`, [`label-${i + 1}`, `sub-${i + 1}`]])),
+      limits: { ...LEFT_LIMITS, "metric-1..4": [9, 13, 1], "label-1..4": [52, 90, 2] } })),
+  own(adaptive("plain-statement", "Plain statement", "the house style's one sentence across the slide (72px down to 48, up to three lines); by: who said it, when it is a quotation (write the quotation marks yourself); explain: one or two lines under it; also the close", statement,
+    { kind: "slide", required: ["claim"], leading: ALL, slots: ["by", "explain"], limits: { claim: [66, 117, 3], by: [78, 134, 2], explain: [176, 300, 4] } })),
+  own(adaptive("plain-bars", "Plain bars", "the house style's bars: the title block on the left; fill \"bars\" with 2 to 8 tab-separated rows label<TAB>value (a short note optional as a third field), values from zero (\"1,700억\", \"31.0%\"); highlight: the rows set apart (\"3\" or \"3,4\"), grey otherwise; caption optional over them. The rows draw name-N, fill-N, value-N and note-N", bars,
+    { kind: "slide", required: ["title", "bars"], leading: ALL, slots: ["note", "caption", "bars", "highlight"], keep: /^(name|value|note)-\d+$/, limits: { ...LEFT_LIMITS, caption: [58, 98, 2] } })),
+  own(adaptive("plain-table", "Plain table", "the house style's table: the title block on the left; fill \"table\" with tab-separated rows, the first the header (grey), then 2 to 6 rows of 2 to 5 cells, one line each; the first column SemiBold, columns of figures right-aligned; no rules, no fills. The cells draw head-N and cell-R-C", table,
+    { kind: "slide", required: ["title", "table"], leading: ALL, slots: ["note", "table"], keep: /^(head-\d+|cell-\d+-\d+)$/, limits: LEFT_LIMITS })),
+  own(adaptive("plain-image", "Plain image", "the house style's picture: the title block on the left; the image in the right column (up to 480px tall, whole, not cropped); caption optional under it", picture,
+    { kind: "slide", required: ["title"], leading: ALL, slots: ["note", "caption"], limits: { ...LEFT_LIMITS, caption: [62, 106, 2] } })),
+  own(adaptive("plain-sources", "Plain sources", "the house style's last slide: a title (\"출처\") on the left, every source on the right, one a line (\"sources\", up to 10 lines at 20px); each slide's own sources go in its notes. The lines draw sources-N", sources,
+    { kind: "slide", required: ["title", "sources"], leading: ALL, slots: ["note", "explain", "sources"], keep: /^sources-\d+$/, limits: { title: [27, 45, 3], sources: [340, 590, 10] } })),
+];

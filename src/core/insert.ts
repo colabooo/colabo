@@ -501,7 +501,7 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
     if (!slots.includes(slot)) fail(`insertComponent: component '${c.id}' has no text slot '${slot}'; slots: ${slots.join(", ")}`);
     if (fieldSlots.has(slot)) continue;
     // A number slot (metric-N, number) sets a unit after its digits at half size: "38%", "1.2억".
-    const unit = (/^(metric-\d+|price-\d+|number|figure)$/.test(slot) || (c.id === "bar-compare" && /^value-\d+$/.test(slot)) || (c.id === "before-after" && /^(before|after)$/.test(slot) && isFigure(given[slot] ?? ""))) && design.roles?.[slot] !== "label"; // a small kicker keeps its unit whole
+    const unit = (/^(metric-\d+|price-\d+|number|figure)$/.test(slot) || (c.id === "bar-compare" && /^value-\d+$/.test(slot)) || (c.id === "before-after" && /^(before|after)$/.test(slot) && isFigure(given[slot] ?? ""))) && design.roles?.[slot] !== "label" && !c.id.startsWith("plain-"); // a small kicker keeps its unit whole; the house style writes it at the number's size
     fillIn(slot, (el) => (el.type === "text" || el.type === "shape" ? { ...el, paragraphs: withText(el.paragraphs ?? [], unit && typeof value !== "string" ? unitRuns(value, el.paragraphs?.[0]?.runs[0]?.size) : value, { unit }).map((p) => (c.leading?.test(slot) && el.paragraphs?.[0]?.lineHeight !== undefined ? { ...p, lineHeight: el.paragraphs[0].lineHeight } : p)) }
       // A table slot takes tab-separated rows, staying above the foot band (y 624).
       // A built-in's ruled table with few rows opens them up to reach 70% of the height (y 504); in a box its height,

@@ -2,6 +2,7 @@
 import { roleLadder } from "../../kb";
 import { wideOf, roleStyle, centres, faceOf, fits, numberWidth, sizeFor, most, koLh, hangulIn, type Role, type Style } from "./type";
 import { text, rect, line, dot, image, display, title, number, lead, body, label, caption, centredBlock, def, adaptive, filled, count, range, capOf, centred, columns, sourceLine, RATIO, smallRead, roleSize, valueOf, ownTitle, underTitle, lit, reachOf, type Component, type DefOpts } from "./parts";
+import { PLAIN_COMPONENTS } from "./plain";
 import { metricGrid, processLayout, timelineLayout, labelList, ruledTable, showCover, showStatement, statementBuild, showSection, HERO_ROLES, heroStat, chartFocusShow, statementCenter, featureName, focusList, barCompare, recapGrid, agendaProgress, closingLine, headBand, kpiVerdict, exhibit, screenZoom, specCallout, productStage, quoteOnImage, availability, comparisonLayout, specList, beforeAfter, chartPair, chartFocus, splitImage, sectionPanel, closingPage, reportPage, teamList, pricing, bento, quoteSize } from "./layouts";
 
 const CALLOUT_PREVIEW = [
@@ -18,6 +19,8 @@ const QUOTE_PREVIEW = [
 const TABLE_OPTS = ["table-emphasis", "table-columns", "table-align", "focus"];
 const METRIC_OPTS: DefOpts = { slots: ["focus", "title", "size", "variant"], twoTone: /^label-\d+$/, required: ["metric-1"], centre: "body", heads: ["title"] };
 export const BUILTIN_COMPONENTS: Component[] = [
+  // ---- the house style (recipe plain), first: the default ----
+  ...PLAIN_COMPONENTS,
   // ---- whole-slide layouts: the deck's skeleton (open, turn, prove, close) ----
   def("cover", "Cover", "title set large and low, subtitle, hairline, meta lines; image: a photo behind it all, under a scrim", [
     // Tall enough for the label role of a shown deck (32px, Hangul line height 1.4), still in the head band (y ≤ 64),

@@ -12,7 +12,7 @@ const SKILLS: [(&str, &str); 4] = [
 ];
 
 /// The design knowledge base each skill links to (kb/), copied beside its SKILL.md.
-const KB: [(&str, &str); 12] = [
+const KB: [(&str, &str); 13] = [
     ("colabo-design/kb/principles.md", include_str!("../../skills/colabo-design/kb/principles.md")),
     ("colabo-design/kb/layouts.md", include_str!("../../skills/colabo-design/kb/layouts.md")),
     ("colabo-design/kb/numbers.md", include_str!("../../skills/colabo-design/kb/numbers.md")),

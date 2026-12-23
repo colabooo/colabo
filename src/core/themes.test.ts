@@ -15,14 +15,13 @@ describe("built-in themes", () => {
       expect(contrastRatio(c.text, c.bg)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(c.text, c.surface)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(c.muted, c.bg)).toBeGreaterThanOrEqual(4.5);
-      // plain sets no text on a surface fill (house style: nothing behind text), and its muted #757575 on #f2f2f2 is 4.1.
+      // plain's layouts set no text on a surface fill (house style: nothing behind text); its muted #757575 on #f2f2f2 is 4.1.
       if (id !== "plain") expect(contrastRatio(c.muted, c.surface)).toBeGreaterThanOrEqual(4.5);
       // Accent as text on the background, and white or bg-coloured text on an accent fill.
       expect(contrastRatio(c.accent1, c.bg)).toBeGreaterThanOrEqual(4.5);
       expect(Math.max(contrastRatio("#ffffff", c.accent1), contrastRatio(c.bg, c.accent1))).toBeGreaterThanOrEqual(4.5);
       // Chart series and pie slices are graphics: 3:1 (WCAG 1.4.11).
-      // plain's accent3 is its pale grey (#e6e6e6, house style), set by hand where it is used: not a chart series tone.
-      for (const a of id === "plain" ? [c.accent2] : [c.accent2, c.accent3]) expect(contrastRatio(a, c.bg)).toBeGreaterThanOrEqual(3);
+      for (const a of [c.accent2, c.accent3]) expect(contrastRatio(a, c.bg)).toBeGreaterThanOrEqual(3);
     });
     it(`${id}: surface panels stand out from the background`, () => {
       // CIE L* step; a dark background needs a bigger one to read as a panel (harbor's ~7 does, 5.7 did not).

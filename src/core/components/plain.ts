@@ -203,7 +203,7 @@ const sources: Build = (f, theme) => {
 const items = (from: number, to: number) => range(to - from + 1).flatMap((i) => [`item-${from + i}`, `item-${from + i}-desc`]);
 const LEFT_LIMITS = { title: [27, 45, 3], note: [30, 50, 2], explain: [60, 100, 4] } as Record<string, [number, number, number]>;
 const ALL = /^/; // every slot keeps the line height its build set (Hangul included)
-const own = (c: Component, colors: Record<string, string> = {}): Component => ({ ...c, colors: { accent2: "#757575", accent3: "#e6e6e6", ...colors } });
+const own = (c: Component, colors: Record<string, string> = {}): Component => ({ ...c, colors: { accent2: "#757575", accent3: "#949494", ...colors } });
 export const PLAIN_COMPONENTS: Component[] = [
   own(adaptive("plain-cover", "Plain cover", "the house style's cover: the title large on the left, a subtitle under it, one grey meta line (a date and a name); nothing else", cover,
     { kind: "slide", required: ["title"], leading: ALL, limits: { title: [38, 66, 2], subtitle: [78, 134, 2], meta: [54, 94, 1] } })),

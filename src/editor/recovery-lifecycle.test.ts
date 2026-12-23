@@ -64,11 +64,11 @@ it("writes edits of a saved document and clears after undo to clean", async () =
 
 it("does not clear newer edits when an older save completes", async () => {
   add(); const written = getState().deck;
-  add(); markSaved("/saved.colabo", written);
+  add(); markSaved("/saved.colabo", written, "8:64");
   await flushRecovery();
   expect(calls("recovery_clear")).toHaveLength(0);
   expect((await latest()).deck).toEqual(getState().deck);
-  expect((await latest()).filePath).toBe("/saved.colabo");
+  expect(await latest()).toMatchObject({ filePath: "/saved.colabo", fileStamp: "8:64" });
 });
 
 it("skips a superseded encode and flushes the newest deck", async () => {

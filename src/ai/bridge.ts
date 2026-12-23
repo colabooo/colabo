@@ -6,7 +6,7 @@ import { mixLine, outline, styleLine, viewLine } from "../core/outline";
 import { mendedIn } from "../core/file";
 import { listComponents } from "../core/components";
 import { loadLibrary, unreadable } from "../editor/library";
-import { pathExists, readDeckFile, writeDeckFile } from "../editor/fileio";
+import { fileStamp, isFileChanged, pathExists, readDeckFile, writeDeckFile } from "../editor/fileio";
 import { videoJob } from "../export/video";
 import { flushRecovery } from "../editor/recovery-lifecycle";
 import { encodeCarried } from "../editor/carry";
@@ -93,11 +93,12 @@ export async function handleTool(tool: string, args: any, agent?: Agent, free?: 
       const blocked = replaceBlocked();
       if (blocked) return blocked;
       const before = getState();
+      const stamp = await fileStamp(args.path); // before the read: a write in between then shows at the next save
       const deck = await readDeckFile(args.path);
       const late = replaceBlocked(); // the user may have started editing during the read
       if (late) return late;
       if (getState().documentGeneration !== before.documentGeneration || getState().deck !== before.deck) return err("interrupted: the document changed while opening; retry");
-      setDeck(deck, args.path);
+      setDeck(deck, args.path, stamp);
       remember(getState().deck.slides, agent?.key);
       const mended = mendedIn(deck);
       return ok([outline(getState().deck), fileLine(getState()), ...(mended.length ? [`The file held numbers no element has, mended as it opened (not saved yet; look at these):\n${mended.map((m) => `- ${m}`).join("\n")}`] : [])].join("\n"));
@@ -109,17 +110,22 @@ export async function handleTool(tool: string, args: any, agent?: Agent, free?: 
       if (!isDeckPath(path)) return err("deck_save: path must end with .colabo");
       const bad = pathError("deck_save", path);
       if (bad) return bad;
-      const { deck, documentGeneration, filePath } = getState();
+      const { deck, documentGeneration, filePath, fileStamp: stamp } = getState();
       // The open file by another spelling is the open file.
       if (filePath && path !== filePath && (await sameFile(path, filePath))) path = filePath;
       if (path !== filePath && args.overwrite !== true && await pathExists(path)) return err(`deck_save: ${path} exists; pass overwrite: true to replace it`);
       if (getState().documentGeneration !== documentGeneration) return err("interrupted: the document changed while saving; retry");
-      await writeDeckFile(path, deck);
+      let written: string | null;
+      try { written = await writeDeckFile(path, deck, path === filePath && args.overwrite !== true ? stamp : null); }
+      catch (e) {
+        if (isFileChanged(e)) return err(`file_changed: ${path} changed on disk since it was opened or last saved; save under another path, or pass overwrite: true to replace it`);
+        throw e;
+      }
       // The user's Ctrl+S must keep writing their file, so a save elsewhere is only a copy.
       if (filePath && path !== filePath)
         return ok(`Saved a COPY only: what was written to ${path} is a copy of the open document, ${filePath} [${getState().documentId}] (${deck.slides.length} slide${deck.slides.length === 1 ? "" : "s"}). ${filePath} is still the open one${getState().dirty ? " (unsaved changes kept)" : ""}: apply, render and deck_save with no path go on working on it, not on ${path}`);
       if (getState().documentGeneration === documentGeneration) {
-        markSaved(path, deck);
+        markSaved(path, deck, written);
         await flushRecovery();
       }
       return ok(`Saved to ${path} [${getState().documentId}]`);

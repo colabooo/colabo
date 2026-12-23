@@ -85,7 +85,7 @@ export async function initializeRecovery(ask = true): Promise<void> {
     return;
   }
   if (!recovered) return;
-  if (!ask || await askUser(t("recoverUnsaved"))) restoreDeck(recovered.deck, recovered.filePath);
+  if (!ask || await askUser(t("recoverUnsaved"))) restoreDeck(recovered.deck, recovered.filePath, recovered.fileStamp);
   else await setAside("discarded");
 }
 
@@ -115,7 +115,7 @@ export function flushRecovery(): Promise<void> {
       const generation = revision;
       if (completed === generation) continue;
       const s = getState(), deck = withPendingEdit(s);
-      const bytes = s.dirty || deck !== s.deck ? await encodeRecovery(deck, s.filePath) : null;
+      const bytes = s.dirty || deck !== s.deck ? await encodeRecovery(deck, s.filePath, s.fileStamp) : null;
       if (active !== task || generation !== revision) continue;
       await store(async () => {
         if (active !== task || generation !== revision) return;
@@ -145,7 +145,7 @@ export function startRecovery(onError: (message: string | null) => void): () => 
   };
   const off = subscribe(() => {
     const next = getState();
-    const changed = next.deck !== previous.deck || next.dirty !== previous.dirty || next.filePath !== previous.filePath || next.documentGeneration !== previous.documentGeneration;
+    const changed = next.deck !== previous.deck || next.dirty !== previous.dirty || next.filePath !== previous.filePath || next.fileStamp !== previous.fileStamp || next.documentGeneration !== previous.documentGeneration;
     previous = next;
     if (changed) schedule();
   });

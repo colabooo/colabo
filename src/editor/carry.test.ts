@@ -15,7 +15,7 @@ describe("a page reload carries the editor's state (r2: the web process is recyc
     const done = (r: { ok: boolean; message?: string }) => expect(r.ok ? "" : r.message).toBe("");
     done(commit([{ op: "add", slide: 0, element: { type: "image", name: "photo", assetId: id, x: 0, y: 0, w: 640, h: 360, fit: "fill" } }]));
     done(commit([{ op: "addSlide" }]));
-    markSaved("/docs/talk.colabo", getState().deck); // saved after two steps
+    markSaved("/docs/talk.colabo", getState().deck, "5:120"); // saved after two steps
     done(commit([{ op: "add", slide: 1, element: { type: "text", name: "t", x: 80, y: 80, w: 400, h: 60, paragraphs: [{ runs: [{ text: "가나다" }] }] } }]));
     done(commit([{ op: "addSlide" }]));
     undo(); // one step on the redo stack
@@ -34,7 +34,7 @@ describe("a page reload carries the editor's state (r2: the web process is recyc
     const s = getState();
     expect(json(s.deck)).toBe(json(before.deck));
     expect([s.history.past.length, s.history.future.length]).toEqual([3, 1]);
-    expect([s.filePath, s.dirty, s.slide, s.documentGeneration, s.documentId]).toEqual(["/docs/talk.colabo", true, 1, before.documentGeneration, before.documentId]);
+    expect([s.filePath, s.fileStamp, s.dirty, s.slide, s.documentGeneration, s.documentId]).toEqual(["/docs/talk.colabo", "5:120", true, 1, before.documentGeneration, before.documentId]);
     expect(getAsset(id)?.bytes).toEqual(WIDE_PNG);
     // Slides untouched between steps stay one object, as copy-on-write left them.
     expect(s.history.past[2].slides[0]).toBe(s.deck.slides[0]);

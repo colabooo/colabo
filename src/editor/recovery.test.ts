@@ -17,12 +17,18 @@ const envelope = (metadata: unknown = { version: 1, filePath: null }, document =
 it.each([null, "/tmp/deck.colabo", "C:\\Decks\\한글.colabo"])("round-trips a deck with filePath %s", async (filePath) => {
   const deck = newDeck();
   const bytes = await encodeRecovery(deck, filePath);
-  expect(await decodeRecovery(bytes)).toEqual({ deck, filePath });
+  expect(await decodeRecovery(bytes)).toEqual({ deck, filePath, fileStamp: null });
   const files = unzipSync(bytes);
   expect(Object.keys(files).sort()).toEqual(["document.colabo", "recovery.json"]);
   expect(unzipSync(files["document.colabo"])).toEqual(unzipSync(encodeDeck(deck, getAsset)));
   // ZIP local-file header compression method: the outer envelope stores its members.
   expect(new DataView(bytes.buffer, bytes.byteOffset).getUint16(8, true)).toBe(0);
+});
+
+it("round-trips the file's stamp, and a draft from before stamps loads without one", async () => {
+  const deck = newDeck();
+  expect((await decodeRecovery(await encodeRecovery(deck, "/tmp/deck.colabo", "17:4096"))).fileStamp).toBe("17:4096");
+  expect(await decodeRecovery(envelope({ version: 1, filePath: "/tmp/deck.colabo" }))).toMatchObject({ filePath: "/tmp/deck.colabo", fileStamp: null });
 });
 
 it("restores actual nested image bytes after the registry has been cleared", async () => {
@@ -31,7 +37,7 @@ it("restores actual nested image bytes after the registry has been cleared", asy
   if (!r.ok) throw new Error(r.message);
   const bytes = await encodeRecovery(r.deck, "/tmp/images.colabo");
   clearAssets();
-  expect(await decodeRecovery(bytes)).toEqual({ deck: r.deck, filePath: "/tmp/images.colabo" });
+  expect(await decodeRecovery(bytes)).toEqual({ deck: r.deck, filePath: "/tmp/images.colabo", fileStamp: null });
   expect(getAsset(assetId)!.bytes).toEqual(WIDE_PNG);
 });
 

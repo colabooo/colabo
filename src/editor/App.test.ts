@@ -7,7 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { Canvas } from "./Canvas";
 import { App } from "./App";
-import { readDeckFile, writeDeckFile } from "./fileio";
+import { fileStamp, readDeckFile, writeDeckFile } from "./fileio";
 import { commit, getState, select, setAi, setDeck, setEditing, setScope } from "./store";
 const setScopeNull = () => setScope(null);
 import { newDeck } from "../core/model";
@@ -22,7 +22,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({onCloseRequested: async (fn: typeof native.close) => {native.close=fn;return () => {};}}) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ask: vi.fn(), message: vi.fn(), open: vi.fn(), save: vi.fn()}));
-vi.mock("./fileio", () => ({readDeckFile: vi.fn(), writeDeckFile: vi.fn()}));
+vi.mock("./fileio", async (orig) => ({...(await orig<typeof import("./fileio")>()), readDeckFile: vi.fn(), writeDeckFile: vi.fn(), fileStamp: vi.fn()}));
 vi.mock("./Canvas", () => ({Canvas: vi.fn(() => null)}));
 vi.mock("./Inspector", () => ({Inspector: () => null}));
 vi.mock("./SlideList", () => ({SlideList: () => null}));
@@ -37,7 +37,7 @@ const key = (key: string) => act(async () => {window.dispatchEvent(new KeyboardE
 beforeEach(async () => {
   vi.clearAllMocks(); vi.mocked(Canvas).mockReturnValue(createElement("div")); Object.assign(window, {__TAURI_INTERNALS__:{}});
   vi.mocked(invoke).mockResolvedValue(null); vi.mocked(ask).mockResolvedValue(true); vi.mocked(message).mockResolvedValue("Don't Save");
-  vi.mocked(readDeckFile).mockResolvedValue(newDeck()); vi.mocked(writeDeckFile).mockResolvedValue();
+  vi.mocked(readDeckFile).mockResolvedValue(newDeck()); vi.mocked(writeDeckFile).mockResolvedValue(null); vi.mocked(fileStamp).mockResolvedValue(null);
   setDeck(newDeck(),null); setEditing(null);
   host=document.body.appendChild(document.createElement("div"));
   await act(async () => {root=createRoot(host);root.render(createElement(App));});
@@ -130,10 +130,33 @@ it("Ctrl+Shift+S always asks for a path, then saves there and flushes recovery",
   act(() => setDeck(newDeck(), "/orig.colabo")); add();
   await act(async () => {window.dispatchEvent(new KeyboardEvent("keydown", {key:"S",code:"KeyS",ctrlKey:true,shiftKey:true,bubbles:true}));});
   expect(save).toHaveBeenCalledWith(expect.objectContaining({defaultPath:"/orig.colabo"}));
-  expect(writeDeckFile).toHaveBeenCalledWith("/copy.colabo", getState().deck);
+  expect(writeDeckFile).toHaveBeenCalledWith("/copy.colabo", getState().deck, null);
   expect(getState().filePath).toBe("/copy.colabo"); expect(getState().dirty).toBe(false);
   vi.mocked(save).mockClear(); await key("s");
-  expect(save).not.toHaveBeenCalled(); expect(writeDeckFile).toHaveBeenLastCalledWith("/copy.colabo", getState().deck);
+  expect(save).not.toHaveBeenCalled(); expect(writeDeckFile).toHaveBeenLastCalledWith("/copy.colabo", getState().deck, null);
+});
+
+it("saving over the open file asks when another program changed it, and cancel writes nothing", async () => {
+  vi.mocked(open).mockResolvedValue("/mine.colabo"); vi.mocked(fileStamp).mockResolvedValue("1:10");
+  await act(async () => {window.dispatchEvent(new KeyboardEvent("keydown", {key:"o",code:"KeyO",ctrlKey:true,bubbles:true}));});
+  expect(getState()).toMatchObject({filePath:"/mine.colabo", fileStamp:"1:10"});
+  add();
+  // The file changed on disk: the checked write refuses.
+  vi.mocked(writeDeckFile).mockImplementation(async (_p, _d, expect) => { if (expect === "1:10") throw "file_changed: /mine.colabo: changed"; return "3:30"; });
+  vi.mocked(ask).mockResolvedValueOnce(false);
+  await key("s");
+  expect(ask).toHaveBeenCalledOnce(); expect(writeDeckFile).toHaveBeenCalledOnce();
+  expect(writeDeckFile).toHaveBeenLastCalledWith("/mine.colabo", getState().deck, "1:10");
+  expect(getState()).toMatchObject({dirty:true, fileStamp:"1:10"});
+  // Overwrite: written without the check, and the stamp is the new file's.
+  vi.mocked(ask).mockResolvedValueOnce(true);
+  await key("s");
+  expect(writeDeckFile).toHaveBeenLastCalledWith("/mine.colabo", getState().deck);
+  expect(getState()).toMatchObject({dirty:false, fileStamp:"3:30"});
+  // The next save checks against that stamp and needs no question.
+  vi.mocked(ask).mockClear(); add(); await key("s");
+  expect(writeDeckFile).toHaveBeenLastCalledWith("/mine.colabo", getState().deck, "3:30");
+  expect(ask).not.toHaveBeenCalled(); expect(getState().dirty).toBe(false);
 });
 
 it("save-as from the file menu keeps the document guard when the deck is replaced during its dialog", async () => {
@@ -148,10 +171,10 @@ it("save-as from the file menu keeps the document guard when the deck is replace
 });
 
 it("a late save never marks a replacement saved and an older save retains newer recovery", async () => {
-  const writing=deferred<void>(); vi.mocked(save).mockResolvedValue("/old.colabo");
+  const writing=deferred<string | null>(); vi.mocked(save).mockResolvedValue("/old.colabo");
   vi.mocked(writeDeckFile).mockReturnValueOnce(writing.promise);
   add(); await key("s"); act(() => setDeck(newDeck(),null)); add(); const deck=getState().deck;
-  await act(async () => writing.resolve());
+  await act(async () => writing.resolve(null));
   expect(getState()).toMatchObject({deck,filePath:null,dirty:true});
   await flushRecovery(); expect(vi.mocked(invoke).mock.calls.some(([name])=>name==="recovery_write")).toBe(true);
 });
@@ -181,16 +204,16 @@ it("beforeunload requests a dirty snapshot without treating reload as discard", 
 });
 
 it("keeps a newer revision dirty and recoverable when its earlier save completes", async () => {
-  const writing=deferred<void>(); vi.mocked(save).mockResolvedValue("/saved.colabo");
+  const writing=deferred<string | null>(); vi.mocked(save).mockResolvedValue("/saved.colabo");
   vi.mocked(writeDeckFile).mockReturnValueOnce(writing.promise);
   add(); await key("s"); add(); const deck=getState().deck;
-  await act(async () => writing.resolve());
+  await act(async () => writing.resolve(null));
   expect(getState()).toMatchObject({deck,filePath:"/saved.colabo",dirty:true});
   const {decodeRecovery}=await import("./recovery");
   const writes=vi.mocked(invoke).mock.calls.filter(([name])=>name==="recovery_write");
   expect(writes.length).toBeGreaterThan(0);
   const data = writes.at(-1)![1] as Uint8Array;
-  expect(await decodeRecovery(new Uint8Array(data))).toEqual({deck,filePath:"/saved.colabo"});
+  expect(await decodeRecovery(new Uint8Array(data))).toEqual({deck,filePath:"/saved.colabo",fileStamp:null});
 });
 
 it("awaits the latest snapshot before a reload shortcut navigates", async () => {
@@ -220,7 +243,7 @@ it("asks Save / Don't Save / Cancel with Save as the first (default) button", as
 it("Save in the close prompt saves (Save As when untitled), then closes", async () => {
   add(); vi.mocked(message).mockResolvedValue("Save"); vi.mocked(save).mockResolvedValue("/new.colabo");
   await act(async()=>native.close!({preventDefault:vi.fn()}));
-  expect(save).toHaveBeenCalledOnce(); expect(writeDeckFile).toHaveBeenCalledWith("/new.colabo", getState().deck);
+  expect(save).toHaveBeenCalledOnce(); expect(writeDeckFile).toHaveBeenCalledWith("/new.colabo", getState().deck, null);
   expect(getState()).toMatchObject({filePath: "/new.colabo", dirty: false});
   expect(invoke).toHaveBeenCalledWith("finish_close");
   expect(names()).not.toContain("recovery_set_aside");
@@ -241,7 +264,7 @@ it("Save in the open prompt saves before choosing the next deck", async () => {
   act(() => setDeck(newDeck(), "/orig.colabo")); add(); const edited=getState().deck;
   vi.mocked(message).mockResolvedValue("Save"); vi.mocked(open).mockResolvedValue("/next.colabo");
   await key("o");
-  expect(writeDeckFile).toHaveBeenCalledWith("/orig.colabo", edited);
+  expect(writeDeckFile).toHaveBeenCalledWith("/orig.colabo", edited, null);
   expect(vi.mocked(writeDeckFile).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(open).mock.invocationCallOrder[0]);
   expect(getState()).toMatchObject({filePath: "/next.colabo", dirty: false});
   expect(names()).not.toContain("recovery_set_aside");
@@ -406,7 +429,7 @@ it("returns focus to the file-menu button after Save is chosen", async () => {
   vi.mocked(save).mockResolvedValue("/saved.colabo");
   await act(async () => fileMenu().click());
   await act(async () => menuItem("Save").click());
-  expect(writeDeckFile).toHaveBeenCalledWith("/saved.colabo", getState().deck);
+  expect(writeDeckFile).toHaveBeenCalledWith("/saved.colabo", getState().deck, null);
   expect(document.activeElement).toBe(fileMenu());
 });
 
@@ -418,7 +441,7 @@ it("routes the native Save As menu item to one save-as dialog", async () => {
   await act(async () => {callback!({event:"menu",id:1,payload:"saveAs"});});
   expect(save).toHaveBeenCalledOnce();
   expect(save).toHaveBeenCalledWith(expect.objectContaining({defaultPath:"/orig.colabo"}));
-  expect(writeDeckFile).toHaveBeenCalledOnce(); expect(writeDeckFile).toHaveBeenCalledWith("/copy.colabo", getState().deck);
+  expect(writeDeckFile).toHaveBeenCalledOnce(); expect(writeDeckFile).toHaveBeenCalledWith("/copy.colabo", getState().deck, null);
 });
 
 // The errors an import really throws, reported the way the editor reports them.

@@ -65,6 +65,7 @@ export type State = {
   preview: Record<string, Record<string, unknown>> | null;
   ai: AiState;
   filePath: string | null;
+  fileStamp: string | null; // the file as last opened or saved here (fileio fileStamp); null: no check before saving over it
   dirty: boolean;
   imagesBusy: boolean;
   presenting: boolean;
@@ -89,6 +90,7 @@ let state: State = {
   preview: null,
   ai: { paused: false, speed: "watch", follow: true, cursor: null, selection: [], marks: {}, current: "", agent: { name: null }, job: null, lastJob: null },
   filePath: null,
+  fileStamp: null,
   dirty: false,
   imagesBusy: false,
   presenting: false,
@@ -184,14 +186,14 @@ export function redo() {
   if (r) set({ ...withDeck(r.deck), history: r.h, dirty: r.deck !== saved });
 }
 
-function replaceDeck(deck: Deck, filePath: string | null, dirty: boolean) {
+function replaceDeck(deck: Deck, filePath: string | null, dirty: boolean, fileStamp: string | null) {
   clearAssets(new Set([...referencedAssets(deck), ...clipboardAssets(), ...componentAssets()]));
   saved = dirty ? null : deck;
-  set({ deck, documentGeneration: state.documentGeneration + 1, documentId: newId("d"), filePath, history: H.emptyHistory(), dirty, slide: 0, selection: [], scope: null, editing: null, tableCell: null, interaction: null, preview: null, previewing: false });
+  set({ deck, documentGeneration: state.documentGeneration + 1, documentId: newId("d"), filePath, fileStamp, history: H.emptyHistory(), dirty, slide: 0, selection: [], scope: null, editing: null, tableCell: null, interaction: null, preview: null, previewing: false });
 }
 /** A deck opened or made; one its file had to be mended for (core/file mendedIn) has unsaved changes. */
-export const setDeck = (deck: Deck, filePath: string | null) => replaceDeck(deck, filePath, mendedIn(deck).length > 0);
-export const restoreDeck = (deck: Deck, filePath: string | null) => replaceDeck(deck, filePath, true);
+export const setDeck = (deck: Deck, filePath: string | null, fileStamp: string | null = null) => replaceDeck(deck, filePath, mendedIn(deck).length > 0, fileStamp);
+export const restoreDeck = (deck: Deck, filePath: string | null, fileStamp: string | null = null) => replaceDeck(deck, filePath, true, fileStamp);
 // A live Inspector scrub is abandoned with its preview.
 export const setSlide = (slide: number) =>
   set({ slide, selection: [], scope: null, editing: null, tableCell: null, preview: null, previewing: false, ...(state.interaction?.kind === "scrub" && { interaction: null }) });
@@ -271,15 +273,15 @@ export const setMark = (key: string, partial: Partial<AgentMark>) =>
   state.ai.marks[key] && set({ ai: { ...state.ai, marks: { ...state.ai.marks, [key]: { ...state.ai.marks[key], ...partial } } } });
 /** What a page reload carries over (ai/bridge recycles the page between calls): the deck, its undo history (`decks`:
  * the deck, then past, then future), which of them is the saved one (-1: none), the file and where the user is. */
-export type Carried = Pick<State, "filePath" | "dirty" | "slide" | "mode" | "documentGeneration" | "documentId"> & { decks: Deck[]; past: number; saved: number; ai: Pick<AiState, "paused" | "speed" | "follow" | "agent" | "marks"> };
+export type Carried = Pick<State, "filePath" | "fileStamp" | "dirty" | "slide" | "mode" | "documentGeneration" | "documentId"> & { decks: Deck[]; past: number; saved: number; ai: Pick<AiState, "paused" | "speed" | "follow" | "agent" | "marks"> };
 export function carry(): Carried {
-  const { deck, history, filePath, dirty, slide, mode, documentGeneration, documentId, ai } = state, decks = [deck, ...history.past, ...history.future];
-  return { decks, past: history.past.length, saved: saved ? decks.indexOf(saved) : -1, filePath, dirty, slide, mode, documentGeneration, documentId, ai: { paused: ai.paused, speed: ai.speed, follow: ai.follow, agent: ai.agent, marks: Object.fromEntries(Object.entries(ai.marks).map(([k, m]) => [k, { ...m, cursor: null, selection: [] }])) } };
+  const { deck, history, filePath, fileStamp, dirty, slide, mode, documentGeneration, documentId, ai } = state, decks = [deck, ...history.past, ...history.future];
+  return { decks, past: history.past.length, saved: saved ? decks.indexOf(saved) : -1, filePath, fileStamp, dirty, slide, mode, documentGeneration, documentId, ai: { paused: ai.paused, speed: ai.speed, follow: ai.follow, agent: ai.agent, marks: Object.fromEntries(Object.entries(ai.marks).map(([k, m]) => [k, { ...m, cursor: null, selection: [] }])) } };
 }
 export function uncarry(c: Carried) {
   const [deck, ...rest] = c.decks;
   saved = c.saved >= 0 ? c.decks[c.saved] : null;
-  set({ deck, history: { past: rest.slice(0, c.past), future: rest.slice(c.past) }, filePath: c.filePath, dirty: c.dirty, slide: Math.min(c.slide, deck.slides.length - 1), mode: c.mode, documentGeneration: c.documentGeneration, documentId: c.documentId, ai: { ...state.ai, ...c.ai } });
+  set({ deck, history: { past: rest.slice(0, c.past), future: rest.slice(c.past) }, filePath: c.filePath, fileStamp: c.fileStamp ?? null, dirty: c.dirty, slide: Math.min(c.slide, deck.slides.length - 1), mode: c.mode, documentGeneration: c.documentGeneration, documentId: c.documentId, ai: { ...state.ai, ...c.ai } });
 }
 // `saved` is the deck that was written; edits made during the write keep the doc dirty.
-export const markSaved = (filePath: string, written: Deck) => ((saved = written), set({ filePath, dirty: state.deck !== written }));
+export const markSaved = (filePath: string, written: Deck, fileStamp: string | null = null) => ((saved = written), set({ filePath, fileStamp, dirty: state.deck !== written }));

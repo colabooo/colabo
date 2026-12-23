@@ -26,7 +26,7 @@
   },
   {
     "name": "deck_save",
-    "description": "Save the deck to a .colabo file; path is required the first time. Once it has a path, a different path only writes a copy: the open document stays under its own path and later calls go to it. Replacing another existing file needs overwrite: true.",
+    "description": "Save the deck to a .colabo file; path is required the first time. Then a different path only writes a copy: the open document keeps its path and later calls go to it. Replacing another existing file, or its own if changed on disk (file_changed), needs overwrite: true.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -36,7 +36,7 @@
         },
         "overwrite": {
           "type": "boolean",
-          "description": "Permanently replace an existing file other than the current deck: only with the user's explicit OK"
+          "description": "Permanently replace an existing file: only with the user's explicit OK"
         },
         "deck": {
           "type": "string",

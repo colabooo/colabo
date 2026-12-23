@@ -114,24 +114,34 @@ pub fn same_file(a: String, b: String) -> bool {
     }
 }
 
+/// Modified time (ns) and size: what another program's write changes. None: no file there.
+fn stamp_at(path: &Path) -> Option<String> {
+    let meta = fs::metadata(path).ok()?;
+    let modified = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
+    Some(format!("{modified}:{}", meta.len()))
+}
+
+/// The stamp of the deck at `path` as it is now, for a later `write_file` to compare.
 #[tauri::command]
-pub fn write_file(request: Request<'_>) -> Result<(), String> {
-    let path: String = serde_json::from_str(
-        request
-            .headers()
-            .get("x-colabo-path")
-            .and_then(|value| value.to_str().ok())
-            .ok_or("missing x-colabo-path header")?,
-    )
-    .map_err(|e| format!("invalid path: {e}"))?;
+pub fn file_stamp(path: String) -> Result<Option<String>, String> {
+    Ok(stamp_at(checked_path(&path, &["colabo"])?))
+}
+
+/// Writes the body to the path in `x-colabo-path`; returns the written file's stamp. With `x-colabo-expect`, a file
+/// there whose stamp differs (another program wrote it) is left as it is and the error starts with `file_changed:`.
+#[tauri::command]
+pub fn write_file(request: Request<'_>) -> Result<Option<String>, String> {
+    let header = |name: &str| request.headers().get(name).and_then(|value| value.to_str().ok());
+    let path: String = serde_json::from_str(header("x-colabo-path").ok_or("missing x-colabo-path header")?)
+        .map_err(|e| format!("invalid path: {e}"))?;
     let InvokeBody::Raw(data) = request.body() else {
         return Err("expected raw file bytes".into());
     };
-    write_bytes(&path, data)
+    write_bytes(&path, data, header("x-colabo-expect"))
 }
 
-fn write_bytes(path: &str, data: &[u8]) -> Result<(), String> {
-    write_atomic(checked_path(path, &WRITE_EXTENSIONS)?, data)
+fn write_bytes(path: &str, data: &[u8], expect: Option<&str>) -> Result<Option<String>, String> {
+    write_stamped(checked_path(path, &WRITE_EXTENSIONS)?, data, expect)
 }
 
 /// A bundled font hand-off file, as the webview names it: `/fonts/<family id>/<file>.ttf|otf|txt`.
@@ -180,6 +190,12 @@ pub fn save_font_files(app: tauri::AppHandle, pptx: String, files: Vec<String>) 
 }
 
 pub(crate) fn write_atomic(target: &Path, data: &[u8]) -> Result<(), String> {
+    write_stamped(target, data, None).map(drop)
+}
+
+/// write_atomic, refusing (before the rename) to replace a file whose stamp is not `expect`; returns the new file's stamp.
+fn write_stamped(target: &Path, data: &[u8], expect: Option<&str>) -> Result<Option<String>, String> {
+    let mut changed = false;
     let path = target.display().to_string();
     // A fresh name opened with create_new never truncates someone's file or follows a planted link.
     let name: String = target.file_name().unwrap_or_default().to_string_lossy().chars().take(48).collect();
@@ -189,7 +205,7 @@ pub(crate) fn write_atomic(target: &Path, data: &[u8]) -> Result<(), String> {
         .create_new(true)
         .open(&tmp)
         .map_err(|e| format!("{path}: {e}"))?;
-    let result = (|| -> io::Result<()> {
+    let result = (|| -> io::Result<Option<String>> {
         // The new file takes the old one's permissions, and a file its owner made read-only is not replaced.
         #[cfg(unix)]
         if let Ok(old) = fs::metadata(target) {
@@ -202,11 +218,19 @@ pub(crate) fn write_atomic(target: &Path, data: &[u8]) -> Result<(), String> {
         file.write_all(data)?;
         file.sync_all()?;
         drop(file);
-        replace_file(&tmp, target)
+        // Read once closed (Windows may set the write time at close); the rename keeps it.
+        let stamp = stamp_at(&tmp);
+        // A file deleted or moved away meanwhile is written again.
+        if expect.is_some_and(|expect| stamp_at(target).is_some_and(|now| now != expect)) {
+            changed = true;
+            return Err(io::Error::other("changed"));
+        }
+        replace_file(&tmp, target)?;
+        Ok(stamp)
     })();
     result.map_err(|e| {
         let _ = fs::remove_file(&tmp);
-        format!("{path}: {e}")
+        if changed { format!("file_changed: {path}: changed on disk since it was opened or saved") } else { format!("{path}: {e}") }
     })
 }
 
@@ -448,14 +472,14 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = format!("{}/deck.colabo", dir.display());
         assert!(path.len() > 260);
-        write_bytes(&path, b"first").unwrap();
-        write_bytes(&path, b"second").unwrap();
+        write_bytes(&path, b"first", None).unwrap();
+        write_bytes(&path, b"second", None).unwrap();
         assert_eq!(std::fs::read(dir.join("deck.colabo")).unwrap(), b"second");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         let short = std::env::temp_dir().join(format!("colabo-sep-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&short).unwrap();
         let mixed = format!("{}/slide-01.png", short.display());
-        write_bytes(&mixed, b"png").unwrap();
+        write_bytes(&mixed, b"png", None).unwrap();
         assert_eq!(std::fs::read(short.join("slide-01.png")).unwrap(), b"png");
         std::fs::remove_dir_all(root).unwrap();
         std::fs::remove_dir_all(short).unwrap();
@@ -472,12 +496,36 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("colabo-save-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("한글 😀.colabo").display().to_string();
-        write_bytes(&path, &[0, 255, 42]).unwrap();
+        write_bytes(&path, &[0, 255, 42], None).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), [0, 255, 42]);
-        write_bytes(&path, &[1]).unwrap();
+        write_bytes(&path, &[1], None).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), [1]);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_save_with_a_stamp_refuses_a_file_changed_since() {
+        let dir = std::env::temp_dir().join(format!("colabo-stamp-{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir_all(&dir).unwrap();
+        let deck = dir.join("deck.colabo");
+        let path = deck.display().to_string();
+        let first = write_bytes(&path, b"mine", None).unwrap().unwrap();
+        assert_eq!(file_stamp(path.clone()).unwrap().as_deref(), Some(first.as_str()));
+        // Matching: written, and the new stamp is the file's.
+        let second = write_bytes(&path, b"mine again", Some(&first)).unwrap().unwrap();
+        assert_eq!(file_stamp(path.clone()).unwrap(), Some(second.clone()));
+        // Another program writes it: a stale stamp refuses and leaves its bytes.
+        fs::write(&deck, b"theirs, longer").unwrap();
+        assert!(write_bytes(&path, b"mine", Some(&second)).unwrap_err().starts_with("file_changed:"));
+        assert_eq!(fs::read(&deck).unwrap(), b"theirs, longer");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        // Gone: written again.
+        fs::remove_file(&deck).unwrap();
+        assert_eq!(file_stamp(path.clone()).unwrap(), None);
+        assert!(write_bytes(&path, b"back", Some(&second)).unwrap().is_some());
+        assert_eq!(fs::read(&deck).unwrap(), b"back");
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -504,8 +552,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("colabo-ext-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("startup.bat").display().to_string();
-        assert!(write_bytes(&path, b"x").unwrap_err().contains("file type is not allowed"));
-        assert!(write_bytes("relative.colabo", b"x").unwrap_err().contains("path must be absolute"));
+        assert!(write_bytes(&path, b"x", None).unwrap_err().contains("file type is not allowed"));
+        assert!(write_bytes("relative.colabo", b"x", None).unwrap_err().contains("path must be absolute"));
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -517,7 +565,7 @@ mod tests {
         let path = dir.join("deck.colabo").display().to_string();
         let foreign = format!("{path}.tmp");
         std::fs::write(&foreign, b"not ours").unwrap();
-        write_bytes(&path, b"deck").unwrap();
+        write_bytes(&path, b"deck", None).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"deck");
         assert_eq!(std::fs::read(&foreign).unwrap(), b"not ours");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
@@ -565,7 +613,7 @@ mod tests {
         let target = dir.join("out.pdf");
         std::fs::create_dir_all(target.join("child")).unwrap();
         let path = target.display().to_string();
-        assert!(write_bytes(&path, &[1, 2, 3]).is_err());
+        assert!(write_bytes(&path, &[1, 2, 3], None).is_err());
         let names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names, vec![std::ffi::OsString::from("out.pdf")]);
         std::fs::remove_dir_all(&dir).unwrap();

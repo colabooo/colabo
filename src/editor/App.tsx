@@ -7,7 +7,7 @@ import { fileName, inTauri, isMac, redoYKey, shortcutKey, textEntry, typing, und
 import { clearRecovery, discardRecovery, flushRecovery, isRecoveryPaused, startRecovery } from "./recovery-lifecycle";
 import { RenderBoundary } from "./RenderBoundary";
 import { Canvas } from "./Canvas";
-import { readDeckFile, writeDeckFile } from "./fileio";
+import { fileStamp, isFileChanged, readDeckFile, writeDeckFile } from "./fileio";
 import { Inspector } from "./Inspector";
 import { Presenter, startPresenting } from "../present/Presenter";
 import { SlideList } from "./SlideList";
@@ -37,9 +37,17 @@ async function saveDeck({ as = false } = {}): Promise<boolean> {
   const path = (as ? null : filePath) ?? (await save({ filters, defaultPath: filePath ?? undefined }));
   if (!path || getState().documentGeneration !== documentGeneration) return false;
   const deck = getState().deck;
-  await writeDeckFile(path, deck);
+  let stamp: string | null;
+  // Over its own file, only if no other program changed it since it was opened or saved here (or the user says so).
+  try { stamp = await writeDeckFile(path, deck, path === filePath ? getState().fileStamp : null); }
+  catch (e) {
+    if (!isFileChanged(e)) throw e;
+    const overwrite = await ask(t("fileChangedAsk"), { kind: "warning", okLabel: t("overwrite"), cancelLabel: t("cancel") });
+    if (!overwrite || getState().documentGeneration !== documentGeneration) return false;
+    stamp = await writeDeckFile(path, deck);
+  }
   if (getState().documentGeneration !== documentGeneration) return false;
-  markSaved(path, deck);
+  markSaved(path, deck, stamp);
   await flushRecovery();
   return true;
 }
@@ -146,9 +154,10 @@ async function openDeck() {
   if (!decided) return;
   const path = await open({ filters });
   if (typeof path !== "string" || !unchanged(decided.before)) return;
+  const stamp = await fileStamp(path); // before the read: a write in between then asks at the next save
   const deck = await readDeckFile(path);
   if (!unchanged(decided.before)) return;
-  await releaseRecovery(decided, () => setDeck(deck, path));
+  await releaseRecovery(decided, () => setDeck(deck, path, stamp));
 }
 
 export function App() {

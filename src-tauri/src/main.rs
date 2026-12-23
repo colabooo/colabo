@@ -84,6 +84,7 @@ fn main() {
             files::read_file,
             files::write_file,
             files::path_exists,
+            files::file_stamp,
             files::same_file,
             files::save_font_files,
             files::check_writable,

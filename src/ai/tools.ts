@@ -64,9 +64,9 @@ Every op in full: the colabo-deck skill, kb/ops.md.`;
 export const TOOLS = [
   tool("deck_new", "Start a new empty deck; the answer names its document id. Fails with unsaved_changes if the open deck has unsaved edits: save first or ask the user (an empty deck with only its theme set does not count, unless its undo or redo holds work, which a save does not keep, or it is a recovered draft)."),
   tool("deck_open", "Open a .colabo file.", { path: { type: "string", description: "Absolute path ending in .colabo" } }, ["path"]),
-  tool("deck_save", "Save the deck to a .colabo file; path is required the first time. Once it has a path, a different path only writes a copy: the open document stays under its own path and later calls go to it. Replacing another existing file needs overwrite: true.", {
+  tool("deck_save", "Save the deck to a .colabo file; path is required the first time. Then a different path only writes a copy: the open document keeps its path and later calls go to it. Replacing another existing file, or its own if changed on disk (file_changed), needs overwrite: true.", {
     path: { type: "string", description: "Absolute local path ending in .colabo" },
-    overwrite: { type: "boolean", description: "Permanently replace an existing file other than the current deck: only with the user's explicit OK" },
+    overwrite: { type: "boolean", description: "Permanently replace an existing file: only with the user's explicit OK" },
     deck: deckGuard,
   }),
   tool("outline", "Compact text listing of every slide and element (ids, names, boxes, text, locked, image asset ids). The first line says which slide the user is viewing and what they have selected or are editing — use it for \"this slide\" or \"the selected box\". Answers at once, even while an earlier call is still running; then a \"Running:\" line names that call (apply with its op progress), and a \"Finished after app_timeout:\" line reports, once, how a call that timed out ended. The last line says where the deck is saved, whether it has unsaved changes, and the open document's id (File: /path/deck.colabo; unsaved changes; document d_ab12cd). Cheap; call it before editing. With components: true it lists the component library instead: built-in and the user's own components (id, name, place, size, text slots) for insertComponent.", {

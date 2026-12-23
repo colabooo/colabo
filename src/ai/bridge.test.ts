@@ -6,7 +6,7 @@ import { applyOps } from "../core/ops";
 import { decodeDeck } from "../core/file";
 import { DEFAULT_THEME, matchPreset, startingDeck } from "../core/themes";
 import { commit, getState, select, setAi, setDeck, beginInteraction, endInteraction, restoreDeck, setEditing, setPresenting, setSlide, undo } from "../editor/store";
-import { pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
+import { fileStamp, pathExists, readDeckFile, writeBytes, writeDeckFile } from "../editor/fileio";
 import { exportPptx } from "../export/pptx/package";
 import { putAsset } from "../core/assets";
 import { exportPdf, exportPng } from "../export/raster";
@@ -25,7 +25,7 @@ import { TOOLS } from "./tools";
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => {}) }));
 vi.mock("../editor/recovery-lifecycle", () => ({ flushRecovery: vi.fn(async () => {}) }));
-vi.mock("../editor/fileio", () => ({ readDeckFile: vi.fn(), writeDeckFile: vi.fn(), writeBytes: vi.fn(), pathExists: vi.fn(async () => false) }));
+vi.mock("../editor/fileio", async (orig) => ({ ...(await orig<typeof import("../editor/fileio")>()), readDeckFile: vi.fn(), writeDeckFile: vi.fn(), writeBytes: vi.fn(), pathExists: vi.fn(async () => false), fileStamp: vi.fn(async () => null) }));
 vi.mock("../export/pptx/package", () => ({ exportPptx: vi.fn(() => new Uint8Array([80, 75])) }));
 vi.mock("../export/video", () => ({ saveMp4: vi.fn(), videoJob: vi.fn(() => null) }));
 vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array([37])), exportPng: vi.fn(async () => new Uint8Array([137])) }));
@@ -283,7 +283,7 @@ describe("handleTool", () => {
     addText();
     const deck = getState().deck;
     const r = await handleTool("deck_save", { path: "/tmp/b.colabo" });
-    expect(writeDeckFile).toHaveBeenCalledWith("/tmp/b.colabo", deck);
+    expect(writeDeckFile).toHaveBeenCalledWith("/tmp/b.colabo", deck, null);
     expect(getState().filePath).toBe("/tmp/b.colabo");
     expect(getState().dirty).toBe(false);
     expect(r).toEqual({ ok: true, text: `Saved to /tmp/b.colabo [${getState().documentId}]` });
@@ -295,7 +295,7 @@ describe("handleTool", () => {
     addText();
     const deck = getState().deck;
     const r = await handleTool("deck_save", { path: "/tmp/copy.colabo" });
-    expect(writeDeckFile).toHaveBeenCalledWith("/tmp/copy.colabo", deck);
+    expect(writeDeckFile).toHaveBeenCalledWith("/tmp/copy.colabo", deck, null);
     expect(getState()).toMatchObject({ filePath: "/docs/mine.colabo", dirty: true });
     expect(flushRecovery).not.toHaveBeenCalled();
     expect(r).toEqual({ ok: true, text: `Saved a COPY only: what was written to /tmp/copy.colabo is a copy of the open document, /docs/mine.colabo [${getState().documentId}] (1 slide). /docs/mine.colabo is still the open one (unsaved changes kept): apply, render and deck_save with no path go on working on it, not on /tmp/copy.colabo` });
@@ -304,6 +304,26 @@ describe("handleTool", () => {
     expect(getState()).toMatchObject({ filePath: "/docs/mine.colabo", dirty: false });
     expect(await handleTool("deck_save", { path: "/tmp/copy2.colabo" })).toMatchObject({ ok: true, text: expect.stringMatching(/^Saved a COPY only: .*\/docs\/mine\.colabo is still the open one: /) });
     expect(getState()).toMatchObject({ filePath: "/docs/mine.colabo", dirty: false });
+  });
+
+  it("deck_save to the open file refuses when another program changed it, unless overwrite: true", async () => {
+    vi.mocked(fileStamp).mockResolvedValueOnce("1:10");
+    await handleTool("deck_open", { path: "/docs/mine.colabo" });
+    expect(getState().fileStamp).toBe("1:10");
+    let onDisk = "1:10", n = 1;
+    vi.mocked(writeDeckFile).mockImplementation(async (_p, _d, expect) => {
+      if (expect && expect !== onDisk) throw "file_changed: /docs/mine.colabo: changed";
+      return (onDisk = `${++n}:10`);
+    });
+    // Twice in a row with no outside change.
+    expect((await handleTool("deck_save", {})).ok).toBe(true);
+    expect((await handleTool("deck_save", {})).ok).toBe(true);
+    onDisk = "9:99"; addText();
+    expect(await handleTool("deck_save", {})).toEqual({ ok: false, error: "file_changed: /docs/mine.colabo changed on disk since it was opened or last saved; save under another path, or pass overwrite: true to replace it" });
+    expect(getState().dirty).toBe(true);
+    expect((await handleTool("deck_save", { overwrite: true })).ok).toBe(true);
+    expect(getState()).toMatchObject({ dirty: false, fileStamp: onDisk });
+    expect((await handleTool("deck_save", {})).ok).toBe(true);
   });
 
   it("deck_save / deck_open only take .colabo paths", async () => {
@@ -1175,7 +1195,7 @@ describe("image paths", () => {
 
 it("a completed save never marks a replacement document saved", async () => {
   let finish!: () => void;
-  vi.mocked(writeDeckFile).mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+  vi.mocked(writeDeckFile).mockImplementationOnce(() => new Promise<string | null>(resolve => { finish = () => resolve(null); }));
   addText();
   const saving = handleTool("deck_save", { path: "/old.colabo" });
   await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
@@ -1190,6 +1210,7 @@ it("a pending open cannot replace a different clean document", async () => {
   vi.mocked(readDeckFile).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   const opening = handleTool("deck_open", { path:"/old.colabo" });
   const replacement = newDeck(); setDeck(replacement, "/current.colabo");
+  await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
   finish(newDeck());
   expect((await opening).ok).toBe(false);
   expect(getState().deck).toBe(replacement);

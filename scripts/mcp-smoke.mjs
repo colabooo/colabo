@@ -227,8 +227,10 @@ const comp = await call("apply", { label: "Smoke component", ops: [{ op: "insert
 step("apply inserts a component as one group", !comp.isError && /group "quote" \[e_\w+\]/.test(text(comp)) && text(comp).includes("스모크"), text(comp).split("\n")[0]);
 const badComp = await call("apply", { label: "Reject unknown component", ops: [{ op: "insertComponent", slide: 0, component: "nope" }] });
 step("apply rejects an unknown component", badComp.isError && text(badComp).startsWith("op[0] slide 1: insertComponent: unknown component 'nope'; use one of plain-cover"), text(badComp));
-const library = await call("outline", { components: true });
-step("outline lists the components", !library.isError && text(library).includes("built-in quote"), text(library).split("\n")[1]);
+// A plain deck lists the plain layouts in full and the other built-ins by id; all: true lists every one in full.
+const library = await call("outline", { components: true }), libraryAll = await call("outline", { components: true, all: true });
+step("outline lists the components", !library.isError && text(library).includes("built-in plain-cover") && /other built-ins \(all: true lists their slots\): .*\bquote\b/.test(text(library)) && !text(library).includes("built-in quote")
+  && !libraryAll.isError && text(libraryAll).includes("built-in quote"), text(library).split("\n")[1]);
 await call("apply", { label: "Remove smoke component", ops: [{ op: "delete", target: "quote" }] });
 
 // Design system v2: theme + recipe, whole-slide layouts with the theme's heading font, Korean type on fill, units,

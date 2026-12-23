@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { OpSchema } from "../core/ops";
 import contract from "../shared/contract.json";
 import { PointerSchema } from "./pointer";
-import { APPLY_OPS, TOOLS } from "./tools";
+import { APPLY_OPS, LAYOUT_SLOTS, TOOLS } from "./tools";
+
+const OPS_MD = new URL("../../skills/colabo-deck/kb/ops.md", import.meta.url);
 
 // Every {"op":...} object in the prose, cut out by brace matching (the examples hold no braces inside strings).
 function exampleOps(text: string): unknown[] {
@@ -51,11 +54,30 @@ describe("tool catalog", () => {
 
   it("every example op in the apply description is a valid op", () => {
     const ops = exampleOps(APPLY_OPS);
-    expect(ops.length).toBe(28); // update has four more: text, style, paragraphs and scaleText
+    expect(ops.length).toBe(24); // add has one per element type, update one more: text
     for (const op of ops) expect(OpSchema.safeParse(op).error, JSON.stringify(op)).toBeUndefined();
     // Every op kind has an example.
     expect(new Set(ops.map((o: any) => o.op))).toEqual(new Set(OpSchema.options.map((o) => o.shape.op.value)));
   });
+
+  it("every example op in kb/ops.md is a valid op, and every op kind has a heading there", () => {
+    const md = readFileSync(OPS_MD, "utf8"), ops = exampleOps(md);
+    expect(ops.length).toBeGreaterThanOrEqual(28);
+    for (const op of ops) expect(OpSchema.safeParse(op).error, JSON.stringify(op)).toBeUndefined();
+    for (const kind of OpSchema.options.map((o) => o.shape.op.value)) expect(md, kind).toMatch(new RegExp(`^## (\\w+ and )?${kind}\\b`, "m"));
+  });
+
+  it("kb/ops.md lists every other built-in's slots as the app does", async () => {
+    const md = readFileSync(OPS_MD, "utf8");
+    const fresh = md.replace(/(<!-- slots[^\n]*-->\n)[\s\S]*?(\n<!-- \/slots -->)/, (_, a, b) => a + LAYOUT_SLOTS + b);
+    await expect(fresh).toMatchFileSnapshot("../../skills/colabo-deck/kb/ops.md", "stale slots in kb/ops.md: run `npm run gen:tools`");
+  });
+
+  // The tool list sits in the agent's context on every turn; the rest is in kb/ops.md, read when needed.
+  const size = (name: string) => JSON.stringify(TOOLS.find((t) => t.name === name)).length;
+  it("the whole tool list stays within 22,000 characters", () => expect(JSON.stringify(TOOLS).length).toBeLessThanOrEqual(22_000));
+  it("apply stays within 14,000 characters", () => expect(size("apply")).toBeLessThanOrEqual(14_000));
+  it("lint stays within 1,200 characters", () => expect(size("lint")).toBeLessThanOrEqual(1_200));
 
   it("screenshot advertises exactly the arguments it takes", () => {
     // No zod counterpart: bridge.ts refuses any other argument (bridge.test.ts "rejects screenshot arguments").

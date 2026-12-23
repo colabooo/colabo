@@ -234,7 +234,7 @@ describe("r8 extra: bar-compare's sub-names clear of every fill (lint near-align
 describe("r8 shipped text: the rules these fixes changed are said", () => {
   it("tool text and layouts.md", async () => {
     const { readFileSync } = await import("node:fs");
-    const tools = readFileSync("src/ai/tools.ts", "utf8"), layouts = readFileSync("skills/colabo-design/kb/layouts.md", "utf8");
+    const tools = readFileSync("skills/colabo-deck/kb/ops.md", "utf8"), layouts = readFileSync("skills/colabo-design/kb/layouts.md", "utf8");
     expect(tools).toMatch(/one beside it or under it does not count/);
     expect(tools).toMatch(/a group moved since, by update or by copy and paste, keeps its box where it is now/);
     expect(tools).toMatch(/a slot given by its own name wins over an older name for it in the same call/);

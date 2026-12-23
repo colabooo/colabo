@@ -57,7 +57,7 @@ describe("design knowledge base", () => {
   it("what the chart text is said to be on stage is the stage scale's data size", () => {
     const size = face("data", "show", false).size[1];
     expect(read("skills/colabo-deck/kb/editing.md")).toContain(`on stage the recipe sets ${size}`);
-    expect(read("src/ai/tools.ts")).toContain(`data size: ${size} on stage`);
+    expect(read("skills/colabo-deck/kb/ops.md")).toContain(`data size: ${size} on stage`);
   });
 
   it("every layout a recipe names is in the registry", () => {
@@ -236,7 +236,7 @@ describe("design knowledge base", () => {
     expect(pitch).toMatch(/the ask goes first as well as last/);
     expect(pitch).toMatch(/do not mark a ● or – you were not given/);
     for (const r of ["report", "review", "ir"]) expect(read(`skills/colabo-deck/kb/recipes/${r}.md`), r).toMatch(/Figures and their reasons on one page/);
-    expect(read("src/ai/tools.ts")).toMatch(/"role" on a text sets it in the deck's own style/);
+    expect(read("skills/colabo-deck/kb/ops.md")).toMatch(/`role` on a text sets it in the deck's own style/);
   });
   // r6 (round 6's testers): what they looked for and did not find, or found said two ways.
   it("the slides a minute are known before a theme is set, and a title's characters a line (A3, C6)", () => {
@@ -256,7 +256,7 @@ describe("design knowledge base", () => {
     expect(KB_RECIPES.find((r) => r.id === "pitch")!.beats.find((b) => b.id === "section-open")!.layouts).toEqual(["section-panel"]);
   });
   it("slide numbers and indexes, a re-fit by an empty replace, the cover's two lines, bullets that repeat figures (A7, A13, B4, B14)", () => {
-    const deck = read("skills/colabo-deck/SKILL.md"), editing = read("skills/colabo-deck/kb/editing.md"), layouts = read("skills/colabo-design/kb/layouts.md"), report = read("skills/colabo-deck/kb/recipes/report.md"), tools = read("src/ai/tools.ts");
+    const deck = read("skills/colabo-deck/SKILL.md"), editing = read("skills/colabo-deck/kb/editing.md"), layouts = read("skills/colabo-design/kb/layouts.md"), report = read("skills/colabo-deck/kb/recipes/report.md"), tools = read("skills/colabo-deck/kb/ops.md");
     expect(deck).toMatch(/Results count slides from 1 and show the 0-based index beside it/);
     expect(editing).toMatch(/`insertComponent` with `replace` and no `text` re-fits the group as it is/);
     expect(layouts).toMatch(/A `replace` with no `text` re-fits the group as it is/);

@@ -285,9 +285,11 @@ describe("r7 finding 11: w with y and h keeps the box", () => {
 describe("r7 finding 12: the insertComponent tool text", () => {
   it("no longer says short text is centred under the title, and says what none does plainly", async () => {
     const { readFileSync } = await import("node:fs");
-    const tools = readFileSync("src/ai/tools.ts", "utf8");
-    expect(tools).not.toMatch(/centred under the title/);
-    expect(tools).not.toMatch(/stays off through later replaces — the way to add a slot/);
+    for (const f of ["src/ai/tools.ts", "skills/colabo-deck/kb/ops.md"]) {
+      const tools = readFileSync(f, "utf8");
+      expect(tools, f).not.toMatch(/centred under the title/);
+      expect(tools, f).not.toMatch(/stays off through later replaces — the way to add a slot/);
+    }
   });
 });
 

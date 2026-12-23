@@ -309,10 +309,14 @@ mod tests {
         let find = |n: &str| tools.iter().find(|t| t["name"] == n).unwrap();
         let ops = find("apply")["inputSchema"]["properties"]["ops"]["description"].as_str().unwrap();
         assert!(ops.contains(r#""op":"setAnimations""#) && ops.contains(r#""op":"setTransition""#));
-        assert!(ops.contains(r#""op":"duplicateSlide""#) && ops.contains(r#""trigger":"withPrevious","delay":100"#));
+        assert!(ops.contains(r#""op":"duplicateSlide""#) && ops.contains(r#""type":"image""#) && ops.contains(r#""highlight":["#));
         assert_eq!(ops.matches("- setAnimations").count(), 1);
-        assert!(ops.contains("add image") && ops.contains("matching extension and magic bytes") && ops.contains("SVG is rejected"));
-        assert!(ops.contains(r#"mask "ellipse""#) && ops.contains(r#""highlight":["Q4"]"#) && ops.contains(r#""images":{"photo":"#) && ops.contains(r#""field":"slideNumber""#));
+        // The rest of each op is in the colabo-deck skill's kb/ops.md, which apply's description points to.
+        let full = include_str!("../../skills/colabo-deck/kb/ops.md");
+        assert!(ops.ends_with("Every op in full: the colabo-deck skill, kb/ops.md."));
+        assert!(full.contains(r#""trigger":"withPrevious","delay":100"#));
+        assert!(full.contains("### Image") && full.contains("matching extension and magic bytes") && full.contains("SVG is rejected"));
+        assert!(full.contains(r#"mask `"ellipse"`"#) && full.contains(r#""highlight":["Q4"]"#) && full.contains(r#""images":{"photo":"#) && full.contains(r#""field":"slideNumber""#));
         assert_eq!(find("render")["inputSchema"]["properties"]["step"]["type"], "integer");
         assert_eq!(find("render")["inputSchema"]["properties"]["transition"]["type"], "number");
         assert_eq!(find("deck_save")["inputSchema"]["properties"]["overwrite"]["type"], "boolean");

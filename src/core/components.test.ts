@@ -438,6 +438,14 @@ describe("squeeze (fit): the next denser variant and size per slot family", () =
 });
 
 describe("type scales (src/kb/type-scale.json): a recipe's show or read design", () => {
+  it("no built-in layout sets a run in mono by default, in any scale (labels take the body font)", () => {
+    const mono: string[] = [];
+    for (const recipe of ["keynote", "pitch", "report"]) for (const c of BUILTIN_COMPONENTS) {
+      const d = ok(newDeck(), [{ op: "setTheme", preset: "ink", recipe }, { op: "insertComponent", slide: 0, component: c.id }]).deck;
+      for (const { el } of walk(d.slides[0].elements)) if (el.type === "text" && el.paragraphs.some((p) => p.runs.some((r) => r.font === "mono"))) mono.push(`${recipe} ${c.id} ${el.name}`);
+    }
+    expect(mono).toEqual([]);
+  });
   const keynote = () => ok(newDeck(), [{ op: "setTheme", preset: "noir", recipe: "keynote" }]).deck;
   const insert = (d: Deck, component: string, text: Record<string, string>) => group(ok(d, [{ op: "insertComponent", slide: 0, component, text }]).deck);
   const run = (el: Element) => (el as TextEl).paragraphs[0].runs[0];

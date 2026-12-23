@@ -620,7 +620,7 @@ function ruledAgenda(f: Fill, n: number, cur: number, items: string[], scale: Sc
   const rowH = Math.ceil(t.size * (t.st.lh ?? 1.15)) + 4;
   const pitch = Math.max(rowH + 16, Math.min(104, Math.floor(464 / n))), block = n * pitch;
   const top = snap(Math.max(80, 360 - block / 2));
-  const lab0 = roleStyle("lead", scale, false, { font: "mono", weight: 500 }), lab = { ...lab0, size: Math.max(14, Math.min(lab0.size!, Math.floor(t.size / RATIO[scale]))) };
+  const lab0 = roleStyle("lead", scale, false, { weight: 500 }), lab = { ...lab0, size: Math.max(14, Math.min(lab0.size!, Math.floor(t.size / RATIO[scale]))) };
   return [
     // The title is the page's section label: in the head band (y 30), as report-page's.
     ...(f.title?.trim() ? [text("title", 80, 30, 760, 24, "Contents", label(14, { color: "text", weight: 700 }))] : []),

@@ -38,7 +38,6 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `words.actionTitle` | latin 8–18, hangul 6–14 | words |
 | `words.labelTitle` | latin 1–8, hangul 2–5 | words |
 | `type.caption.min` | 14 | px |
-| `type.labelCaps.tracking` | 60 | em/1000 |
 | `ko.tracking` | display -10, title -10, body 0 | em/1000 |
 | `ko.unitScale` | 0.5 | ratio |
 | `align.centerMaxWords` | latin 8, hangul 7 | words |
@@ -95,7 +94,7 @@ Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson 
 | title | 48–56 · theme weight · 1.05 · -10 | 44–52 · theme weight · 1.3 · -10 | content slide title (action or label title) |
 | lead | 36–48 · 500 · 1.15 · 0 | 36–44 · 500 · 1.4 · 0 | verdict / head message, subtitle, the line under a statement or a hero number (type.support.min), product label |
 | body | 28–32 · 400 · 1.3 · 0 | 28–30 · 400 · 1.5 · 0 | running text, list items, table body |
-| label | 28–32 · 500 · 1.2 · 60 caps | 28–32 · 500 · 1.4 · 0 | kickers over headings, a cover's label, a closing URL, chips (shown and talk decks: read text, at type.kicker.min); table header and furniture in read decks |
+| label | 28–32 · 500 · 1.2 · 0 | 28–32 · 500 · 1.4 · 0 | kickers over headings, a cover's label, a closing URL, chips (shown and talk decks: read text, at type.kicker.min); table header and furniture in read decks |
 | caption | 16–18 · 400 · 1.35 · 0 | 16–18 · 400 · 1.45 · 0 | source, notes, image captions |
 | data | 28–28 · 500 · 1.2 · 0 | 28–28 · 500 · 1.3 · 0 | chart value labels and axis text |
 
@@ -109,7 +108,7 @@ Recipe → scale: keynote show, launch show, pitch talk, editorial talk, lesson 
 | title | 44–56 · theme weight · 1.05 · -10 | 44–56 · theme weight · 1.3 · -10 | content slide title (action or label title) |
 | lead | 28–32 · 600 · 1.2 · 0 | 28–32 · 600 · 1.4 · 0 | verdict / head message, subtitle, the line under a statement or a hero number (type.support.min), product label |
 | body | 22–24 · 400 · 1.4 · 0 | 22–24 · 400 · 1.55 · 0 | running text, list items, table body |
-| label | 22–24 · 500 · 1.2 · 60 caps | 22–24 · 500 · 1.4 · 0 | kickers over headings, a cover's label, a closing URL, chips (shown and talk decks: read text, at type.kicker.min); table header and furniture in read decks |
+| label | 22–24 · 500 · 1.2 · 0 | 22–24 · 500 · 1.4 · 0 | kickers over headings, a cover's label, a closing URL, chips (shown and talk decks: read text, at type.kicker.min); table header and furniture in read decks |
 | caption | 16–18 · 400 · 1.35 · 0 | 16–18 · 400 · 1.45 · 0 | source, notes, image captions |
 | data | 22–22 · 400 · 1.2 · 0 | 22–22 · 400 · 1.3 · 0 | chart value labels and axis text |
 

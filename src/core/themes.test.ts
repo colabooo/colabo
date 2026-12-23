@@ -6,6 +6,7 @@ import { newDeck, type Theme } from "./model";
 import { DEFAULT_THEME, THEMES, matchPreset, presetTheme, startingDeck } from "./themes";
 import { getState } from "../editor/store";
 import { bundled, pptxFace, runType } from "../fonts/registry";
+import { TYPE_SCALE } from "../kb";
 
 describe("built-in themes", () => {
   for (const { id } of THEMES) {
@@ -49,6 +50,16 @@ describe("built-in themes", () => {
       expect(Object.hasOwn(en, `theme.${id}`) && Object.hasOwn(ko, `theme.${id}`)).toBe(true);
     });
   }
+
+  it("headings in Pretendard, Paperlogy or MaruBuri, body in Pretendard; no type role sets mono or capitals", () => {
+    for (const p of THEMES) {
+      const f: Theme["fonts"] = p.fonts;
+      expect(["Pretendard", "Paperlogy", "MaruBuri"], p.id).toContain(f.heading);
+      expect(f.body, p.id).toBe("Pretendard");
+    }
+    for (const [scale, { roles }] of Object.entries(TYPE_SCALE.scales)) for (const [role, faces] of Object.entries(roles))
+      for (const f of [faces.latin, faces.hangul]) expect([f.font, f.caps], `${scale} ${role}`).toEqual([undefined, undefined]);
+  });
 
   it("sets the same tokens in every theme, ids unique", () => {
     // receded (ledger): the first grey outside a chart highlight, an optional extra.

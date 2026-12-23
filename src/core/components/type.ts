@@ -31,7 +31,7 @@ export type Style = Omit<Run, "text"> & { lh?: number; align?: Paragraph["align"
 // ---- type roles by scale (src/kb/type-scale.json): shown decks set type large and few words centred, read decks small ----
 export const HEADING_ROLES: ReadonlySet<Role> = new Set(["hero", "display", "statement", "title"]);
 /** A role's style in a scale at its largest size, for Latin or Hangul text. Heading roles take the theme's heading
- * font and weights; the others the role's weight (labels in mono for Latin). */
+ * font and weights; the others the body font at the role's weight. */
 export function roleStyle(role: Role, scale: ScaleId, hangul: boolean, more: Style = {}): Style {
   const f = face(role, scale, hangul), heading = HEADING_ROLES.has(role);
   return { size: f.size[1], lh: f.lineHeight, ...(f.tracking && { tracking: f.tracking }), ...(heading ? { font: "heading" } : f.font === "mono" ? { font: "mono" } : {}),

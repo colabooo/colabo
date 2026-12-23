@@ -37,7 +37,7 @@ The distilled rules for decks Colabo builds. Imperative, one reason each, a meas
     - The fitter sets these; do not override them by hand.
 11. **Break Korean lines by meaning, two lines at most for titles and statements; never one 어절 alone on the last line.** (lint `ko-orphan`)
 12. **Numbers carry their unit at half size in the same run of type.** 1300만건, 4.6배, 38곳. → `ko.unitScale`
-13. **Use capitals only for small Latin labels, tracked wide, in mono.** Never for sentences; Hangul labels use weight and colour instead. → `type.labelCaps.tracking`
+13. **Labels take the body font, in sentence case.** Never capitals for sentences; Hangul labels use weight and colour instead.
 14. **The theme owns fonts and heading weights.** Headings take `font: "heading"`. Bundled OFL fonts only; no company typeface, not even a look-alike pairing presented as theirs.
 
 ## 3. Alignment, space, composition

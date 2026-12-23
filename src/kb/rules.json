@@ -206,18 +206,6 @@
       "confidence": "convention",
       "note": "Source, note, axis and furniture text; lint small-text warns below it anywhere."
     },
-    "type.labelCaps.tracking": {
-      "value": 60,
-      "unit": "em/1000",
-      "enforcedBy": [
-        "fitter",
-        "skill"
-      ],
-      "status": "existing",
-      "source": "study §3.9 K11 (wide-tracked mono caps labels), first study §3.2",
-      "confidence": "convention",
-      "note": "Latin capitals only. Hangul labels keep 0."
-    },
     "ko.tracking": {
       "value": {
         "display": -10,

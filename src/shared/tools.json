@@ -54,7 +54,11 @@
       "properties": {
         "components": {
           "type": "boolean",
-          "description": "true: list the component library instead of the deck"
+          "description": "true: list the component library instead of the deck (in a plain deck the other built-ins by id only)"
+        },
+        "all": {
+          "type": "boolean",
+          "description": "With components: every built-in with its slots"
         }
       },
       "required": []
@@ -146,7 +150,7 @@
   },
   {
     "name": "render",
-    "description": "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually. With transition it shows a still of the transition into the slide, played by the presenter's own animation and paused there: render with transition 0.25, 0.5 and 0.75 to check a morph. With path it also writes the PNG there (e.g. to add it with an image op), under export's path and overwrite rules. Fails with render_incomplete when an image or the background did not paint in time (it returns nothing rather than a wrong picture; the deck is fine): render that slide again.",
+    "description": "PNG of a slide (default: the slide the user is viewing). Use it to check your work visually. With transition it shows a still of the transition into the slide, played by the presenter's own animation and paused there: render with transition 0.25, 0.5 and 0.75 to check a morph. With path it also writes the PNG there (e.g. to add it with an image op), under export's path and overwrite rules. Fails with render_incomplete when an image or the background did not paint in time (it returns nothing rather than a wrong picture; the deck is fine): render that slide again. A sheet is the cheap way to look at the whole deck; render one slide only to look closer.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -156,6 +160,10 @@
             "integer"
           ],
           "description": "Slide id or 0-based index (results say both: slide 5 … index 4)"
+        },
+        "sheet": {
+          "type": "boolean",
+          "description": "true: up to 24 slides on one image, from slide (default the first)"
         },
         "step": {
           "type": "integer",

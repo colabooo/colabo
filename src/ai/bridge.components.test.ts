@@ -101,6 +101,26 @@ it("outline with components: true lists the library; other values are refused", 
   expect((await handleTool("outline", { components: false })).ok && true).toBe(true);
 });
 
+it("outline with components: true in a plain deck lists the plain layouts and the user's in full, the other built-ins by id; all: true lists all", async () => {
+  card();
+  await handleTool("apply", { ops: [{ op: "saveComponent", target: "card", name: "Card" }], label: "save" });
+  const full = await handleTool("outline", { components: true });
+  commit([{ op: "setTheme", recipe: "plain" }]);
+  const r = await handleTool("outline", { components: true }), text = (r.ok && r.text) || "";
+  expect(text).toMatch(/^Components\. Insert: /);
+  expect(text).toMatch(/^built-in plain-cover "Plain cover" at .*text slots: /m);
+  expect(text.match(/^built-in /gm)).toHaveLength(8);
+  expect(text).toContain('mine my-card "Card" at 64,64 400×100; text slots: label');
+  expect(text).toMatch(/^other built-ins \(all: true lists their slots\): cover, .*before-after/m);
+  expect(text).not.toContain("plain-cover,");
+  expect(await handleTool("outline", { components: true, all: true })).toEqual(full);
+  expect(text.length).toBeLessThan(((full.ok && full.text) || "").length / 2);
+  commit([{ op: "setTheme", recipe: "keynote" }]);
+  expect(await handleTool("outline", { components: true })).toEqual(full);
+  expect(await handleTool("outline", { all: true })).toEqual({ ok: false, error: "invalid_request: outline: all (a boolean) goes only with components: true" });
+  expect(await handleTool("outline", { components: true, all: 1 })).toMatchObject({ ok: false });
+});
+
 it("validation errors name the op and list the valid ids", async () => {
   const r = await handleTool("apply", { ops: [{ op: "addSlide" }, { op: "insertComponent", slide: 0, component: "hero" }], label: "x" });
   expect(r).toEqual({ ok: false, error: expect.stringMatching(/^op\[1\]: insertComponent: unknown component 'hero'; use one of plain-cover, .*, cover, cover-image, /) });

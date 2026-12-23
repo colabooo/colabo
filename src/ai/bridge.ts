@@ -17,6 +17,7 @@ import { prefersReducedMotion } from "../motion/play";
 import { hiddenAt, stepCount } from "../motion/timeline";
 import { pointer } from "./pointer";
 import { captureSlide, captureTransition } from "../render/capture";
+import { captureSheet, sheetPlan } from "../render/sheet";
 import { withTimeout } from "../render/offscreen";
 import { captureViewport } from "./capture";
 import { PAUSED, PRESENTING } from "./player";
@@ -118,10 +119,11 @@ export async function handleTool(tool: string, args: any, agent?: Agent, free?: 
     }
     case "outline": {
       if (args.components !== undefined && typeof args.components !== "boolean") return err("invalid_request: outline: components must be a boolean");
+      if (args.all !== undefined && (typeof args.all !== "boolean" || !args.components)) return err("invalid_request: outline: all (a boolean) goes only with components: true");
       if (args.components) {
         try { await loadLibrary(); }
         catch (e) { return err(`component_library_failed: ${errorMessage(e)}`); }
-        return ok(listComponents(unreadable));
+        return ok(listComponents(unreadable, getState().deck.recipe === "plain" && !args.all));
       }
       const s = getState();
       remember(s.deck.slides, agent?.key);
@@ -166,6 +168,22 @@ export async function handleTool(tool: string, args: any, agent?: Agent, free?: 
     }
     case "render": {
       const { deck, slide } = getState();
+      if (args.sheet !== undefined && typeof args.sheet !== "boolean") return err("render: sheet must be a boolean");
+      if (args.sheet) {
+        if (args.step != null || args.transition != null) return err("render: a sheet shows each slide with every element; pass step or transition without sheet");
+        const first = args.slide == null ? deck.slides[0] : findSlide(args.slide);
+        if (!first) return err(`slide not found: ${args.slide}`);
+        const plan = sheetPlan(deck.slides.length, deck.slides.indexOf(first));
+        try {
+          return await savePng("render", args, async () => {
+            const image = await captureSheet(deck.slides, deck.theme, plan);
+            const text = `Sheet: slides ${plan.cells[0].index + 1}–${plan.end} of ${deck.slides.length}, ${plan.cols} columns${plan.next == null ? "" : `\nnext: render {"sheet":true,"slide":${plan.next}}`}`;
+            return { ok: true, text, image };
+          });
+        } catch (e) {
+          return err(`render_failed: ${errorMessage(e)}`);
+        }
+      }
       const ref = args.slide ?? slide;
       const s = findSlide(ref);
       if (!s) return err(`slide not found: ${ref}`);

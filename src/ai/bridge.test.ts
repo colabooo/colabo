@@ -19,6 +19,7 @@ import { lintDeck } from "../lint/rules";
 import { pointer } from "./pointer";
 import { captureSlide, captureTransition } from "../render/capture";
 import { captureViewport } from "./capture";
+import { captureSheet } from "../render/sheet";
 import { TOOLS } from "./tools";
 
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
@@ -30,6 +31,7 @@ vi.mock("../export/video", () => ({ saveMp4: vi.fn(), videoJob: vi.fn(() => null
 vi.mock("../export/raster", () => ({ exportPdf: vi.fn(async () => new Uint8Array([37])), exportPng: vi.fn(async () => new Uint8Array([137])) }));
 vi.mock("./capture", () => ({ captureViewport: vi.fn() }));
 vi.mock("../render/capture", () => ({ captureSlide: vi.fn(), captureTransition: vi.fn(), toBytes: (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)) }));
+vi.mock("../render/sheet", async (orig) => ({ ...(await orig<typeof import("../render/sheet")>()), captureSheet: vi.fn() }));
 vi.mock("./pointer", { spy: true });
 vi.mock("../lint/measure", () => ({ measureText: vi.fn(async () => ({ overflow: [], orphans: [] })), measureFit: vi.fn(async () => ({ overflow: new Set(), lines: new Map() })) }));
 vi.mock("../lint/rules", async (orig) => {
@@ -828,6 +830,41 @@ describe("handleTool", () => {
       const { deck } = getState();
       expect(await handleTool("render", { slide: 0 })).toMatchObject({ ok: true, text: `Slide 1 of 2 [${deck.slides[0].id}] index 0, document not saved yet [${getState().documentId}], 1280×720` });
       expect(await handleTool("render", { slide: deck.slides[1].id })).toMatchObject({ ok: true, text: expect.stringContaining("Slide 2 of 2") });
+    });
+
+    describe("sheet", () => {
+      const slides = (n: number) => commit(Array.from({ length: n - 1 }, () => ({ op: "addSlide" })));
+
+      it("puts the deck from the first slide on one image, whichever slide the user sees, and says where to go on", async () => {
+        slides(30);
+        setSlide(5);
+        vi.mocked(captureSheet).mockResolvedValue("SHEET");
+        const { deck } = getState();
+        expect(await handleTool("render", { sheet: true })).toEqual({ ok: true, text: 'Sheet: slides 1–24 of 30, 4 columns\nnext: render {"sheet":true,"slide":24}', image: "SHEET" });
+        expect(captureSheet).toHaveBeenLastCalledWith(deck.slides, deck.theme, expect.objectContaining({ cols: 4, end: 24, next: 24 }));
+        expect(await handleTool("render", { sheet: true, slide: 24 })).toEqual({ ok: true, text: "Sheet: slides 25–30 of 30, 3 columns", image: "SHEET" });
+        expect(await handleTool("render", { sheet: true, slide: deck.slides[29].id })).toMatchObject({ text: "Sheet: slides 30–30 of 30, 3 columns" });
+        expect(captureSlide).not.toHaveBeenCalled();
+      });
+
+      it("writes the sheet to path under the same rules", async () => {
+        vi.mocked(captureSheet).mockResolvedValue("AAH/");
+        expect(await handleTool("render", { sheet: true, path: "/tmp/sheet.png" })).toMatchObject({ ok: true, text: "Sheet: slides 1–1 of 1, 3 columns; saved to /tmp/sheet.png" });
+        expect(writeBytes).toHaveBeenCalledWith("/tmp/sheet.png", new Uint8Array([0, 1, 255]));
+        expect(await handleTool("render", { sheet: true, overwrite: true })).toEqual({ ok: false, error: "invalid_request: render: overwrite goes only with path" });
+      });
+
+      it("refuses step, transition, a non-boolean and an unknown slide; a slide that does not paint fails it all", async () => {
+        slides(2);
+        const no = "render: a sheet shows each slide with every element; pass step or transition without sheet";
+        expect(await handleTool("render", { sheet: true, step: 0 })).toEqual({ ok: false, error: no });
+        expect(await handleTool("render", { sheet: true, transition: 0.5 })).toEqual({ ok: false, error: no });
+        expect(await handleTool("render", { sheet: "yes" })).toEqual({ ok: false, error: "render: sheet must be a boolean" });
+        expect(await handleTool("render", { sheet: true, slide: 9 })).toEqual({ ok: false, error: "slide not found: 9" });
+        expect(captureSheet).not.toHaveBeenCalled();
+        vi.mocked(captureSheet).mockRejectedValue(Error("render_incomplete: x"));
+        expect(await handleTool("render", { sheet: true })).toEqual({ ok: false, error: "render_failed: render_incomplete: x" });
+      });
     });
 
     it("unknown slide", async () => {

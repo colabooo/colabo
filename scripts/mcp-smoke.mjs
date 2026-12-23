@@ -253,6 +253,8 @@ const m1 = metrics.elements[0].children.find((e) => e.name === "metric-1").parag
 step("a number slot sets its unit at half size; only the numbers given are drawn", m1 === "38@160 %@80" && metrics.elements[0].children.filter((e) => /^metric-\d$/.test(e.name)).length === 1, m1);
 const coverShot = await call("render", { slide: 1 });
 step("render draws a v2 layout in a v2 theme", !coverShot.isError && coverShot.content?.find((c) => c.type === "image")?.data.length > 1000, text(coverShot));
+const sheet = await call("render", { sheet: true });
+step("render sheet answers with one image and its Sheet line", !sheet.isError && sheet.content?.filter((c) => c.type === "image").length === 1 && /^Sheet: slides 1–\d+ of \d+, [34] columns/.test(text(sheet)), text(sheet));
 // Design system v3: layouts draw only the items given; table-clean takes tab-separated rows as a ruled table that
 // exports with its rules per cell edge; the chart part carries the app's plot layout.
 const v3 = await call("apply", { label: "Smoke v3 layouts", ops: [

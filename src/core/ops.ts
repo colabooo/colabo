@@ -494,7 +494,10 @@ function apply(d: Draft, op: Op, created: string[], saved: Component[]) {
       if (held.length) d.notes.push(`stepRun: ${held.map((e) => `"${e.name}"`).join(", ")} ${held.length > 1 ? "are" : "is"} locked by the user and ${held.length > 1 ? "keep their" : "keeps its"} opacity on every step`);
       op.steps.forEach((step, k) => {
         let slide: Slide;
-        if (k === 0) slide = own(d, si);
+        if (k === 0) {
+          slide = own(d, si);
+          delete slide.stepOf; // its first slide is gone (else refused above): it starts its own run
+        }
         else {
           slide = structuredClone(first);
           for (const { el } of walk(slide.elements)) el.id = newId("e");

@@ -855,6 +855,7 @@ describe("stepRun (spec v3 M4)", () => {
     const again = ok(r.deck, [{ op: "deleteSlide", slide: 0 }, { op: "stepRun", slide: 0, steps: [{ focus: ["step-2"] }, { focus: ["step-3"] }] }]);
     expect(again.deck.slides).toHaveLength(3); // the new copy, and the old run's other copy
     expect(again.deck.slides[1].stepOf).toBe(again.deck.slides[0].id);
+    expect(again.deck.slides[0]).not.toHaveProperty("stepOf"); // a first slide now, for holdSizes and insert
   });
   it("a duplicate of a step starts its own run", () => {
     const r = ok(base(), [{ op: "stepRun", slide: 0, steps: [{ focus: ["step-1"] }, { focus: ["step-2"] }] }, { op: "duplicateSlide", slide: 1 }]);

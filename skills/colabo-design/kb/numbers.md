@@ -78,6 +78,16 @@ Words (unit "words"): what lies between two spaces. In Korean that is an 어절:
 | `copy.exclaim.perSlide.max` | 1 | count |
 | `margin.side.tolerance` | 16 | px |
 | `layout.gap.tolerance` | 8 | px |
+| `plain.decorLine.thickness.max` | plain 4 | px |
+| `plain.smallPrint.min` | plain 20 | px |
+| `plain.smallPrint.sourcesMin` | plain 16 | px |
+| `plain.pageMeta.size.max` | plain 22 | px |
+| `plain.pageMeta.corner` | plain 800–110 | px |
+| `plain.indexMark.size.min` | plain 28 | px |
+| `plain.boxedText.size.min` | plain 120–40 | px |
+| `plain.boxedText.inside.min` | plain 0.8 | ratio |
+| `plain.weight.max` | plain 600 | count |
+| `plain.labelTracking.min` | plain 40 | em/1000 |
 
 Decks without a recipe: `words.max` 40, `words.target` 30, `type.body.min` 19, `type.caption.min` 14, `deck.layoutRepeat.max` 1, `deck.sectionEvery` 4–8, `title.labelWarn` yes, `layout.balance.min` 70, `layout.reach.min` 55.
 

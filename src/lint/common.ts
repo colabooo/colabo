@@ -10,7 +10,8 @@ import { num } from "../kb";
 export const RULE_IDS = ["off-canvas", "text-overlap", "contrast", "font-count", "near-align", "ai-palette", "emoji-bullet", "text-density", "text-overflow", "chart-series", "pie-slices", "vertical-balance", "weak-hierarchy", "small-text", "font-unknown", "image-slot", "layout-repeat", "deck-rhythm", "furniture-drift", "display-leading", "ko-orphan", "accent-area", "image-upscale", "chart-legend", "missing-source", "label-title", "double-rule", "furniture-mismatch",
   "focal-size", "composition-run", "step-run", "kpi-line", "unit-missing", "chart-axis", "accent-hues", "closing-empty", "blank-slide",
   "gradient-use", "text-on-image", "photo-treatment", "placeholder-text", "sibling-size", "accent-uses", "transition-types", "role-size", "chart-scale",
-  "effect-slop", "shouty-copy", "side-margins", "uneven-gap", "motion-duration"] as const;
+  "effect-slop", "shouty-copy", "side-margins", "uneven-gap", "motion-duration",
+  "decor-line", "small-print", "page-meta", "index-mark", "boxed-text", "heavy-type"] as const;
 export type RuleId = (typeof RULE_IDS)[number];
 
 export const paras = (el: Element): Paragraph[] => el.type === "table" ? el.cells.flatMap((row) => row.flatMap((c) => c.paragraphs)) : el.paragraphs ?? [];

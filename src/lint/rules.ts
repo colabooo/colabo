@@ -18,6 +18,7 @@ import { placeholders, readingRole, readingSize, siblingSizes, unevenCells } fro
 import { slideRules, CENTRED, composition, accentUses, textDensity, doubleRules, heavyRows, chartScales, displayLeading } from "./composition";
 import { NOT_EXHIBITS, deckRules, OPENERS, furnitureMismatch } from "./deck";
 import { effectSlop, shoutyCopy, sideMargins, motionDuration, unevenGaps } from "./slop";
+import { plainRules } from "./plain";
 
 export { RULE_IDS, wordCount } from "./common";
 export { textDensity } from "./composition";
@@ -262,6 +263,7 @@ export function lintDeck(deck: Deck, opts: { slides?: string[]; overflow?: (slid
     push("side-margins", sideMargins(free, theme));
     for (const [element, message] of unevenGaps(slide, (id) => locked.has(id))) push("uneven-gap", message, element);
     for (const [element, message] of motionDuration(slide)) push("motion-duration", message, element);
+    for (const [rule, message, element] of plainRules(deck.recipe, slide, free, theme)) push(rule, message, element);
   }
   return out;
 }

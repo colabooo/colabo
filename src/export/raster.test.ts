@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { clearAssets, getAsset, putAsset } from "../core/assets";
 import { newDeck, type Animation, type Deck } from "../core/model";
 import { captureSlideWithText } from "../render/capture";
 import { writePdf } from "./pdf";
@@ -50,4 +51,15 @@ it("still exports the images when reading the text fails", async () => {
   expect(vi.mocked(writePdf).mock.calls[0][0].map((p) => p.text)).toEqual([[], []]);
   expect(warn).toHaveBeenCalled();
   warn.mockRestore();
+});
+
+it("keeps the deck's images while it draws, whatever document is opened meanwhile", async () => {
+  const id = await putAsset(Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)));
+  const d = deck();
+  d.slides[1].elements.push({ id: "i", name: "i", type: "image", x: 0, y: 0, w: 10, h: 10, assetId: id, fit: "cover" });
+  vi.mocked(captureSlideWithText).mockImplementationOnce(async () => (clearAssets(), { image: "AAAA", text: [] })); // another deck opened during page 1
+  await exportPdf(d);
+  expect(getAsset(id)).toBeDefined();
+  clearAssets();
+  expect(getAsset(id)).toBeUndefined(); // let go once the PDF is written
 });

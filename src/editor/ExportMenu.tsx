@@ -4,6 +4,7 @@ import type { useMenu } from "./useMenu";
 import { ask, open as openDialog, save } from "@tauri-apps/plugin-dialog";
 import { fileName, inTauri } from "../env";
 import { missingFonts } from "../export/fonts";
+import { pinAssets, referencedAssets } from "../core/assets";
 import { exportPptx } from "../export/pptx/package";
 import { exportPdf, exportPng } from "../export/raster";
 import { saveMp4, videoJob } from "../export/video";
@@ -54,7 +55,12 @@ const ITEMS: Item[] = [
   }, async (dir) => {
     const { deck } = getState();
     const names = pngNames();
-    for (let i = 0; i < names.length; i++) await writeBytes(`${dir}/${names[i]}`, await exportPng(deck, i));
+    const unpin = pinAssets(referencedAssets(deck)); // kept whatever document is opened meanwhile
+    try {
+      for (let i = 0; i < names.length; i++) await writeBytes(`${dir}/${names[i]}`, await exportPng(deck, i));
+    } finally {
+      unpin();
+    }
   }],
 ];
 

@@ -39,7 +39,7 @@ New decks are theme `plain`, recipe `plain`. Stay there unless the user names an
 - A source: in the slide's notes as "출처: …" (`updateSlide` notes), and in the closing `plain-sources` slide, each as `author. (year). title. site. URL`. If they do not fit its 10 lines, continue on a second `plain-sources` slide (two or more are fine); do not drop the URL to make it fit.
 - Parts of a whole: plain has no stacked bars, so give each part a `plain-bars` row with its share in the row's note.
 - A date or a unit: the grey `note` under the title.
-- Emphasis: size and weight. At most one accent colour (set `accent1`), only when the subject needs one, meaning the same thing on every slide (`focus` on `plain-numbers`, `highlight` on `plain-bars`).
+- Emphasis: size and weight. `focus` on `plain-numbers` and `highlight` on `plain-bars` mark in near-black. Set a colour (`accent1`) only when the user asks for one.
 
 **How much.** One idea a slide. At most 70 words a slide, aim for 40 (`words.max.plain`, `words.target.plain`; a Korean 어절 is a word): the title, the `note`, the `explain` sentence and every item count. Too much for one slide is two slides: when an insert says a slot does not fit, split the slide; never shrink the type. Every content slide keeps one explaining sentence (`explain`), from the user's words or material, never invented: when the user will write the slide's point, `explain` gets `[직접 작성]` too. Titles are short labels ("지금 상태", "1분기 매출"), two or three lines at most. The layouts break lines themselves; `\n` is only for a break the meaning needs (a title in two lines).
 

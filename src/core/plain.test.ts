@@ -149,6 +149,17 @@ describe("house style (plain)", () => {
     expect(near("pitch").length).toBeGreaterThan(0);
   });
 
+  it("placeholder-text reports a text marked [직접 작성] until it is written", () => {
+    const marked = (explain: string) => {
+      const r = applyOps(startingDeck(), [insert(0, "plain-list", { title: "목록", explain, "item-1": "하나", "item-2": "둘" })]);
+      if (!r.ok) throw new Error(r.message);
+      return lintDeck(r.deck).filter((w) => w.rule === "placeholder-text").length;
+    };
+    expect(marked("[직접 작성] 이 장에서 말할 이유")).toBe(1);
+    expect(marked("[직접 작성]")).toBe(1);
+    expect(marked("직접 작성한 설명이다.")).toBe(0);
+  });
+
   it("the reference deck in recipe plain is held to small-print's 20px floor alone and to its own word budget", () => {
     const rules = lintDeck({ ...house, recipe: "plain" }).map((w) => w.rule);
     expect(rules.filter((r) => r === "small-text" || r === "text-density")).toEqual([]);

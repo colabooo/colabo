@@ -26,6 +26,8 @@ export function placeholders(els: Element[]): [string, string][] {
   const texts = els.filter((e) => e.type !== "table" && hasText(e));
   return texts.flatMap((e) => {
     const t = norm(paragraphsToText(paras(e))), slots = PLACEHOLDERS.get(t);
+    // The mark for a slot the user will write themselves.
+    if (t.startsWith("[직접 작성]")) return [[e.id, `${q(e)} is marked "[직접 작성]" for the user to write ("${t}"); tell the user it is still to be written, or write it when they give the words`]];
     if (!slots) return [];
     const n = wordCount(t), korean = texts.some((o) => o !== e && HANGUL.test(paragraphsToText(paras(o))));
     const own = slots.has(family(e.name)) || slots.has(family(e.name.replace(/-\d+$/, "")));

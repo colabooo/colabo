@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { checkVersions, checkTag, requireSigning, readVersions } from "./release-check.mjs";
 
-const matching = { npm: "0.1.0", cargo: "0.1.0", tauri: "0.1.0", npmLock: "0.1.0", npmLockRoot: "0.1.0", cargoLock: "0.1.0" };
+const matching = { npm: "0.1.0", cargo: "0.1.0", tauri: "0.1.0", npmLock: "0.1.0", npmLockRoot: "0.1.0", cargoLock: "0.1.0", console: "0.1.0" };
 const apple = ["APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY", "APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID"];
 const windows = ["WINDOWS_CERTIFICATE", "WINDOWS_CERTIFICATE_PASSWORD", "WINDOWS_TIMESTAMP_URL"];
 const credentials = keys => Object.fromEntries(keys.map(key => [key, key === "APPLE_SIGNING_IDENTITY" ? "Developer ID Application: fixture" : key === "WINDOWS_TIMESTAMP_URL" ? "https://timestamp.example.test" : "synthetic-secret"]));
@@ -15,6 +18,18 @@ test("all package and lockfile versions agree", () => {
     assert.throws(() => checkVersions({ ...matching, [key]: undefined }), /missing version/);
   }
   assert.equal(checkVersions(readVersions()), readVersions().npm);
+});
+test("a console program of another version fails the check", () => {
+  const root = mkdtempSync(join(tmpdir(), "colabo-release-"));
+  try {
+    for (const file of ["package.json", "package-lock.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "src-tauri/tauri.conf.json", "src-tauri/console/Cargo.toml"]) cpSync(file, join(root, file));
+    const console = join(root, "src-tauri/console/Cargo.toml");
+    writeFileSync(console, readFileSync(console, "utf8").replace(/^version = "[^"]+"$/m, 'version = "9.9.9"'));
+    assert.equal(readVersions(root).console, "9.9.9");
+    assert.throws(() => checkVersions(readVersions(root)), /version mismatch/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 test("signed release tag is exact and required", () => {
   checkTag("v0.1.0", "0.1.0");

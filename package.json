@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "check": "node --test \"scripts/**/*.test.mjs\" && npm run test:mcp && node scripts/release-check.mjs && npm test && npm run build && cargo test --locked --manifest-path src-tauri/Cargo.toml",
+    "check": "node --test \"scripts/**/*.test.mjs\" && npm run test:mcp && node scripts/release-check.mjs && npm test && npm run build && cargo test --locked --manifest-path src-tauri/Cargo.toml && cargo test --locked --manifest-path src-tauri/console/Cargo.toml",
     "tauri": "tauri",
     "smoke": "node scripts/mcp-smoke.mjs",
     "check:mcp": "node scripts/mcp-protocol.mjs",

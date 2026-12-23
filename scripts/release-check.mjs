@@ -18,7 +18,8 @@ export function readVersions(root = fileURLToPath(new URL("../", import.meta.url
   if (cargoLock.length !== 1) throw new Error("missing version in Cargo.lock");
   const version = section => /^version = "([^"]+)"$/m.exec(section ?? "")?.[1];
   return { npm: npm.version, npmLock: lock.version, npmLockRoot: lock.packages?.[""]?.version,
-    cargo: version(cargo), cargoLock: version(cargoLock[0]), tauri: JSON.parse(read("src-tauri/tauri.conf.json")).version };
+    cargo: version(cargo), cargoLock: version(cargoLock[0]), tauri: JSON.parse(read("src-tauri/tauri.conf.json")).version,
+    console: version(read("src-tauri/console/Cargo.toml").split(/^\[/m).find(section => section.startsWith("package]"))) };
 }
 
 export function checkTag(tag, version) {

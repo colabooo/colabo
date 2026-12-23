@@ -1437,6 +1437,24 @@ describe("stale reads", () => {
       expect(await apply({ op: "update", target: "A", props: { x: 0 } })).toMatchObject(ok));
   });
 
+  it("an element the user added after the read is guarded: deleting its slide is stale", async () => {
+    commit([{ op: "addSlide" }]);
+    await read();
+    user({ op: "add", slide: 1, element: { type: "text", name: "mine" } });
+    expect(await apply({ op: "deleteSlide", slide: 1 })).toEqual({ ok: false, error: `op[0]: ${stale("'mine'")}` });
+    expect(getState().deck.slides).toHaveLength(2);
+  });
+
+  it("after the user reorders slides, an op naming a slide by number is stale; by id it is fine", async () => {
+    commit([{ op: "addSlide" }, { op: "addSlide" }]);
+    await read();
+    user({ op: "moveSlide", slide: 2, index: 0 });
+    const moved = getState().deck.slides[0].id;
+    expect(await apply({ op: "deleteSlide", slide: 0 })).toEqual({ ok: false, error: `op[0]: ${stale(`slide 1 [${moved}] index 0`)}` });
+    expect(getState().deck.slides[0].id).toBe(moved);
+    expect(await apply({ op: "updateSlide", slide: moved, props: { notes: "ai" } })).toMatchObject(ok);
+  });
+
   it("targets resolve as the batch goes: slide indexes shifted by earlier ops", async () => {
     commit([{ op: "addSlide" }]);
     commit([{ op: "add", slide: 0, element: { type: "text", name: "a" } }, { op: "add", slide: 1, element: { type: "text", name: "b" } }]);

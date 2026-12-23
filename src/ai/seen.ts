@@ -22,8 +22,8 @@ const agents = new Map<string, Known>(); // least recently heard of first
 const writers = new Map<string, { key: string; name: string; at: number; hash: number }>();
 /** When any agent was last shown each slide. */
 const shown = new Map<string, number>();
-/** When the user last changed each element (by id, with the name it had) and slide prop (`slide id/prop`), as noticed at
- * the next call. */
+/** When the user last changed or added each element (by id, with the name it had) and slide prop (`slide id/prop`), and
+ * the slides' order (`ORDER`), as noticed at the next call. */
 const edited = new Map<string, { at: number; name?: string }>();
 /** The decks an apply left, with its label and its agent: while one is the open deck, undo takes that apply back. */
 const applied = new WeakMap<Deck, { label: string; by: string }>();
@@ -34,6 +34,7 @@ let known: Deck | null = null;
 let elements = new Map<string, Element>();
 let slides = new Map<string, Slide>();
 
+const ORDER = "order"; // a slide named by number may be another since the user reordered, added or deleted slides
 const STALE = "changed since you last read it (the user edited it); call outline or slide_get and retry";
 // Slide-level props an op can overwrite.
 const META = ["background", "notes", "transition", "animations"] as const;
@@ -78,14 +79,15 @@ function look(deck: Deck = getState().deck, agentsOwn = false) {
     tick++;
     for (const [id, el] of now) {
       const was = elements.get(id);
-      if (was && !same(was, el)) edited.set(id, { at: tick, name: was.name });
+      if (!was || !same(was, el)) edited.set(id, { at: tick, name: (was ?? el).name });
     }
+    if (deck.slides.map((s) => s.id).join() !== [...slides.keys()].join()) edited.set(ORDER, { at: tick });
     for (const s of deck.slides) {
       const was = slides.get(s.id);
       if (was && was !== s) for (const k of META) if (!same(was[k], s[k])) edited.set(`${s.id}/${k}`, { at: tick });
     }
     // What is gone from the deck can come back (undo): kept while it is little.
-    if (edited.size > 4000) for (const k of edited.keys()) if (!now.has(k) && !deck.slides.some((s) => k.startsWith(`${s.id}/`))) edited.delete(k);
+    if (edited.size > 4000) for (const k of edited.keys()) if (k !== ORDER && !now.has(k) && !deck.slides.some((s) => k.startsWith(`${s.id}/`))) edited.delete(k);
   }
   known = deck;
   elements = now;
@@ -188,6 +190,7 @@ function staleOne(deck: Deck, slideOf: Map<string, string>, { op: raw, targets, 
   const keys: string[] =
     op.op === "updateSlide" ? Object.keys(op.props ?? {}) : op.op === "setTransition" ? ["transition"] : op.op === "setAnimations" ? ["animations"] : [];
   const cur = id && slideAt(deck, id);
+  if (cur && typeof op.slide === "number" && unread(ORDER, id)) return `stale: slide ${op.slide + 1} [${id}] index ${op.slide} ${STALE}`;
   if (!cur || !keys.some((k) => META.includes(k as never) && unread(`${id}/${k}`, id))) return null;
   return `stale: slide ${deck.slides.indexOf(cur) + 1} [${id}] index ${deck.slides.indexOf(cur)} ${STALE}`;
 }

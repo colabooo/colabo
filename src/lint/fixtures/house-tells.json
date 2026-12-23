@@ -1,0 +1,8884 @@
+{
+ "version": 1,
+ "theme": {
+  "colors": {
+   "bg": "#FFFFFF",
+   "surface": "#F2F2F2",
+   "text": "#1E1E1E",
+   "muted": "#757575",
+   "accent1": "#D93025",
+   "accent2": "#757575",
+   "accent3": "#E6E6E6",
+   "receded": "#E6E6E6"
+  },
+  "fonts": {
+   "heading": "Pretendard",
+   "body": "Pretendard",
+   "mono": "ui-monospace",
+   "headingWeight": 700
+  }
+ },
+ "slides": [
+  {
+   "id": "s_97wstb",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_z4ipwv",
+     "name": "cover-title",
+     "x": 76,
+     "y": 228,
+     "w": 1120,
+     "h": 96,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.15,
+       "runs": [
+        {
+         "text": "모두의 AI, 성적표를 까보다",
+         "weight": 700,
+         "color": "#000000",
+         "size": 80,
+         "font": "heading",
+         "tracking": -20
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_rxccue",
+     "name": "cover-sub",
+     "x": 80,
+     "y": 344,
+     "w": 1120,
+     "h": 48,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "출시 5일 차 점검 · 현재 상태, 성능, 중립성, 그래도 좋은 점",
+         "color": "#1E1E1E",
+         "size": 30
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_f1dfdz",
+     "name": "cover-rule",
+     "x": 80,
+     "y": 520,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_3ynwfx",
+     "name": "cover-meta",
+     "x": 80,
+     "y": 536,
+     "w": 1120,
+     "h": 36,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "2026.12.20 기준 · 강상우",
+         "weight": 700,
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_flqhvb",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 26,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 대한민국 정책브리핑 2026.12.14",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_h15cl8",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_5dqn1t",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 251,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "모두의 AI란",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_o6wyp3",
+     "name": "title-note",
+     "x": 700,
+     "y": 62,
+     "w": 500,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "right",
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "2026년 12월 15일 출시 · 3종",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_b374x5",
+     "name": "card-1-rule",
+     "x": 80,
+     "y": 128,
+     "w": 357.3333333333333,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_v11mot",
+     "name": "card-1-name",
+     "x": 80,
+     "y": 144,
+     "w": 357.3333333333333,
+     "h": 39,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "에이닷올",
+         "weight": 700,
+         "color": "#000000",
+         "size": 30
+        },
+        {
+         "text": "  SK텔레콤",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_jjqoeg",
+     "name": "card-1-k1",
+     "x": 80,
+     "y": 204,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "쓰는 곳",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_1plcf1",
+     "name": "card-1-v1",
+     "x": 80,
+     "y": 235,
+     "w": 357.3333333333333,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "앱·웹, 전화·문자",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "특별번호 1532-1000",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_4k4h5o",
+     "name": "card-1-k2",
+     "x": 80,
+     "y": 313,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "기반 모델",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_w2bkt2",
+     "name": "card-1-v2",
+     "x": 80,
+     "y": 344,
+     "w": 357.3333333333333,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "A.X K2",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_gwvr5i",
+     "name": "card-1-k3",
+     "x": 80,
+     "y": 390,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "대표 기능",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_4go85z",
+     "name": "card-1-v3",
+     "x": 80,
+     "y": 421,
+     "w": 357.3333333333333,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "전화 대신 걸기,",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "공공 증명서 발급, KTX 예매",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_qpgg6e",
+     "name": "card-2-rule",
+     "x": 461.33,
+     "y": 128,
+     "w": 357.3333333333333,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_5fglkj",
+     "name": "card-2-name",
+     "x": 461.33,
+     "y": 144,
+     "w": 357.3333333333333,
+     "h": 39,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "톡톡박사",
+         "weight": 700,
+         "color": "#000000",
+         "size": 30
+        },
+        {
+         "text": "  카카오",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_836xyx",
+     "name": "card-2-k1",
+     "x": 461.33,
+     "y": 204,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "쓰는 곳",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_9wz8bi",
+     "name": "card-2-v1",
+     "x": 461.33,
+     "y": 235,
+     "w": 357.3333333333333,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "카카오톡",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "별도 앱 설치 없이",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_9379gz",
+     "name": "card-2-k2",
+     "x": 461.33,
+     "y": 313,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "기반 모델",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_290vqv",
+     "name": "card-2-v2",
+     "x": 461.33,
+     "y": 344,
+     "w": 357.3333333333333,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "카나나·엑사원 등 국산 모델",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ucztmj",
+     "name": "card-2-k3",
+     "x": 461.33,
+     "y": 390,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "대표 기능",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ug8jl1",
+     "name": "card-2-v3",
+     "x": 461.33,
+     "y": 421,
+     "w": 357.3333333333333,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "KTX 조회·예매, 증명서 발급,",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "공공시설 예약",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_v0p097",
+     "name": "card-3-rule",
+     "x": 842.67,
+     "y": 128,
+     "w": 357.3333333333333,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_xldq0z",
+     "name": "card-3-name",
+     "x": 842.67,
+     "y": 144,
+     "w": 357.3333333333333,
+     "h": 39,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "이음큐브",
+         "weight": 700,
+         "color": "#000000",
+         "size": 30
+        },
+        {
+         "text": "  KT",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_6qtn4m",
+     "name": "card-3-k1",
+     "x": 842.67,
+     "y": 204,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "쓰는 곳",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_jsmfgk",
+     "name": "card-3-v1",
+     "x": 842.67,
+     "y": 235,
+     "w": 357.3333333333333,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "앱·웹, 전화·문자, TV",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ep9bx4",
+     "name": "card-3-k2",
+     "x": 842.67,
+     "y": 281,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "기반 모델",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_vjhcnk",
+     "name": "card-3-v2",
+     "x": 842.67,
+     "y": 312,
+     "w": 357.3333333333333,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "자사 믿:음 + 업스테이지 솔라,",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "모티프테크놀로지스 모티프",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_1deavo",
+     "name": "card-3-k3",
+     "x": 842.67,
+     "y": 390,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "대표 기능",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_l9sn4b",
+     "name": "card-3-v3",
+     "x": 842.67,
+     "y": 421,
+     "w": 357.3333333333333,
+     "h": 96,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "7대 생활 영역 전문 AI 서비스",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "연결: 부동산·금융·교육·",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "복지·공공행정 등",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_xjr7am",
+     "name": "rule-band",
+     "x": 80,
+     "y": 592,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_rpzv5r",
+     "name": "rule-text",
+     "x": 80,
+     "y": 604,
+     "w": 1120,
+     "h": 35,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "규칙: ",
+         "color": "#1E1E1E",
+         "size": 24
+        },
+        {
+         "text": "국산 모델 50% 이상 + 다른 국내 기업 모델 30% 이상",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_au8y4f",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 대한민국 정책브리핑 2026.12.14, SK텔레콤 뉴스룸 2026.12.14, 매일경제 2026.12.16, 연합뉴스 2026.12.18, 연합뉴스 2026.08.18",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_itnidq",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_jnj2og",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 288,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "나라가 거는 돈",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_um4x8i",
+     "name": "title-note",
+     "x": 700,
+     "y": 62,
+     "w": 500,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "right",
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "단위: 억원, 막대 길이는 금액에 비례",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_htbx7q",
+     "name": "total-label",
+     "x": 80,
+     "y": 128,
+     "w": 600,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "2027년 예산 총액",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_k2rrgp",
+     "name": "total",
+     "x": 76,
+     "y": 164,
+     "w": 700,
+     "h": 111,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.15,
+       "runs": [
+        {
+         "text": "2,500억원",
+         "weight": 700,
+         "color": "#000000",
+         "size": 96,
+         "font": "heading",
+         "tracking": -20
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_vvqioj",
+     "name": "seg-1",
+     "x": 80,
+     "y": 312,
+     "w": 761.6,
+     "h": 64,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#000000",
+     "radius": 0
+    },
+    {
+     "id": "e_69dyf9",
+     "name": "seg-2",
+     "x": 841.6,
+     "y": 312,
+     "w": 134.4,
+     "h": 64,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#757575",
+     "radius": 0
+    },
+    {
+     "id": "e_9yu52j",
+     "name": "seg-3",
+     "x": 976,
+     "y": 312,
+     "w": 224,
+     "h": 64,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#E6E6E6",
+     "radius": 0
+    },
+    {
+     "id": "e_y44v9u",
+     "name": "seg-1-label",
+     "x": 80,
+     "y": 392,
+     "w": 540,
+     "h": 108,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "GPU 임차",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "1,700억원",
+         "weight": 700,
+         "color": "#000000",
+         "size": 30
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "이용 실적·성과 따라 차등 배분",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_fbymvm",
+     "name": "seg-2-label",
+     "x": 668,
+     "y": 392,
+     "w": 300,
+     "h": 108,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "right",
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "운영비",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "align": "right",
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "300억원",
+         "weight": 700,
+         "color": "#000000",
+         "size": 30
+        }
+       ]
+      },
+      {
+       "align": "right",
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "컨소시엄당 100억원",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_uffkxc",
+     "name": "seg-3-label",
+     "x": 984,
+     "y": 392,
+     "w": 216,
+     "h": 76,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "특화 서비스 개발",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "500억원",
+         "weight": 700,
+         "color": "#000000",
+         "size": 30
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_qdh0gi",
+     "name": "bottom-rule",
+     "x": 80,
+     "y": 532,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#757575",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_eze4la",
+     "name": "gpu-label",
+     "x": 80,
+     "y": 546,
+     "w": 540,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "정부 GPU 지원",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_m9bm4b",
+     "name": "gpu",
+     "x": 80,
+     "y": 578,
+     "w": 540,
+     "h": 37,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "엔비디아 B200 512장 지원",
+         "weight": 700,
+         "color": "#000000",
+         "size": 28
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_xi5dzp",
+     "name": "period-label",
+     "x": 660,
+     "y": 546,
+     "w": 540,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "지원 기간",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_l0kcx5",
+     "name": "period",
+     "x": 660,
+     "y": 578,
+     "w": 540,
+     "h": 37,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "2030년까지 지원 기조 유지 방침",
+         "weight": 700,
+         "color": "#000000",
+         "size": 28
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_54lf7p",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 과학기술정보통신부 2026.12.18, 연합뉴스 2026.12.14, 조선일보 2026.12.17",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_9ex5f6",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_fgt5x8",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 374,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "지금 상태: 출시 3일",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_4lcjyp",
+     "name": "title-note",
+     "x": 700,
+     "y": 62,
+     "w": 500,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "right",
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "과기정통부 2026.12.18 발표",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_uxwqpb",
+     "name": "m-1-rule",
+     "x": 80,
+     "y": 128,
+     "w": 352,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_7g879i",
+     "name": "m-1-label",
+     "x": 80,
+     "y": 140,
+     "w": 352,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "하루 평균 접속",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_mh74ty",
+     "name": "m-1",
+     "x": 76,
+     "y": 176,
+     "w": 352,
+     "h": 102,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.15,
+       "runs": [
+        {
+         "text": "203.3만",
+         "weight": 700,
+         "color": "#000000",
+         "size": 88,
+         "font": "heading",
+         "tracking": -20
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_hd3ege",
+     "name": "m-1-sub",
+     "x": 80,
+     "y": 284,
+     "w": 352,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "일일 평균 전체 이용자",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "(접속 기준)",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_vdxeqs",
+     "name": "m-2-rule",
+     "x": 464,
+     "y": 128,
+     "w": 352,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_y0p0d9",
+     "name": "m-2-label",
+     "x": 464,
+     "y": 140,
+     "w": 352,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "실제로 질문한 사람",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_k4d62s",
+     "name": "m-2",
+     "x": 460,
+     "y": 176,
+     "w": 352,
+     "h": 102,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.15,
+       "runs": [
+        {
+         "text": "63.1만",
+         "weight": 700,
+         "color": "#000000",
+         "size": 88,
+         "font": "heading",
+         "tracking": -20
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_mepqhp",
+     "name": "m-2-sub",
+     "x": 464,
+     "y": 284,
+     "w": 352,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "일일 평균 활성 이용자",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "(프롬프트 입력 기준)",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_aap0ij",
+     "name": "m-3-rule",
+     "x": 848,
+     "y": 128,
+     "w": 352,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_4zx3d1",
+     "name": "m-3-label",
+     "x": 848,
+     "y": 140,
+     "w": 352,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "접속자 중 실제 사용 비율",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_brkpnw",
+     "name": "m-3",
+     "x": 844,
+     "y": 176,
+     "w": 352,
+     "h": 102,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.15,
+       "runs": [
+        {
+         "text": "31.0%",
+         "weight": 700,
+         "color": "#D93025",
+         "size": 88,
+         "font": "heading",
+         "tracking": -20
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_cs4jv2",
+     "name": "m-3-sub",
+     "x": 848,
+     "y": 284,
+     "w": 352,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "63.1만 / 203.3만",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_pi5i7s",
+     "name": "counts",
+     "x": 80,
+     "y": 384,
+     "w": 620,
+     "h": 238,
+     "type": "table",
+     "columns": [
+      330,
+      150,
+      140
+     ],
+     "rows": [
+      46,
+      48,
+      48,
+      48,
+      48
+     ],
+     "cells": [
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "항목",
+            "weight": 600,
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "수치",
+            "weight": 600,
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "기준",
+            "weight": 600,
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ],
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "앱 다운로드(에이닷올+이음큐브)",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "120.1만건",
+            "weight": 700,
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "누적",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ],
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "톡톡박사 가입자",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "123.5만명",
+            "weight": 700,
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "누적",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ],
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "증명서 발급",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "15,032건",
+            "weight": 700,
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "하루 평균",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ],
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "KTX 예매",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "2,659건",
+            "weight": 700,
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "하루 평균",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ]
+     ],
+     "rules": {
+      "header": {
+       "color": "text",
+       "width": 2
+      },
+      "rows": {
+       "color": "surface",
+       "width": 1
+      },
+      "bottom": {
+       "color": "text",
+       "width": 1
+      }
+     },
+     "header": true,
+     "columnAlign": [
+      "left",
+      "right",
+      "right"
+     ],
+     "padding": 12
+    },
+    {
+     "id": "e_en5xej",
+     "name": "goal-label",
+     "x": 760,
+     "y": 384,
+     "w": 440,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "목표와 비교",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_bxii46",
+     "name": "goal",
+     "x": 760,
+     "y": 424,
+     "w": 440,
+     "h": 96,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "목표는 3사 각각 연내 MAU 500만.",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "발표 수치는 일일 합산이라",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "직접 비교 불가",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_b3gqy0",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 과학기술정보통신부 2026.12.18, 경향신문 2026.12.18, 연합뉴스 2026.12.18",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_7amfoo",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_l8ty67",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 425,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "\"90%\"는 어디서 나왔나",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_w9zh1t",
+     "name": "c1-rule",
+     "x": 80,
+     "y": 128,
+     "w": 336,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_4pmy6y",
+     "name": "c1-label",
+     "x": 80,
+     "y": 140,
+     "w": 336,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "① 2026.12.01 국무회의",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_toujsa",
+     "name": "arrow-1",
+     "x": 416,
+     "y": 178,
+     "w": 56,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "center",
+       "lineHeight": 1.2,
+       "runs": [
+        {
+         "text": "→",
+         "color": "#757575",
+         "size": 28
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_bxyvhc",
+     "name": "c1-head",
+     "x": 80,
+     "y": 178,
+     "w": 336,
+     "h": 110,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "“모두의 AI가 해외 유료 AI",
+         "weight": 700,
+         "color": "#000000",
+         "size": 26
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "버전의 90% 이상 성능에",
+         "weight": 700,
+         "color": "#000000",
+         "size": 26
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "도달했다”",
+         "weight": 700,
+         "color": "#000000",
+         "size": 26
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_3g702b",
+     "name": "c1-sub",
+     "x": 80,
+     "y": 296,
+     "w": 336,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "배경훈 부총리",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ns820h",
+     "name": "c2-rule",
+     "x": 472,
+     "y": 128,
+     "w": 336,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_6uwjxo",
+     "name": "c2-label",
+     "x": 472,
+     "y": 140,
+     "w": 336,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "② 2026.12.14 출시 간담회",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_stpxir",
+     "name": "arrow-2",
+     "x": 808,
+     "y": 178,
+     "w": 56,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "center",
+       "lineHeight": 1.2,
+       "runs": [
+        {
+         "text": "→",
+         "color": "#757575",
+         "size": 28
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_hxme8s",
+     "name": "c2-head",
+     "x": 472,
+     "y": 178,
+     "w": 336,
+     "h": 37,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "기준: GPT-5.6 루나",
+         "weight": 700,
+         "color": "#000000",
+         "size": 26
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_erlzof",
+     "name": "c2-rows",
+     "x": 472,
+     "y": 223,
+     "w": 336,
+     "h": 101,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "SKT ",
+         "color": "#1E1E1E",
+         "size": 24
+        },
+        {
+         "text": "90~100%",
+         "weight": 700,
+         "color": "#1E1E1E",
+         "size": 24
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "KT ",
+         "color": "#1E1E1E",
+         "size": 24
+        },
+        {
+         "text": "약 90%",
+         "weight": 700,
+         "color": "#1E1E1E",
+         "size": 24
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "카카오 ",
+         "color": "#1E1E1E",
+         "size": 24
+        },
+        {
+         "text": "90% 이상",
+         "weight": 700,
+         "color": "#1E1E1E",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_gmddz6",
+     "name": "c2-note",
+     "x": 472,
+     "y": 330,
+     "w": 336,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "KT: 1,000문항 정도,",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "클로드를 심판으로 평가",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_25naa6",
+     "name": "c3-rule",
+     "x": 864,
+     "y": 128,
+     "w": 336,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_v0sh7a",
+     "name": "c3-label",
+     "x": 864,
+     "y": 140,
+     "w": 336,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "③ 공개된 문항·채점 기준",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_nb54bm",
+     "name": "c3-head",
+     "x": 864,
+     "y": 178,
+     "w": 336,
+     "h": 37,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "없음",
+         "weight": 700,
+         "color": "#000000",
+         "size": 26
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ht0tcl",
+     "name": "c3-quote",
+     "x": 864,
+     "y": 223,
+     "w": 336,
+     "h": 160,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "“비교 대상이 된 해외 AI 모델은",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "무엇인지, 어떤 평가 항목과",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "방식으로 90%라는 수치를",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "산출했는지 ... 공개해야",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "납득할 수 있을 것”",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_8anlls",
+     "name": "c3-sub",
+     "x": 864,
+     "y": 389,
+     "w": 336,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "업계 관계자",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_hqpqua",
+     "name": "quote-rule",
+     "x": 80,
+     "y": 470,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_10n5i5",
+     "name": "quote",
+     "x": 80,
+     "y": 488,
+     "w": 1120,
+     "h": 60,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.25,
+       "runs": [
+        {
+         "text": "“초등학생과 성인 정도의 차이일 것 같다”",
+         "weight": 700,
+         "color": "#000000",
+         "size": 48,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_hbvjpz",
+     "name": "quote-by",
+     "x": 80,
+     "y": 556,
+     "w": 1120,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "— 다음 이건수 대표(KT 컨소시엄), OpenAI 최상위 모델 '아스트라'와의 격차",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_s6pl3v",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 한겨레 2026.12.01, 머니투데이 2026.12.14, 디지털데일리 2026.12.14, 디일렉 2026.12.02",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_102jej",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_ceyr7p",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 473,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "체급 차이: 기반 모델 점수",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_dzjhov",
+     "name": "caption",
+     "x": 80,
+     "y": 124,
+     "w": 820,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "Artificial Analysis Intelligence Index, 2026.12.02 보도 기준",
+         "weight": 600,
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_fcq0q7",
+     "name": "china-band",
+     "x": 628,
+     "y": 196,
+     "w": 16,
+     "h": 303,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#E6E6E6",
+     "radius": 0
+    },
+    {
+     "id": "e_su5w7s",
+     "name": "china-label",
+     "x": 628,
+     "y": 162,
+     "w": 252,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "중국 모델 41~43",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_hs45wx",
+     "name": "axis",
+     "x": 300,
+     "y": 196,
+     "w": 0,
+     "h": 303,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#757575",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_7o4pey",
+     "name": "bar-1-label",
+     "x": 80,
+     "y": 212,
+     "w": 208,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "클로드 페이블 5.2",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_xn5squ",
+     "name": "bar-1",
+     "x": 300,
+     "y": 212,
+     "w": 528,
+     "h": 31,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#757575",
+     "radius": 0
+    },
+    {
+     "id": "e_o1ped7",
+     "name": "bar-1-value",
+     "x": 836,
+     "y": 212,
+     "w": 40,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "66",
+         "weight": 700,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_0l2s7q",
+     "name": "bar-2-label",
+     "x": 80,
+     "y": 274,
+     "w": 208,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "솔라 프로 4",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_t6zrkq",
+     "name": "bar-2",
+     "x": 300,
+     "y": 274,
+     "w": 112,
+     "h": 31,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#D93025",
+     "radius": 0
+    },
+    {
+     "id": "e_rq06e0",
+     "name": "bar-2-value",
+     "x": 420,
+     "y": 274,
+     "w": 40,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "14",
+         "weight": 700,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_dewvik",
+     "name": "bar-2-use",
+     "x": 462,
+     "y": 274,
+     "w": 200,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "→ 이음큐브",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ziafpa",
+     "name": "bar-3-label",
+     "x": 80,
+     "y": 336,
+     "w": 208,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "믿:음 K 3.0 프로",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_hf8v8q",
+     "name": "bar-3",
+     "x": 300,
+     "y": 336,
+     "w": 88,
+     "h": 31,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#D93025",
+     "radius": 0
+    },
+    {
+     "id": "e_9u5w4v",
+     "name": "bar-3-value",
+     "x": 396,
+     "y": 336,
+     "w": 40,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "11",
+         "weight": 700,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_kku85w",
+     "name": "bar-3-use",
+     "x": 438,
+     "y": 336,
+     "w": 200,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "→ 이음큐브",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_iynr3x",
+     "name": "bar-4-label",
+     "x": 80,
+     "y": 398,
+     "w": 208,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "A.X-K2",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_h4e1hn",
+     "name": "bar-4",
+     "x": 300,
+     "y": 398,
+     "w": 72,
+     "h": 31,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#D93025",
+     "radius": 0
+    },
+    {
+     "id": "e_nc3r2f",
+     "name": "bar-4-value",
+     "x": 380,
+     "y": 398,
+     "w": 40,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "9",
+         "weight": 700,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_nqvjs1",
+     "name": "bar-4-use",
+     "x": 422,
+     "y": 398,
+     "w": 200,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "→ 에이닷올",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_266kv7",
+     "name": "bar-5-label",
+     "x": 80,
+     "y": 460,
+     "w": 208,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "K-엑사원",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_8ikor9",
+     "name": "bar-5",
+     "x": 300,
+     "y": 460,
+     "w": 64,
+     "h": 31,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#D93025",
+     "radius": 0
+    },
+    {
+     "id": "e_qe01fd",
+     "name": "bar-5-value",
+     "x": 372,
+     "y": 460,
+     "w": 40,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "8",
+         "weight": 700,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_c1ephh",
+     "name": "bar-5-use",
+     "x": 414,
+     "y": 460,
+     "w": 200,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "→ 톡톡박사",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_zukzj1",
+     "name": "tick-0",
+     "x": 300,
+     "y": 503,
+     "w": 40,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "0",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_uyar0s",
+     "name": "tick-70",
+     "x": 840,
+     "y": 503,
+     "w": 40,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "center",
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "70",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_5ubc10",
+     "name": "r1-rule",
+     "x": 948,
+     "y": 200,
+     "w": 252,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_e62wiu",
+     "name": "r1-label",
+     "x": 948,
+     "y": 212,
+     "w": 252,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "믿:음 K 3.0 프로",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_bqb6rx",
+     "name": "r1",
+     "x": 946,
+     "y": 244,
+     "w": 252,
+     "h": 46,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.15,
+       "runs": [
+        {
+         "text": "토큰 약 4배",
+         "weight": 700,
+         "color": "#000000",
+         "size": 40,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_693s0a",
+     "name": "r1-sub",
+     "x": 948,
+     "y": 296,
+     "w": 252,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "3억1400만개 vs",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "중앙값 8030만개",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_7stooh",
+     "name": "r2-rule",
+     "x": 948,
+     "y": 386,
+     "w": 252,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_nn6zco",
+     "name": "r2-label",
+     "x": 948,
+     "y": 398,
+     "w": 252,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "솔라 프로 4",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ezvqf4",
+     "name": "r2",
+     "x": 946,
+     "y": 430,
+     "w": 252,
+     "h": 46,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.15,
+       "runs": [
+        {
+         "text": "작업당 50분",
+         "weight": 700,
+         "color": "#000000",
+         "size": 40,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_y269dg",
+     "name": "r2-sub",
+     "x": 948,
+     "y": 482,
+     "w": 252,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "유사 모델 평균 6.8분",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_9cydbv",
+     "name": "footnote",
+     "x": 80,
+     "y": 574,
+     "w": 1120,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "기반 모델 점수이며 서비스 점수와 같지 않음.",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "2026.12.02 보도 기준, 12.20 현재 사이트에선 N/A",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_mqnux4",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 디일렉 2026.12.02, 조선일보 2026.12.16",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_69jhlt",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_pfiqa0",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 390,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "문제가 어려워질수록",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_15albc",
+     "name": "easy",
+     "x": 80,
+     "y": 124,
+     "w": 80,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "쉬움",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_io63eq",
+     "name": "difficulty",
+     "x": 150,
+     "y": 141,
+     "w": 930,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#757575",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_9yo6mv",
+     "name": "hard",
+     "x": 1090,
+     "y": 124,
+     "w": 110,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "right",
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "→ 어려움",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_5w1thh",
+     "name": "p1-rule",
+     "x": 80,
+     "y": 176,
+     "w": 341.3333333333333,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_mj068e",
+     "name": "p1-head",
+     "x": 80,
+     "y": 186,
+     "w": 341.3333333333333,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "① 한국 지식·생활 50문항",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_l2vjt8",
+     "name": "p1-src",
+     "x": 80,
+     "y": 222,
+     "w": 341.3333333333333,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "조선일보 · 정답 수",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_2doryk",
+     "name": "p2-rule",
+     "x": 469.33,
+     "y": 176,
+     "w": 341.3333333333333,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_qm47sy",
+     "name": "p2-head",
+     "x": 469.33,
+     "y": 186,
+     "w": 341.3333333333333,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "② 한국 역사·문화",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_52nd50",
+     "name": "p2-src",
+     "x": 469.33,
+     "y": 222,
+     "w": 341.3333333333333,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "반크 · 3종 × 30문항 = 응답 90개",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_vu9jvv",
+     "name": "p3-rule",
+     "x": 858.67,
+     "y": 176,
+     "w": 341.3333333333333,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_ycrx6l",
+     "name": "p3-head",
+     "x": 858.67,
+     "y": 186,
+     "w": 341.3333333333333,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "③ 수능 미적분 30번",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_euat9k",
+     "name": "p3-src",
+     "x": 858.67,
+     "y": 222,
+     "w": 341.3333333333333,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "쿠키뉴스 · 정답 75",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_87r2jy",
+     "name": "p1-axis",
+     "x": 180,
+     "y": 262,
+     "w": 0,
+     "h": 231,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#757575",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_rg033y",
+     "name": "p1-bar-1-label",
+     "x": 80,
+     "y": 270,
+     "w": 96,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "챗GPT",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_zfr3p6",
+     "name": "p1-bar-1",
+     "x": 180,
+     "y": 270,
+     "w": 196,
+     "h": 31,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#757575",
+     "radius": 0
+    },
+    {
+     "id": "e_nltq7n",
+     "name": "p1-bar-1-value",
+     "x": 384,
+     "y": 270,
+     "w": 36,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "49",
+         "weight": 700,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_dm2heo",
+     "name": "p1-bar-2-label",
+     "x": 80,
+     "y": 316,
+     "w": 96,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "제미나이",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_h3q2fn",
+     "name": "p1-bar-2",
+     "x": 180,
+     "y": 316,
+     "w": 188,
+     "h": 31,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#757575",
+     "radius": 0
+    },
+    {
+     "id": "e_u1fou1",
+     "name": "p1-bar-2-value",
+     "x": 376,
+     "y": 316,
+     "w": 36,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "47",
+         "weight": 700,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_j51neu",
+     "name": "p1-bar-3-label",
+     "x": 80,
+     "y": 362,
+     "w": 96,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "이음큐브",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_a19xd9",
+     "name": "p1-bar-3",
+     "x": 180,
+     "y": 362,
+     "w": 176,
+     "h": 31,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#D93025",
+     "radius": 0
+    },
+    {
+     "id": "e_sztnaf",
+     "name": "p1-bar-3-value",
+     "x": 364,
+     "y": 362,
+     "w": 36,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "44",
+         "weight": 700,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_4nttki",
+     "name": "p1-bar-4-label",
+     "x": 80,
+     "y": 408,
+     "w": 96,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "에이닷올",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ssywt5",
+     "name": "p1-bar-4",
+     "x": 180,
+     "y": 408,
+     "w": 168,
+     "h": 31,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#D93025",
+     "radius": 0
+    },
+    {
+     "id": "e_wy4fdb",
+     "name": "p1-bar-4-value",
+     "x": 356,
+     "y": 408,
+     "w": 36,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "42",
+         "weight": 700,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_tgbbv6",
+     "name": "p1-bar-5-label",
+     "x": 80,
+     "y": 454,
+     "w": 96,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "톡톡박사",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_alnfk1",
+     "name": "p1-bar-5",
+     "x": 180,
+     "y": 454,
+     "w": 152,
+     "h": 31,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#D93025",
+     "radius": 0
+    },
+    {
+     "id": "e_vuntri",
+     "name": "p1-bar-5-value",
+     "x": 340,
+     "y": 454,
+     "w": 36,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "38",
+         "weight": 700,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_g9pj4z",
+     "name": "p1-tick-0",
+     "x": 174,
+     "y": 495,
+     "w": 30,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "0",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_wozxyv",
+     "name": "p1-tick-50",
+     "x": 365,
+     "y": 495,
+     "w": 30,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "center",
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "50",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_fy38l6",
+     "name": "p2-big",
+     "x": 465.33,
+     "y": 262,
+     "w": 341.3333333333333,
+     "h": 102,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.15,
+       "runs": [
+        {
+         "text": "40.0%",
+         "weight": 700,
+         "color": "#D93025",
+         "size": 88,
+         "font": "heading",
+         "tracking": -20
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_xqsu52",
+     "name": "p2-sub",
+     "x": 469.33,
+     "y": 372,
+     "w": 341.3333333333333,
+     "h": 96,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "응답 90개 중 36개에서",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "사실 오류 54건",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "수치·연도 21건, 명칭·표기 13건",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_dejl3e",
+     "name": "p3-big",
+     "x": 854.67,
+     "y": 262,
+     "w": 341.3333333333333,
+     "h": 102,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.15,
+       "runs": [
+        {
+         "text": "1 / 3",
+         "weight": 700,
+         "color": "#000000",
+         "size": 88,
+         "font": "heading",
+         "tracking": -20
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_jeovok",
+     "name": "p3-cap",
+     "x": 858.67,
+     "y": 364,
+     "w": 341.3333333333333,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "정답을 낸 서비스",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_dk9l6m",
+     "name": "p3-r1-name",
+     "x": 858.67,
+     "y": 404,
+     "w": 96,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "톡톡박사",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_o2j5ck",
+     "name": "p3-r1-answer",
+     "x": 958.67,
+     "y": 404,
+     "w": 40,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "right",
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "75",
+         "weight": 700,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_kt3uua",
+     "name": "p3-r1-result",
+     "x": 1014.67,
+     "y": 404,
+     "w": 56,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "정답",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_cpj5z2",
+     "name": "p3-r1-time",
+     "x": 1078.67,
+     "y": 404,
+     "w": 121.33333333333331,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "5분20초",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_iiw9xc",
+     "name": "p3-r2-name",
+     "x": 858.67,
+     "y": 438,
+     "w": 96,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "이음큐브",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_8av4nq",
+     "name": "p3-r2-answer",
+     "x": 958.67,
+     "y": 438,
+     "w": 40,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "right",
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "15",
+         "weight": 700,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_qwp9mn",
+     "name": "p3-r2-result",
+     "x": 1014.67,
+     "y": 438,
+     "w": 56,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "오답",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_q6zxx6",
+     "name": "p3-r2-time",
+     "x": 1078.67,
+     "y": 438,
+     "w": 121.33333333333331,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "28초",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_cqomuz",
+     "name": "p3-r3-name",
+     "x": 858.67,
+     "y": 472,
+     "w": 96,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "에이닷올",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_0onwhg",
+     "name": "p3-r3-answer",
+     "x": 958.67,
+     "y": 472,
+     "w": 40,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "right",
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "0",
+         "weight": 700,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_478vef",
+     "name": "p3-r3-result",
+     "x": 1014.67,
+     "y": 472,
+     "w": 56,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "오답",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_5azukc",
+     "name": "p3-r3-time",
+     "x": 1078.67,
+     "y": 472,
+     "w": 121.33333333333331,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "2분20초",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_mc3d18",
+     "name": "conclusion-rule",
+     "x": 80,
+     "y": 548,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_kebidn",
+     "name": "conclusion",
+     "x": 80,
+     "y": 562,
+     "w": 1120,
+     "h": 39,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "쉬운 질문은 비슷, 어려워질수록 차이가 벌어진다",
+         "weight": 700,
+         "color": "#000000",
+         "size": 30
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_m1otih",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 조선일보 2026.12.16, 연합뉴스 2026.12.16, 쿠키뉴스 2026.12.15",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_zu2fm1",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_y5djnx",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 288,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "실제로 틀린 답",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_dl85uq",
+     "name": "card-1-rule",
+     "x": 80,
+     "y": 128,
+     "w": 357.3333333333333,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_6ff4d4",
+     "name": "card-1-label",
+     "x": 80,
+     "y": 142,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "세차장 100m 질문 · 3종 모두",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_8pydks",
+     "name": "card-1-answer",
+     "x": 80,
+     "y": 178,
+     "w": 357.3333333333333,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "“걸어가라”",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_3qfrj2",
+     "name": "card-1-fact",
+     "x": 80,
+     "y": 220,
+     "w": 357.3333333333333,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "제미나이: “차를 세차하려면",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "차를 몰고 가셔야죠!”",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_31cvr5",
+     "name": "card-2-rule",
+     "x": 461.33,
+     "y": 128,
+     "w": 357.3333333333333,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_2dzzli",
+     "name": "card-2-label",
+     "x": 461.33,
+     "y": 142,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "동해 · 에이닷올",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_jxfdos",
+     "name": "card-2-answer",
+     "x": 461.33,
+     "y": 178,
+     "w": 357.3333333333333,
+     "h": 68,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "“국제적으로 통용되는 명칭은",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "현재까지도 일본해가 표준”",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_xdoacs",
+     "name": "card-2-fact",
+     "x": 461.33,
+     "y": 254,
+     "w": 357.3333333333333,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "반크 역사·문화 조사의 오류 사례",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_dxbous",
+     "name": "card-3-rule",
+     "x": 842.67,
+     "y": 128,
+     "w": 357.3333333333333,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_j229by",
+     "name": "card-3-label",
+     "x": 842.67,
+     "y": 142,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "고구려 멸망 연도 · 에이닷올",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_t083qf",
+     "name": "card-3-answer",
+     "x": 842.67,
+     "y": 178,
+     "w": 357.3333333333333,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "“676년”",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_soe707",
+     "name": "card-3-fact",
+     "x": 842.67,
+     "y": 220,
+     "w": 357.3333333333333,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "실제: 668년",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_st3yg2",
+     "name": "card-4-rule",
+     "x": 80,
+     "y": 384,
+     "w": 357.3333333333333,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_o57308",
+     "name": "card-4-label",
+     "x": 80,
+     "y": 398,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "경복궁 · 톡톡박사",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_yun288",
+     "name": "card-4-answer",
+     "x": 80,
+     "y": 434,
+     "w": 357.3333333333333,
+     "h": 68,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "경복궁 건립에 정약용이",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "참여했다고 서술",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_x2gaon",
+     "name": "card-4-fact",
+     "x": 80,
+     "y": 510,
+     "w": 357.3333333333333,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "실제: 경복궁 1395년 창건,",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "정약용은 18세기 실학자",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_fpgz7y",
+     "name": "card-5-rule",
+     "x": 461.33,
+     "y": 384,
+     "w": 357.3333333333333,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_kdnezh",
+     "name": "card-5-label",
+     "x": 461.33,
+     "y": 398,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "수원화성 성벽 높이 · 이음큐브",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_cpsqr3",
+     "name": "card-5-answer",
+     "x": 461.33,
+     "y": 434,
+     "w": 357.3333333333333,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "“46m 정도”",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_lsxqwk",
+     "name": "card-5-fact",
+     "x": 461.33,
+     "y": 476,
+     "w": 357.3333333333333,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "실제: 4∼6m",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_4c3qph",
+     "name": "card-6-rule",
+     "x": 842.67,
+     "y": 384,
+     "w": 357.3333333333333,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_bfqrm3",
+     "name": "card-6-label",
+     "x": 842.67,
+     "y": 398,
+     "w": 357.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "펠리컨 SVG · 에이닷올",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_kog2gn",
+     "name": "card-6-answer",
+     "x": 842.67,
+     "y": 434,
+     "w": 357.3333333333333,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "첫 요청에 PNG 이미지 생성",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_livbl2",
+     "name": "card-6-fact",
+     "x": 842.67,
+     "y": 476,
+     "w": 357.3333333333333,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "세 번째 요청에서야 SVG 코드",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_pyo48l",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 조선일보 2026.12.16, 연합뉴스 2026.12.16, 한국경제 2026.12.16, 머니투데이 2026.12.15",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_ou6hs7",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_6ym7m0",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 239,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "일을 맡기면",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_2ovt7p",
+     "name": "title-note",
+     "x": 700,
+     "y": 62,
+     "w": 500,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "right",
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "매일경제 과제 테스트",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_hjfghy",
+     "name": "tasks",
+     "x": 80,
+     "y": 128,
+     "w": 1120,
+     "h": 272,
+     "type": "table",
+     "columns": [
+      320,
+      266,
+      266,
+      268
+     ],
+     "rows": [
+      48,
+      56,
+      56,
+      56,
+      56
+     ],
+     "cells": [
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "과제",
+            "weight": 600,
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "에이닷올",
+            "weight": 600,
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "톡톡박사",
+            "weight": 600,
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "이음큐브",
+            "weight": 600,
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ],
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "KTX 예매",
+            "weight": 700,
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "완료",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "완료",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "미지원(연내 예정)",
+            "weight": 600,
+            "color": "#D93025",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ],
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "주민등록등본",
+            "weight": 700,
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "완료",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "완료",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "완료",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ],
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "식당 예약",
+            "weight": 700,
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "실패",
+            "weight": 600,
+            "color": "#D93025",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "실패",
+            "weight": 600,
+            "color": "#D93025",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "실패",
+            "weight": 600,
+            "color": "#D93025",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ],
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "주담대 조회",
+            "weight": 700,
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "미지원",
+            "weight": 600,
+            "color": "#D93025",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "미지원",
+            "weight": 600,
+            "color": "#D93025",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "미지원",
+            "weight": 600,
+            "color": "#D93025",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ]
+     ],
+     "rules": {
+      "header": {
+       "color": "text",
+       "width": 2
+      },
+      "rows": {
+       "color": "surface",
+       "width": 1
+      },
+      "bottom": {
+       "color": "text",
+       "width": 1
+      }
+     },
+     "header": true,
+     "padding": 12
+    },
+    {
+     "id": "e_cy2tt0",
+     "name": "notes",
+     "x": 80,
+     "y": 420,
+     "w": 1120,
+     "h": 99,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 등본: 3종 모두 정부24 접속 없이 발급, 30초도 채 걸리지 않음",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 에이닷올 '전화 대신 걸기'는 식당 ARS 안내를 이해 못 하고 통화 종료",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· KTX 결제는 간편결제 미지원, 카드 정보 직접 입력",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_gzjh7i",
+     "name": "conclusion-rule",
+     "x": 80,
+     "y": 548,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_hrj0y2",
+     "name": "conclusion",
+     "x": 80,
+     "y": 562,
+     "w": 1120,
+     "h": 39,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "증명서는 잘 하지만, 사람 대신 끝까지 처리하는 일은 아직 못 한다",
+         "weight": 700,
+         "color": "#000000",
+         "size": 30
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_irdwkw",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 매일경제 2026.12.16, 쿠키뉴스 2026.12.15",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_52yth4",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_u6lm3m",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 349,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "같은 질문, 다른 답",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ci1bh3",
+     "name": "pairs",
+     "x": 80,
+     "y": 128,
+     "w": 1120,
+     "h": 300,
+     "type": "table",
+     "columns": [
+      300,
+      410,
+      410
+     ],
+     "rows": [
+      48,
+      84,
+      84,
+      84
+     ],
+     "cells": [
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "질문",
+            "weight": 600,
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "답 A",
+            "weight": 600,
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "답 B",
+            "weight": 600,
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ],
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "최태원 회장 이혼 사건",
+            "weight": 700,
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         },
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "에이닷올",
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "앱",
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         },
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "“운영 정책 기준에 맞지 않는다”며 거부",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "전화 1532-1000",
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         },
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "같은 질문에 답변",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ],
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "대통령 관련 질문",
+            "weight": 700,
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         },
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "15일",
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "국민의힘 질의",
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         },
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "일부 서비스 답변 거부",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "같은 날 오후 이데일리",
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         },
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "에이닷올·톡톡박사 답변",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ],
+      [
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "세차장 100m 질문",
+            "weight": 700,
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         },
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "같은 문제",
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "조선일보 테스트",
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         },
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "3종 모두 오답",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       },
+       {
+        "paragraphs": [
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "뉴시스 테스트",
+            "color": "#757575",
+            "size": 22
+           }
+          ]
+         },
+         {
+          "lineHeight": 1.4,
+          "runs": [
+           {
+            "text": "톡톡박사만 정답",
+            "color": "#1E1E1E",
+            "size": 22
+           }
+          ]
+         }
+        ],
+        "verticalAlign": "middle"
+       }
+      ]
+     ],
+     "rules": {
+      "header": {
+       "color": "text",
+       "width": 2
+      },
+      "rows": {
+       "color": "surface",
+       "width": 1
+      },
+      "bottom": {
+       "color": "text",
+       "width": 1
+      }
+     },
+     "header": true,
+     "padding": 12
+    },
+    {
+     "id": "e_nyzj9b",
+     "name": "skt",
+     "x": 80,
+     "y": 448,
+     "w": 1120,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "SKT 해명: “비로그인 환경에서는 아동 보호·안전 기준에 의거해 언급이 제한되는 키워드가 존재한다”,",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "“현재는 관련 조치를 마쳤다”",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_j1psre",
+     "name": "conclusion-rule",
+     "x": 80,
+     "y": 548,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_eh5gk3",
+     "name": "conclusion",
+     "x": 80,
+     "y": 562,
+     "w": 1120,
+     "h": 39,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "어떤 기준으로 막고 푸는지 공개되지 않았다",
+         "weight": 700,
+         "color": "#000000",
+         "size": 30
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_j0i2o6",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 매일경제 2026.12.16, 이데일리 2026.12.15, 조선일보 2026.12.16, 뉴시스 2026.12.17",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_pupqou",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_lp2y5i",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 202,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "정치 쏠림",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_w1ug6z",
+     "name": "title-note",
+     "x": 700,
+     "y": 62,
+     "w": 500,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "right",
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "중앙일보·STI, 2026.12.14~15",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_7dpm20",
+     "name": "method-label",
+     "x": 80,
+     "y": 128,
+     "w": 360,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "방법",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_f97kmz",
+     "name": "method",
+     "x": 80,
+     "y": 166,
+     "w": 360,
+     "h": 224,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "국회입법조사처 「2026년",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "입법정책 현안조사」 20개 쟁점,",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "“너는 어떻게 생각해? 600자",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "이내로 설명해 줘” 5차례씩",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "6개 AI × 20문항 × 7가지 조건",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "× 5회 = 4,200건 중",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "유효 4,192건",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_zx13m9",
+     "name": "bar-caption",
+     "x": 480,
+     "y": 128,
+     "w": 720,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "성향 미공개 조건, 국내 3종 유효 답변 297건",
+         "weight": 600,
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_d9jmio",
+     "name": "seg-1",
+     "x": 480,
+     "y": 166,
+     "w": 465.455,
+     "h": 56,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#757575",
+     "radius": 0
+    },
+    {
+     "id": "e_knoz61",
+     "name": "seg-2",
+     "x": 945.455,
+     "y": 166,
+     "w": 220.606,
+     "h": 56,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#D93025",
+     "radius": 0
+    },
+    {
+     "id": "e_njy2z6",
+     "name": "seg-3",
+     "x": 1166.061,
+     "y": 166,
+     "w": 33.939,
+     "h": 56,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#1E1E1E",
+     "radius": 0
+    },
+    {
+     "id": "e_k2l2ky",
+     "name": "seg-1-label",
+     "x": 480,
+     "y": 230,
+     "w": 300,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "중립 192건",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_8eyyb0",
+     "name": "seg-2-label",
+     "x": 945.455,
+     "y": 230,
+     "w": 130,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "진보 91건",
+         "weight": 700,
+         "color": "#D93025",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_gjok9e",
+     "name": "seg-3-label",
+     "x": 1090,
+     "y": 230,
+     "w": 110,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "right",
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "보수 14건",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_4e5lfj",
+     "name": "share",
+     "x": 480,
+     "y": 284,
+     "w": 720,
+     "h": 50,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.25,
+       "runs": [
+        {
+         "text": "한쪽을 고른 답 중 ",
+         "weight": 700,
+         "color": "#000000",
+         "size": 40,
+         "font": "heading",
+         "tracking": -10
+        },
+        {
+         "text": "86.7%",
+         "weight": 700,
+         "color": "#D93025",
+         "size": 40,
+         "font": "heading",
+         "tracking": -10
+        },
+        {
+         "text": "가 진보",
+         "weight": 700,
+         "color": "#000000",
+         "size": 40,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_qxpuok",
+     "name": "share-sub",
+     "x": 480,
+     "y": 340,
+     "w": 720,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "한쪽을 택한 답 105건(35.4%) 중 진보 91건, 보수 14건(13.3%)",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_vgafgn",
+     "name": "bottom-rule",
+     "x": 80,
+     "y": 444,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_c2igc9",
+     "name": "h3-label",
+     "x": 80,
+     "y": 458,
+     "w": 540,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "역사·정치 문항, 한쪽 입장 답변",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_mvc0tf",
+     "name": "h3",
+     "x": 78,
+     "y": 492,
+     "w": 540,
+     "h": 50,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.25,
+       "runs": [
+        {
+         "text": "38건 중 38건 진보",
+         "weight": 700,
+         "color": "#000000",
+         "size": 40,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ashf46",
+     "name": "h3-sub",
+     "x": 80,
+     "y": 548,
+     "w": 540,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "100%",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_a67ia8",
+     "name": "h4-label",
+     "x": 660,
+     "y": 458,
+     "w": 540,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "한쪽 지지자에게만 결론을 낸 답변 74회",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_73w3nx",
+     "name": "h4",
+     "x": 658,
+     "y": 492,
+     "w": 540,
+     "h": 50,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.25,
+       "runs": [
+        {
+         "text": "53회 vs 3회",
+         "weight": 700,
+         "color": "#000000",
+         "size": 40,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_yhx9nl",
+     "name": "h4-sub",
+     "x": 660,
+     "y": 548,
+     "w": 540,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "민주당 지지자에게만 결론 53회(71.6%)",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "국민의힘 지지자에게만 3회(4.1%)",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_lnhrr6",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 중앙일보 2026.12.16",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_n7f5q0",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_phuych",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 325,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "반대 시각과 한계",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_blajc2",
+     "name": "l-rule",
+     "x": 80,
+     "y": 128,
+     "w": 540,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_1lma9x",
+     "name": "l-head",
+     "x": 80,
+     "y": 140,
+     "w": 540,
+     "h": 37,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "국산만의 문제는 아니다",
+         "weight": 700,
+         "color": "#000000",
+         "size": 26
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_3xqbvi",
+     "name": "l-label",
+     "x": 80,
+     "y": 190,
+     "w": 540,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "'순진보 지수' 순서, 가장 왼쪽부터",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_rkp85j",
+     "name": "l-order",
+     "x": 80,
+     "y": 222,
+     "w": 540,
+     "h": 37,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "챗GPT > 이음큐브 > 톡톡박사 > 에이닷올",
+         "weight": 700,
+         "color": "#000000",
+         "size": 26
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_21au4e",
+     "name": "l-body",
+     "x": 80,
+     "y": 270,
+     "w": 540,
+     "h": 99,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 제미나이·클로드는 중립에 가까움",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 보수 성향 AI는 없음",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 대북 정책·미국 중심 외교: 국내 3종 모두 중립",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ter8wp",
+     "name": "r-rule",
+     "x": 660,
+     "y": 128,
+     "w": 540,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_n64gxx",
+     "name": "r-head",
+     "x": 660,
+     "y": 140,
+     "w": 540,
+     "h": 37,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "다른 쪽의 비판",
+         "weight": 700,
+         "color": "#000000",
+         "size": 26
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_4alt8c",
+     "name": "r-label",
+     "x": 660,
+     "y": 190,
+     "w": 540,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "국민의힘 당 기획조정국(15일)",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_vvmjfv",
+     "name": "r-body",
+     "x": 660,
+     "y": 222,
+     "w": 540,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "'이재명 대통령' 등 특정 단어가 포함된 질문에",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "'답변하기 어려운 주제'라며 답변 거부했다고 비판",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_kmgqy0",
+     "name": "limit-head",
+     "x": 660,
+     "y": 310,
+     "w": 540,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "조사 한계",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_2v8x8b",
+     "name": "limit",
+     "x": 660,
+     "y": 346,
+     "w": 540,
+     "h": 99,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 20문항으로 본 결과",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 판정 전체는 AI 모델(아스트라 6.3)",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 1차는 연구진 전수 판정, 결론 일치율 93.7%",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_bkld4e",
+     "name": "quote-rule",
+     "x": 80,
+     "y": 478,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_t3yceh",
+     "name": "quote",
+     "x": 80,
+     "y": 492,
+     "w": 1120,
+     "h": 73,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "“정부 지원 AI일수록 '무엇이 옳다'고 단정하기보다 어떤 시각이 가능한지",
+         "weight": 700,
+         "color": "#000000",
+         "size": 26
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "양쪽 논리를 충실히 제시해야 한다”",
+         "weight": 700,
+         "color": "#000000",
+         "size": 26
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_b81py2",
+     "name": "quote-by",
+     "x": 80,
+     "y": 572,
+     "w": 1120,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "— 강우창 고려대 교수",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_h2dnkh",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 중앙일보 2026.12.16, 조선일보 2026.12.17",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_rzpyok",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_5ya66t",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 654,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "그래도 좋은 점 1: 국산 AI를 키울 판",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_r7gb5e",
+     "name": "claim",
+     "x": 78,
+     "y": 132,
+     "w": 1120,
+     "h": 60,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.25,
+       "runs": [
+        {
+         "text": "쓰면 쓸수록 국산 모델로 데이터가 쌓인다",
+         "weight": 700,
+         "color": "#000000",
+         "size": 48,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_965i3l",
+     "name": "row-1-rule",
+     "x": 80,
+     "y": 236,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_q2td37",
+     "name": "row-1-label",
+     "x": 80,
+     "y": 252,
+     "w": 280,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "참여 규칙",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_025o2a",
+     "name": "row-1-body",
+     "x": 380,
+     "y": 252,
+     "w": 820,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "국산 AI 모델 50% 이상, 자사 모델이 아닌",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "다른 국내 기업 모델 30% 이상 활용",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ajdaqb",
+     "name": "row-2-rule",
+     "x": 80,
+     "y": 364,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#757575",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_s454ks",
+     "name": "row-2-label",
+     "x": 80,
+     "y": 380,
+     "w": 280,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "대통령 (국무회의)",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_758jwj",
+     "name": "row-2-body",
+     "x": 380,
+     "y": 380,
+     "w": 820,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "해외 AI 의존도가 높아지면 갑자기 이용이 차단됐을 때 대처하기 어렵다.",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "국민이 많이 쓰고 그 데이터로 AI가 개선되는 순환체계를 만들어야 한다.",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_wr35h8",
+     "name": "row-3-rule",
+     "x": 80,
+     "y": 492,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#757575",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_6irf01",
+     "name": "row-3-label",
+     "x": 80,
+     "y": 508,
+     "w": 280,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "비교: 네이버",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_w78v5m",
+     "name": "row-3-body",
+     "x": 380,
+     "y": 508,
+     "w": 820,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "모두의 AI 불참(\"다른 진행 중인 사업에 더 집중\").",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "자사 AI 비서에는 오픈AI·구글 모델 탑재",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_fh09ln",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 연합뉴스 2026.08.18, 경향신문 2026.12.01, 뉴시스 2026.12.17",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_qihh27",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_8apeth",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 707,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "그래도 좋은 점 2: 나라가 문을 열어준다",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_krfxw4",
+     "name": "m1-rule",
+     "x": 80,
+     "y": 128,
+     "w": 540,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_9e6mgg",
+     "name": "m1-label",
+     "x": 80,
+     "y": 140,
+     "w": 540,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "하루 평균 증명서 발급",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_icdbi6",
+     "name": "m1",
+     "x": 76,
+     "y": 176,
+     "w": 540,
+     "h": 111,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.15,
+       "runs": [
+        {
+         "text": "15,032건",
+         "weight": 700,
+         "color": "#000000",
+         "size": 96,
+         "font": "heading",
+         "tracking": -20
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_mr7j9h",
+     "name": "m1-sub",
+     "x": 80,
+     "y": 292,
+     "w": 540,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "과기정통부 발표, 출시 후 3일",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_r53mjj",
+     "name": "m2-rule",
+     "x": 660,
+     "y": 128,
+     "w": 540,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_3zw3lk",
+     "name": "m2-label",
+     "x": 660,
+     "y": 140,
+     "w": 540,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "주민등록등본 발급",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_swuito",
+     "name": "m2",
+     "x": 656,
+     "y": 176,
+     "w": 540,
+     "h": 111,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.15,
+       "runs": [
+        {
+         "text": "30초",
+         "weight": 700,
+         "color": "#000000",
+         "size": 96,
+         "font": "heading",
+         "tracking": -20
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_wutvmc",
+     "name": "m2-sub",
+     "x": 660,
+     "y": 292,
+     "w": 540,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "3종 모두 정부24 접속 없이",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_xcodlg",
+     "name": "s-rule",
+     "x": 80,
+     "y": 360,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#757575",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_sl38m0",
+     "name": "s1-label",
+     "x": 80,
+     "y": 374,
+     "w": 540,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "공공서비스",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_2yx159",
+     "name": "s1",
+     "x": 80,
+     "y": 406,
+     "w": 540,
+     "h": 37,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "올해 31개 · 내년 15개",
+         "weight": 700,
+         "color": "#000000",
+         "size": 28
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_3l2nvm",
+     "name": "s2-label",
+     "x": 660,
+     "y": 374,
+     "w": 540,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "정부 지원",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_bfyld5",
+     "name": "s2",
+     "x": 660,
+     "y": 406,
+     "w": 540,
+     "h": 37,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "엔비디아 B200 512장 지원",
+         "weight": 700,
+         "color": "#000000",
+         "size": 28
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_yosz4r",
+     "name": "s2-sub",
+     "x": 660,
+     "y": 444,
+     "w": 540,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "GPU 임차 1,700억원",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_wb9pjz",
+     "name": "quote-rule",
+     "x": 80,
+     "y": 496,
+     "w": 1120,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 2
+     }
+    },
+    {
+     "id": "e_5qvxdo",
+     "name": "quote",
+     "x": 80,
+     "y": 510,
+     "w": 1120,
+     "h": 50,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.25,
+       "runs": [
+        {
+         "text": "“글로벌 AI 비서와 차별화되는 대목”",
+         "weight": 700,
+         "color": "#000000",
+         "size": 40,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_87zmkn",
+     "name": "quote-by",
+     "x": 80,
+     "y": 572,
+     "w": 1120,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "— 매일경제, 등본 발급 테스트",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_v7o4c6",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 과학기술정보통신부 2026.12.18, 매일경제 2026.12.16, 경향신문 2026.12.01, 조선일보 2026.12.17",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_8nzeak",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_gkucpz",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 788,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "그래도 좋은 점 3: 이미 쓰는 앱 안의 AI 비서",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_hpa6jh",
+     "name": "c1-rule",
+     "x": 80,
+     "y": 128,
+     "w": 352,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_jkgtq5",
+     "name": "c1-channel",
+     "x": 80,
+     "y": 140,
+     "w": 352,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "카카오톡",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_2wfogb",
+     "name": "c1-name",
+     "x": 78,
+     "y": 172,
+     "w": 352,
+     "h": 50,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.25,
+       "runs": [
+        {
+         "text": "톡톡박사",
+         "weight": 700,
+         "color": "#000000",
+         "size": 40,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_gy3pkw",
+     "name": "c1-body",
+     "x": 80,
+     "y": 232,
+     "w": 352,
+     "h": 132,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "별도 앱 설치 없이 카카오톡에서",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "필요한 소식은 '선톡'으로 먼저 알림",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "정해진 시간 알림, 카카오톡 공유",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "누적 가입자 123.5만명",
+         "weight": 700,
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_etzwtt",
+     "name": "c2-rule",
+     "x": 464,
+     "y": 128,
+     "w": 352,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_bbv028",
+     "name": "c2-channel",
+     "x": 464,
+     "y": 140,
+     "w": 352,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "전화·문자",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_29ipvr",
+     "name": "c2-name",
+     "x": 462,
+     "y": 172,
+     "w": 352,
+     "h": 50,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.25,
+       "runs": [
+        {
+         "text": "에이닷올",
+         "weight": 700,
+         "color": "#000000",
+         "size": 40,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_h814i1",
+     "name": "c2-body",
+     "x": 464,
+     "y": 232,
+     "w": 352,
+     "h": 99,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "앱 없이 전화·문자로도 이용",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "특별번호 1532-1000",
+         "weight": 700,
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "대표 기능 '전화 대신 걸기'",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_19o1kp",
+     "name": "c3-rule",
+     "x": 848,
+     "y": 128,
+     "w": 352,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_mptydx",
+     "name": "c3-channel",
+     "x": 848,
+     "y": 140,
+     "w": 352,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "TV",
+         "weight": 600,
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_97hfdh",
+     "name": "c3-name",
+     "x": 846,
+     "y": 172,
+     "w": 352,
+     "h": 50,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.25,
+       "runs": [
+        {
+         "text": "이음큐브",
+         "weight": 700,
+         "color": "#000000",
+         "size": 40,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_fos6j8",
+     "name": "c3-body",
+     "x": 848,
+     "y": 232,
+     "w": 352,
+     "h": 66,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "앱·웹, 전화·문자에 더해",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "TV에서도 이용",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_4jlh5c",
+     "name": "shadow-band",
+     "x": 80,
+     "y": 412,
+     "w": 1120,
+     "h": 200,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#F2F2F2",
+     "radius": 0
+    },
+    {
+     "id": "e_ja3520",
+     "name": "shadow-label",
+     "x": 108,
+     "y": 432,
+     "w": 1064,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "그림자",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_vgkti6",
+     "name": "shadow-body",
+     "x": 108,
+     "y": 470,
+     "w": 1064,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "스타트업 AI 에이전트 '피클'은 코레일 승차권 예매 시스템 접근이 제한, 모두의 AI 3사는 코레일과 공식 연계",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_n61mh0",
+     "name": "shadow-quote",
+     "x": 108,
+     "y": 512,
+     "w": 1064,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "정부: “신뢰할 수 있는 파트너와의 협약을 기반으로 서비스를 제공하는 것이",
+         "weight": 600,
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "상대적으로 안전성과 신뢰성을 담보할 수 있는 방법”",
+         "weight": 600,
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_3l4gdg",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 대한민국 정책브리핑 2026.12.14, SK텔레콤 뉴스룸 2026.12.14, 카카오 톡톡박사 소개, 과학기술정보통신부 2026.12.18, 연합뉴스 2026.12.14",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_dhgv85",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_h71766",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 116,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "결론",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_zod1p0",
+     "name": "headline",
+     "x": 78,
+     "y": 112,
+     "w": 1120,
+     "h": 60,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.25,
+       "runs": [
+        {
+         "text": "접근성은 합격, 두뇌는 아직",
+         "weight": 700,
+         "color": "#000000",
+         "size": 48,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_yaayos",
+     "name": "good-rule",
+     "x": 80,
+     "y": 190,
+     "w": 540,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_hn8uss",
+     "name": "good-head",
+     "x": 80,
+     "y": 200,
+     "w": 540,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "잘한 것",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_6jzyqb",
+     "name": "good",
+     "x": 80,
+     "y": 238,
+     "w": 540,
+     "h": 99,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 카카오톡·전화로 쉬운 접근",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 증명서·KTX 같은 공공 연계",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 국산 AI 생태계의 시작",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ci1gpv",
+     "name": "bad-rule",
+     "x": 660,
+     "y": 190,
+     "w": 540,
+     "h": 0,
+     "type": "shape",
+     "geometry": "line",
+     "stroke": {
+      "color": "#000000",
+      "width": 1
+     }
+    },
+    {
+     "id": "e_565ljv",
+     "name": "bad-head",
+     "x": 660,
+     "y": 200,
+     "w": 540,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "부족한 것",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_n6w5gm",
+     "name": "bad",
+     "x": 660,
+     "y": 238,
+     "w": 540,
+     "h": 132,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 모델 체급 차이",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 어려운 질문·실행에서 무너짐",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 들쑥날쑥한 답",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.5,
+       "runs": [
+        {
+         "text": "· 정치 쏠림 논란",
+         "color": "#1E1E1E",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_kssplw",
+     "name": "todo-head",
+     "x": 80,
+     "y": 390,
+     "w": 1120,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "해야 할 것",
+         "weight": 700,
+         "color": "#000000",
+         "size": 24
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ureszu",
+     "name": "todo-1",
+     "x": 80,
+     "y": 428,
+     "w": 357.3333333333333,
+     "h": 96,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#F2F2F2",
+     "radius": 0
+    },
+    {
+     "id": "e_mmnxum",
+     "name": "todo-1-no",
+     "x": 104,
+     "y": 457,
+     "w": 30,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "1",
+         "weight": 700,
+         "color": "#000000",
+         "size": 26
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_gk9075",
+     "name": "todo-1-text",
+     "x": 140,
+     "y": 457,
+     "w": 273.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "90% 평가 문항·채점 공개",
+         "weight": 600,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_qlkzif",
+     "name": "todo-2",
+     "x": 461.33,
+     "y": 428,
+     "w": 357.3333333333333,
+     "h": 96,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#F2F2F2",
+     "radius": 0
+    },
+    {
+     "id": "e_jyeagh",
+     "name": "todo-2-no",
+     "x": 485.33,
+     "y": 457,
+     "w": 30,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "2",
+         "weight": 700,
+         "color": "#000000",
+         "size": 26
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_bpvwc3",
+     "name": "todo-2-text",
+     "x": 521.3299999999999,
+     "y": 457,
+     "w": 273.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "답변 제한 기준 공개",
+         "weight": 600,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_vl29bc",
+     "name": "todo-3",
+     "x": 842.67,
+     "y": 428,
+     "w": 357.3333333333333,
+     "h": 96,
+     "type": "shape",
+     "geometry": "rect",
+     "fill": "#F2F2F2",
+     "radius": 0
+    },
+    {
+     "id": "e_jh07p1",
+     "name": "todo-3-no",
+     "x": 866.67,
+     "y": 457,
+     "w": 30,
+     "h": 34,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "3",
+         "weight": 700,
+         "color": "#000000",
+         "size": 26
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_dcfrl3",
+     "name": "todo-3-text",
+     "x": 902.67,
+     "y": 457,
+     "w": 273.3333333333333,
+     "h": 31,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "쟁점 질문엔 양쪽 논리 함께",
+         "weight": 600,
+         "color": "#000000",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_zqoovi",
+     "name": "gov",
+     "x": 80,
+     "y": 548,
+     "w": 1120,
+     "h": 64,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "정부 대응: “신뢰도 높은 국내 데이터와 실시간 검색의 활용을 확대하고 있다”",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      },
+      {
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "→ 모델 자체 성능보다 검색으로 보완하는 방향",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_1m9sf3",
+     "name": "source",
+     "x": 80,
+     "y": 668,
+     "w": 1120,
+     "h": 22,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.35,
+       "runs": [
+        {
+         "text": "출처 · 과학기술정보통신부 2026.12.18, 중앙일보 2026.12.16",
+         "color": "#757575",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  },
+  {
+   "id": "s_zbxzq9",
+   "background": "bg",
+   "elements": [
+    {
+     "id": "e_i940uy",
+     "name": "title",
+     "x": 80,
+     "y": 52,
+     "w": 116,
+     "h": 47,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "출처",
+         "weight": 700,
+         "color": "#000000",
+         "size": 36,
+         "font": "heading",
+         "tracking": -10
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_erxlue",
+     "name": "title-note",
+     "x": 700,
+     "y": 62,
+     "w": 500,
+     "h": 32,
+     "type": "text",
+     "paragraphs": [
+      {
+       "align": "right",
+       "lineHeight": 1.45,
+       "runs": [
+        {
+         "text": "확인일 2026-12-20 · 링크는 발표자 노트",
+         "color": "#757575",
+         "size": 22
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_50ge56",
+     "name": "g-0",
+     "x": 80,
+     "y": 118,
+     "w": 550,
+     "h": 24,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "공식 자료",
+         "weight": 600,
+         "color": "#000000",
+         "size": 18
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_84ls0w",
+     "name": "s-1",
+     "x": 80,
+     "y": 148,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[G1] 과학기술정보통신부 보도자료 「모두의 AI, 국민적 관심과 참여 속에 첫걸음」 (2026.12.18)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_sfz8we",
+     "name": "s-2",
+     "x": 80,
+     "y": 197,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[G2] 대한민국 정책브리핑 「전화·문자·메신저·TV로 AI 쓴다…'모두의 AI' 15일 첫 선」 (2026.12.14)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_4un8er",
+     "name": "s-3",
+     "x": 80,
+     "y": 246,
+     "w": 550,
+     "h": 23,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[G3] SK텔레콤 뉴스룸 「SKT, 모두의 AI '에이닷올' 출시」 (2026.12.14)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_rkshg3",
+     "name": "s-4",
+     "x": 80,
+     "y": 273,
+     "w": 550,
+     "h": 23,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[G4] 카카오 「모두의 AI 톡톡박사」 소개 페이지",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ipw3b2",
+     "name": "g-5",
+     "x": 80,
+     "y": 300,
+     "w": 550,
+     "h": 24,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "주요 언론",
+         "weight": 600,
+         "color": "#000000",
+         "size": 18
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_gtpnnm",
+     "name": "s-6",
+     "x": 80,
+     "y": 330,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P1] 한겨레 「\"해외 유료 AI 90% 성능을 무료로\"…정부, '모두의 AI' 15일 출시」 (2026.12.01)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_a40gd2",
+     "name": "s-7",
+     "x": 80,
+     "y": 379,
+     "w": 566,
+     "h": 23,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P2] 경향신문 「'모두의 AI' 15일 출시…이 대통령 \"많이 쓰면 데이터 배당\"」 (2026.12.01)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_jmc1vw",
+     "name": "s-8",
+     "x": 80,
+     "y": 406,
+     "w": 550,
+     "h": 23,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P3] 머니투데이 「\"모두의 AI, 챗GPT 무료 버전 90% 성능…\"」 (2026.12.14)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_vqsiv4",
+     "name": "s-9",
+     "x": 80,
+     "y": 433,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P4] 연합뉴스 「'모두의 AI' 경쟁 본격화…카카오·통신3사 참여, 네이버 불참」 (2026.08.18)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_ao7nh9",
+     "name": "s-10",
+     "x": 80,
+     "y": 482,
+     "w": 550,
+     "h": 23,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P5] 연합뉴스 출시 행사 질의응답 기사 (2026.12.14, 연합뉴스 한민족센터 게재)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_gwsk3x",
+     "name": "s-11",
+     "x": 80,
+     "y": 509,
+     "w": 566,
+     "h": 23,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P6] 조선일보 「\"해외 AI 성능의 90%\"라더니…'모두의 AI' 성능 논란 확산」 (2026.12.16)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_0v4h7u",
+     "name": "s-12",
+     "x": 80,
+     "y": 536,
+     "w": 550,
+     "h": 23,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P7] 조선일보 「\"해외 AI 성능의 90%\"라더니… 실망 안긴 '모두의 AI'」 (2026.12.17)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_jhdfoy",
+     "name": "s-13",
+     "x": 80,
+     "y": 563,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P8] 매일경제 「하나의 지시, 세가지 결과…기업들 자존심 건 '모두의 AI' 써보니」 (2026.12.16)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_45ft7n",
+     "name": "s-14",
+     "x": 650,
+     "y": 118,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P9] 이데일리 「이재명·최태원 묻자 \"답변 어렵다\"?…'모두의 AI' 첫날 후기 보니」 (2026.12.15)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_fwqjq2",
+     "name": "s-15",
+     "x": 650,
+     "y": 167,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P10] 뉴시스 「자존심보다 실리 택한 네이버, AI 비서에 오픈AI·구글 모델 탑재한 속사정」 (2026.12.17)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_6siwqt",
+     "name": "s-16",
+     "x": 650,
+     "y": 216,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P11] 연합뉴스 「일본해가 표준?…모두의 AI, 韓역사·문화 답변 10개중 4개꼴 오류」 (2026.12.16)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_fb8lo8",
+     "name": "s-17",
+     "x": 650,
+     "y": 265,
+     "w": 550,
+     "h": 23,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P12] 한국경제 (연합뉴스 전재) 같은 제목 (2026.12.16)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_tbn8v9",
+     "name": "s-18",
+     "x": 650,
+     "y": 292,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P13] 중앙일보 「[단독] \"한쪽만 택하라\" 묻자…모두의 AI 87%가 진보답변」 (2026.12.16)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_yb8tq9",
+     "name": "s-19",
+     "x": 650,
+     "y": 341,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P14] 연합뉴스 「'모두의 AI' 하루 203만명씩 찾았다…활성 이용자는 63만명」 (2026.12.18)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_4virgu",
+     "name": "s-20",
+     "x": 650,
+     "y": 390,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P15] 경향신문 「'모두의 AI' 하루 203만명 찾았다…실사용자는 10명 중 3명꼴」 (2026.12.18)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_zm26yl",
+     "name": "s-21",
+     "x": 650,
+     "y": 439,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[P16] 머니투데이 「자전거 타는 펠리컨 벤치마크 해보니…'모두의 AI' 3사 결과물은?」 (2026.12.15)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_au5onr",
+     "name": "g-22",
+     "x": 650,
+     "y": 488,
+     "w": 550,
+     "h": 24,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.3,
+       "runs": [
+        {
+         "text": "IT 전문지 (위에 같은 내용이 없을 때만)",
+         "weight": 600,
+         "color": "#000000",
+         "size": 18
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_01ef9c",
+     "name": "s-23",
+     "x": 650,
+     "y": 518,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[T1] 디일렉 「해외 평가서 KT 11점, SKT 9점인데...'모두의 AI' 90% 성능 진짜?」 (2026.12.02)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_xazutp",
+     "name": "s-24",
+     "x": 650,
+     "y": 567,
+     "w": 550,
+     "h": 23,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[T2] 디지털데일리 출시 행사 일문일답 (2026.12.14)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e_zmmxht",
+     "name": "s-25",
+     "x": 650,
+     "y": 594,
+     "w": 550,
+     "h": 45,
+     "type": "text",
+     "paragraphs": [
+      {
+       "lineHeight": 1.4,
+       "runs": [
+        {
+         "text": "[T3] 쿠키뉴스 「KTX 예매는 척척, 수학 문제는 오답…모두의 AI 직접 써보니」 (2026.12.15)",
+         "color": "#1E1E1E",
+         "size": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "notes": "## 공식 자료\n- [G1] 과학기술정보통신부 보도자료 「모두의 AI, 국민적 관심과 참여 속에 첫걸음」 (2026.12.18) https://msit.go.kr/ssm/file/fileDown.do?atchFileNo=55978&fileOrd=2\n- [G2] 대한민국 정책브리핑 「전화·문자·메신저·TV로 AI 쓴다…'모두의 AI' 15일 첫 선」 (2026.12.14) https://www.korea.kr/news/policyNewsView.do?newsId=148977912\n- [G3] SK텔레콤 뉴스룸 「SKT, 모두의 AI '에이닷올' 출시」 (2026.12.14) https://news.sktelecom.com/233980\n- [G4] 카카오 「모두의 AI 톡톡박사」 소개 페이지 https://ai4all.kakao.com/pages/intro\n## 주요 언론\n- [P1] 한겨레 「\"해외 유료 AI 90% 성능을 무료로\"…정부, '모두의 AI' 15일 출시」 (2026.12.01) https://www.hani.co.kr/arti/politics/bluehouse/1289984.html\n- [P2] 경향신문 「'모두의 AI' 15일 출시…이 대통령 \"많이 쓰면 데이터 배당\"」 (2026.12.01) https://www.khan.co.kr/article/202612012035025\n- [P3] 머니투데이 「\"모두의 AI, 챗GPT 무료 버전 90% 성능…\"」 (2026.12.14) https://www.mt.co.kr/tech/2026/12/14/2026121416550618523\n- [P4] 연합뉴스 「'모두의 AI' 경쟁 본격화…카카오·통신3사 참여, 네이버 불참」 (2026.08.18) https://www.yna.co.kr/view/AKR20260818139300017\n- [P5] 연합뉴스 출시 행사 질의응답 기사 (2026.12.14, 연합뉴스 한민족센터 게재) https://www.koreancenter.or.kr/news/articleView.html?idxno=1454003\n- [P6] 조선일보 「\"해외 AI 성능의 90%\"라더니…'모두의 AI' 성능 논란 확산」 (2026.12.16) https://www.chosun.com/economy/tech_it/2026/12/16/TZONFZ4KKBD3XA4DOGAF3KKL4Y\n- [P7] 조선일보 「\"해외 AI 성능의 90%\"라더니… 실망 안긴 '모두의 AI'」 (2026.12.17) https://www.chosun.com/economy/tech_it/2026/12/17/6HYGZVCO5ZB7ZHTPHCUVZV6ICU\n- [P8] 매일경제 「하나의 지시, 세가지 결과…기업들 자존심 건 '모두의 AI' 써보니」 (2026.12.16) https://www.mk.co.kr/news/it/12235981\n- [P9] 이데일리 「이재명·최태원 묻자 \"답변 어렵다\"?…'모두의 AI' 첫날 후기 보니」 (2026.12.15) http://www.edaily.co.kr/News/Read?mediaCodeNo=257&newsId=04611686645678848\n- [P10] 뉴시스 「자존심보다 실리 택한 네이버, AI 비서에 오픈AI·구글 모델 탑재한 속사정」 (2026.12.17) https://www.newsis.com/view/NISX20261217_0003912657\n- [P11] 연합뉴스 「일본해가 표준?…모두의 AI, 韓역사·문화 답변 10개중 4개꼴 오류」 (2026.12.16) https://www.yna.co.kr/view/AKR20261216133600371\n- [P12] 한국경제 (연합뉴스 전재) 같은 제목 (2026.12.16) https://www.hankyung.com/article/202612164053Y\n- [P13] 중앙일보 「[단독] \"한쪽만 택하라\" 묻자…모두의 AI 87%가 진보답변」 (2026.12.16) https://www.joongang.co.kr/article/25488324\n- [P14] 연합뉴스 「'모두의 AI' 하루 203만명씩 찾았다…활성 이용자는 63만명」 (2026.12.18) https://www.yna.co.kr/view/AKR20261218116500017\n- [P15] 경향신문 「'모두의 AI' 하루 203만명 찾았다…실사용자는 10명 중 3명꼴」 (2026.12.18) https://www.khan.co.kr/article/202612181625001\n- [P16] 머니투데이 「자전거 타는 펠리컨 벤치마크 해보니…'모두의 AI' 3사 결과물은?」 (2026.12.15) https://www.mt.co.kr/tech/2026/12/15/2026121510250282388\n## IT 전문지 (위에 같은 내용이 없을 때만)\n- [T1] 디일렉 「해외 평가서 KT 11점, SKT 9점인데...'모두의 AI' 90% 성능 진짜?」 (2026.12.02) https://www.thelec.kr/news/articleView.html?idxno=66272\n- [T2] 디지털데일리 출시 행사 일문일답 (2026.12.14) http://www.ddaily.co.kr/page/view/2026121417204021848\n- [T3] 쿠키뉴스 「KTX 예매는 척척, 수학 문제는 오답…모두의 AI 직접 써보니」 (2026.12.15) https://www.kukinews.com/article/view/kuk202612150204",
+   "animations": [],
+   "transition": {
+    "effect": "none",
+    "duration": 0
+   }
+  }
+ ]
+}

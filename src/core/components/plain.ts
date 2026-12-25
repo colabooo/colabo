@@ -302,7 +302,9 @@ function diagramOf(id: string, nodesText: string, edgesText: string) {
   for (const g of elbows) {
     const e = g.edges[0], hit = nodes.find((m) => m.r === g.a.r && m.c > g.a.c && (m.c < g.col || (m.c === g.col && !g.edges.some((x) => g.other(x) === m))));
     if (hit) fail(`insertComponent "${id}": edge ${e.said}: the node "${hit.name}" stands on its run in row ${hit.r + 1}; move it to another cell or drop the edge`);
-    const labels = new Set(g.edges.map((x) => x.label));
+    // One label on the shared run: an edge given none takes the others'.
+    const labels = new Set(g.edges.map((x) => x.label).filter(Boolean));
+    for (const x of g.edges) x.label = [...labels][0] ?? "";
     if (labels.size > 1) fail(`insertComponent "${id}": the edges from "${g.a.name}" into column ${g.col + 1} (${g.edges.map((x) => x.said).join(", ")}) share one line out of it and one label: give them the same label, or none`);
   }
   // Two elbows into one column share its trunk's x: their trunks may not overlap.

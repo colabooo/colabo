@@ -627,6 +627,14 @@ describe("plain-diagram", () => {
     expect(b["edge-1"]).toEqual([559, b["edge-1"][1], 787 - 16 - 559, 0, "end"]);
   });
 
+  it("edges sharing one run take its one label: one given none draws the same as all given it", () => {
+    const nodes = "A\tB\n\tC\n\tD";
+    const some = box(ok({ title: "구조", nodes, edges: "A\t--\tB\t1:N\nA\t--\tC\nA\t--\tD" }));
+    const all = box(ok({ title: "구조", nodes, edges: "A\t--\tB\t1:N\nA\t--\tC\t1:N\nA\t--\tD\t1:N" }));
+    expect(some).toEqual(all);
+    expect(Object.keys(some).filter((k) => k.endsWith("-label"))).toEqual(["edge-1-label"]);
+  });
+
   it("fails naming the node or the edge and what to do", () => {
     const f = (nodes: string, edges = "") => failing({ title: "구조", nodes, edges });
     expect(f("A\tB", "A\t->\tC")).toBe('insertComponent "plain-diagram": edge "A -> C": no node is named "C"; the nodes are "A", "B"');

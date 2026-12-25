@@ -84,6 +84,18 @@ describe("r4 A3/C8: every layout that takes a photo takes its credit, on the foo
     expect(s.x + s.w).toBeLessThanOrEqual(c.x - 24);
     expect(c.paragraphs[0].align).toBe("right");
   });
+  it("cover-image: the credit shares the presenter line's baseline and ends where the text column's rule ends (legacy sweep, slide 2)", () => {
+    for (const [preset, recipe] of [["ledger", "report"], ["cobalt", "pitch"], ["night", "keynote"]] as const) {
+      const d = ok(deckFor(preset, recipe), [{ op: "insertComponent", slide: 0, component: "cover-image", text: { label: "Field report", title: "Dispatch in twenty minutes", subtitle: "Two team leads build the plan by hand every morning", "meta-left": "Routeon · Kim", credit: "Photo: NASA, public domain" }, images: { image: wide } }]).deck;
+      const m = named(d, "meta-left")!, c = named(d, "credit")!, rule = named(d, "rule")!;
+      // One baseline: the same top, size and line height (meta-left at y 652, 24 tall, line height 1.35; the credit was on
+      // the foot band's y 664 at 1.45, 664 + 0.45 × 18 / 2 − (652 + 0.35 × 18 / 2) ≈ 13px lower in a talk deck).
+      expect([c.y, c.h, c.paragraphs[0].lineHeight, runs(c)[0].size], recipe).toEqual([m.y, m.h, m.paragraphs[0].lineHeight, runs(m)[0].size]);
+      // Its right end on the rule's (x 80 + 576 = 656), not the photo's edge less 24 (720 − 24 = 696).
+      expect([c.x + c.w, c.paragraphs[0].align], recipe).toEqual([rule.x + rule.w, "right"]);
+      expect(m.x + m.w, recipe).toBeLessThanOrEqual(c.x - 24);
+    }
+  });
   it("a talk cover's foot line holds its presenter and date: the credit goes to the head band, right", () => {
     const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "cover", text: { title: "한결리빙 배송 경로 최적화 제안", label: "제안서", "meta-left": "루트온", "meta-right": "2026년 11월 24일", credit: "사진: 위키미디어 공용" }, images: { image: wide } }]).deck;
     const c = named(d, "credit")!;

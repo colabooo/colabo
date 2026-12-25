@@ -207,15 +207,20 @@ function withCredit(els: Element[], scale: ScaleId, value: string, theme?: Theme
   // The foot line's widest stretch no photo covers (a full-bleed photo lies under a scrim and counts as free).
   let spans: [number, number][] = [[80, 1040]];
   for (const p of photos.filter(foot)) spans = spans.flatMap(([a, b]) => [[a, Math.min(b, p.x - 24)], [Math.max(a, p.x + p.w + 24), b]] as [number, number][]).filter(([a, b]) => b - a >= 160);
-  const [a, b] = spans.sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]))[0] ?? [80, 1040];
+  const [a, b0] = spans.sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]))[0] ?? [80, 1040];
   // Text that sits on the foot line (a source, a presenter); a body text running into the band is the layout's own.
-  const taken = els.filter((e) => e.type === "text" && foot(e) && e.y >= 620 && e.name !== "page-number" && e.x < b && e.x + e.w > a);
-  const line = (x: number, w: number, right: boolean) => footLine("credit", x, w, value, scale, value, right ? { align: "right" } : {});
-  const st = roleStyle("caption", scale, hangulIn(value)), need = Math.ceil(numberWidth(value, st.size!, faceOf(undefined, st)) / 0.94) + 16;
+  const taken = els.filter((e) => e.type === "text" && foot(e) && e.y >= 620 && e.name !== "page-number" && e.x < b0 && e.x + e.w > a);
   // Beside the foot line's words, right-aligned, as wide as it needs (at least half the line when there is room).
   const inkEnd = taken.length ? Math.max(...taken.map((e) => { const k = inkOf(e as TextEl); return k.x + k.w; })) : -Infinity;
+  // Beside them the credit ends where their column does (a half-width cover's rule, not the photo's edge) and shares
+  // their line: its top, height, size and line height (a cover's presenter line sits at y 652, not the foot band's 664).
+  // With no room left in that column, as before: to the stretch's end on the foot band.
+  const colEnd = Math.min(b0, Math.max(...taken.map((e) => e.x + e.w))), col = taken.length > 0 && colEnd > snap(inkEnd + 24), b = col ? colEnd : b0;
+  const p0 = (taken[0] as TextEl | undefined)?.paragraphs[0], own: { lh?: number; size?: number } = col && p0 ? { lh: p0.lineHeight ?? FOOT_LINE.lh, ...(p0.runs[0]?.size && { size: p0.runs[0].size }) } : {};
+  const line = (x: number, w: number, right: boolean) => footLine("credit", x, w, value, scale, value, right ? { align: "right" } : {});
+  const st = roleStyle("caption", scale, hangulIn(value)), need = Math.ceil(numberWidth(value, own.size ?? st.size!, faceOf(undefined, st)) / 0.94) + 16;
   const x = taken.length ? Math.max(snap(inkEnd + 24), Math.min(snap((a + b) / 2), snap(b - need - 4))) : a;
-  const onFoot = line(x, b - x, taken.length > 0), shrunk = els.map((e) => (taken.includes(e) ? { ...e, w: Math.min(e.w, x - 24 - e.x) } : e));
+  const onFoot = col ? { ...footLine("credit", x, b - x, value, scale, value, { align: "right", ...own }), y: taken[0].y, h: taken[0].h } : line(x, b - x, taken.length > 0), shrunk = els.map((e) => (taken.includes(e) ? { ...e, w: Math.min(e.w, x - 24 - e.x) } : e));
   // Clear of photos and of other text by its ink (a long role or caption runs past its box into the foot band).
   const clear = (c: TextEl, all: Element[]) => !all.some((e) => e !== c && !taken.includes(e) && (e.type === "text" || e.type === "image") && !fullBleed(e) && (overlap(e, c) || (e.type === "text" && overlap({ ...e, ...inkOf(e, theme) }, c))));
   const footOk = taken.every((e) => e.x < x - 24 && (e.paragraphs?.[0]?.align ?? "left") === "left") && clear(onFoot, els);

@@ -54,6 +54,29 @@ describe("SlideView line", () => {
   });
 });
 
+describe("SlideView arrowheads", () => {
+  const arrowed = (w: number, h: number, arrow: string, width?: number) => render({ ...line(w, h), arrow, ...(width && { stroke: { color: "text", width } }) } as Element);
+  it("draws a filled head in the line's colour, its tip on the end, the stroke stopping half a head inside it", () => {
+    // Horizontal, 2px: a head 12 long and 10 wide at (200, 0); the stroke ends 6px in, at x 194.
+    const flat = arrowed(200, 0, "end");
+    expect(flat).toContain('points="200,0 188,5 188,-5"');
+    expect(flat).toContain('x1="0" y1="0" x2="194" y2="0"');
+    // Vertical, head at the start (0, 0), pointing up: base 12 below the tip.
+    const up = arrowed(0, 120, "start");
+    expect(up).toContain('points="0,0 5,12 -5,12"');
+    expect(up).toContain('x1="0" y1="6" x2="0" y2="120"');
+    // Diagonal 30 × 40 (length 50, direction 0.6, 0.8), 4px: a head 24 long, 20 wide; base centre (15.6, 20.8).
+    const diag = arrowed(30, 40, "end", 4);
+    expect(diag).toContain('points="30,40 7.6,26.8 23.6,14.8"');
+    expect(diag).toContain('x2="22.8" y2="30.4"');
+    expect(arrowed(200, 0, "both").match(/<polygon/g)).toHaveLength(2);
+  });
+  it("draws no head without the field, and none on other geometries", () => {
+    expect(render(line(200, 0))).not.toContain("<polygon");
+    expect(render({ id: "e1", name: "r", type: "shape", geometry: "rect", x: 0, y: 0, w: 10, h: 10, arrow: "end" })).not.toContain("<polygon");
+  });
+});
+
 describe("SlideView shadow", () => {
   const shadow = { color: "accent1", blur: 8, x: 2, y: 4 };
   it("uses box-shadow for boxes and drop-shadow for SVG shapes", () => {

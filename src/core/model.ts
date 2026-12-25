@@ -88,6 +88,8 @@ export const ShapeElSchema = z.strictObject({
   shadow: ShadowSchema.optional(),
   paragraphs: z.array(ParagraphSchema).optional(),
   verticalAlign: z.enum(["top", "middle", "bottom"]).optional(),
+  /** A line's arrowheads: "start" at its (0,0) end, "end" at its (w,h) end. Other geometries ignore it. */
+  arrow: z.enum(["start", "end", "both"]).optional(),
 });
 export type ShapeEl = z.infer<typeof ShapeElSchema>;
 /** Where text sits vertically: text boxes default to top, shapes to middle; a line's label is always centred. */

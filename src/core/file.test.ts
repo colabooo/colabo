@@ -20,6 +20,17 @@ describe("encodeDeck/decodeDeck", () => {
     expect(decodeDeck(encodeDeck(r.deck, getAsset)).deck).toEqual(r.deck);
   });
 
+  it("round-trips a line's arrowheads, and a rect that carries one opens", async () => {
+    const r = applyOps(newDeck(), [
+      { op: "add", slide: 0, element: { type: "shape", geometry: "line", w: 200, h: 0, arrow: "both" } },
+      { op: "add", slide: 0, element: { type: "shape", geometry: "rect", arrow: "end" } },
+    ]);
+    if (!r.ok) throw new Error(r.message);
+    const back = decodeDeck(encodeDeck(r.deck, getAsset)).deck;
+    expect(back).toEqual(r.deck);
+    expect(back.slides[0].elements.map((e) => e.type === "shape" && e.arrow)).toEqual(["both", "end"]);
+  });
+
   it("rejects garbage bytes", async () => {
     expect(() => decodeDeck(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).toThrow(/not a \.colabo file/);
   });

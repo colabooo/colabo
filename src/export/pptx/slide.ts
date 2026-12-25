@@ -95,7 +95,10 @@ function element(e: Element, nextId: (text: boolean) => number, theme: Theme, na
   const textBox = () => sp(nextId(true), `${name} text`, [xfrm(boxEl), geom("rect"), el("a:noFill")], shapeText(), true);
   if (e.geometry === "line") {
     const s = shapeStroke(e)!;
-    const ln = s.width > 0 ? el("a:ln", { w: lnW(s.width) }, [solidFill(color(theme, s.color, op))]) : el("a:ln", {}, [el("a:noFill")]);
+    // Heads after the fill, in CT_LineProperties' order: headEnd (the (0,0) end), then tailEnd.
+    const head = (tag: string, on: boolean) => (on ? [el(tag, { type: "triangle", w: "lg", len: "lg" })] : []);
+    const heads = [...head("a:headEnd", e.arrow === "start" || e.arrow === "both"), ...head("a:tailEnd", e.arrow === "end" || e.arrow === "both")];
+    const ln = s.width > 0 ? el("a:ln", { w: lnW(s.width) }, [solidFill(color(theme, s.color, op)), ...heads]) : el("a:ln", {}, [el("a:noFill")]);
     const spPr = [xfrm(e), geom("line"), ln, effectLst(e, theme, op)];
     const cxn = el("p:cxnSp", {}, [el("p:nvCxnSpPr", {}, [el("p:cNvPr", { id: nextId(false), name }), el("p:cNvCxnSpPr"), el("p:nvPr")]), el("p:spPr", {}, spPr)]);
     return splitsText(e) ? [cxn, textBox()] : [cxn];

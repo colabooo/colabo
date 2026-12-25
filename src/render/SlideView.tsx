@@ -69,6 +69,21 @@ function Paragraphs({ ps, theme, defaultSize = RUN_SIZE }: { ps: Paragraph[]; th
   ));
 }
 
+/** A line's arrowheads (filled triangles 6 × the stroke long, 5 × it wide, the tip on the line's end) as SVG points, and
+ * the line's ends, pulled back half a head inside each head so the stroke's butt end never pokes through the tip. */
+export function arrowHeads(w: number, h: number, sw: number, arrow?: "start" | "end" | "both") {
+  const len = Math.hypot(w, h), ux = len ? w / len : 0, uy = len ? h / len : 0, hl = 6 * sw, hb = 2.5 * sw;
+  const at = (tx: number, ty: number, dx: number, dy: number) => { // tip, and the unit vector from the base toward it
+    const bx = tx - dx * hl, by = ty - dy * hl, r = (v: number) => Math.round(v * 100) / 100;
+    return `${r(tx)},${r(ty)} ${r(bx - dy * hb)},${r(by + dx * hb)} ${r(bx + dy * hb)},${r(by - dx * hb)}`;
+  };
+  const start = !!len && sw > 0 && (arrow === "start" || arrow === "both"), end = !!len && sw > 0 && (arrow === "end" || arrow === "both");
+  return {
+    x1: start ? (ux * hl) / 2 : 0, y1: start ? (uy * hl) / 2 : 0, x2: end ? w - (ux * hl) / 2 : w, y2: end ? h - (uy * hl) / 2 : h,
+    heads: [...(start ? [at(0, 0, -ux, -uy)] : []), ...(end ? [at(w, h, ux, uy)] : [])],
+  };
+}
+
 function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme }) {
   const fill = el.fill ? cssPaint(theme, el.fill, el.geometry === "ellipse") : "transparent";
   const stroke = el.stroke && { color: resolveColor(theme, el.stroke.color), width: el.stroke.width };
@@ -76,14 +91,15 @@ function Geometry({ el, theme }: { el: Element & { type: "shape" }; theme: Theme
   // box-shadow would draw the box; SVG shapes cast their own outline.
   const svgShadow = sh ? { filter: `drop-shadow(${sh})` } : undefined;
   if (el.geometry === "line") {
-    const line = shapeStroke(el)!;
+    const line = shapeStroke(el)!, a = arrowHeads(el.w, el.h, line.width, el.arrow);
     // Drawn in px with no viewBox: lines are often flat (h = 0), and a zero-height viewBox renders nothing.
     // The transparent wide stroke underneath is the hit area, so a 2px line can still be clicked.
     // min 1px: Chromium does not paint an outer <svg> whose used width or height is 0.
     return (
       <svg width="100%" height="100%" style={{ position: "absolute", inset: 0, overflow: "visible", minWidth: 1, minHeight: 1, ...svgShadow }}>
         <line x1={0} y1={0} x2={el.w} y2={el.h} stroke="transparent" strokeWidth={10} style={{ pointerEvents: "stroke" }} />
-        <line x1={0} y1={0} x2={el.w} y2={el.h} stroke={resolveColor(theme, line.color)} strokeWidth={line.width} />
+        <line x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} stroke={resolveColor(theme, line.color)} strokeWidth={line.width} />
+        {a.heads.map((pts, i) => <polygon key={i} points={pts} fill={resolveColor(theme, line.color)} />)}
       </svg>
     );
   }

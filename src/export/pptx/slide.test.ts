@@ -14,6 +14,15 @@ describe("slideXml", () => {
     );
   });
 
+  it("writes a line's arrowheads as headEnd (its start) and tailEnd (its end), after the fill", () => {
+    const ln = (arrow?: "start" | "end" | "both") => one({ ...base, type: "shape", geometry: "line", ...(arrow && { arrow }) });
+    const fill = '<a:solidFill><a:schemeClr val="dk1"/></a:solidFill>', head = '<a:headEnd type="triangle" w="lg" len="lg"/>', tail = '<a:tailEnd type="triangle" w="lg" len="lg"/>';
+    expect(ln("both")).toContain(`${fill}${head}${tail}</a:ln>`);
+    expect(ln("start")).toContain(`${fill}${head}</a:ln>`);
+    expect(ln("end")).toContain(`${fill}${tail}</a:ln>`);
+    expect(ln()).not.toMatch(/headEnd|tailEnd/);
+  });
+
   it("maps a text element to a zero-inset text box", () => {
     const x = one({
       ...base,

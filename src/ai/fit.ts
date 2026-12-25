@@ -103,7 +103,7 @@ export async function fitInsert(deck: Deck, op: any, measure: Measure = measureF
   }
   const done = cur;
   return { op: cur.op, notes: cur.overSlots.map((s) => done.short.has(s)
-    ? `slot "${s}" overflows its box on one line: the box is shorter than one line of its type (${done.short.get(s)}px), so shortening the text will not help; give it that height ({"op":"update","target":"${s}","props":{"h":${done.short.get(s)}}}), or give the layout fewer or shorter items so it has room`
+    ? `slot "${s}" overflows its box on one line: the box is shorter than one line of its type (${done.short.get(s)}px), so shortening the text will not help; give the layout fewer or shorter items so it has room`
     : `slot "${s}" still overflows its box at the smallest size; shorten its text`) };
 }
 
@@ -116,7 +116,8 @@ function madeBy(op: any): Set<string> {
 
 /** A prepared batch with each built-in insert's text fitted by measuring it (fitInsert), on a private op copy, each op
  * re-prepared against the deck the ops before it leave. Notes are "op[i] …" lines for the apply result.
- * An insert whose text does not fit is skipped (its step is marked `skip`, its line in `unfit`), and so is an op that
+ * An insert whose text does not fit is skipped (its step is marked `skip`, its line in `unfit`): one a layout refuses, one
+ * with a slot that still overflows its box once fitted, or one that leaves text off the slide. So is an op that
  * fails only for want of a name a skipped insert would have made (its index in `after`); `empty` has the slides of the
  * skipped inserts. Any other error throws, naming the unfit inserts too: the batch is refused whole. */
 export async function prepareFitOps(deck: Deck, batch: Step[], measure: Measure = measureFit): Promise<{ steps: Step[]; notes: string[]; unfit: string[]; after: number[]; empty: number[] }> {
@@ -145,13 +146,26 @@ export async function prepareFitOps(deck: Deck, batch: Step[], measure: Measure 
         continue;
       }
     }
-    let fitted: string[] = [];
+    let fitted: string[] = [], refused: string[] = [];
     if (fittable(op)) {
       const r = await fitInsert(draft, op, measure);
       op = r.op;
       fitted = r.notes.map((t) => `op[${index}] insertComponent "${(op as any).component}": ${t}`);
+      // A slot that still overflows (not "not measured"), or text left off the slide: the insert is not drawn.
+      refused = r.notes.filter((t) => t.startsWith("slot "));
+      const a = applyOps(draft, [op]), group = a.ok ? walk(a.deck.slides.flatMap((x) => x.elements)).find((n) => n.el.id === a.created[0])?.el : undefined;
+      for (const { el } of group ? walk([group]) : []) {
+        if (el.type === "text" && (el.x < 0 || el.y < 0 || el.x + el.w > 1280 || el.y + el.h > 720)) refused.push(`slot "${el.name}" lies outside the slide (0..1280 × 0..720); give the layout fewer or shorter items so it has room`);
+      }
     }
     const p = prepareBatch(draft, [op]), error = p.steps[0].error;
+    if (error === undefined && refused.length) {
+      unfit.push(`${opAt(index, op, deck)}: insertComponent "${(op as any).component}": ${refused.join("; ")}`);
+      emptied.push(p.steps[0].slide);
+      for (const n of madeBy(op)) made.add(n);
+      steps.push({ ...p.steps[0], skip: true });
+      continue;
+    }
     if (error !== undefined) {
       const missing = /no element '([^']+)'/.exec(error)?.[1];
       if (noFit(op, error)) {

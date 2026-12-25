@@ -139,14 +139,23 @@ it("a save before the op the user interrupts is still written", async () => {
   expect(getComponent("my-early")).toBeDefined();
 });
 
-it("an insert that overflows in real layout steps down in the same undo step and names a slot that never fits", async () => {
-  // Every measured part overflows: each family steps to the smallest size and the result names the slots.
+it("an insert whose text still overflows in real layout is not applied: the result names it, as a plain layout's", async () => {
+  // Every measured part overflows: each family steps to the smallest size, and the insert is refused (legacy sweep).
   vi.mocked(measureFit).mockImplementation(async (_s, _t, ids) => ({ overflow: new Set(ids), lines: new Map(), orphans: new Set() }));
   const r = await handleTool("apply", { ops: [{ op: "insertComponent", slide: 0, component: "callout", text: { heading: "줄일 수 없을 만큼 긴 한 문장", body: "설명" } }], label: "callout" });
-  expect(r.ok && r.text).toContain('Text fit:\n- op[0] insertComponent "callout": slot "heading" still overflows its box at the smallest size; shorten its text');
-  const heading = (getState().deck.slides[0].elements[0] as GroupEl).children.find((c) => c.name === "heading") as any;
-  expect(heading.paragraphs[0].runs[0].size).toBeLessThan(56);
-  expect(getState().history.past).toHaveLength(1);
+  expect(r.ok && r.text).toContain('Not applied, the text does not fit (send only these ops again, corrected):\nop[0] slide 1: insertComponent "callout": slot "heading" still overflows its box at the smallest size; shorten its text');
+  expect(r.ok && r.text).not.toContain("Text fit:");
+  expect(getState().deck.slides[0].elements).toEqual([]);
+});
+
+it("a replace whose new text still overflows leaves the slide as it was", async () => {
+  vi.mocked(measureFit).mockImplementation(async () => ({ overflow: new Set(), lines: new Map(), orphans: new Set() }));
+  await handleTool("apply", { ops: [{ op: "insertComponent", slide: 0, component: "callout", text: { heading: "짧은 제목", body: "설명" } }], label: "callout" });
+  const before = JSON.stringify(getState().deck.slides[0]);
+  vi.mocked(measureFit).mockImplementation(async (_s, _t, ids) => ({ overflow: new Set(ids), lines: new Map(), orphans: new Set() }));
+  const r = await handleTool("apply", { ops: [{ op: "insertComponent", slide: 0, component: "callout", replace: "callout", text: { heading: "줄일 수 없을 만큼 긴 한 문장", body: "설명" } }], label: "callout" });
+  expect(r.ok && r.text).toContain('op[0] slide 1: insertComponent "callout": slot "heading" still overflows');
+  expect(JSON.stringify(getState().deck.slides[0])).toBe(before);
 });
 
 describe("the answer to a batch over many slides", () => {

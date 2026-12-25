@@ -254,7 +254,7 @@ Built-ins with repeated items (process, timeline-years, metric-grid, label-list,
 
 ### Fit
 
-The app lays the inserted text out with the deck's fonts. Where it still overflows, or a row of items wraps unevenly, it steps that slot family to the next denser variant and a smaller size, in the same op and undo step. A slot that overflows even at its smallest size is named under "Text fit:" in the result: shorten that text, or split it over slides. When the box is shorter than one line of its type, the note says so and gives the height; shortening would not help.
+The app lays the inserted text out with the deck's fonts. Where it still overflows, or a row of items wraps unevenly, it steps that slot family to the next denser variant and a smaller size, in the same op and undo step. An insert with a slot that overflows even at its smallest size, or with text off the slide, is not applied: it is named under "Not applied, the text does not fit" in the result, as a plain layout's is; shorten that text, or split it over slides. When the box is shorter than one line of its type, the line says so; shortening would not help: give the layout fewer or shorter items.
 
 ### Option slots
 

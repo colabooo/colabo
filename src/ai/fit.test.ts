@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { newDeck, type Slide, type TextEl } from "../core/model";
 import { walk } from "../core/tree";
 import { applyOps } from "../core/ops";
@@ -58,12 +58,13 @@ it("leaves the estimate when the text cannot be measured", async () => {
   expect(r.notes[0]).toMatch(/not measured/);
 });
 
-it("prepares a batch with fitted ops and op-indexed notes; other ops untouched", async () => {
+it("prepares a batch with fitted ops; other ops untouched", async () => {
+  // step-2 fits once stepped down (an insert that never fits is skipped: the describe below).
   const deck = newDeck(), batch = [{ op: "addSlide" }, { ...op, slide: 1 }];
-  const r = await prepareFitOps(deck, prepareBatch(deck, batch).steps, fake({ "step-2": 1 }));
+  const r = await prepareFitOps(deck, prepareBatch(deck, batch).steps, fake({ "step-2": 30 }));
   expect(r.steps[0].op).toEqual({ op: "addSlide" });
   expect((r.steps[1].op as any).fit).toBeDefined();
-  expect(r.notes[0]).toMatch(/^op\[1\] insertComponent "process": slot "step-2"/);
+  expect([r.notes, r.unfit, r.steps[1].skip]).toEqual([[], [], undefined]);
 });
 
 it("steps display text whose last line is one Korean word down when that mends it", async () => {
@@ -96,4 +97,45 @@ it("names the box, not the text, when a one-line slot overflows a box shorter th
   const list = { op: "insertComponent", slide: 0, component: "label-list", text: { heading: "아침 배차를 20분으로", ...Object.fromEntries([1, 2, 3, 4].flatMap((i) => [[`item-${i}`, "주문 데이터 연동"], [`item-${i}-body`, "기존 WMS에서 API로 연결"]])) } };
   const r = await fitInsert(d.deck, list, fake({ "item-1-body": 1 }));
   expect(r.notes[0]).toMatch(/^slot "item-1-body" overflows its box on one line: the box is shorter than one line of its type \(44px\), so shortening the text will not help/);
+});
+
+// Legacy sweep (keynote deck, slides 16–17): an insert whose text still did not fit after every step down was drawn
+// with a note while a plain-* layout refused it. Every built-in now refuses it in prepareFitOps: skipped, its line in
+// `unfit` (the fit notes), its slide in `empty`, and an op that needs a name it would have made in `after`.
+describe("prepareFitOps refuses a built-in insert whose text still does not fit", () => {
+  const keynote = () => { const d = applyOps(newDeck(), [{ op: "setTheme", preset: "night", recipe: "keynote" }]); if (!d.ok) throw new Error(d.message); return d.deck; };
+  // label-list's four described points in a keynote: each description's box is 24px for a 28px line at 1.55 (43.4 → 44).
+  const list = { op: "insertComponent", slide: 0, component: "label-list", text: { heading: "아침 배차를 20분으로", ...Object.fromEntries([1, 2, 3, 4].flatMap((i) => [[`item-${i}`, "주문 데이터 연동"], [`item-${i}-body`, "기존 WMS에서 API로 연결"]])) } };
+  it("label-list (keynote, four described items): a box shorter than one line, skipped with the box's note and no update to send", async () => {
+    const deck = keynote(), batch = [list, { op: "update", target: "item-1-body", props: { h: 44 } }];
+    const r = await prepareFitOps(deck, prepareBatch(deck, batch).steps, fake({ "item-1-body": 1 }));
+    expect(r.steps.map((s) => s.skip)).toEqual([true, true]);
+    expect(r.unfit).toEqual(['op[0] slide 1: insertComponent "label-list": slot "item-1-body" overflows its box on one line: the box is shorter than one line of its type (44px), so shortening the text will not help; give the layout fewer or shorter items so it has room']);
+    expect([r.after, r.empty, r.notes]).toEqual([[1], [0], []]);
+  });
+  it("process: a slot that still overflows at the smallest size, skipped; the ops around it go ahead", async () => {
+    const deck = newDeck(), batch = [{ op: "addSlide" }, { ...op, slide: 1 }];
+    const r = await prepareFitOps(deck, prepareBatch(deck, batch).steps, fake({ "step-2": 1 }));
+    expect(r.steps.map((s) => !!s.skip)).toEqual([false, true]);
+    expect(r.unfit).toEqual(['op[1] slide 2: insertComponent "process": slot "step-2" still overflows its box at the smallest size; shorten its text']);
+    expect(r.empty).toEqual([1]);
+  });
+  it("callout set at y 600: its heading (600 + 32, 141 tall: to 773) and body (from 789) end off the slide, skipped", async () => {
+    const deck = newDeck(), batch = [{ op: "insertComponent", slide: 0, component: "callout", text: { heading: "짧은 제목", body: "설명" }, y: 600 }];
+    const r = await prepareFitOps(deck, prepareBatch(deck, batch).steps, fake({}));
+    expect(r.steps[0].skip).toBe(true);
+    expect(r.unfit).toEqual([`op[0] slide 1: insertComponent "callout": ${["heading", "body"].map((s) => `slot "${s}" lies outside the slide (0..1280 × 0..720); give the layout fewer or shorter items so it has room`).join("; ")}`]);
+  });
+  it("text not measured (fonts not ready) is not a refusal", async () => {
+    const deck = keynote(), r = await prepareFitOps(deck, prepareBatch(deck, [list]).steps, async () => null);
+    expect([r.steps[0].skip, r.unfit]).toEqual([undefined, []]);
+    expect(r.notes[0]).toMatch(/^op\[0\] insertComponent "label-list": text not measured/);
+  });
+  it("a replace whose new text does not fit is skipped: the slide keeps the layout it had", async () => {
+    const d = applyOps(keynote(), [{ ...list, text: { heading: "아침 배차", "item-1": "연동", "item-2": "배차" } }]);
+    if (!d.ok) throw new Error(d.message);
+    const r = await prepareFitOps(d.deck, prepareBatch(d.deck, [{ ...list, replace: "label-list" }]).steps, fake({ "item-1-body": 1 }));
+    expect(r.steps[0].skip).toBe(true);
+    expect(r.unfit).toHaveLength(1);
+  });
 });

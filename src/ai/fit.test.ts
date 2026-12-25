@@ -120,11 +120,18 @@ describe("prepareFitOps refuses a built-in insert whose text still does not fit"
     expect(r.unfit).toEqual(['op[1] slide 2: insertComponent "process": slot "step-2" still overflows its box at the smallest size; shorten its text']);
     expect(r.empty).toEqual([1]);
   });
-  it("callout set at y 600: its heading (600 + 32, 141 tall: to 773) and body (from 789) end off the slide, skipped", async () => {
+  it("callout set at y 600: its panel (263 tall: to 863), heading (600 + 32, 141 tall: to 773) and body (from 789) end off the slide, skipped", async () => {
     const deck = newDeck(), batch = [{ op: "insertComponent", slide: 0, component: "callout", text: { heading: "짧은 제목", body: "설명" }, y: 600 }];
     const r = await prepareFitOps(deck, prepareBatch(deck, batch).steps, fake({}));
     expect(r.steps[0].skip).toBe(true);
-    expect(r.unfit).toEqual([`op[0] slide 1: insertComponent "callout": ${["heading", "body"].map((s) => `slot "${s}" lies outside the slide (0..1280 × 0..720); give the layout fewer or shorter items so it has room`).join("; ")}`]);
+    expect(r.unfit).toEqual([`op[0] slide 1: insertComponent "callout": ${["panel", "heading", "body"].map((s) => `slot "${s}" lies outside the slide (0..1280 × 0..720); give the layout fewer or shorter items so it has room`).join("; ")}`]);
+  });
+  it("bento (keynote, the legacy sweep's slide 16): its last tile's panel ends at y 571 + 151 = 722, off the slide, skipped", async () => {
+    const T = "아침 배차 2시간을 20분으로 줄입니다", B = "기존 WMS에서 API로 연결";
+    const bento = { op: "insertComponent", slide: 0, component: "bento", text: { "hero-title": T, "hero-body": "팀장 두 분이 매일 아침 엑셀로 배차를 짜는 시간", "tile-1-title": "주문 데이터 연동", "tile-1-body": B, "tile-2-title": "자동 배차·경로", "tile-2-body": B, "tile-3-title": "기사 앱 전송", "tile-3-body": B, "tile-4-title": "실시간 관제", "tile-4-body": B, title: T } };
+    const deck = keynote(), r = await prepareFitOps(deck, prepareBatch(deck, [bento]).steps, fake({}));
+    expect(r.steps[0].skip).toBe(true);
+    expect(r.unfit).toEqual(['op[0] slide 1: insertComponent "bento": slot "tile-4" lies outside the slide (0..1280 × 0..720); give the layout fewer or shorter items so it has room']);
   });
   it("text not measured (fonts not ready) is not a refusal", async () => {
     const deck = keynote(), r = await prepareFitOps(deck, prepareBatch(deck, [list]).steps, async () => null);

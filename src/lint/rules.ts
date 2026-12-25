@@ -25,7 +25,7 @@ export { textDensity } from "./composition";
 
 type Warning = { slide: string; element?: string; rule: RuleId; message: string };
 
-function offCanvas(el: Element): string | undefined {
+export function offCanvas(el: Element): string | undefined {
   const out = [
     ["left", -el.x], ["top", -el.y], ["right", el.x + el.w - SLIDE_W], ["bottom", el.y + el.h - SLIDE_H],
   ].filter(([, d]) => (d as number) >= 1).map(([side, d]) => `${side} ${fmt(d as number)}px`);

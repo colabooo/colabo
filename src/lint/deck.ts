@@ -6,7 +6,7 @@ import { hue } from "../core/color";
 import { arrangementOf, layoutIdOf, roleSizes, sizeRemedy } from "../core/components";
 import { KB_RECIPES, covers, flag, num, pair } from "../kb";
 import { type RuleId, paras, hasText, q, an, fmt, maxSize, fullSlide, furnitureBand, isSeq, textLeaves, isKeyFigure, layoutOf, FURNITURE, sparseSlide } from "./common";
-import { paintHexes } from "./paint";
+import { fillOf, paintHexes } from "./paint";
 
 /** Openers, section and agenda slides and closings: no figure there is an exhibit that needs a source. */
 export const NOT_EXHIBITS = new Set(["cover", "cover-image", "section", "section-panel", "feature-name", "agenda", "agenda-progress", "agenda-tracker", "closing", "closing-line"]);
@@ -259,7 +259,7 @@ function deckHues(deck: Deck): Hue[] {
         }
       };
       for (const p of paras(e)) for (const r of p.runs) if (r.text.trim()) add(r.color);
-      if (e.type === "shape") { add(e.fill); add(e.stroke?.color); }
+      if (e.type === "shape") { add(fillOf(e)); add(e.stroke?.color); }
       if (e.type === "chart") for (const c of chartColors(e, deck.theme)) add(c);
       if (e.type === "table") for (const row of e.cells) for (const c of row) add(c.fill);
     }

@@ -29,6 +29,8 @@ export function paintHexes(theme: Theme, p: Paint, under?: string): string[] | u
   }
   return out;
 }
+/** The paint a shape fills with: a line draws no fill, whatever its `fill` says. */
+export const fillOf = (el: Element) => (el.type === "shape" && el.geometry !== "line" ? el.fill : undefined);
 // #rgba / #rrggbbaa below full alpha lets what's behind show through.
 export const alphaOf = (hex: string) => (hex.length === 5 ? parseInt(hex[4].repeat(2), 16) : hex.length === 9 ? parseInt(hex.slice(7), 16) : 255) / 255;
 const opaque = (hex: string) => (hex.length === 5 ? hex[4].repeat(2) : hex.length === 9 ? hex.slice(7) : "ff").toLowerCase() === "ff";

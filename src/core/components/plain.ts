@@ -325,12 +325,13 @@ const diagram: Build = (f, theme) => {
   const sf = faceOf(theme, { ...subSt, size: 20 }), lf = faceOf(theme, { ...labelSt, size: 20 }), nf = faceOf(theme, nameSt);
   const raw = (t: string, z: number, fc: typeof nf) => Math.ceil(width(t, z, fc));
   const box = (t: string, z: number, fc: typeof nf) => Math.ceil(width(t, z, fc) / 0.94); // a text's box keeps the 6% margin
-  const subW = (m: DNode) => (m.sub ? raw(m.sub, 20, sf) : 0), labelW = (e: DEdge) => (e.label ? raw(e.label, 20, lf) : 0);
+  const labelW = (e: DEdge) => (e.label ? raw(e.label, 20, lf) : 0);
   const across = (e: DEdge) => Math.max(48, e.label ? labelW(e) + 16 : 0);
   const plan = (z: number) => {
     const nameW = (m: DNode) => raw(m.name, z, nf);
-    const cols = range(d.C).map((c) => Math.max(0, ...d.nodes.filter((m) => m.c === c).map((m) => Math.max(nameW(m), subW(m))),
-      ...d.vs.filter(([e, p]) => p.c === c && e.label).map(([e]) => 28 + labelW(e))));
+    // A column is as wide as its widest box (the text / 0.94, the slack every plain fit check keeps), so no box passes x 1200.
+    const cols = range(d.C).map((c) => Math.max(0, ...d.nodes.filter((m) => m.c === c).map((m) => Math.max(box(m.name, z, nf), m.sub ? box(m.sub, 20, sf) : 0)),
+      ...d.vs.filter(([e, p]) => p.c === c && e.label).map(([e]) => 28 + box(e.label, 20, lf))));
     const need = range(Math.max(0, d.C - 1)).map(() => GAP), why: (DEdge | undefined)[] = need.map(() => undefined);
     const ask = (g: number, k: number, e: DEdge) => { if (k > need[g]) { need[g] = k; why[g] = e; } };
     for (const [e, , q] of d.hs) ask(q.c - 1, 32 + across(e), e);
@@ -339,7 +340,7 @@ const diagram: Build = (f, theme) => {
   };
   const plans = [26, 24, 22].map(plan), p = plans.find((q) => q.total <= RW);
   if (!p) {
-    const q = plans.at(-1)!, k = q.cols.indexOf(Math.max(...q.cols)), widest = d.nodes.filter((m) => m.c === k).map((m) => (q.nameW(m) >= subW(m) ? m.name : m.sub)).sort((a, b) => b.length - a.length)[0];
+    const q = plans.at(-1)!, k = q.cols.indexOf(Math.max(...q.cols)), widest = d.nodes.filter((m) => m.c === k).map((m) => (box(m.name, 22, nf) >= (m.sub ? box(m.sub, 20, sf) : 0) ? m.name : m.sub)).sort((a, b) => b.length - a.length)[0];
     const g = q.need.indexOf(Math.max(...q.need)), edge = q.why[g];
     fail(`insertComponent "${id}": the diagram is ${q.total}px wide at 22px and the column holds ${RW}px; its widest column is column ${k + 1} (${q.cols[k]}px, "${widest}")${edge ? `, and edge ${edge.said} needs ${q.need[g]}px between columns ${g + 1} and ${g + 2}` : ""}: shorten the names, the subs${edge?.label ? " or the label" : ""}, or put the nodes in fewer columns`);
   }
@@ -360,12 +361,12 @@ const diagram: Build = (f, theme) => {
   const half = Math.round(nh / 2), pad = lifted ? Math.max(0, 36 - half) : 0;
   const block: Block = { h: pad + tall(gap), make: (y0) => {
     const top = (m: DNode) => y0 + pad + m.r * (bh + gap), mid = (m: DNode) => top(m) + half, x = (m: DNode) => xs[m.c];
-    const end = (m: DNode) => x(m) + nameW(m) + 16, fit = (w: number, x0: number) => Math.min(w, RX + RW - x0);
+    const end = (m: DNode) => x(m) + nameW(m) + 16; // the measured text's end, not its box's
     const over = (name: string, x1: number, x2: number, y: number, label: string) =>
       text(name, x1, y - 36, x2 - x1, 30, label, { ...labelSt, size: 20, align: "center" });
     const out: Element[] = d.nodes.flatMap((m) => [
-      text(`node-${m.n}`, x(m), top(m), fit(box(m.name, z, nf), x(m)), nh, m.name, { ...nameSt, size: z }),
-      ...(m.sub ? [text(`node-${m.n}-sub`, x(m), top(m) + nh, fit(box(m.sub, 20, sf), x(m)), 30, m.sub, { ...subSt, size: 20 })] : []),
+      text(`node-${m.n}`, x(m), top(m), box(m.name, z, nf), nh, m.name, { ...nameSt, size: z }),
+      ...(m.sub ? [text(`node-${m.n}-sub`, x(m), top(m) + nh, box(m.sub, 20, sf), 30, m.sub, { ...subSt, size: 20 })] : []),
     ]);
     const edgesOut: [number, Element[]][] = [];
     for (const [e, l, r] of d.hs) {
@@ -375,7 +376,7 @@ const diagram: Build = (f, theme) => {
     for (const [e, u, w] of d.vs) {
       const lx = x(u) + 12, y1 = top(u) + bh + 12, y2 = top(w) - 12, tx = lx + 16;
       edgesOut.push([e.i, [seg(`edge-${e.i}`, lx, y1, 0, y2 - y1, arrowOf(headAt(e, u), headAt(e, w))),
-        ...(e.label ? [text(`edge-${e.i}-label`, tx, Math.round((y1 + y2) / 2 - 15), fit(Math.max(x(u) + cols[u.c] - tx, box(e.label, 20, lf)), tx), 30, e.label, { ...labelSt, size: 20 })] : [])]]);
+        ...(e.label ? [text(`edge-${e.i}-label`, tx, Math.round((y1 + y2) / 2 - 15), x(u) + cols[u.c] - tx, 30, e.label, { ...labelSt, size: 20 })] : [])]]);
     }
     for (const g of d.elbows) {
       const first = g.edges[0], t = xs[g.col] - 40, x1 = end(g.a), y = mid(g.a), ys = [y, ...g.edges.map((e) => mid(g.other(e)))];

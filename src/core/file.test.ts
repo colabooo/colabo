@@ -29,6 +29,8 @@ describe("encodeDeck/decodeDeck", () => {
     const back = decodeDeck(encodeDeck(r.deck, getAsset)).deck;
     expect(back).toEqual(r.deck);
     expect(back.slides[0].elements.map((e) => e.type === "shape" && e.arrow)).toEqual(["both", "end"]);
+    // add gives a line no fill (it draws none), a rect its accent fill as before.
+    expect(back.slides[0].elements.map((e) => e.type === "shape" && e.fill)).toEqual([undefined, "accent1"]);
   });
 
   it("rejects garbage bytes", async () => {

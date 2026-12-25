@@ -9,6 +9,7 @@ import { QUALIFIER_LEAD, chartLook, inkOf } from "../core/components";
 import { covers, flag, koBand, num, rule as kbRule, scaleOf } from "../kb";
 import { type RuleId, paras, hasText, q, an, fmt, maxSize, wordCount, fullSlide, furnitureBand, isSeq, inkRight, textLeaves, mainText, isKeyFigure, KEY_NUMBER, layoutOf, FURNITURE, words, wordsBy, isRich, dimmedLeaves } from "./common";
 import { codeOf, isPlain, sourcesSlide } from "./plain";
+import { fillOf } from "./paint";
 
 /** Per-recipe slide checks (plan repo specs/design-system.md 11): focal size, the verdict line, the unit line, the
  * chart's axis. */
@@ -178,7 +179,7 @@ export function accentUses(theme: Theme, els: Element[], groupOf: (id: string) =
       const said = runs.map((r) => r.text.trim()).join(" ");
       const named = charts.find((c) => c.highlight?.some((h) => said.includes(h) || h.includes(said)));
       add(named ? chartKey(named) : row(e), e);
-    } else if (e.type === "shape" && (is(e.fill) || (e.geometry === "line" && is(e.stroke?.color)))) add(row(e), e);
+    } else if (e.type === "shape" && (is(fillOf(e)) || (e.geometry === "line" && is(e.stroke?.color)))) add(row(e), e);
   }
   const most = num("color.accentUsesPerSlide.max");
   if (places.size > most) return `accent1 marks ${places.size} things on this slide (${[...places.values()].map((v) => v.join(" + ")).join("; ")}); the accent marks the one thing the slide is about (color.accentUsesPerSlide.max ${most}): keep it there and set the rest in text or muted (a chart highlight and the word naming it count as one; a slide with two charts highlights the same thing in both, or in one)`;

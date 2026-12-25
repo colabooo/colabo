@@ -8,12 +8,12 @@ import { imageSourceRect } from "../core/image";
 import { busyShare, calmAdvice, inBand, inkOf } from "../core/components";
 import { RULES, num } from "../kb";
 import { paras, hasText, q, layoutOf, FURNITURE, shownOpacity } from "./common";
-import { hexOf, paintHexes, alphaOf, layer, isGradient, gradientAt } from "./paint";
+import { hexOf, paintHexes, alphaOf, layer, isGradient, gradientAt, fillOf } from "./paint";
 
 // ---- depth (plan repo specs/design-system.md 6.1, 7.2, 7.3): gradients, text over photos, one photo treatment ----
 /** What carries a gradient on a slide: the background, shapes (a radial one is a glow) and text elements with gradient runs. */
 function gradientsOn(theme: Theme, slide: Slide, els: Element[]) {
-  const shapes = els.filter((e) => e.type === "shape" && isGradient(theme, e.fill));
+  const shapes = els.filter((e) => e.type === "shape" && isGradient(theme, fillOf(e)));
   const glows = shapes.filter((e) => e.type === "shape" && gradientOf(theme, e.fill)?.kind === "radial");
   const runs = els.filter((e) => paras(e).some((p) => p.runs.some((r) => r.text.trim() && isGradient(theme, r.color))));
   const all = [...(isGradient(theme, slide.background) ? ["the background"] : []), ...[...shapes, ...runs].map(q)];

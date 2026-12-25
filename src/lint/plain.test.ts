@@ -216,6 +216,15 @@ describe("a plain layout's own data and drawing (two blind trial builds)", () =>
     expect(rules(list, "boxed-text")).toHaveLength(1);
   });
 
+  it("accent-uses reads no paint from a line's fill (a line draws none); a line's accent stroke still counts", () => {
+    // Two arrows saved with the fill add once gave every shape, and one line stroked in the accent: one use, not three.
+    const arrow = (id: string, y: number) => shape(id, 520, y, 300, 0, { geometry: "line", fill: "accent1", arrow: "end" } as Partial<Element>);
+    const lit = shape("a3", 520, 400, 300, 0, { geometry: "line", stroke: { color: "accent1", width: 2 } });
+    const other = text("aside", 488, 600, 400, 40, [p("다른 강조", 24, { color: "accent1" })]);
+    expect(rules(built("plain-free", { title: "흐름" }, [arrow("a1", 200), arrow("a2", 300), lit]), "accent-uses")).toEqual([]);
+    expect(rules(built("plain-free", { title: "흐름" }, [arrow("a1", 200), lit, other]), "accent-uses")).toHaveLength(1);
+  });
+
   it("plain-diagram's two example fills lint with no finding at all; a line drawn by hand beside one still is a decor-line", () => {
     for (const t of [ARCH, TREE]) expect(built("plain-diagram", t).map((w) => `${w.rule}: ${w.message}`)).toEqual([]);
     const ws = built("plain-diagram", ARCH, [shape("rule", 488, 640, 400, 0, { geometry: "line" })]);

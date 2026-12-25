@@ -1,5 +1,6 @@
-// Round r3 lint fixes. Numbers are written out here from rules.json on purpose (no constant imported):
-// layout.balance.min 70 (% of 720 = y 504) for every talk and show recipe, 77 for read decks.
+// vertical-balance as one rule in kb, the balance table and lint (round r3 lint fixes). Numbers are written out here
+// from rules.json on purpose (no constant imported): layout.balance.min 70 (% of 720 = y 504) for every talk and show
+// recipe, 77 for read decks.
 import { describe, expect, it } from "vitest";
 import { newDeck, newSlide, type Deck, type Element, type Paragraph } from "../core/model";
 import { covers, num } from "../kb";

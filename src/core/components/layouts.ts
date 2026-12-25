@@ -516,8 +516,10 @@ function bars(f: Fill, n: number, at: number, names: string[], amounts: number[]
   const pitch = n > 1 ? Math.max(L.pitch, Math.min(Math.round(L.pitch * 1.6), Math.floor((end0 - top - last) / (n - 1)))) : L.pitch;
   const fillW = (i: number) => Math.max(bar, Math.round((1120 * amounts[i]) / longest));
   // Each value's right edge at its bar's end, clear of its name; ends within 16px of each other share the farther one.
-  const nameWs = range(n).map((i) => Math.min(1120 - vw - 24, Math.ceil(numberWidth(names[i], nm.size, nm.fc) * 1.06) + 8));
-  const subX = 80 + Math.min(1120 - vw - 24, Math.max(...names.map((t) => Math.ceil(numberWidth(t, nm.size, nm.fc) * 1.06) + 8))) + 16;
+  // A name's box is its one-line width: a looser estimate (fit −1, the row being as tall as its value) never narrows it.
+  const nf = faceOf(theme, nm.st, Math.max(1, wideOf(sq, "name-#")));
+  const nameWs = range(n).map((i) => Math.min(1120 - vw - 24, Math.ceil(numberWidth(names[i], nm.size, nf) * 1.06) + 8));
+  const subX = 80 + Math.min(1120 - vw - 24, Math.max(...names.map((t) => Math.ceil(numberWidth(t, nm.size, nf) * 1.06) + 8))) + 16;
   const subOf = (i: number) => f[`sub-${i + 1}`]?.trim() || (!filled(f) ? "Model name" : "");
   const subbed = (i: number) => !!subOf(i) && subX < 1200 - vw - 120;
   // The sub-name column's right edge, its centre and edge clear of the title's centre, the source line's and every fill's

@@ -9,6 +9,8 @@ import type { Element, TextEl } from "./model";
 import { applyOps } from "./ops";
 import { ok, deckFor, els, named, notes, lint } from "./fixtures/deck";
 import { lintDeck } from "../lint/rules";
+import { textLines } from "./components";
+import { runAdvances } from "../fonts/registry";
 
 const runs = (e: Element | undefined) => (e as TextEl).paragraphs.flatMap((p) => p.runs).filter((r) => r.text.trim());
 const top = (e: TextEl | undefined) => Math.max(...(e?.paragraphs ?? []).flatMap((p) => p.runs.filter((r) => r.text.trim()).map((r) => r.size ?? 0)));
@@ -140,4 +142,21 @@ describe("r8 extra: bar-compare's sub-names clear of every fill (lint near-align
     }
     expect(found).toEqual([]);
   }, 30_000);
+});
+
+describe("bar-compare: a name wraps only when it cannot fit on one line (legacy sweep, pitch-latin slide 37)", () => {
+  // The measuring pass (ai/fit.ts) sends a family whose box holds more lines than its text a looser estimate, fit −1
+  // (15% narrower), when that leaves fewer such boxes. A name's row is as tall as its value (72px × 1.2 = 87px: two lines
+  // of a 32px name), so a one-line name looked loose; at fit −1 its box came out 15% narrower than the name and it
+  // wrapped ("Connect / orders" in a 216px box, the name ~231px), which mended the "loose" box. The name column is the
+  // widest name's one-line width at the size it is set, whatever the estimate.
+  const text = { title: "Dispatch in twenty minutes", "name-1": "Connect orders", "sub-1": "Field report", "value-1": "38%", "name-2": "Plan routes", "sub-2": "Field report", "value-2": "$4.2M", "name-3": "Send to drivers", "sub-3": "Field report", "value-3": "12×", "name-4": "Track live", "sub-4": "Field report", "value-4": "+7pp", source: "Source: fleet records, October 2026" };
+  for (const fit of [undefined, { "name-#": -1 }]) it(`pitch, fit ${JSON.stringify(fit)}: every name on one line in its box, the sub-names after the widest`, () => {
+    const d = ok(deckFor("cobalt", "pitch"), [{ op: "insertComponent", slide: 0, component: "bar-compare", text, ...(fit && { fit }) }]).deck;
+    for (const i of [1, 2, 3, 4]) {
+      const e = named(d, `name-${i}`)!, r = runs(e)[0];
+      expect(textLines(r.text, r.size!, e.w, () => runAdvances({ ...r }, d.theme)), e.name).toBe(1);
+      expect(named(d, `sub-${i}`)!.x, `sub-${i}`).toBeGreaterThanOrEqual(80 + Math.max(...[1, 2, 3, 4].map((j) => named(d, `name-${j}`)!.w)));
+    }
+  });
 });

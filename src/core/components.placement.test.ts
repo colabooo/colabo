@@ -195,3 +195,40 @@ describe("r3: page furniture on a slide with a photo", () => {
     expect([named(bleed, "section-label")!.x, named(bleed, "section-label")!.w]).toEqual([80, 760]);
   });
 });
+
+describe("matrix-2x2: an item label never crosses the x-axis, flips off the y-axis when it can (legacy sweep, slide 25)", () => {
+  const fill = { "x-label": "한결리빙 배송의 오늘", "y-label": "한결리빙 배송의 오늘", q1: "주문 데이터 연동", q2: "자동 배차·경로", q3: "기사 앱 전송", q4: "실시간 관제", "us-label": "주문 데이터 연동", "item-1-label": "주문 데이터 연동", "item-2-label": "자동 배차·경로", "item-3-label": "기사 앱 전송", title: "아침 배차 2시간을 20분으로 줄입니다" };
+  const at = (preset: string, recipe: string) => ok(deckFor(preset, recipe), [{ op: "insertComponent", slide: 0, component: "matrix-2x2", text: fill }]);
+  for (const [preset, recipe] of [["ledger", "report"], ["cobalt", "pitch"], ["night", "keynote"]] as const) {
+    it(`${recipe}: each item label 8px clear of the x-axis and inside the plot`, () => {
+      const d = at(preset, recipe), xa = named(d, "x-axis")!, ya = named(d, "y-axis")!;
+      for (const i of [1, 2, 3]) {
+        const l = named(d, `item-${i}-label`)!;
+        expect(l.y + l.h <= xa.y - 8 || l.y >= xa.y + 8, `item-${i} vs x-axis`).toBe(true);
+        expect(l.x >= xa.x && l.x + l.w <= xa.x + xa.w && l.y >= ya.y && l.y + l.h <= ya.y + ya.h, `item-${i} in the plot`).toBe(true);
+      }
+    });
+  }
+  it("report: item-1 set above the axis, item-2 flipped left of its dot, item-3 and us-label as before", () => {
+    const d = at("ledger", "report"), box = (n: string) => { const e = named(d, n)!; return [e.x, e.y, e.w, e.h]; };
+    // The title fits under y 168, so the axes keep their places: x-axis at y 404, y-axis at x 640. An item label's box
+    // holds two lines of the report body role (20px): 2 × 20 × 1.55 = 62, + 4 = 66.
+    // item-1's dot (16px at 320, 394) has its centre at 402, over the axis: its label (x 320 + 32 = 352) ends 8px over
+    // it, at 396, so its top is 396 − 66 = 330 (no "us" top within 6px: the dot's 316, its label's 316).
+    expect(box("item-1")).toEqual([320, 394, 16, 16]);
+    expect(box("item-1-label")).toEqual([352, 330, 200, 66]);
+    // item-2 (dot at 440, 548) beside it at 472..672 crosses the y-axis; on the left, 440 − 16 − 200 = 224..424 at
+    // y 556 − 33 = 523..589 is in the plot and clear of q3 (160..400, from 640 − 35 = 605): flipped, right-aligned.
+    expect(box("item-2-label")).toEqual([224, 523, 200, 66]);
+    expect(named(d, "item-2-label")!.paragraphs[0].align).toBe("right");
+    // item-3 (dot at 660, 480): 692..892 at 488 − 33 = 455 crosses neither axis; us-label as the layout set it.
+    expect(box("item-3-label")).toEqual([692, 455, 200, 66]);
+    expect(box("us-label")).toEqual([836, 316, 300, 35]);
+  });
+  it("keynote: item-2's flipped box would overlap q3, so it stays beside its dot", () => {
+    // Keynote line2 is 97: item-2's label spans 556 ± 48.5 → 507..604; q3 starts at 640 − 51 = 589 and spans x 160..400,
+    // which the flipped box (224..424) overlaps. It stays at 440 + 32 = 472, left-aligned.
+    const l = named(at("night", "keynote"), "item-2-label")!;
+    expect([l.x, l.paragraphs[0].align ?? "left"]).toEqual([472, "left"]);
+  });
+});

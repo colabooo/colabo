@@ -167,6 +167,34 @@ export const BUILTIN_COMPONENTS: Component[] = [
     const us = { ...usBase, size: uz }, ul = Math.min(2, most([ut], uz, 300, faceOf(theme, us))), uh0 = Math.ceil(ul * uz * 1.55) + 4, uy = Y(ul > 1 ? 360 : 330);
     // The label's top on the dot's when they would sit a few px apart (lint near-align).
     const uh = Math.abs(uh0 / 2 - 14) <= 6 ? 28 + Math.max(0, uh0 - 28) : uh0, ly = Math.abs(uy - Math.round(uh / 2) - (uy - 14)) <= 6 ? uy - 14 : uy - Math.round(uh / 2);
+    // The item labels (r7 legacy sweep): a dot stays where it is; its label is beside it, above or below the x-axis
+    // (8px clear, on the dot's side, level with the x-label below) when it would cross it, and on the dot's left when the
+    // right crosses the y-axis, if that box stays in the plot and overlaps no other text of the layout.
+    const ax = Y(404), qs = [0, 1, 2, 3].map((i) => { const h = qh(f[`q${i + 1}`]); return { x: i % 2 ? 880 : 160, y: i < 2 ? Y(184) : 640 - h, w: 240, h }; });
+    const boxes: { x: number; y: number; w: number; h: number }[] = [...qs, { x: 880, y: ax + 8, w: 240, h: 24 }, { x: 656, y: top0, w: 200, h: 24 }, { x: 836, y: ly, w: 300, h: uh }];
+    const hit = (a: typeof boxes[number], b: typeof boxes[number]) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const spots = ([[320, uy + 64], [440, Y(548)], [660, Y(480)]] as const).slice(0, count(f, /^item-(\d+)/, 0, 3)).map(([x, y]) => {
+      const cy = y + 8, ty = cy - Math.round(line2 / 2), cross = ty < ax && ty + line2 > ax, above = ax - 8 - line2;
+      // Set above, its top lines up with that of "us" or its label within 6px, or clears it by 7 (lint near-align).
+      const near = cross && cy <= ax ? [uy - 14, ly].find((t) => Math.abs(above - t) <= 6) : undefined;
+      const iy = !cross ? ty : cy <= ax ? (near === undefined ? above : near <= above ? near : near - 7) : ax + 8;
+      return { x, y, cross, up: cy <= ax, box: { x: x + 32, y: iy, w: 200, h: cross && cy <= ax ? ax - 8 - iy : line2 }, left: false };
+    });
+    for (const sp of spots) {
+      const b = sp.box, flip = { ...b, x: sp.x - 216 };
+      const others = [...boxes, ...spots.filter((o) => o !== sp).map((o) => o.box)];
+      if (b.x < 640 && b.x + b.w > 640 && flip.x >= 160 && flip.x + flip.w <= 1120 && !others.some((o) => hit(flip, o))) { sp.box = flip; sp.left = true; }
+    }
+    // Set below the axis, a box ends where the next label's starts, if it still holds its two lines (lint text-overlap).
+    for (const sp of spots) {
+      const nx = sp.cross && !sp.up ? spots.filter((o) => o !== sp && o.box.y > sp.box.y && hit(sp.box, o.box)).map((o) => o.box.y) : [];
+      if (nx.length && Math.min(...nx) - sp.box.y >= Math.ceil(2 * bz * 1.55)) sp.box = { ...sp.box, h: Math.min(...nx) - sp.box.y };
+    }
+    const items = spots.flatMap((sp, i) => [
+      dot(`item-${i + 1}`, sp.x, sp.y, 16, "text"),
+      text(`item-${i + 1}-label`, sp.box.x, sp.box.y, sp.box.w, sp.box.h, `Option ${["A", "B", "C"][i]}`, { ...bs, color: "text", ...(sp.left && { align: "right" as const }) },
+        { verticalAlign: !sp.cross ? "middle" : sp.up ? "bottom" : "top" }),
+    ]);
     return [
       ...head,
       line("x-axis", 160, Y(404), 960, 0, "muted", 1),
@@ -180,10 +208,7 @@ export const BUILTIN_COMPONENTS: Component[] = [
       }),
       dot("us", 796, uy - 14, 28, "accent1"),
       text("us-label", 836, ly, 300, uh, "Us", us, { verticalAlign: "middle" }),
-      ...([[320, uy + 64], [440, Y(548)], [660, Y(480)]] as const).slice(0, count(f, /^item-(\d+)/, 0, 3)).flatMap(([x, y], i) => [
-        dot(`item-${i + 1}`, x, y, 16, "text"),
-        text(`item-${i + 1}-label`, x + 32, y + 8 - Math.round(line2 / 2), 200, line2, `Option ${["A", "B", "C"][i]}`, { ...bs, color: "text" }, { verticalAlign: "middle" }),
-      ]),
+      ...items,
     ];
   }, { slots: ["title"] }),
   // Two to four features against one to three options, the rows centred under the title (taller with fewer).

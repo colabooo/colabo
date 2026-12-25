@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
+// Words over a photo: a cell's spread, the scrim's stops, busy photos, the payoff's colour, flipped polarity, a cover's
+// label on a photo, scrimFor on hand-made words, busy edges, and the words' colours on and off a photo. Photos are 1 ×
+// 1 PNG assets whose 8 × 8 colour grid (and spread) each case sets by hand. Titles keep their round and item ids (r4
+// B8, r10 M2, …): item numbers are the friction logs' and the reviews'.
 import { describe, expect, it } from "vitest";
 import { cellSpread, getAsset, putAsset } from "./assets";
 import { scrimFor, scrimStops, SCRIM_BEND, SPREAD_MAX } from "./components";
 import { applyOps } from "./ops";
-import { newDeck, type Element, type ImageEl, type TextEl } from "./model";
+import { newDeck, slotOf, type Element, type ImageEl, type TextEl, type Deck, type GroupEl } from "./model";
 import { THEMES } from "./themes";
 import { walk } from "./tree";
 import { lintDeck } from "../lint/rules";
@@ -12,6 +16,7 @@ import { unzipSync, strFromU8 } from "fflate";
 import { readingFloor } from "../kb";
 import { contrastRatio } from "./color";
 import { oklch } from "./tint";
+import { ok, deckFor, named, ins } from "./fixtures/deck";
 
 const PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 /** A photo whose 8 × 8 cells are all `mean`, with each cell's spread `[dark, light]` when given. */
@@ -29,6 +34,8 @@ function insert(preset: string, recipe: string, component: string, text: Record<
 const LINE = { line: "불을 끄면\n별이 돌아옵니다" };
 const STATEMENT = { claim: "밤에도 환하면\n잠이 얕아집니다", support: "빛이 멜라토닌 분비를 줄입니다" };
 const stopsOf = (els: Element[]) => (els.find((e) => e.name === "scrim") as { fill: { stops: { color: string; alpha: number }[] } }).fill.stops;
+const group = (d: Deck, name: string) => d.slides[0].elements.find((e) => e.name === name) as GroupEl;
+const part = <T extends Element = TextEl>(g: GroupEl, slot: string) => walk(g.children).map((n) => n.el).find((e) => slotOf(e) === slot) as T;
 
 describe("a cell's spread: its darkest and lightest few pixels (r2)", () => {
   it("is the 2nd and 98th percentile pixel by luminance in each cell", () => {
@@ -191,5 +198,76 @@ describe("scrimFor on hand-made words (r2)", () => {
     expect((r.fill as { stops: { alpha: number }[] }).stops.map((s) => s.alpha)).toEqual([0.37, 0.31, 0.06]);
     expect(r.colours).toBeUndefined();
     expect((r.fill as { stops: { color: string }[] }).stops[0].color).toBe("bg");
+  });
+});
+
+describe("r4 A4/A12: busy means edges as large as a letter's strokes, not points of light", () => {
+  const N = 512; // as the app reads a photo: 8 × 8 cells of 64 × 64 pixels
+  const img = (f: (x: number, y: number) => number) => { const d = new Uint8ClampedArray(N * N * 4); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const v = f(x, y), i = 4 * (y * N + x); d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; } return d; };
+  it("cellTexture: a star field and a horizon stay calm; stripes as wide as a few pixels are busy", async () => {
+    const { cellTexture } = await import("./assets");
+    const stars = cellTexture(img((x, y) => ((x * 7 + y * 13) % 29 === 0 ? 255 : 20)), N);
+    const ridge = cellTexture(img((x, y) => (y < 290 + Math.round(20 * Math.sin(x / 40)) ? 60 : 10)), N);
+    const branches = cellTexture(img((x) => (Math.floor(x / 3) % 2 ? 150 : 20)), N);
+    expect(Math.max(...stars)).toBeLessThan(12);
+    expect(Math.max(...ridge)).toBeLessThan(12);
+    expect(Math.min(...branches)).toBeGreaterThanOrEqual(12);
+  });
+  const deckWith = async (texture: number[], crop?: object) => {
+    const id = await putAsset(PX), a = getAsset(id)!;
+    Object.assign(a, { width: 4800, height: 2000, grid: Array(64).fill("#101820ff"), spread: Array(64).fill(["#000000ff", "#ffffffff"]), texture });
+    return ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "cover", text: { title: "사라지는 밤", subtitle: "빛공해 이야기", label: "시립도서관 시민 과학 강연" }, images: { image: id } },
+      ...(crop ? [{ op: "update", target: "image", props: { crop } }] : [])]).deck;
+  };
+  it("a cover over stars (spread wide, edges low) is not busy; edges at the busy level are, and the message names no thing it did not see", async () => {
+    const calm = await deckWith(Array(64).fill(3));
+    expect(lintDeck(calm).filter((w) => w.rule === "text-on-image" && /busy/.test(w.message))).toEqual([]);
+    const busy = await deckWith(Array.from({ length: 64 }, (_, k) => (k < 32 ? 40 : 2)));
+    const m = lintDeck(busy).find((w) => w.rule === "text-on-image" && /busy/.test(w.message))?.message ?? "";
+    expect(m).toMatch(/edges as large as its strokes/);
+    expect(m).not.toMatch(/branches|windows|crowd/);
+  });
+  it("a photo credit on the foot line is held to contrast, not texture (A12: a 14px credit over a ridge)", async () => {
+    const id = await putAsset(PX), a = getAsset(id)!;
+    Object.assign(a, { width: 3000, height: 2000, grid: Array(64).fill("#202020ff"), spread: Array(64).fill(["#181818ff", "#383838ff"]), texture: Array.from({ length: 64 }, (_, k) => (k >= 56 ? 60 : 2)) });
+    const d = ok(deckFor("night", "keynote"), [{ op: "insertComponent", slide: 0, component: "statement-center", text: { claim: "가까운 별 보기 좋은 곳", credit: "사진: 미국 국립공원관리청(샌타모니카 산맥)" }, images: { image: id } }]).deck;
+    expect(named(d, "credit")!.y).toBe(664);
+    expect(lintDeck(d).filter((w) => w.rule === "text-on-image").map((w) => w.message)).toEqual([]);
+  });
+  it("a panorama shown at full height is not told to crop toward its top", async () => {
+    // 4800 × 2000 in 1280 × 720: the cover fit has slack only across; the calmer side is the bottom.
+    const d = await deckWith(Array.from({ length: 64 }, (_, k) => (k < 32 ? 40 : 2)));
+    const m = lintDeck(d).find((w) => w.rule === "text-on-image" && /busy/.test(w.message))?.message ?? "";
+    expect(m).toMatch(/calmer side is the bottom, which its box already shows in full/);
+    expect(m).not.toMatch(/crop the photo there/);
+  });
+});
+
+describe("r13 n9: words' colours on a photo and off it", () => {
+  const PX = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+  async function photo(tone: string, n: number) { const id = await putAsset(new Uint8Array([...PX, ...Array(n).fill(0)])); Object.assign(getAsset(id)!, { width: 2560, height: 1440, grid: Array.from({ length: 64 }, () => tone), spread: undefined }); return id; }
+  const claim = (d: Deck) => part(group(d, "statement-center"), "claim"), colours = (d: Deck) => claim(d).paragraphs.map((p) => p.runs.map((r) => r.color ?? null));
+  const two = [{ runs: [{ text: "천천히 ", color: "muted" }, { text: "걸으면", color: "accent2" }] }, { runs: [{ text: "더 많이 보인다" }] }];
+  const put = async () => ok(deckFor("ink", "keynote"), [{ ...ins(0, "statement-center", {}), text: { claim: two }, images: { image: await photo("#101010ff", 7) } }]).deck;
+  const again = (d: Deck, more: object = {}) => ok(d, [{ ...ins(0, "statement-center", {}, { replace: "statement-center" }), ...more }]).deck;
+
+  it("a two-tone claim has its own colours back with the photo gone", async () => {
+    const d = await put();
+    expect(colours(d)[0]).not.toEqual(["muted", "accent2"]);
+    const off = again(d, { images: { image: "none" } });
+    expect(colours(off)[0]).toEqual(["muted", "accent2"]);
+    // And after re-runs, a move and another photo of its tone in between.
+    const later = again(again(ok(d, [{ op: "update", target: "statement-center", props: { opacity: 1 } }]).deck), { images: { image: await photo("#141414ff", 8) } });
+    expect(colours(again(later, { images: { image: "none" } }))[0]).toEqual(["muted", "accent2"]);
+  });
+  it("a run set to the ground's colour by hand stays while its photo does, and is none on no photo", async () => {
+    const d0 = await put(), ps = structuredClone(claim(d0).paragraphs);
+    const hand = ps[1].runs[0];
+    expect(hand.color).not.toBe("bg"); // the payoff, in its accent
+    hand.color = "bg";
+    const d = ok(d0, [{ op: "update", target: claim(d0).id, props: { paragraphs: ps }, exact: true }]).deck;
+    expect(colours(again(d))[1]).toEqual(["bg"]);
+    expect(colours(again(again(d)))[1]).toEqual(["bg"]);
+    expect(colours(again(d, { images: { image: "none" } }))[1]).not.toEqual(["bg"]);
   });
 });

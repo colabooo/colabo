@@ -233,6 +233,12 @@ function plainReflow(slide: Slide, path: Path, props: Record<string, unknown>) {
   const names = new Set(g.children.map(slotOf));
   if ((c.required ?? []).some((r) => r !== c.data && !names.has(r))) return undefined;
   const slot = slotOf(el), value = props.text;
+  // A node's or a label's new words: the diagram read back with them (a renamed node renames its edges' ends).
+  if (c.id === "plain-diagram" && c.keep?.test(slot)) {
+    if (el.type !== "text") return undefined;
+    const drawn = drawnData({ ...g, children: g.children.map((e) => (e === el ? { ...el, paragraphs: [{ runs: [{ text: value.replace(/\s*\n\s*/g, " ") }] }] } : e)) }, "nodes");
+    return drawn.nodes ? { component: c.id, group: g.id, text: drawn } : undefined;
+  }
   if (!c.data || !c.keep?.test(slot)) return slots.has(slot) && el.type === "text" ? { component: c.id, group: g.id, text: { [slot]: value } } : undefined;
   const drawn = drawnData(g, c.data), data = drawn[c.data];
   if (data === undefined) return undefined;

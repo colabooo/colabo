@@ -11,6 +11,7 @@ import { applyOps } from "./ops";
 import { DEFAULT_THEME, startingDeck } from "./themes";
 import { leaves } from "./tree";
 import { orphaned } from "./components/plain";
+import { ARCH, TREE } from "./fixtures/diagrams";
 import { faceOf, textLines, width, wrapWords } from "./components/type";
 
 const house = JSON.parse(readFileSync(new URL("../lint/fixtures/house-good.json", import.meta.url), "utf8")) as Deck;
@@ -539,5 +540,138 @@ describe("sources, code, a free right column and a table that steps down", () =>
     if (!r.ok) throw new Error(r.message);
     const img = parts(r.deck).find((e) => e.type === "image")!;
     expect({ w: img.w, h: img.h, caption: part(r.deck, "caption").y - img.y - img.h }).toEqual({ w: 712, h: 237, caption: 12 });
+  });
+});
+
+// Widths below are the theme's own advances (components/type width), rounded up: names SemiBold at 26px, subs and labels
+// Regular at 20px.
+describe("plain-diagram", () => {
+  const put = (text: Record<string, string>) => applyOps(startingDeck(), [insert(0, "plain-diagram", text)]);
+  const ok = (text: Record<string, string>) => { const r = put(text); if (!r.ok) throw new Error(r.message); return r.deck; };
+  const drawn = (d: Deck) => leaves(d.slides[0]).filter((e) => /^(node|edge)-/.test(e.name));
+  const box = (d: Deck) => Object.fromEntries(drawn(d).map((e) => [e.name, [e.x, e.y, e.w, e.h, ...(e.type === "shape" && e.arrow ? [e.arrow] : [])]]));
+  const size = (d: Deck) => (drawn(d).find((e) => e.name === "node-1") as TextEl).paragraphs[0].runs[0].size;
+  const failing = (text: Record<string, string>) => { const r = put(text); expect(r.ok).toBe(false); return r.ok ? "" : r.message; };
+
+  it("architecture: three columns as wide as their content, the vertical edges' labels beside their lines", () => {
+    // Columns: React 웹 97; column 2's widest is the sub "claude -p로 진단하고 조치" 216; MySQL 86. Gap 1 carries the labelled
+    // horizontal edge: 16 + (REST·WebSocket 158 + 16) + 16 = 206; gap 2 the unlabelled one: 80. 97 + 216 + 86 + 206 + 80 = 685,
+    // the 27 left over split: gaps 219.5 and 93.5, so x 488, 805 (804.5), 1114.
+    // Rows: a name line 37 (26 × 1.4) and a sub line 30, 67 a row; a vertical edge makes the gap 96: 3 × 67 + 2 × 96 = 393,
+    // and the label over row 1's line rises 36 − 19 = 17 above it: 410 tall, from y 155, the rows at 172, 335, 498.
+    const d = ok(ARCH);
+    expect(size(d)).toBe(26);
+    expect(box(d)).toEqual({
+      "node-1": [488, 172, 103, 37], "node-1-sub": [488, 209, 38, 30],
+      "node-2": [805, 172, 179, 37], "node-2-sub": [805, 209, 127, 30],
+      "node-3": [1114, 172, 86, 37], // its box kept inside x 1200
+      "node-4": [805, 335, 138, 37], "node-4-sub": [805, 372, 121, 30],
+      "node-5": [805, 498, 162, 37], "node-5-sub": [805, 535, 230, 30],
+      // React 웹 ends 488 + 97; the line from 601 to Express's x − 16 (789) at the name line's middle (172 + 19); heads at both.
+      "edge-1": [601, 191, 188, 0, "both"], "edge-1-label": [601, 155, 188, 30],
+      // Express 백엔드 ends 805 + 168: from 989 to 1114 − 16; no head.
+      "edge-2": [989, 191, 109, 0],
+      // At column 2's x + 12, from row 1's bottom + 12 (172 + 67 + 12) to row 2's top − 12 (323): its head at Express, the start.
+      "edge-3": [817, 251, 0, 72, "start"], "edge-3-label": [833, 272, 188, 30],
+      "edge-4": [817, 414, 0, 72, "end"], "edge-4-label": [833, 435, 188, 30],
+    });
+  });
+
+  it("tree: one run and one trunk from servers into column 3, a stub to each table, the same-row one straight on", () => {
+    // Columns: users 66, servers 89, consultations 160, tool_calls 110. Gaps: users–servers 16 + 48 + 16 = 80 (1:N is
+    // 29 + 16 = 45, under 48); servers' elbow 16 + 48 + 40 = 104; consultations–tool_calls 80. 425 + 264 = 689: 23 left,
+    // 7.67 a gap: x 488, 642 (641.67), 842 (842.33), 1090.
+    // Rows: 67 each, gap 40 (no vertical edge): 495 tall, from y 113, moved up 3 so the label over row 3 (y 310) does not
+    // sit 3px off the title's top (y 307): rows at 110, 217, 324, 431, 538, their name lines' middles 129 … 557.
+    const d = ok(TREE);
+    expect(size(d)).toBe(26);
+    const b = box(d);
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map((n) => b[`node-${n}`].slice(0, 2))).toEqual([[842, 110], [842, 217], [488, 324], [642, 324], [842, 324], [842, 431], [1090, 431], [842, 538]]);
+    expect(b["edge-1"]).toEqual([570, 343, 56, 0]); // users' end 488 + 66 + 16 to servers' x − 16
+    expect(b["edge-1-label"]).toEqual([570, 307, 56, 30]);
+    // servers' end 642 + 89 + 16 = 747 to the trunk at 842 − 40; the trunk from the first table's middle to the last's.
+    expect(b["edge-2-run"]).toEqual([747, 343, 55, 0]);
+    expect(b["edge-2-trunk"]).toEqual([802, 129, 0, 428]);
+    expect([2, 3, 4, 5, 6].map((n) => b[`edge-${n}`])).toEqual([129, 236, 343, 450, 557].map((y) => [802, y, 24, 0]));
+    expect(b["edge-2-label"]).toEqual([747, 307, 55, 30]);
+    expect(b["edge-7"]).toEqual([1018, 450, 56, 0]); // consultations' end 842 + 160 + 16 to 1090 − 16
+    // Drawn once: one run, one trunk, one label for the five edges.
+    expect(Object.keys(b).filter((k) => /-(run|trunk|label)$/.test(k)).sort()).toEqual(["edge-1-label", "edge-2-label", "edge-2-run", "edge-2-trunk", "edge-7-label"]);
+  });
+
+  it("heads follow the edge's kind whichever way it is drawn: an elbow's head at its run's start or its stub's end", () => {
+    // A (column 1) to C (column 2, row 2) is drawn from A: C -> A puts the head on the run's start; A -> B, B in A's row,
+    // is the straight continuation, its head on its stub's end.
+    const b = box(ok({ title: "흐름", nodes: "A\tB\n\tC", edges: "C\t->\tA\nA\t->\tB" }));
+    expect([b["edge-1-run"][4], b["edge-1-trunk"][4], b["edge-1"][4], b["edge-2"][4]]).toEqual(["start", undefined, undefined, "end"]);
+    expect(b["edge-2"][1]).toBe(b["edge-1-run"][1]);
+  });
+
+  it("steps 26 → 24 → 22 to the largest size at which the columns and their gaps fit 712px, and fails past 22", () => {
+    const label = (l: string) => ({ ...ARCH, edges: ARCH.edges.replace("REST·WebSocket", l) });
+    // At 26 the columns and gap 2 take 97 + 216 + 86 + 80 + 32 = 511 … with a 200px label (REST·WebSocket·SSE) 727; at
+    // 24 (React 웹 89, MySQL 79) 711.
+    expect(size(ok(label("REST·WebSocket·SSE")))).toBe(24);
+    expect(size(ok(label("REST·WebSocket·RPC")))).toBe(22);
+    expect(failing(label("REST·WebSocket 양방향 통신"))).toMatch(/^insertComponent "plain-diagram": the diagram is 754px wide at 22px and the column holds 712px; its widest column is column 2 \(216px, "claude -p로 진단하고 조치"\), and edge "React 웹 <-> Express 백엔드" needs 303px between columns 1 and 2: shorten the names, the subs or the label, or put the nodes in fewer columns$/);
+  });
+
+  it("a small diagram stays at x 488, its gap no wider than 240", () => {
+    const b = box(ok({ title: "흐름", nodes: "Web\tServer", edges: "Web\t->\tServer" }));
+    // Web is 55 wide: the gap needs 80 and the width left over would make it over 500; capped at 240, Server stands at
+    // 488 + 55 + 240 and the rest of the column stays empty.
+    expect([b["node-1"][0], b["node-2"][0]]).toEqual([488, 783]);
+    expect(b["edge-1"]).toEqual([559, b["edge-1"][1], 783 - 16 - 559, 0, "end"]);
+  });
+
+  it("fails naming the node or the edge and what to do", () => {
+    const f = (nodes: string, edges = "") => failing({ title: "구조", nodes, edges });
+    expect(f("A\tB", "A\t->\tC")).toBe('insertComponent "plain-diagram": edge "A -> C": no node is named "C"; the nodes are "A", "B"');
+    expect(f("A\tA")).toBe('insertComponent "plain-diagram": the node "A" is in "nodes" twice (row 1, column 1 and row 1, column 2); give each node its own name');
+    expect(f("A\tB\tC", "A\t--\tC")).toBe('insertComponent "plain-diagram": edge "A -- C": the node "B" stands between them in row 1; move it to another cell or drop the edge');
+    expect(f("A\nB\nC", "A\t->\tC")).toBe('insertComponent "plain-diagram": edge "A -> C": the node "B" stands between them in column 1; move it to another cell or drop the edge');
+    expect(f("A\tB\nX\tC", "A\t->\tC")).toBe('insertComponent "plain-diagram": edge "A -> C": the node "B" stands on its run in row 1; move it to another cell or drop the edge');
+    expect(f("A\tB\n\tC", "A\t->\tB\tx\nA\t->\tC\ty")).toMatch(/the edges from "A" into column 2 \("A -> B", "A -> C"\) share one line out of it and one label: give them the same label, or none$/);
+    expect(f("A\tB", "A\t=>\tB")).toMatch(/line 1 of "edges" \("A\\t=>\\tB"\) is not from<TAB>kind<TAB>to/);
+    expect(f("A")).toBe('insertComponent "plain-diagram": "nodes" has 1 node; a diagram takes at least 2');
+    expect(f("A\tB\tC\tD\tE")).toMatch(/"nodes" takes 1 to 6 rows of 1 to 4 tab-separated cells .*; 1 row of up to 5 cells given$/);
+    expect(f("A\nB\nC\nD\nE\nF\nG")).toMatch(/; 7 rows of up to 1 cells given$/);
+    // Six rows with subs and a vertical edge: 6 × 67 + 5 × 64 = 722 > 592.
+    expect(f("A|a\nB|b\nC|c\nD|d\nE|e\nF|f", "A\t->\tB")).toBe('insertComponent "plain-diagram": "nodes" has 6 rows, 722px tall at 26px with 64px between them, and the slide holds 592px: too many rows; drop the subs or split the diagram over two slides');
+  });
+
+  it("keeps every part in the right column (x 488–1200, y 64–656) and no text under 20px", () => {
+    for (const t of [ARCH, TREE]) for (const e of drawn(ok(t))) {
+      expect(e.x, e.name).toBeGreaterThanOrEqual(488);
+      expect(e.x + e.w, e.name).toBeLessThanOrEqual(1200);
+      expect(e.y, e.name).toBeGreaterThanOrEqual(64);
+      expect(e.y + e.h, e.name).toBeLessThanOrEqual(656);
+      if (e.type === "text") expect(e.paragraphs[0].runs[0].size, e.name).toBeGreaterThanOrEqual(20);
+    }
+  });
+
+  it("a replace keeps the nodes and edges it leaves out; new nodes keep the edges by name", () => {
+    const d = ok(ARCH), id = d.slides[0].elements.at(-1)!.id;
+    const same = applyOps(d, [{ ...insert(0, "plain-diagram", { title: "새 구조" }), replace: id }]);
+    if (!same.ok) throw new Error(same.message);
+    expect(box(same.deck)).toEqual(box(d));
+    // MySQL moved to row 2: Express -- MySQL becomes an elbow.
+    const moved = applyOps(d, [{ ...insert(0, "plain-diagram", { nodes: "React 웹|Vite\tExpress 백엔드|요금 계산, 추천\n\tGo 에이전트|내 서버에 설치\tMySQL\n\tClaude Code|claude -p로 진단하고 조치" }), replace: id }]);
+    if (!moved.ok) throw new Error(moved.message);
+    expect(Object.keys(box(moved.deck))).toEqual(expect.arrayContaining(["edge-2-run", "edge-2-trunk", "edge-2", "edge-1-label", "edge-4-label"]));
+  });
+
+  it("an update of a node's name lays the diagram out again, its edges following the new name", () => {
+    const d = ok(ARCH), node2 = drawn(d).find((e) => e.name === "node-2")!;
+    const r = applyOps(d, [{ op: "update", target: node2.id, props: { text: "API 서버" } }]);
+    if (!r.ok) throw new Error(r.message);
+    const b = box(r.deck);
+    expect(words(drawn(r.deck).find((e) => e.name === "node-2")!)).toBe("API 서버");
+    expect(b["edge-2"][0]).toBeLessThan(989); // starts 16 after the shorter name
+    expect(b["edge-3"]).toEqual(box(d)["edge-3"]);
+    // A replace after it keeps the new name, its edges still joined.
+    const again = applyOps(r.deck, [{ ...insert(0, "plain-diagram", { title: "다시" }), replace: r.deck.slides[0].elements.at(-1)!.id }]);
+    if (!again.ok) throw new Error(again.message);
+    expect(box(again.deck)).toEqual(b);
   });
 });

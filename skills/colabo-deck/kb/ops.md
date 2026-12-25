@@ -38,7 +38,7 @@ The role gives the recipe's size, line height (the Korean one when the text is K
 
 `{"op":"add","slide":0,"element":{"type":"shape","geometry":"rect","x":80,"y":240,"w":400,"h":240,"fill":"accent1","radius":0}}`
 
-- geometry: rect, roundRect, ellipse, triangle or line.
+- geometry: rect, roundRect, ellipse, triangle or line. A line runs from its box's (0,0) to (w,h); `arrow`: "start", "end" or "both" puts a head on that end.
 - stroke: `{color, width}`.
 - fill defaults to accent1. With a stroke and no fill it is none (an outline).
 - shadow: `{color, blur, x, y}` in px. The colour is usually a translucent #hex such as `#00000040`.
@@ -162,7 +162,7 @@ Three props belong to update only.
 
 Replaces the words and keeps the element's style. Line i takes paragraph i's alignment, line height and list, and its first run's style. Lines past the end take the last paragraph's. In a number slot (metric-N, number) the unit is set at half size again.
 
-In a plain layout (plain-*), new words in a slot or a drawn cell (name-N, value-N, cell-R-C, sources-N…) lay the layout out again, as a replace with that one slot does: boxes grow and move with the text. Words that do not fit fail with the layout's message. A group whose parts were added or removed by hand takes the words as they are.
+In a plain layout (plain-*), new words in a slot or a drawn cell (name-N, value-N, cell-R-C, sources-N, node-N…) lay the layout out again, as a replace with that one slot does: boxes grow and move with the text. Words that do not fit fail with the layout's message. A group whose parts were added or removed by hand takes the words as they are.
 
 ### paragraphs
 
@@ -284,7 +284,7 @@ What the call leaves out is kept:
 
 - Slots keep their words. Colours and weights are kept; sizes are set again. A number keeps its unit at half size; a before-after side whose head changes between a figure and a sentence leaves its old note off, and the result says so.
 - A table or chart keeps its data. New rows keep the lit bar, by its label or else its place; the result says when neither is there.
-- plain-bars, plain-table and plain-sources keep their bars, table or sources too: the rows are read back from the drawn cells, and plain-bars keeps its lit bars. Give the data only to change it; to change a single cell, update it.
+- plain-bars, plain-table and plain-sources keep their bars, table or sources too: the rows are read back from the drawn cells, and plain-bars keeps its lit bars. plain-diagram keeps its nodes and edges, and new nodes keep the edges by name. Give the data only to change it; to change a single cell or node, update it (a renamed node keeps its edges).
 - A photo keeps its picture and crop. images `{"image":"none"}` removes it.
 - A table keeps its cells' fills and bold words.
 - Options the call leaves out (size, focus, table-columns…) are kept as its earlier calls gave them. That holds only into the same component, and never for a size it only drew. Into another component none carry, and the result says so. One the new content cannot take is dropped and said.

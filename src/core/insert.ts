@@ -423,6 +423,8 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
   // Cells drawn from a data slot (plain-bars' bars) come from the rows given: the old cells are not carried.
   // A replace that leaves the data out keeps it: its rows read back from the drawn cells (and plain-bars' lit bars).
   if (old && c.data && !(c.data in text)) Object.assign(carried, drawnData(old.el, c.data, "highlight" in text));
+  // New nodes keep the diagram's edges, by name, unless the call gives them too.
+  else if (old && c.id === "plain-diagram" && !("edges" in text)) carried.edges = drawnData(old.el, "nodes").edges ?? "";
   const { lit, litNotes } = carryLit(c, slots, old?.el, text, kept, carried);
   if (old) for (const { el } of walk(old.el.children)) {
     const slot = slotOf(el);
@@ -579,6 +581,8 @@ export function insertComponent(d: Draft, op: InsertOp, created: string[], saved
     }
     if (c.kind === "furniture") children = clearOfImages(children, slide.elements);
   }
+  // plain-diagram's nodes and edges as drawn: what a replace or an edit of one node lays out again (drawnData).
+  if (c.id === "plain-diagram" && given.nodes?.trim()) look.diagram = JSON.stringify({ nodes: given.nodes, edges: given.edges ?? "" });
   const unitLine = flat(children.find((e) => e.name === "unit")?.paragraphs);
   if (c.id === "chart-focus" && unitLine && unitLine === headerUnit(given.chart)) {
     look.unit = unitLine;

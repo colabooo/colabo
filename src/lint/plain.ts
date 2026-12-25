@@ -135,5 +135,7 @@ export function plainRules(recipe: string | undefined, slide: Slide, els: Elemen
   if (!recipe || !isPlain(recipe)) return [];
   const sources = sourcesSlide(slide, els), free = madeBy(slide, "plain-free"); // plain-free's right column is the agent's diagram
   const data = new Set([...metricsOf(slide), ...slotsIn(slide, "plain-bars", /^value-\d+$/), ...slotsIn(slide, "plain-table", /^cell-\d+-\d+$/)]);
-  return [...(free ? [] : decorLines(els, recipe)), ...smallPrint(els, recipe), ...pageMeta(els, sources, theme, recipe), ...indexMarks(els, theme, recipe, data), ...(free ? [] : boxedText(slide, els, theme, recipe)), ...plainType(els, theme, recipe, codeOf(slide))];
+  // plain-diagram's own connectors are its content, not decoration; a line drawn by hand beside them still is.
+  const drawn = slotsIn(slide, "plain-diagram", /^edge-\d+(-run|-trunk)?$/), own = els.filter((e) => !drawn.has(e.id));
+  return [...(free ? [] : decorLines(own, recipe)), ...smallPrint(els, recipe), ...pageMeta(els, sources, theme, recipe), ...indexMarks(els, theme, recipe, data), ...(free ? [] : boxedText(slide, els, theme, recipe)), ...plainType(els, theme, recipe, codeOf(slide))];
 }

@@ -3,9 +3,9 @@
 // geometry is the owner's signed-off deck's (src/lint/fixtures/house-good.json). Sizes are fixed but for the ladders named
 // here; text that does not fit at the smallest fails the insert, naming the slot.
 import { fail } from "../draft";
-import type { Element, Theme } from "../model";
+import { parsed, type Element, type ShapeEl, type Theme } from "../model";
 import { HANGUL } from "../text";
-import { text, rect, image, adaptive, filled, range, lit, type Build, type Component, type Fill } from "./parts";
+import { text, rect, image, at, adaptive, filled, range, lit, type Build, type Component, type Fill } from "./parts";
 import { faceOf, fits, isFigure, textLines, width, wrapWords, type Style } from "./type";
 
 /** Left column (the title block), right column (the content), the slide's middle. */
@@ -242,7 +242,156 @@ const code: Build = (f, theme) => {
   const h = Math.ceil(n * z! * 1.5), block: Block = { h, make: (y) => [text("code", RX, y, RW, h, lines.join("\n"), { ...st, size: z })] };
   return beside(left(id, f, theme), centre(id, block, "the code"));
 };
-/** The title block alone: the right column is the agent's own (a diagram no layout draws). */
+// ---- plain-diagram: named nodes on a grid, the connectors drawn between them ----
+const NODES_SAMPLE = "Web app|React\tServer|Node\tDatabase", EDGES_SAMPLE = "Web app\t->\tServer\tREST\nServer\t--\tDatabase";
+type DNode = { name: string; sub: string; r: number; c: number; n: number };
+type DEdge = { i: number; from: DNode; to: DNode; kind: string; label: string; said: string };
+/** Edges from one node into a column to its right that has another row in it: one run, one trunk, a stub each. */
+type Elbow = { a: DNode; col: number; edges: DEdge[]; other: (e: DEdge) => DNode };
+/** Rows of tab-separated cells, as rowsOf reads them (the record read back numbers its nodes the same way). */
+const gridOf = (t: string) => t.split("\n").filter((l) => l.trim()).map((l) => l.split("\t").map((c) => c.trim()));
+const edgeLines = (t: string) => t.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => l.split("\t").map((c) => c.trim()));
+/** The diagram's nodes, edges and how each edge is drawn; fails naming the node or the edge that cannot be. */
+function diagramOf(id: string, nodesText: string, edgesText: string) {
+  // Trailing empty cells make no column.
+  const rows = gridOf(nodesText).map((r) => r.slice(0, r.reduce((k, c, i) => (c ? i + 1 : k), 0)));
+  const R = rows.length, C = Math.max(0, ...rows.map((r) => r.length));
+  if (R < 1 || R > 6 || C < 1 || C > 4) fail(`insertComponent "${id}": "nodes" takes 1 to 6 rows of 1 to 4 tab-separated cells (name or name|sub, an empty cell an empty place); ${R} row${R === 1 ? "" : "s"} of up to ${C} cells given`);
+  const nodes: DNode[] = [];
+  rows.forEach((row, r) => row.forEach((cell, c) => {
+    if (!cell) return;
+    const [name, ...rest] = cell.split("|").map((x) => x.trim()), sub = rest.join(" ").trim();
+    if (!name) fail(`insertComponent "${id}": row ${r + 1}, column ${c + 1} of "nodes" ("${cell}") has no name; write name or name|sub`);
+    const twin = nodes.find((m) => m.name === name);
+    if (twin) fail(`insertComponent "${id}": the node "${name}" is in "nodes" twice (row ${twin.r + 1}, column ${twin.c + 1} and row ${r + 1}, column ${c + 1}); give each node its own name`);
+    nodes.push({ name, sub, r, c, n: nodes.length + 1 });
+  }));
+  if (nodes.length < 2) fail(`insertComponent "${id}": "nodes" has ${nodes.length} node; a diagram takes at least 2`);
+  const byName = new Map(nodes.map((m) => [m.name, m])), names = nodes.map((m) => `"${m.name}"`).join(", ");
+  const edges = edgeLines(edgesText).map((cells, k): DEdge => {
+    const [from = "", kind = "", to = "", label = ""] = cells, said = `"${from} ${kind} ${to}"`;
+    if (!["->", "<->", "--"].includes(kind)) fail(`insertComponent "${id}": line ${k + 1} of "edges" ("${cells.join("\\t")}") is not from<TAB>kind<TAB>to (a label after a third tab optional), kind ->, <-> or --`);
+    for (const end of [from, to]) if (!byName.has(end)) fail(`insertComponent "${id}": edge ${said}: no node is named "${end}"; the nodes are ${names}`);
+    if (from === to) fail(`insertComponent "${id}": edge ${said} joins "${from}" to itself; an edge joins two nodes`);
+    return { i: k + 1, from: byName.get(from)!, to: byName.get(to)!, kind, label, said };
+  });
+  const hs: [DEdge, DNode, DNode][] = [], vs: [DEdge, DNode, DNode][] = [], groups = new Map<string, Elbow>();
+  for (const e of edges) {
+    const [p, q] = [e.from, e.to].sort((x, y) => x.c - y.c || x.r - y.r);
+    if (p.c === q.c) {
+      const hit = nodes.find((m) => m.c === p.c && m.r > p.r && m.r < q.r);
+      if (hit) fail(`insertComponent "${id}": edge ${e.said}: the node "${hit.name}" stands between them in column ${p.c + 1}; move it to another cell or drop the edge`);
+      vs.push([e, p, q]);
+      continue;
+    }
+    // From the node in the lower-numbered column: a straight line in one row, else the elbow into the other column.
+    const key = `${p.n}:${q.c}`, g = groups.get(key) ?? { a: p, col: q.c, edges: [], other: (x: DEdge) => (x.from === p ? x.to : x.from) };
+    g.edges.push(e);
+    groups.set(key, g);
+  }
+  const elbows: Elbow[] = [];
+  for (const g of groups.values()) {
+    const ends = g.edges.map(g.other);
+    if (ends.every((m) => m.r === g.a.r)) { for (const e of g.edges) hs.push([e, g.a, g.other(e)]); continue; }
+    elbows.push(g);
+  }
+  for (const [e, p, q] of hs) {
+    const hit = nodes.find((m) => m.r === p.r && m.c > p.c && m.c < q.c);
+    if (hit) fail(`insertComponent "${id}": edge ${e.said}: the node "${hit.name}" stands between them in row ${p.r + 1}; move it to another cell or drop the edge`);
+  }
+  for (const g of elbows) {
+    const e = g.edges[0], hit = nodes.find((m) => m.r === g.a.r && m.c > g.a.c && (m.c < g.col || (m.c === g.col && !g.edges.some((x) => g.other(x) === m))));
+    if (hit) fail(`insertComponent "${id}": edge ${e.said}: the node "${hit.name}" stands on its run in row ${hit.r + 1}; move it to another cell or drop the edge`);
+    const labels = new Set(g.edges.map((x) => x.label));
+    if (labels.size > 1) fail(`insertComponent "${id}": the edges from "${g.a.name}" into column ${g.col + 1} (${g.edges.map((x) => x.said).join(", ")}) share one line out of it and one label: give them the same label, or none`);
+  }
+  // Two elbows into one column share its trunk's x: their trunks may not overlap.
+  const span = (g: Elbow) => { const rs = [g.a.r, ...g.edges.map((x) => g.other(x).r)]; return [Math.min(...rs), Math.max(...rs)]; };
+  for (const g of elbows) for (const h of elbows) if (g !== h && g.col === h.col && g.a.n < h.a.n && span(g)[0] <= span(h)[1] && span(h)[0] <= span(g)[1])
+    fail(`insertComponent "${id}": the edges ${g.edges[0].said} and ${h.edges[0].said} would run down one line into column ${g.col + 1}; move "${g.a.name}" or "${h.a.name}" to another row`);
+  return { R, C, nodes, edges, hs, vs, elbows };
+}
+/** Which ends of a segment drawn from `p` to `q` carry a head for edge `e` (the head at its `to`, both for <->). */
+const headAt = (e: DEdge, m: DNode) => e.kind === "<->" || (e.kind === "->" && e.to === m);
+const arrowOf = (start: boolean, end: boolean): ShapeEl["arrow"] => (start && end ? "both" : start ? "start" : end ? "end" : undefined);
+/** A 2px line in the text colour (a line's default stroke), from (x, y) w across and h down. */
+const seg = (name: string, x: number, y: number, w: number, h: number, arrow?: ShapeEl["arrow"]): ShapeEl => ({ ...at(name, x, y, w, h), type: "shape", geometry: "line", stroke: { color: "text", width: 2 }, ...(arrow && { arrow }) });
+/** The room a gap needs for an edge across it: 16 off each end, 48px of line or the label and 16; an elbow's trunk stands
+ * 40 before the far node. A gap nothing crosses keeps 40. */
+const GAP = 40, CAP = 240;
+const diagram: Build = (f, theme) => {
+  const id = "plain-diagram", d = diagramOf(id, filled(f) ? f.nodes ?? "" : NODES_SAMPLE, filled(f) ? f.edges ?? "" : EDGES_SAMPLE);
+  const nameSt = heading(1.4, { weight: semi(theme) }), subSt = regular(1.5, { color: "muted" }), labelSt = regular(1.5, { color: "muted" });
+  const sf = faceOf(theme, { ...subSt, size: 20 }), lf = faceOf(theme, { ...labelSt, size: 20 }), nf = faceOf(theme, nameSt);
+  const raw = (t: string, z: number, fc: typeof nf) => Math.ceil(width(t, z, fc));
+  const box = (t: string, z: number, fc: typeof nf) => Math.ceil(width(t, z, fc) / 0.94); // a text's box keeps the 6% margin
+  const subW = (m: DNode) => (m.sub ? raw(m.sub, 20, sf) : 0), labelW = (e: DEdge) => (e.label ? raw(e.label, 20, lf) : 0);
+  const across = (e: DEdge) => Math.max(48, e.label ? labelW(e) + 16 : 0);
+  const plan = (z: number) => {
+    const nameW = (m: DNode) => raw(m.name, z, nf);
+    const cols = range(d.C).map((c) => Math.max(0, ...d.nodes.filter((m) => m.c === c).map((m) => Math.max(nameW(m), subW(m))),
+      ...d.vs.filter(([e, p]) => p.c === c && e.label).map(([e]) => 28 + labelW(e))));
+    const need = range(Math.max(0, d.C - 1)).map(() => GAP), why: (DEdge | undefined)[] = need.map(() => undefined);
+    const ask = (g: number, k: number, e: DEdge) => { if (k > need[g]) { need[g] = k; why[g] = e; } };
+    for (const [e, , q] of d.hs) ask(q.c - 1, 32 + across(e), e);
+    for (const g of d.elbows) ask(g.col - 1, 56 + across(g.edges[0]), g.edges[0]);
+    return { z, nameW, cols, need, why, total: cols.reduce((a, b) => a + b, 0) + need.reduce((a, b) => a + b, 0) };
+  };
+  const plans = [26, 24, 22].map(plan), p = plans.find((q) => q.total <= RW);
+  if (!p) {
+    const q = plans.at(-1)!, k = q.cols.indexOf(Math.max(...q.cols)), widest = d.nodes.filter((m) => m.c === k).map((m) => (q.nameW(m) >= subW(m) ? m.name : m.sub)).sort((a, b) => b.length - a.length)[0];
+    const g = q.need.indexOf(Math.max(...q.need)), edge = q.why[g];
+    fail(`insertComponent "${id}": the diagram is ${q.total}px wide at 22px and the column holds ${RW}px; its widest column is column ${k + 1} (${q.cols[k]}px, "${widest}")${edge ? `, and edge ${edge.said} needs ${q.need[g]}px between columns ${g + 1} and ${g + 2}` : ""}: shorten the names, the subs${edge?.label ? " or the label" : ""}, or put the nodes in fewer columns`);
+  }
+  const { z, nameW, cols, need } = p!;
+  // The width left over goes to the gaps alike, none past 240 (a gap that needs more keeps its need); the rest stays empty on the right.
+  const extra = d.C > 1 ? (RW - p!.total) / (d.C - 1) : 0, gaps = need.map((k) => (k > CAP ? k : Math.min(CAP, k + extra)));
+  const xs = range(d.C).map((c) => Math.round(RX + cols.slice(0, c).reduce((a, b) => a + b, 0) + gaps.slice(0, c).reduce((a, b) => a + b, 0)));
+  const nh = Math.ceil(z * 1.4), bh = nh + (d.nodes.some((m) => m.sub) ? 30 : 0), vert = d.vs.length > 0;
+  let gap = vert ? 96 : 40;
+  const tall = (g: number) => d.R * bh + (d.R - 1) * g;
+  if (tall(gap) > END - TOP) {
+    gap = Math.floor((END - TOP - d.R * bh) / Math.max(1, d.R - 1));
+    const least = vert ? 64 : 24;
+    if (gap < least) fail(`insertComponent "${id}": "nodes" has ${d.R} rows, ${tall(least)}px tall at ${z}px with ${least}px between them, and the slide holds ${END - TOP}px: too many rows; drop the subs or split the diagram over two slides`);
+  }
+  // A label over a line in the first row rises above the row's top: the block starts that much higher.
+  const lifted = d.hs.some(([e, pp]) => e.label && pp.r === 0) || d.elbows.some((g) => g.edges[0].label && g.a.r === 0);
+  const half = Math.round(nh / 2), pad = lifted ? Math.max(0, 36 - half) : 0;
+  const block: Block = { h: pad + tall(gap), make: (y0) => {
+    const top = (m: DNode) => y0 + pad + m.r * (bh + gap), mid = (m: DNode) => top(m) + half, x = (m: DNode) => xs[m.c];
+    const end = (m: DNode) => x(m) + nameW(m) + 16, fit = (w: number, x0: number) => Math.min(w, RX + RW - x0);
+    const over = (name: string, x1: number, x2: number, y: number, label: string) =>
+      text(name, x1, y - 36, x2 - x1, 30, label, { ...labelSt, size: 20, align: "center" });
+    const out: Element[] = d.nodes.flatMap((m) => [
+      text(`node-${m.n}`, x(m), top(m), fit(box(m.name, z, nf), x(m)), nh, m.name, { ...nameSt, size: z }),
+      ...(m.sub ? [text(`node-${m.n}-sub`, x(m), top(m) + nh, fit(box(m.sub, 20, sf), x(m)), 30, m.sub, { ...subSt, size: 20 })] : []),
+    ]);
+    const edgesOut: [number, Element[]][] = [];
+    for (const [e, l, r] of d.hs) {
+      const x1 = end(l), x2 = x(r) - 16, y = mid(l);
+      edgesOut.push([e.i, [seg(`edge-${e.i}`, x1, y, x2 - x1, 0, arrowOf(headAt(e, l), headAt(e, r))), ...(e.label ? [over(`edge-${e.i}-label`, x1, x2, y, e.label)] : [])]]);
+    }
+    for (const [e, u, w] of d.vs) {
+      const lx = x(u) + 12, y1 = top(u) + bh + 12, y2 = top(w) - 12, tx = lx + 16;
+      edgesOut.push([e.i, [seg(`edge-${e.i}`, lx, y1, 0, y2 - y1, arrowOf(headAt(e, u), headAt(e, w))),
+        ...(e.label ? [text(`edge-${e.i}-label`, tx, Math.round((y1 + y2) / 2 - 15), fit(Math.max(x(u) + cols[u.c] - tx, box(e.label, 20, lf)), tx), 30, e.label, { ...labelSt, size: 20 })] : [])]]);
+    }
+    for (const g of d.elbows) {
+      const first = g.edges[0], t = xs[g.col] - 40, x1 = end(g.a), y = mid(g.a), ys = [y, ...g.edges.map((e) => mid(g.other(e)))];
+      edgesOut.push([first.i, [
+        seg(`edge-${first.i}-run`, x1, y, t - x1, 0, arrowOf(g.edges.some((e) => headAt(e, g.a)), false)),
+        seg(`edge-${first.i}-trunk`, t, Math.min(...ys), 0, Math.max(...ys) - Math.min(...ys)),
+        ...g.edges.map((e) => seg(`edge-${e.i}`, t, mid(g.other(e)), x(g.other(e)) - 16 - t, 0, arrowOf(false, headAt(e, g.other(e))))),
+        ...(first.label ? [over(`edge-${first.i}-label`, x1, t, y, first.label)] : []),
+      ]]);
+    }
+    return [...out, ...edgesOut.sort((a, b) => a[0] - b[0]).flatMap(([, els]) => els)];
+  } };
+  return beside(left(id, f, theme), centre(id, block, "the diagram"));
+};
+
+/** The title block alone: the right column is the agent's own (anything no layout draws). */
 const free: Build = (f, theme) => left("plain-free", f, theme);
 
 // Slots past the preview's (it draws three items, three numbers) and the words each slot holds at its smallest size.
@@ -271,7 +420,9 @@ export const PLAIN_COMPONENTS: Component[] = [
     { kind: "slide", required: ["title", "sources"], leading: ALL, slots: ["note", "explain", "sources"], keep: /^sources-\d+$/, data: "sources", limits: { title: [27, 45, 3], sources: [476, 826, 14] } })),
   own(adaptive("plain-code", "Plain code", "the house style's code: the title block on the left; \"code\" on the right, the snippet as given (one line a \\n, leading spaces kept, never wrapped) in the theme's mono face at 24, 22 or 20px, the largest at which its longest line fits 712px; no syntax colours", code,
     { kind: "slide", required: ["title", "code"], leading: ALL, slots: ["note", "code"], limits: LEFT_LIMITS })),
-  own(adaptive("plain-free", "Plain free", "the house style's title block alone, for what no layout draws (a diagram): your own elements go in the right column, x 488 to 1200, y 64 to 656, their text 20px or more", free,
+  own(adaptive("plain-diagram", "Plain diagram", "the house style's diagram: the title block on the left; \"nodes\" a grid, a line a row of up to 4 tab-separated cells (name or name|sub, an empty cell an empty place), up to 6 rows; \"edges\" a line each, from<TAB>kind<TAB>to<TAB>label, kind -> <-> or --, the label optional; the connectors are drawn for you. The nodes draw node-N and node-N-sub, the edges edge-N and edge-N-label", diagram,
+    { kind: "slide", required: ["title", "nodes"], leading: ALL, slots: ["note", "nodes", "edges"], keep: /^(node-\d+(-sub)?|edge-\d+(-run|-trunk|-label)?)$/, data: "nodes", limits: LEFT_LIMITS })),
+  own(adaptive("plain-free", "Plain free", "the house style's title block alone, for anything no layout draws: your own elements go in the right column, x 488 to 1200, y 64 to 656, their text 20px or more", free,
     { kind: "slide", required: ["title"], leading: ALL, slots: ["note"], limits: LEFT_LIMITS })),
 ];
 
@@ -317,8 +468,30 @@ export function unorphan(el: Element, theme?: Theme): Element {
 const cellText = (e: Element | undefined) => (e?.type === "text" ? e.paragraphs.map((p) => p.runs.map((r) => r.text).join("")).join(" ").replace(/\s*\n\s*/g, " ").trim() : "");
 /** The data slot (bars, table or sources) as the rows its cells draw, and plain-bars' highlight as the bars lit
  * (unless `lit` is given in the call). Empty when the group draws none. */
-export function drawnData(g: { children: Element[] }, slot: string, lit = false): Record<string, string> {
+export function drawnData(g: { children: Element[]; component?: { look?: Record<string, string> } }, slot: string, lit = false): Record<string, string> {
   const parts = new Map(g.children.map((e) => [e.name, e]));
+  // plain-diagram's nodes and edges as its last insert gave them (the group's record), with the words its node-N,
+  // node-N-sub and edge-N-label hold now: a renamed node renames its edges' ends.
+  if (slot === "nodes") {
+    const rec = parsed<{ nodes?: string; edges?: string }>(g.component?.look?.diagram, {});
+    if (!rec.nodes) return {};
+    let n = 0;
+    const renamed = new Map<string, string>(), now = (name: string, k: string) => (parts.has(name) ? cellText(parts.get(name)) : k);
+    const nodes = gridOf(rec.nodes).map((row) => row.map((cell) => {
+      if (!cell) return "";
+      const [name, ...rest] = cell.split("|").map((x) => x.trim()), id = `node-${++n}`, was = rest.join(" ").trim();
+      const named = now(id, name), sub = parts.has(id) ? now(`${id}-sub`, "") : was;
+      renamed.set(name, named);
+      return sub ? `${named}|${sub}` : named;
+    }).join("\t")).join("\n");
+    const lines = edgeLines(rec.edges ?? ""), label = new Map<number, string>();
+    // A label drawn once over a shared run (named after its first edge) is every edge's of that run.
+    try {
+      for (const e of diagramOf("plain-diagram", rec.nodes, rec.edges ?? "").elbows) if (parts.has(`edge-${e.edges[0].i}-label`)) for (const x of e.edges) label.set(x.i, cellText(parts.get(`edge-${e.edges[0].i}-label`)));
+    } catch { /* a record that no longer lays out keeps its labels */ }
+    const edges = lines.map(([from = "", kind = "", to = "", l = ""], k) => [renamed.get(from) ?? from, kind, renamed.get(to) ?? to, label.get(k + 1) ?? now(`edge-${k + 1}-label`, l)].filter((c, j) => j < 3 || c).join("\t")).join("\n");
+    return { nodes, edges };
+  }
   const nums = (re: RegExp) => [...parts.keys()].flatMap((n) => { const m = re.exec(n); return m ? [m.slice(1).map(Number)] : []; });
   const most = (xs: number[]) => Math.max(0, ...xs);
   if (slot === "bars") {

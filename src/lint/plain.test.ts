@@ -11,6 +11,7 @@ import { lintDeck } from "./rules";
 import { paras } from "./common";
 import good from "./fixtures/house-good.json";
 import tells from "./fixtures/house-tells.json";
+import { ARCH, TREE } from "../core/fixtures/diagrams";
 
 const NEW = ["decor-line", "small-print", "page-meta", "index-mark", "boxed-text", "heavy-type"];
 const load = (f: unknown, recipe?: string) => DeckSchema.parse({ ...(f as object), recipe });
@@ -213,5 +214,11 @@ describe("a plain layout's own data and drawing (two blind trial builds)", () =>
     const list = built("plain-list", { title: "구조", "item-1": "하나", "item-2": "둘" }, diagram());
     expect(rules(list, "decor-line")).toHaveLength(1);
     expect(rules(list, "boxed-text")).toHaveLength(1);
+  });
+
+  it("plain-diagram's two example fills lint with no finding at all; a line drawn by hand beside one still is a decor-line", () => {
+    for (const t of [ARCH, TREE]) expect(built("plain-diagram", t).map((w) => `${w.rule}: ${w.message}`)).toEqual([]);
+    const ws = built("plain-diagram", ARCH, [shape("rule", 488, 640, 400, 0, { geometry: "line" })]);
+    expect(ws.filter((w) => w.rule === "decor-line").map((w) => w.element)).toEqual(["rule"]);
   });
 });

@@ -33,7 +33,7 @@ const tool = <N extends string>(name: N, description: string, properties: object
 });
 
 const slideRef = { type: ["string", "integer"], description: "Slide id or 0-based index (results say both: slide 5 … index 4)" };
-const deckGuard = { type: "string", description: "The document you expect open: its path, or its id (d_…) from outline's File line. With another one open the call is refused (wrong_deck) and nothing is done. Pass it on every call" };
+const deckGuard = { type: "string", description: "The document you expect open: its path, or its id (d_…) from outline's File line. Another one open: refused (wrong_deck), nothing done. Pass it on every call" };
 const coordinate = { type: "number", minimum: 0 };
 const point = { type: "object", properties: { x: coordinate, y: coordinate }, required: ["x", "y"], additionalProperties: false };
 const target = { type: "object", properties: { element: { type: "string", minLength: 1 }, anchor: { type: "string", enum: ["center", "top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right"] } }, required: ["element"], additionalProperties: false };
@@ -45,7 +45,7 @@ export const APPLY_OPS = String.raw`Array of ops, applied in order. "target" is 
 - delete: {"op":"delete","target":"e_ab12cd"}
 - reorder: {"op":"reorder","target":"title","index":0} (z-order, 0 = back)
 - group: {"op":"group","targets":["card-1","card-2"],"name":"cards"}; ungroup: {"op":"ungroup","target":"cards"}
-- insertComponent: {"op":"insertComponent","slide":0,"component":"quote","x":80,"y":240,"w":960,"text":{"quote-text":"…","attribution":"Name, role"}} adds a ready-made group. text fills slots by name ("\n" starts a paragraph), images fills image slots with absolute paths. A required slot left out fails; a slot left out is not drawn. Fill every item in one call. "replace":"<group>" (a group is named after its layout) re-runs one in its place, keeping what the call leaves out (a plain layout's bars, table or sources too): never delete and re-insert. Plain layouts (the default deck; slots to fill): ${list(BUILTIN_COMPONENTS.filter((c) => PLAIN.has(c.id)))}. Other built-ins, ${KINDS.map(([label, k]) => `${label.toLowerCase()}: ${BUILTIN_COMPONENTS.filter((c) => c.kind === k && !PLAIN.has(c.id)).map((c) => c.id).join(", ")}`).join("; ")}; their slots: outline {"components":true,"all":true}.
+- insertComponent: {"op":"insertComponent","slide":0,"component":"quote","x":80,"y":240,"w":960,"text":{"quote-text":"…","attribution":"Name, role"}} adds a ready-made group. text fills slots by name ("\n" starts a paragraph), images fills image slots with absolute paths. A required slot left out fails; a slot left out is not drawn. Fill every item in one call. "replace":"<group>" (a group is named after its layout) re-runs one in its place, keeping what the call leaves out (a plain layout's data too): never delete and re-insert. Plain layouts (the default deck; slots to fill): ${list(BUILTIN_COMPONENTS.filter((c) => PLAIN.has(c.id)))}. Other built-ins, ${KINDS.map(([label, k]) => `${label.toLowerCase()}: ${BUILTIN_COMPONENTS.filter((c) => c.kind === k && !PLAIN.has(c.id)).map((c) => c.id).join(", ")}`).join("; ")}; their slots: outline {"components":true,"all":true}.
 - saveComponent: {"op":"saveComponent","target":"pricing-card","name":"Pricing card"}
 - addSlide: {"op":"addSlide","index":1}
 - deleteSlide: {"op":"deleteSlide","slide":2}
@@ -74,7 +74,7 @@ export const TOOLS = [
     all: { type: "boolean", description: "With components: every built-in with its slots" },
   }),
   tool("slide_get", "Full JSON of one slide.", { slide: slideRef }, ["slide"]),
-  tool("apply", "Apply a batch of edit ops to the deck, animated with your cursor. A new deck starts on theme plain and recipe plain: build it with the plain-* layouts (insertComponent) unless the user asks for another style, and put each slide's sources in its notes (updateSlide notes) and the deck's sources on a closing plain-sources slide.", {
+  tool("apply", "Apply a batch of edit ops to the deck, animated with your cursor. A new deck starts on theme and recipe plain: build it with the plain-* layouts (insertComponent) unless the user asks for another style, and put each slide's sources in its notes (updateSlide notes), the deck's sources on a closing plain-sources slide.", {
     ops: { type: "array", items: { type: "object" }, description: APPLY_OPS },
     label: { type: "string", description: "Short present-tense description shown next to your cursor, e.g. 'Adding title'" },
     sheet: { type: "boolean", description: "true: also answer with the sheet image, as render gives it" },
